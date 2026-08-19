@@ -1,0 +1,184 @@
+import React from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+} from 'react-native';
+
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+
+import LoginInput from '../components/LoginInput';
+import { forgotPasswordApi } from '../../../api/authApi';
+import {
+  forgotPasswordSchema,
+  ForgotPasswordSchemaType,
+} from '../validation/forgotPasswordSchema';
+
+export default function ForgotPasswordScreen({
+  navigation,
+}: any) {
+  const [loading, setLoading] =
+    React.useState(false);
+const [apiError, setApiError] =
+  React.useState('');
+  const {
+    control,
+    handleSubmit,
+  } =
+    useForm<ForgotPasswordSchemaType>({
+      resolver: zodResolver(
+        forgotPasswordSchema,
+      ),
+    });
+
+  const onSubmit = async (
+  data: ForgotPasswordSchemaType,
+) => {
+  try {
+  setLoading(true);
+  setApiError('');
+
+    const response =
+ await forgotPasswordApi({
+  username: data.email,
+});
+
+    console.log(
+      'Forgot Password',
+      response.data.message,
+    );
+
+    navigation.navigate(
+      'OtpVerification',
+      {
+        email: data.email,
+      },
+    );
+  } catch (error: any) {
+    const message =
+  error.response?.data?.message ||
+  'Something went wrong';
+
+setApiError(message);
+
+console.log(
+  'Forgot Password Error',
+  message,
+);
+  } finally {
+    setLoading(false);
+  }
+};
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.logo}>
+        CampusPilot CRM
+      </Text>
+
+      <Text style={styles.title}>
+        Password Recovery
+      </Text>
+
+      <Text style={styles.subtitle}>
+        Enter your registered email
+      </Text>
+
+      <LoginInput
+        control={control}
+        name="email"
+        label="Email"
+      />
+      {apiError ? (
+  <Text style={styles.apiError}>
+    {apiError}
+  </Text>
+) : null}
+      <TouchableOpacity
+        style={styles.button}
+        disabled={loading}
+        onPress={handleSubmit(
+          onSubmit,
+        )}
+      >
+        <Text style={styles.buttonText}>
+          {loading
+            ? 'Submitting...'
+            : 'Submit'}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={() =>
+          navigation.goBack()
+        }
+      >
+        <Text style={styles.back}>
+          Back to Login
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    padding: 24,
+    justifyContent: 'center',
+  },
+
+  logo: {
+    fontSize: 30,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    textAlign: 'center',
+    color: '#111827',
+  },
+
+  subtitle: {
+    textAlign: 'center',
+    color: '#6B7280',
+    marginTop: 8,
+    marginBottom: 40,
+  },
+
+  button: {
+    marginTop: 24,
+    height: 52,
+    backgroundColor: '#FF8A3D',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+
+  back: {
+    marginTop: 24,
+    textAlign: 'center',
+    color: '#FF8A3D',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  apiError: {
+  color: '#DC2626',
+  fontSize: 14,
+  marginTop: -12,
+  marginBottom: 12,
+  marginLeft: 4,
+},
+});

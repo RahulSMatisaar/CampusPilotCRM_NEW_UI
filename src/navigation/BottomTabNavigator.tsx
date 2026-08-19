@@ -1,0 +1,106 @@
+import React from 'react';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import DashboardScreen from '../modules/dashboard/screens/DashboardScreen';
+import LeadsScreen from '../modules/leads/screens/LeadsScreen';
+import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
+import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
+import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
+
+const Tab = createBottomTabNavigator();
+
+export default function BottomTabNavigator() {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+
+        tabBarActiveTintColor: '#FF8A3D',
+        tabBarInactiveTintColor: '#9CA3AF',
+
+        tabBarStyle: {
+          height: 60 + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 8),
+          paddingTop: 8,
+        },
+
+        tabBarIcon: ({ color, size }) => {
+          // WhatsApp uses MaterialCommunityIcons
+          if (route.name === 'WhatsApp') {
+            return (
+              <MaterialCommunityIcons
+                name="whatsapp"
+                size={size}
+                color={color}
+              />
+            );
+          }
+
+          // All other tabs use MaterialIcons
+          let iconName: React.ComponentProps<
+            typeof MaterialIcons
+          >['name'];
+
+          switch (route.name) {
+            case 'Dashboard':
+              iconName = 'dashboard';
+              break;
+
+            case 'Leads':
+              iconName = 'groups';
+              break;
+
+            case 'Activities':
+              iconName = 'event-note';
+              break;
+
+            case 'Analytics':
+              iconName = 'analytics';
+              break;
+
+            default:
+              iconName = 'dashboard';
+          }
+
+          return (
+            <MaterialIcons
+              name={iconName}
+              size={size}
+              color={color}
+            />
+          );
+        },
+      })}
+    >
+      <Tab.Screen
+        name="Dashboard"
+        component={DashboardScreen}
+      />
+
+      <Tab.Screen
+        name="Leads"
+        component={LeadsScreen}
+      />
+
+      <Tab.Screen
+        name="Activities"
+        component={ActivitiesScreen}
+      />
+
+      <Tab.Screen
+        name="WhatsApp"
+        component={WhatsAppScreen}
+      />
+
+      <Tab.Screen
+        name="Analytics"
+        component={AnalyticsScreen}
+      />
+    </Tab.Navigator>
+  );
+}

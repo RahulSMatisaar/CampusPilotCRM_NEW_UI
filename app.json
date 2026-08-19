@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "CampusPilotCRM",
+    "slug": "CampusPilotCRM",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/appicon.png",
+    "userInterfaceStyle": "light",
+    "jsEngine": "hermes",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "softwareKeyboardLayoutMode": "pan",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.anonymous.CampusPilotCRM"
+    },
+    "web": {
+      "favicon": "./assets/appicon.png"
+    },
+   "plugins": [
+  "expo-secure-store",
+  "@react-native-community/datetimepicker",
+  [
+    "@config-plugins/react-native-webrtc",
+    {
+      "cameraPermission": false,
+      "microphonePermission": "CampusPilot CRM requires microphone access for VoIP calls."
+    }
+  ]
+]
+  }
+}

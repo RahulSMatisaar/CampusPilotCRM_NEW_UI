@@ -1,0 +1,15 @@
+export const STATUS_ORDER = [
+  'All',
+  'New',
+  'Hot Leads',
+  'Warm Leads',
+  'Cold Leads',
+  'Followup',
+  'Admitted',
+  'Closed',
+  'Admission Cancelled',
+  'Facilitation Centre Status',
+  'CAP Round Status',
+  'Future Prospect',
+  'Re-Enquired',
+];

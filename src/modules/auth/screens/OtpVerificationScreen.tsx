@@ -1,0 +1,277 @@
+import React, {
+  useEffect,
+  useState,
+} from 'react';
+import {
+  verifyOtpApi,
+  forgotPasswordApi,
+} from '../../../api/authApi';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+} from 'react-native';
+
+import {
+  Controller,
+  useForm,
+} from 'react-hook-form';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+
+import OTPInput from '../components/OTPInput';
+
+import {
+  otpSchema,
+  OtpSchemaType,
+} from '../validation/otpSchema';
+
+export default function OtpVerificationScreen({
+  navigation,
+  route,
+}: any) {
+  const email =
+    route.params?.email ?? '';
+
+  const [seconds, setSeconds] =
+    useState(30);
+
+  const [loading, setLoading] =
+    useState(false);
+
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<OtpSchemaType>({
+    resolver: zodResolver(
+      otpSchema,
+    ),
+    defaultValues: {
+      otp: '',
+    },
+  });
+
+  useEffect(() => {
+    if (seconds === 0) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setSeconds(previous =>
+        previous - 1,
+      );
+    }, 1000);
+
+    return () =>
+      clearInterval(timer);
+  }, [seconds]);
+
+  const onVerify = async (
+    data: OtpSchemaType,
+  ) => {
+    try {
+      setLoading(true);
+
+      console.log(
+        'OTP',
+        data.otp,
+      );
+
+      navigation.replace(
+        'ResetPassword',
+        {
+          email,
+        },
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.logo}>
+        CampusPilot CRM
+      </Text>
+
+      <Text style={styles.title}>
+        OTP Verification
+      </Text>
+
+      <Text style={styles.subtitle}>
+        Enter the verification code sent to
+      </Text>
+
+      <Text style={styles.email}>
+        {email}
+      </Text>
+
+      <Controller
+        control={control}
+        name="otp"
+        render={({
+          field: {
+            value,
+            onChange,
+          },
+        }) => (
+          <OTPInput
+            value={value}
+            onChange={onChange}
+          />
+        )}
+      />
+
+      {errors.otp && (
+        <Text style={styles.error}>
+          {errors.otp.message}
+        </Text>
+      )}
+
+      {seconds > 0 ? (
+        <Text style={styles.timer}>
+          Resend OTP in 00:
+          {seconds
+            .toString()
+            .padStart(2, '0')}
+        </Text>
+      ) : (
+      <TouchableOpacity
+  onPress={async () => {
+    try {
+      const response =
+        await forgotPasswordApi({
+  username: email,
+});
+
+      console.log(
+        'Resend OTP',
+        response.data,
+      );
+
+      setSeconds(30);
+    } catch (error: any) {
+      console.log(
+        'Resend OTP Error',
+        error.response?.data ||
+          error.message,
+      );
+    }
+  }}
+>
+          <Text
+            style={styles.resend}
+          >
+            Resend OTP
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      <TouchableOpacity
+        style={styles.button}
+        disabled={loading}
+        onPress={handleSubmit(
+          onVerify,
+        )}
+      >
+        <Text
+          style={styles.buttonText}
+        >
+          {loading
+            ? 'Verifying...'
+            : 'Verify OTP'}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={() =>
+          navigation.goBack()
+        }
+      >
+        <Text style={styles.back}>
+          Back
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const styles =
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: '#FFFFFF',
+      padding: 24,
+      justifyContent: 'center',
+    },
+
+    logo: {
+      fontSize: 30,
+      fontWeight: '700',
+      textAlign: 'center',
+      marginBottom: 12,
+    },
+
+    title: {
+      fontSize: 28,
+      fontWeight: '700',
+      textAlign: 'center',
+      color: '#111827',
+    },
+
+    subtitle: {
+      marginTop: 10,
+      textAlign: 'center',
+      color: '#6B7280',
+    },
+
+    email: {
+      marginTop: 6,
+      marginBottom: 20,
+      textAlign: 'center',
+      color: '#FF8A3D',
+      fontWeight: '700',
+    },
+
+    error: {
+      color: '#DC2626',
+      textAlign: 'center',
+      marginBottom: 12,
+    },
+
+    timer: {
+      textAlign: 'center',
+      color: '#6B7280',
+      marginBottom: 24,
+    },
+
+    resend: {
+      textAlign: 'center',
+      color: '#FF8A3D',
+      fontWeight: '700',
+      marginBottom: 24,
+    },
+
+    button: {
+      height: 52,
+      backgroundColor: '#FF8A3D',
+      borderRadius: 12,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+
+    buttonText: {
+      color: '#FFFFFF',
+      fontSize: 16,
+      fontWeight: '700',
+    },
+
+    back: {
+      marginTop: 24,
+      textAlign: 'center',
+      color: '#FF8A3D',
+      fontWeight: '600',
+    },
+  });
