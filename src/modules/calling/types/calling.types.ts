@@ -108,3 +108,49 @@ export interface QuickLeadFormProps {
     lead: CallLead,
   ) => void;
 }
+export type RecordingCapturePath =
+  | 'direct-call'
+  | 'speaker-mic'
+  | 'none';
+
+export type RecordingStatus =
+  | 'recording'
+  | 'stopped'
+  | 'pending'
+  | 'failed'
+  | 'no-audio';
+
+export interface RecordingFile {
+  id: string;
+
+  phone: string;
+
+  filePath: string;
+
+  startTime: string;
+
+  endTime?: string;
+
+  duration?: number;
+
+  capturePath: RecordingCapturePath;
+
+  status: RecordingStatus;
+}
+
+export type RecordingEvent =
+  | {
+      type: 'recording-started';
+
+      recording: RecordingFile;
+    }
+  | {
+      type: 'recording-stopped';
+
+      recording: RecordingFile;
+    }
+  | {
+      type: 'speaker-route-changed';
+
+      speakerOn: boolean;
+    };
