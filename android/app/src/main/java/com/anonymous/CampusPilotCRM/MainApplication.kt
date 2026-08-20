@@ -19,12 +19,15 @@ class MainApplication : Application(), ReactApplication {
   override val reactHost: ReactHost by lazy {
     ExpoReactHostFactory.getDefaultReactHost(
       context = applicationContext,
-  packageList =
-      PackageList(this).packages.apply {
-        add(
-          com.anonymous.CampusPilotCRM.recording.CallRecordingPackage()
-     )
-  }
+      packageList =
+        PackageList(this).packages.apply {
+          add(
+            com.anonymous.CampusPilotCRM.recording.CallRecordingPackage()
+          )
+          add(
+            com.anonymous.CampusPilotCRM.dialer.DialerPackage()
+          )
+        }
     )
   }
 

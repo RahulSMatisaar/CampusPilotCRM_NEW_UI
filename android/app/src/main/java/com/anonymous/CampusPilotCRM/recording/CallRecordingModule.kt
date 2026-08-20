@@ -47,11 +47,10 @@ class CallRecordingModule(
             PREFS_NAME,
             0,
         )
-    private val recordingStorage =
+private val recordingStorage =
     RecordingStorage(
         reactApplicationContext,
     )
-        
 
     override fun getName(): String {
         return MODULE_NAME
@@ -102,7 +101,6 @@ class CallRecordingModule(
             }
         }
     }
-
 @ReactMethod
 fun getPendingRecordings(
     promise: Promise,
