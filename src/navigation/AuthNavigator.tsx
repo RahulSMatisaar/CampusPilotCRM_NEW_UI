@@ -1,6 +1,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
+import DialerGateScreen from '../modules/calling/screens/DialerGateScreen';
 import SplashScreen from '../modules/auth/screens/SplashScreen';
 import IntroScreen from '../modules/auth/screens/IntroScreen';
 import LoginScreen from '../modules/auth/screens/LoginScreen';
@@ -11,6 +12,7 @@ import OtpVerificationScreen from '../modules/auth/screens/OtpVerificationScreen
 import ResetPasswordScreen from '../modules/auth/screens/ResetPasswordScreen';
 
 export type AuthStackParamList = {
+  DialerGate: undefined;
   Splash: undefined;
   Intro: undefined;
   Login: undefined;
@@ -33,11 +35,12 @@ const Stack = createNativeStackNavigator<AuthStackParamList>();
 export default function AuthNavigator() {
   return (
     <Stack.Navigator
-      initialRouteName="Splash"
+      initialRouteName="DialerGate"
       screenOptions={{
         headerShown: false,
       }}
     >
+      <Stack.Screen name="DialerGate" component={DialerGateScreen} />
       <Stack.Screen name="Splash" component={SplashScreen} />
       <Stack.Screen name="Intro" component={IntroScreen} />
       <Stack.Screen name="Login" component={LoginScreen} />
