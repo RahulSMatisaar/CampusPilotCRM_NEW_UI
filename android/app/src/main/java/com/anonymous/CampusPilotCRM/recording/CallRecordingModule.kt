@@ -47,6 +47,11 @@ class CallRecordingModule(
             PREFS_NAME,
             0,
         )
+    private val recordingStorage =
+    RecordingStorage(
+        reactApplicationContext,
+    )
+        
 
     override fun getName(): String {
         return MODULE_NAME
@@ -98,15 +103,96 @@ class CallRecordingModule(
         }
     }
 
-    @ReactMethod
-    fun getPendingRecordings(
-        promise: Promise,
-    ) {
+@ReactMethod
+fun getPendingRecordings(
+    promise: Promise,
+) {
+    try {
+        val recordings =
+            recordingStorage.listRecordingFiles()
+
+        val result =
+            Arguments.createArray()
+
+        recordings.forEach { file ->
+            val metadata =
+                recordingStorage.readMetadata(
+                    file,
+                )
+
+            if (metadata == null) {
+                return@forEach
+            }
+
+            val item =
+                Arguments.createMap()
+
+            item.putString(
+                "id",
+                metadata.id,
+            )
+
+            item.putString(
+                "phone",
+                metadata.phone,
+            )
+
+            item.putString(
+                "filePath",
+                file.absolutePath,
+            )
+
+            item.putString(
+                "startTime",
+                java.time.Instant
+                    .ofEpochMilli(
+                        metadata.startTime,
+                    )
+                    .toString(),
+            )
+
+            metadata.endTime?.let {
+                item.putString(
+                    "endTime",
+                    java.time.Instant
+                        .ofEpochMilli(it)
+                        .toString(),
+                )
+            }
+
+            metadata.duration?.let {
+                item.putDouble(
+                    "duration",
+                    it.toDouble(),
+                )
+            }
+
+            item.putString(
+                "capturePath",
+                metadata.capturePath,
+            )
+
+            item.putString(
+                "status",
+                "pending",
+            )
+
+            result.pushMap(
+                item,
+            )
+        }
+
         promise.resolve(
-            Arguments.createArray(),
+            result,
+        )
+    } catch (error: Exception) {
+        promise.reject(
+            "RECORDING_STORAGE_ERROR",
+            error.message,
+            error,
         )
     }
-
+}
     private fun getCachedCapability(): Boolean? {
         if (
             !preferences.contains(
