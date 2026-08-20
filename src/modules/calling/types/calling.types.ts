@@ -40,7 +40,7 @@ export interface CallInfo {
 
   duration?: number;
 
-  provider?: 'asterisk' | 'device';
+  provider?: 'asterisk' | 'device' | 'native-dialer';
 
   sipCallId?: string;
 
