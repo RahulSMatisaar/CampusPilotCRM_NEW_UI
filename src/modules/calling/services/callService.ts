@@ -1,140 +1,128 @@
 import * as SecureStore from 'expo-secure-store';
-
+import { NativeModules } from 'react-native';
 import { store } from '../../../store';
-
 import {
   callStarted,
   callUpdated,
   callEnded,
-  overlayClosed,
   setRegistrationStatus,
 } from '../../../store/slices/callSlice';
-
 import { sipClient } from './sipClient';
-
 import type {
-  CallLead,
   SipCredentials,
+  SipRegistrationStatus,
 } from '../types/calling.types';
 
-const SIP_KEY =
-  'campuspilot_sip_credentials';
+const SIP_KEY = 'campuspilot_sip_credentials';
+const { DialerModule } = NativeModules;
+
+interface IncomingCallPayload {
+  from?: string;
+  displayName?: string;
+  [key: string]: unknown;
+}
 
 class CallService {
   private initialized = false;
 
   async initialize() {
-    if (this.initialized) {
-      return;
-    }
-
-    const credentials =
-      await this.getCredentials();
-
-    if (credentials) {
-      await sipClient.connect(
-        credentials,
-      );
-    }
-
+    if (this.initialized) return;
+    const credentials = await this.getCredentials();
+    if (credentials) await sipClient.connect(credentials);
     this.registerEvents();
-
     this.initialized = true;
   }
 
-  async storeCredentials(
-    credentials: SipCredentials,
-  ) {
-    await SecureStore.setItemAsync(
-      SIP_KEY,
-      JSON.stringify(credentials),
-    );
+  async storeCredentials(credentials: SipCredentials) {
+    await SecureStore.setItemAsync(SIP_KEY, JSON.stringify(credentials));
   }
 
   async clearCredentials() {
-    await SecureStore.deleteItemAsync(
-      SIP_KEY,
-    );
-
+    await SecureStore.deleteItemAsync(SIP_KEY);
     await sipClient.disconnect();
   }
 
   private async getCredentials(): Promise<SipCredentials | null> {
-    const value =
-      await SecureStore.getItemAsync(
-        SIP_KEY,
-      );
-
-    if (!value) {
-      return null;
-    }
-
+    const value = await SecureStore.getItemAsync(SIP_KEY);
+    if (!value) return null;
     return JSON.parse(value);
   }
 
   private registerEvents() {
-    sipClient.on(
-      'registrationStatus',
-      status => {
-        store.dispatch(
-          setRegistrationStatus(
-            status,
-          ),
-        );
-      },
-    );
+    sipClient.on('registrationStatus', (status) => {
+      store.dispatch(setRegistrationStatus(status as SipRegistrationStatus));
+    });
+    sipClient.on('incomingCall', (payload) => {
+      const typedPayload = payload as IncomingCallPayload;
+      store.dispatch(callStarted({
+        call: {
+          phone: typedPayload?.from ?? '',
+          callerName: typedPayload?.displayName,
+          callType: 'incoming',
+          callStatus: 'ringing',
+          provider: 'asterisk',
+        },
+        lead: null,
+      }));
+    });
+    sipClient.on('callEstablished', () => {
+      store.dispatch(callUpdated({ callStatus: 'ongoing' }));
+    });
+    sipClient.on('callEnded', () => {
+      store.dispatch(callEnded());
+    });
+  }
 
-    sipClient.on(
-      'incomingCall',
-      payload => {
-        store.dispatch(
-          callStarted({
-            call: {
-              phone:
-                payload?.from ??
-                '',
+  // ==================== DIALER METHODS ====================
 
-              callerName:
-                payload?.displayName,
+  async getDefaultDialerPackage(): Promise<string | null> {
+    try {
+      if (!DialerModule) return null;
+      return await DialerModule.getDefaultDialerPackage();
+    } catch { return null; }
+  }
 
-              callType:
-                'incoming',
+  async getDefaultDialerName(): Promise<string | null> {
+    try {
+      if (!DialerModule) return null;
+      return await DialerModule.getDefaultDialerName();
+    } catch { return null; }
+  }
 
-              callStatus:
-                'ringing',
+  async hasNonGoogleDialer(): Promise<boolean> {
+    try {
+      if (!DialerModule) return false;
+      return await DialerModule.hasNonGoogleDialer();
+    } catch { return false; }
+  }
 
-              provider:
-                'asterisk',
-            },
+  async requestDefaultDialerRole(): Promise<boolean> {
+    try {
+      if (!DialerModule) return false;
+      return await DialerModule.requestDefaultDialerRole();
+    } catch { return false; }
+  }
 
-            lead: null,
-          }),
-        );
-      },
-    );
+  async requestCallPermissions(): Promise<boolean> {
+    try {
+      if (!DialerModule) return false;
+      return await DialerModule.requestCallPermissions();
+    } catch { return false; }
+  }
 
-    sipClient.on(
-      'callEstablished',
-      () => {
-        store.dispatch(
-          callUpdated({
-            callStatus:
-              'ongoing',
-          }),
-        );
-      },
-    );
+  async canRequestDefaultDialerRole(): Promise<boolean> {
+    try {
+      if (!DialerModule) return false;
+      return await DialerModule.canRequestDefaultDialerRole();
+    } catch { return false; }
+  }
 
-    sipClient.on(
-      'callEnded',
-      () => {
-        store.dispatch(
-          callEnded(),
-        );
-      },
-    );
+  async refreshDialerApps(): Promise<boolean> {
+    try {
+      if (!DialerModule) return false;
+      return await DialerModule.refreshDialerApps();
+    } catch { return false; }
   }
 }
 
-export const callService =
-  new CallService();
+export const callService = new CallService();
