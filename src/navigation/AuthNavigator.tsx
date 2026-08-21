@@ -40,8 +40,8 @@ export default function AuthNavigator() {
         headerShown: false,
       }}
     >
-      <Stack.Screen name="DialerGate" component={DialerGateScreen} />
       <Stack.Screen name="Splash" component={SplashScreen} />
+      <Stack.Screen name="DialerGate" component={DialerGateScreen} />      
       <Stack.Screen name="Intro" component={IntroScreen} />
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="Loading" component={LoadingScreen} />
