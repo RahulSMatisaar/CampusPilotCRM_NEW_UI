@@ -71,10 +71,10 @@ export default function DialerGateScreen() {
   };
 
   const handleInstall = () => {
-    Linking.openURL('market://search?q=dialer&c=apps').catch(() => {
-      Linking.openURL('https://play.google.com/store/search?q=dialer&c=apps');
+    Linking.openURL('market://details?id=com.nll.cb').catch(() => {
+      Linking.openURL('https://play.google.com/store/apps/details?id=com.nll.cb&hl=en_IN');
     });
-  };
+};
 
   const handleRefresh = () => {
     runCheck();
