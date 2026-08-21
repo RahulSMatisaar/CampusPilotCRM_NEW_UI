@@ -31,50 +31,82 @@ import { SipCredentials, SipRegistrationStatus } from '../types/calling.types';
 // default (browser-oriented) SessionDescriptionHandler works unmodified.
 registerGlobals();
 
-type SipClientEvent =
-  | 'registrationStatus'
-  | 'incomingCall'
-  | 'callProgress'
-  | 'callEstablished'
-  | 'callEnded'
-  | 'callFailed'
-  | 'muteChanged'
-  | 'holdChanged';
+type SipEventPayloads = {
+  registrationStatus: SipRegistrationStatus;
 
-type Listener<T = unknown> = (
-  payload?: T,
+  incomingCall: {
+    from: string;
+    displayName?: string;
+  };
+
+  callProgress: undefined;
+  callEstablished: undefined;
+  callEnded: undefined;
+
+  callFailed: string;
+
+  muteChanged: boolean;
+  holdChanged: boolean;
+};
+
+type SipClientEvent = keyof SipEventPayloads;
+
+type Listener<T> = (
+  payload: T,
 ) => void;
 
 class SipClient {
   private userAgent: UserAgent | null = null;
   private registerer: Registerer | null = null;
   private activeSession: Session | null = null;
-private listeners =
-  new Map<
-    SipClientEvent,
-    Set<Listener>
-  >();
+private listeners = new Map<
+  SipClientEvent,
+  Set<Listener<SipEventPayloads[SipClientEvent]>>
+>();
     private remoteAudioStream: MediaStream | null = null;
 
-  on(event: SipClientEvent, cb: Listener) {
-    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
-    this.listeners.get(event)!.add(cb);
-    return () => this.listeners.get(event)?.delete(cb);
+  on<K extends SipClientEvent>(
+  event: K,
+  cb: Listener<SipEventPayloads[K]>,
+) {
+  if (!this.listeners.has(event)) {
+    this.listeners.set(
+      event,
+      new Set(),
+    );
   }
 
-  private emit(event: SipClientEvent, payload?: any) {
-    console.log(
-  '[SIP]',
-  event,
-  payload,
-);
+  const listeners =
+    this.listeners.get(event) as Set<
+      Listener<SipEventPayloads[K]>
+    >;
 
-this.listeners
-  .get(event)
-  ?.forEach(cb =>
-    cb(payload),
+  listeners.add(cb);
+
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+  private emit<K extends SipClientEvent>(
+  event: K,
+  payload: SipEventPayloads[K],
+) {
+  console.log(
+    '[SIP]',
+    event,
+    payload,
   );
-  }
+
+  const listeners =
+    this.listeners.get(event) as
+      | Set<Listener<SipEventPayloads[K]>>
+      | undefined;
+
+  listeners?.forEach(
+    cb => cb(payload),
+  );
+}
 
   async connect(credentials: SipCredentials): Promise<void> {
     if (this.userAgent) {
@@ -107,10 +139,25 @@ this.listeners
       onInvite: (invitation: Invitation) => {
         this.activeSession = invitation;
         this.bindSessionEvents(invitation);
-        this.emit('incomingCall', {
-          from: invitation.remoteIdentity.uri.user,
-          displayName: invitation.remoteIdentity.displayName,
-        });
+     const remoteUser =
+  invitation.remoteIdentity.uri.user;
+
+if (!remoteUser) {
+  console.warn(
+    '[SIP] Incoming call has no remote phone number.',
+  );
+
+  return;
+}
+
+this.emit(
+  'incomingCall',
+  {
+    from: remoteUser,
+    displayName:
+      invitation.remoteIdentity.displayName,
+  },
+);
       },
     };
 
@@ -284,14 +331,20 @@ private bindSessionEvents(
     session.stateChange.addListener((state: SessionState) => {
       switch (state) {
         case SessionState.Establishing:
-          this.emit('callProgress');
+         this.emit(
+  'callProgress',
+  undefined,
+);
           break;
         case SessionState.Established:
           this.captureRemoteStream(session);
-          this.emit('callEstablished');
+       this.emit(
+  'callEstablished',
+  undefined,
+);
           break;
       case SessionState.Terminated:
-  this.emit('callEnded');
+  this.emit('callEnded', undefined);
   this.activeSession = null;
   break;
         default:

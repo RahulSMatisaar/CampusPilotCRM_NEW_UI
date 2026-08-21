@@ -14,16 +14,19 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import java.io.File
-import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
 class CallRecordingModule(
     reactContext: ReactApplicationContext,
-) : ReactContextBaseJavaModule(reactContext) {
+) : ReactContextBaseJavaModule(
+    reactContext,
+) {
 
     companion object {
-        private const val MODULE_NAME = "CallRecordingModule"
+
+        private const val MODULE_NAME =
+            "CallRecordingModule"
 
         private const val PREFS_NAME =
             "campuspilot_recording_capability"
@@ -34,9 +37,11 @@ class CallRecordingModule(
         private const val PREF_SOURCE =
             "call_audio_capture_source"
 
-        private const val TEST_DURATION_MS = 1500L
+        private const val TEST_DURATION_MS =
+            1500L
 
-        private const val SIGNAL_THRESHOLD = 180.0
+        private const val SIGNAL_THRESHOLD =
+            180.0
     }
 
     private val executor =
@@ -47,21 +52,30 @@ class CallRecordingModule(
             PREFS_NAME,
             0,
         )
-private val recordingStorage =
-    RecordingStorage(
-        reactApplicationContext,
-    )
 
-    override fun getName(): String {
-        return MODULE_NAME
+    private val recordingStorage =
+        RecordingStorage(
+            reactApplicationContext,
+        )
+
+    init {
+        RecordingController.initialize(
+            reactApplicationContext,
+        )
     }
+
+    override fun getName(): String =
+        MODULE_NAME
 
     @ReactMethod
     fun canCaptureCallAudio(
         promise: Promise,
     ) {
+
         executor.execute {
+
             try {
+
                 val cached =
                     getCachedCapability()
 
@@ -92,7 +106,9 @@ private val recordingStorage =
                     .apply()
 
                 promise.resolve(result)
+
             } catch (error: Exception) {
+
                 promise.reject(
                     "CALL_AUDIO_CAPABILITY_ERROR",
                     error.message,
@@ -101,97 +117,182 @@ private val recordingStorage =
             }
         }
     }
-@ReactMethod
-fun getPendingRecordings(
-    promise: Promise,
-) {
-    try {
-        val recordings =
-            recordingStorage.listRecordingFiles()
 
-        val result =
-            Arguments.createArray()
+    @ReactMethod
+    fun startRecording(
+        phone: String,
+        callType: String,
+        promise: Promise,
+    ) {
 
-        recordings.forEach { file ->
-            val metadata =
-                recordingStorage.readMetadata(
-                    file,
+        try {
+
+            val started =
+                RecordingController.startRecording(
+                    context =
+                        reactApplicationContext,
+                    phone = phone,
+                    callTypeValue = callType,
                 )
 
-            if (metadata == null) {
-                return@forEach
+            if (started) {
+                promise.resolve(true)
+            } else {
+                promise.resolve(false)
             }
 
-            val item =
-                Arguments.createMap()
+        } catch (error: Exception) {
 
-            item.putString(
-                "id",
-                metadata.id,
-            )
-
-            item.putString(
-                "phone",
-                metadata.phone,
-            )
-
-            item.putString(
-                "filePath",
-                file.absolutePath,
-            )
-
-            item.putString(
-                "startTime",
-                java.time.Instant
-                    .ofEpochMilli(
-                        metadata.startTime,
-                    )
-                    .toString(),
-            )
-
-            metadata.endTime?.let {
-                item.putString(
-                    "endTime",
-                    java.time.Instant
-                        .ofEpochMilli(it)
-                        .toString(),
-                )
-            }
-
-            metadata.duration?.let {
-                item.putDouble(
-                    "duration",
-                    it.toDouble(),
-                )
-            }
-
-            item.putString(
-                "capturePath",
-                metadata.capturePath,
-            )
-
-            item.putString(
-                "status",
-                "pending",
-            )
-
-            result.pushMap(
-                item,
+            promise.reject(
+                "RECORDING_START_ERROR",
+                error.message,
+                error,
             )
         }
+    }
+
+    @ReactMethod
+    fun stopRecording(
+        promise: Promise,
+    ) {
+
+        try {
+
+            val stopped =
+                RecordingController.stopRecording(
+                    reactApplicationContext,
+                )
+
+            promise.resolve(stopped)
+
+        } catch (error: Exception) {
+
+            promise.reject(
+                "RECORDING_STOP_ERROR",
+                error.message,
+                error,
+            )
+        }
+    }
+
+    @ReactMethod
+    fun isRecording(
+        promise: Promise,
+    ) {
 
         promise.resolve(
-            result,
-        )
-    } catch (error: Exception) {
-        promise.reject(
-            "RECORDING_STORAGE_ERROR",
-            error.message,
-            error,
+            RecordingController.isRecording(),
         )
     }
-}
+
+    @ReactMethod
+    fun getCurrentCapturePath(
+        promise: Promise,
+    ) {
+
+        promise.resolve(
+            RecordingController.currentCapturePath(),
+        )
+    }
+
+    @ReactMethod
+    fun getPendingRecordings(
+        promise: Promise,
+    ) {
+
+        try {
+
+            val recordings =
+                recordingStorage.listRecordingFiles()
+
+            val result =
+                Arguments.createArray()
+
+            recordings.forEach { file ->
+
+                val metadata =
+                    recordingStorage.readMetadata(
+                        file,
+                    )
+
+                if (metadata == null) {
+                    return@forEach
+                }
+
+                val item =
+                    Arguments.createMap()
+
+                item.putString(
+                    "id",
+                    metadata.id,
+                )
+
+                item.putString(
+                    "phone",
+                    metadata.phone,
+                )
+
+                item.putString(
+                    "filePath",
+                    file.absolutePath,
+                )
+
+                item.putString(
+                    "startTime",
+                    java.time.Instant
+                        .ofEpochMilli(
+                            metadata.startTime,
+                        )
+                        .toString(),
+                )
+
+                metadata.endTime?.let {
+
+                    item.putString(
+                        "endTime",
+                        java.time.Instant
+                            .ofEpochMilli(it)
+                            .toString(),
+                    )
+                }
+
+                metadata.duration?.let {
+
+                    item.putDouble(
+                        "duration",
+                        it.toDouble(),
+                    )
+                }
+
+                item.putString(
+                    "capturePath",
+                    metadata.capturePath,
+                )
+
+                item.putString(
+                    "status",
+                    "pending",
+                )
+
+                result.pushMap(
+                    item,
+                )
+            }
+
+            promise.resolve(result)
+
+        } catch (error: Exception) {
+
+            promise.reject(
+                "RECORDING_STORAGE_ERROR",
+                error.message,
+                error,
+            )
+        }
+    }
+
     private fun getCachedCapability(): Boolean? {
+
         if (
             !preferences.contains(
                 PREF_CAPABLE,
@@ -207,6 +308,7 @@ fun getPendingRecordings(
     }
 
     private fun detectCallAudioCapability(): Boolean {
+
         val sources =
             listOf(
                 MediaRecorder.AudioSource.VOICE_CALL,
@@ -214,10 +316,12 @@ fun getPendingRecordings(
             )
 
         for (source in sources) {
+
             val result =
                 testAudioSource(source)
 
             if (result) {
+
                 preferences
                     .edit()
                     .putString(
@@ -236,6 +340,7 @@ fun getPendingRecordings(
     private fun testAudioSource(
         audioSource: Int,
     ): Boolean {
+
         val directory =
             reactApplicationContext
                 .getExternalFilesDir(
@@ -257,6 +362,7 @@ fun getPendingRecordings(
             MediaRecorder()
 
         return try {
+
             recorder.setAudioSource(
                 audioSource,
             )
@@ -297,9 +403,13 @@ fun getPendingRecordings(
             hasNonSilentAudio(
                 testFile,
             )
+
         } catch (_: Exception) {
+
             false
+
         } finally {
+
             try {
                 recorder.reset()
             } catch (_: Exception) {
@@ -319,7 +429,11 @@ fun getPendingRecordings(
     private fun hasNonSilentAudio(
         file: File,
     ): Boolean {
-        if (!file.exists() || file.length() == 0L) {
+
+        if (
+            !file.exists() ||
+            file.length() == 0L
+        ) {
             return false
         }
 
@@ -327,6 +441,7 @@ fun getPendingRecordings(
             MediaExtractor()
 
         return try {
+
             extractor.setDataSource(
                 file.absolutePath,
             )
@@ -353,9 +468,13 @@ fun getPendingRecordings(
                 extractor,
                 format,
             )
+
         } catch (_: Exception) {
+
             false
+
         } finally {
+
             extractor.release()
         }
     }
@@ -363,10 +482,11 @@ fun getPendingRecordings(
     private fun findAudioTrack(
         extractor: MediaExtractor,
     ): Int {
+
         for (
-            index in
-            0 until extractor.trackCount
+            index in 0 until extractor.trackCount
         ) {
+
             val format =
                 extractor.getTrackFormat(
                     index,
@@ -393,6 +513,7 @@ fun getPendingRecordings(
         extractor: MediaExtractor,
         format: MediaFormat,
     ): Boolean {
+
         val mime =
             format.getString(
                 MediaFormat.KEY_MIME,
@@ -408,6 +529,7 @@ fun getPendingRecordings(
         var signalSum = 0.0
 
         try {
+
             decoder.configure(
                 format,
                 null,
@@ -427,19 +549,23 @@ fun getPendingRecordings(
                 !outputDone &&
                 totalSamples < 200_000L
             ) {
+
                 if (!inputDone) {
+
                     val inputIndex =
                         decoder.dequeueInputBuffer(
                             10_000,
                         )
 
                     if (inputIndex >= 0) {
+
                         val inputBuffer =
                             decoder.getInputBuffer(
                                 inputIndex,
                             )
 
                         if (inputBuffer != null) {
+
                             inputBuffer.clear()
 
                             val sampleSize =
@@ -449,6 +575,7 @@ fun getPendingRecordings(
                                 )
 
                             if (sampleSize < 0) {
+
                                 decoder.queueInputBuffer(
                                     inputIndex,
                                     0,
@@ -458,7 +585,9 @@ fun getPendingRecordings(
                                 )
 
                                 inputDone = true
+
                             } else {
+
                                 val presentationTime =
                                     extractor.sampleTime
 
@@ -483,7 +612,9 @@ fun getPendingRecordings(
                     )
 
                 when {
+
                     outputIndex >= 0 -> {
+
                         val outputBuffer =
                             decoder.getOutputBuffer(
                                 outputIndex,
@@ -493,6 +624,7 @@ fun getPendingRecordings(
                             outputBuffer != null &&
                             bufferInfo.size > 0
                         ) {
+
                             outputBuffer.position(
                                 bufferInfo.offset,
                             )
@@ -506,6 +638,7 @@ fun getPendingRecordings(
                                 outputBuffer.hasRemaining() &&
                                 totalSamples < 200_000L
                             ) {
+
                                 val sample =
                                     outputBuffer.short
 
@@ -534,11 +667,13 @@ fun getPendingRecordings(
 
                     outputIndex ==
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        // Decoder output format changed.
+                        // Ignore.
                     }
                 }
             }
+
         } finally {
+
             try {
                 decoder.stop()
             } catch (_: Exception) {
@@ -561,7 +696,9 @@ fun getPendingRecordings(
     private fun sourceName(
         source: Int,
     ): String {
+
         return when (source) {
+
             MediaRecorder.AudioSource.VOICE_CALL ->
                 "VOICE_CALL"
 

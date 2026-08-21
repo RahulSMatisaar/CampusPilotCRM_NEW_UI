@@ -53,7 +53,7 @@ const getEventColor = (
     return event.color;
   }
 
-  switch (event.type) {
+switch (event.eventType) {
     case 'followup':
       return '#2563EB';
 
@@ -99,7 +99,7 @@ const EventCard = ({
 
       <View style={styles.iconContainer}>
         <MaterialIcons
-          name={getEventIcon(event.type)}
+         name={getEventIcon(event.eventType)}
           size={22}
           color={color}
         />

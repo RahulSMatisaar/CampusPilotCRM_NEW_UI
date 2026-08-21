@@ -153,4 +153,11 @@ export type RecordingEvent =
       type: 'speaker-route-changed';
 
       speakerOn: boolean;
+    }
+  | {
+      type: 'recording-error';
+
+      message: string;
+
+      capturePath: RecordingCapturePath;
     };

@@ -17,9 +17,6 @@ const {
 } = NativeModules;
 
 class RecordingEngine {
-  private listeners =
-    new Set<RecordingEventCallback>();
-
   private nativeEventEmitter =
     CallRecordingModule
       ? new NativeEventEmitter(
@@ -27,65 +24,96 @@ class RecordingEngine {
         )
       : null;
 
-  async checkCaptureCapability(): Promise<boolean> {
+  private requireModule() {
     if (!CallRecordingModule) {
       throw new Error(
-        'CallRecordingModule is not available.',
+        'CallRecordingModule is not available. ' +
+          'Use a native Android build, not Expo Go.',
       );
     }
 
-    return CallRecordingModule.canCaptureCallAudio();
+    return CallRecordingModule;
   }
 
-  async getPendingRecordings(): Promise<RecordingFile[]> {
-    if (!CallRecordingModule) {
-      throw new Error(
-        'CallRecordingModule is not available.',
-      );
-    }
+  async checkCaptureCapability(): Promise<boolean> {
+    return this.requireModule()
+      .canCaptureCallAudio();
+  }
 
-    return CallRecordingModule.getPendingRecordings();
+  async startRecording(
+    phone: string,
+    callType: 'incoming' | 'outgoing',
+  ): Promise<boolean> {
+    return this.requireModule()
+      .startRecording(
+        phone,
+        callType,
+      );
+  }
+
+  async stopRecording(): Promise<boolean> {
+    return this.requireModule()
+      .stopRecording();
+  }
+
+  async isRecording(): Promise<boolean> {
+    return this.requireModule()
+      .isRecording();
+  }
+
+  async getCurrentCapturePath(): Promise<string> {
+    return this.requireModule()
+      .getCurrentCapturePath();
+  }
+
+  async getPendingRecordings(): Promise<
+    RecordingFile[]
+  > {
+    return this.requireModule()
+      .getPendingRecordings();
   }
 
   subscribe(
     callback: RecordingEventCallback,
   ): () => void {
-    this.listeners.add(callback);
 
     if (!this.nativeEventEmitter) {
-      return () => {
-        this.listeners.delete(callback);
-      };
+      return () => {};
     }
 
     const subscriptions = [
       this.nativeEventEmitter.addListener(
         'recording-started',
-        (event: RecordingEvent) => {
+        (
+          event: RecordingEvent,
+        ) => {
           callback(event);
         },
       ),
 
       this.nativeEventEmitter.addListener(
         'recording-stopped',
-        (event: RecordingEvent) => {
+        (
+          event: RecordingEvent,
+        ) => {
           callback(event);
         },
       ),
 
       this.nativeEventEmitter.addListener(
         'speaker-route-changed',
-        (event: RecordingEvent) => {
+        (
+          event: RecordingEvent,
+        ) => {
           callback(event);
         },
       ),
     ];
 
     return () => {
-      this.listeners.delete(callback);
-
       subscriptions.forEach(
-        subscription => subscription.remove(),
+        subscription =>
+          subscription.remove(),
       );
     };
   }
