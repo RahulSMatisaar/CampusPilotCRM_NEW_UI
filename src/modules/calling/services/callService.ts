@@ -1,128 +1,116 @@
-import * as SecureStore from 'expo-secure-store';
-import { NativeModules } from 'react-native';
-import { store } from '../../../store';
-import {
-  callStarted,
-  callUpdated,
-  callEnded,
-  setRegistrationStatus,
-} from '../../../store/slices/callSlice';
-import { sipClient } from './sipClient';
-import type {
-  SipCredentials,
-  SipRegistrationStatus,
-} from '../types/calling.types';
+import { NativeEventEmitter, NativeModules } from 'react-native';
+import { PERMISSIONS, RESULTS, requestMultiple } from 'react-native-permissions';
 
-const SIP_KEY = 'campuspilot_sip_credentials';
+import type { CallInfo } from '../types/calling.types';
+
 const { DialerModule } = NativeModules;
 
-interface IncomingCallPayload {
-  from?: string;
-  displayName?: string;
-  [key: string]: unknown;
-}
+type CallStateCallback = (call: CallInfo) => void;
 
-class CallService {
-  private initialized = false;
+const DIALER_PERMISSIONS = [
+  PERMISSIONS.ANDROID.READ_PHONE_STATE,
+  PERMISSIONS.ANDROID.READ_PHONE_NUMBERS,
+  PERMISSIONS.ANDROID.CALL_PHONE,
+  PERMISSIONS.ANDROID.ANSWER_PHONE_CALLS,
+  PERMISSIONS.ANDROID.READ_CALL_LOG,
+  PERMISSIONS.ANDROID.READ_MEDIA_AUDIO,
+];
 
-  async initialize() {
-    if (this.initialized) return;
-    const credentials = await this.getCredentials();
-    if (credentials) await sipClient.connect(credentials);
-    this.registerEvents();
-    this.initialized = true;
-  }
+class DialerService {
+  private nativeEventEmitter = DialerModule
+    ? new NativeEventEmitter(DialerModule)
+    : null;
 
-  async storeCredentials(credentials: SipCredentials) {
-    await SecureStore.setItemAsync(SIP_KEY, JSON.stringify(credentials));
-  }
-
-  async clearCredentials() {
-    await SecureStore.deleteItemAsync(SIP_KEY);
-    await sipClient.disconnect();
-  }
-
-  private async getCredentials(): Promise<SipCredentials | null> {
-    const value = await SecureStore.getItemAsync(SIP_KEY);
-    if (!value) return null;
-    return JSON.parse(value);
-  }
-
-  private registerEvents() {
-    sipClient.on('registrationStatus', (status) => {
-      store.dispatch(setRegistrationStatus(status as SipRegistrationStatus));
-    });
-    sipClient.on('incomingCall', (payload) => {
-      const typedPayload = payload as IncomingCallPayload;
-      store.dispatch(callStarted({
-        call: {
-          phone: typedPayload?.from ?? '',
-          callerName: typedPayload?.displayName,
-          callType: 'incoming',
-          callStatus: 'ringing',
-          provider: 'asterisk',
-        },
-        lead: null,
-      }));
-    });
-    sipClient.on('callEstablished', () => {
-      store.dispatch(callUpdated({ callStatus: 'ongoing' }));
-    });
-    sipClient.on('callEnded', () => {
-      store.dispatch(callEnded());
-    });
-  }
-
-  // ==================== DIALER METHODS ====================
-
-  async getDefaultDialerPackage(): Promise<string | null> {
+  async isDefaultDialer(): Promise<boolean> {
+    if (!DialerModule) return false;
     try {
-      if (!DialerModule) return null;
-      return await DialerModule.getDefaultDialerPackage();
-    } catch { return null; }
-  }
-
-  async getDefaultDialerName(): Promise<string | null> {
-    try {
-      if (!DialerModule) return null;
-      return await DialerModule.getDefaultDialerName();
-    } catch { return null; }
-  }
-
-  async hasNonGoogleDialer(): Promise<boolean> {
-    try {
-      if (!DialerModule) return false;
-      return await DialerModule.hasNonGoogleDialer();
-    } catch { return false; }
+      return await DialerModule.isDefaultDialer();
+    } catch {
+      return false;
+    }
   }
 
   async requestDefaultDialerRole(): Promise<boolean> {
-    try {
-      if (!DialerModule) return false;
-      return await DialerModule.requestDefaultDialerRole();
-    } catch { return false; }
+    if (!DialerModule) return false;
+    return DialerModule.requestDefaultDialerRole();
   }
 
-  async requestCallPermissions(): Promise<boolean> {
+  async requestCallPermissions(): Promise<Record<string, boolean>> {
+    const results = await requestMultiple(DIALER_PERMISSIONS);
+
+    const grants: Record<string, boolean> = {};
+    (Object.keys(results) as Array<keyof typeof results>).forEach((key) => {
+      grants[key as string] = results[key] === RESULTS.GRANTED;
+    });
+
+    return grants;
+  }
+
+  async getCallPermissionStatus(): Promise<Record<string, boolean>> {
+    // Re-checks current status without prompting, using the same list
+    const { checkMultiple } = await import('react-native-permissions');
+    const results = await checkMultiple(DIALER_PERMISSIONS);
+
+    const grants: Record<string, boolean> = {};
+    (Object.keys(results) as Array<keyof typeof results>).forEach((key) => {
+      grants[key as string] = results[key] === RESULTS.GRANTED;
+    });
+
+    return grants;
+  }
+
+  async getDefaultDialerPackage(): Promise<string | null> {
+    if (!DialerModule) return null;
     try {
-      if (!DialerModule) return false;
-      return await DialerModule.requestCallPermissions();
-    } catch { return false; }
+      return await DialerModule.getDefaultDialerPackage();
+    } catch {
+      return null;
+    }
+  }
+
+  async getDefaultDialerName(): Promise<string> {
+    if (!DialerModule) return 'none';
+    try {
+      return await DialerModule.getDefaultDialerName();
+    } catch {
+      return 'none';
+    }
+  }
+
+  async hasNonGoogleDialer(): Promise<boolean> {
+    if (!DialerModule) return false;
+    try {
+      return await DialerModule.hasNonGoogleDialer();
+    } catch {
+      return false;
+    }
   }
 
   async canRequestDefaultDialerRole(): Promise<boolean> {
+    if (!DialerModule) return false;
     try {
-      if (!DialerModule) return false;
       return await DialerModule.canRequestDefaultDialerRole();
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   }
 
-  async refreshDialerApps(): Promise<boolean> {
-    try {
-      if (!DialerModule) return false;
-      return await DialerModule.refreshDialerApps();
-    } catch { return false; }
+  subscribe(callback: CallStateCallback): () => void {
+    if (!this.nativeEventEmitter) {
+      return () => {};
+    }
+
+    const subscription = this.nativeEventEmitter.addListener(
+      'dialer-call-state-changed',
+      (event: CallInfo) => {
+        callback(event);
+      },
+    );
+
+    return () => {
+      subscription.remove();
+    };
   }
 }
 
-export const callService = new CallService();
+export const dialerService = new DialerService();
