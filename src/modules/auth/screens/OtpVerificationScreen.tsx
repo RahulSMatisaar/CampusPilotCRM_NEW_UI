@@ -69,26 +69,39 @@ export default function OtpVerificationScreen({
   }, [seconds]);
 
   const onVerify = async (
-    data: OtpSchemaType,
-  ) => {
-    try {
-      setLoading(true);
+  data: OtpSchemaType,
+) => {
+  try {
+    setLoading(true);
 
-      console.log(
-        'OTP',
-        data.otp,
-      );
+    const response = await verifyOtpApi({
+      Username: email,
+      otp: data.otp,
+    });
 
+    console.log(
+      'OTP Verification',
+      response.data,
+    );
+
+    if (response.data?.success) {
       navigation.replace(
         'ResetPassword',
         {
           email,
         },
       );
-    } finally {
-      setLoading(false);
     }
-  };
+  } catch (error: any) {
+    console.log(
+      'OTP Verification Error',
+      error.response?.data ||
+        error.message,
+    );
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <View style={styles.container}>
@@ -143,7 +156,7 @@ export default function OtpVerificationScreen({
     try {
       const response =
         await forgotPasswordApi({
-  username: email,
+  Username: email,
 });
 
       console.log(

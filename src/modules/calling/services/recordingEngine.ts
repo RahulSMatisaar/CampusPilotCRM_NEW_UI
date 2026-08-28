@@ -34,6 +34,28 @@ class RecordingEngine {
 
     return CallRecordingModule;
   }
+  async initializeStorage(): Promise<boolean> {
+  return this.requireModule().initializeRecordingStorage();
+}
+
+  async setUserAuthenticated(
+    authenticated: boolean,
+  ): Promise<boolean> {
+    return this.requireModule()
+      .setUserAuthenticated(
+        authenticated,
+      );
+  }
+
+  async isUserAuthenticated(): Promise<boolean> {
+    return this.requireModule()
+      .isUserAuthenticated();
+  }
+
+  async getCurrentRecordingDirectory(): Promise<string> {
+    return this.requireModule()
+      .getCurrentRecordingDirectory();
+  }
 
   async checkCaptureCapability(): Promise<boolean> {
     return this.requireModule()
@@ -76,7 +98,6 @@ class RecordingEngine {
   subscribe(
     callback: RecordingEventCallback,
   ): () => void {
-
     if (!this.nativeEventEmitter) {
       return () => {};
     }
@@ -102,6 +123,15 @@ class RecordingEngine {
 
       this.nativeEventEmitter.addListener(
         'speaker-route-changed',
+        (
+          event: RecordingEvent,
+        ) => {
+          callback(event);
+        },
+      ),
+
+      this.nativeEventEmitter.addListener(
+        'recording-error',
         (
           event: RecordingEvent,
         ) => {

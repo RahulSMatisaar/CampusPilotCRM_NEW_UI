@@ -22,6 +22,90 @@ class CallRecordingModule(
 ) : ReactContextBaseJavaModule(
     reactContext,
 ) {
+    @ReactMethod
+fun setUserAuthenticated(
+    authenticated: Boolean,
+    promise: Promise,
+) {
+
+    try {
+
+        recordingStorage
+            .setUserAuthenticated(
+                authenticated,
+            )
+
+        promise.resolve(true)
+
+    } catch (error: Exception) {
+
+        promise.reject(
+            "RECORDING_AUTH_STATE_ERROR",
+            error.message,
+            error,
+        )
+    }
+}
+
+@ReactMethod
+fun isUserAuthenticated(
+    promise: Promise,
+) {
+
+    try {
+
+        promise.resolve(
+            recordingStorage
+                .isUserAuthenticated(),
+        )
+
+    } catch (error: Exception) {
+
+        promise.reject(
+            "RECORDING_AUTH_STATE_ERROR",
+            error.message,
+            error,
+        )
+    }
+}
+
+@ReactMethod
+fun getCurrentRecordingDirectory(
+    promise: Promise,
+) {
+
+    try {
+
+        promise.resolve(
+            recordingStorage
+                .currentRecordingDirectoryPath(),
+        )
+
+    } catch (error: Exception) {
+
+        promise.reject(
+            "RECORDING_STORAGE_PATH_ERROR",
+            error.message,
+            error,
+        )
+    }
+}
+@ReactMethod
+fun initializeRecordingStorage(
+    promise: Promise,
+) {
+    try {
+        recordingStorage.initializeStorage()
+
+        promise.resolve(true)
+    } catch (error: Exception) {
+        promise.reject(
+            "RECORDING_STORAGE_INIT_ERROR",
+            error.message,
+            error,
+        )
+    }
+}
 
     companion object {
 
@@ -264,16 +348,19 @@ class CallRecordingModule(
                     )
                 }
 
+               item.putString(
+                 "capturePath",
+                metadata.capturePath,
+                )
                 item.putString(
-                    "capturePath",
-                    metadata.capturePath,
+                "storageScope",
+                metadata.storageScope,
                 )
 
                 item.putString(
-                    "status",
-                    "pending",
+                "status",
+                "pending",
                 )
-
                 result.pushMap(
                     item,
                 )

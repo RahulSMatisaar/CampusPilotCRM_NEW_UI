@@ -42,7 +42,7 @@ const [apiError, setApiError] =
 
     const response =
  await forgotPasswordApi({
-  username: data.email,
+  Username: data.email,
 });
 
     console.log(

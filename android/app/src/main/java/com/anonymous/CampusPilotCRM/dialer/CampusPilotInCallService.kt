@@ -2,6 +2,7 @@ package com.anonymous.CampusPilotCRM.dialer
 
 import android.telecom.Call
 import android.telecom.InCallService
+import android.util.Log
 import com.anonymous.CampusPilotCRM.recording.RecordingController
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
@@ -13,6 +14,11 @@ import java.util.Locale
 import java.util.TimeZone
 
 class CampusPilotInCallService : InCallService() {
+
+    companion object {
+        private const val TAG =
+            "CampusPilotInCallService"
+    }
 
     private var activeCall: Call? = null
 
@@ -27,6 +33,12 @@ class CampusPilotInCallService : InCallService() {
                 call: Call,
                 state: Int,
             ) {
+
+                Log.i(
+                    TAG,
+                    "onStateChanged state=$state",
+                )
+
                 handleCallState(
                     call,
                     state,
@@ -37,6 +49,11 @@ class CampusPilotInCallService : InCallService() {
     override fun onCreate() {
         super.onCreate()
 
+        Log.i(
+            TAG,
+            "InCallService onCreate",
+        )
+
         RecordingController.initialize(
             applicationContext,
         )
@@ -45,6 +62,11 @@ class CampusPilotInCallService : InCallService() {
     override fun onCallAdded(
         call: Call,
     ) {
+
+        Log.i(
+            TAG,
+            "onCallAdded state=${call.state}",
+        )
 
         activeCall = call
 
@@ -61,11 +83,28 @@ class CampusPilotInCallService : InCallService() {
             call,
             call.state,
         )
+
+        /*
+         * Important:
+         *
+         * If the callback is registered after the call
+         * is already ACTIVE, we must process the current
+         * state immediately.
+         */
+        handleCallState(
+            call,
+            call.state,
+        )
     }
 
     override fun onCallRemoved(
         call: Call,
     ) {
+
+        Log.i(
+            TAG,
+            "onCallRemoved",
+        )
 
         handleCallState(
             call,
@@ -94,9 +133,19 @@ class CampusPilotInCallService : InCallService() {
         state: Int,
     ) {
 
+        Log.i(
+            TAG,
+            "handleCallState state=$state",
+        )
+
         when (state) {
 
             Call.STATE_ACTIVE -> {
+
+                Log.i(
+                    TAG,
+                    "CALL ACTIVE",
+                )
 
                 if (!recordingStartedForCall) {
 
@@ -116,6 +165,11 @@ class CampusPilotInCallService : InCallService() {
                             "outgoing"
                         }
 
+                    Log.i(
+                        TAG,
+                        "Starting recording phone=$phone type=$callType",
+                    )
+
                     val started =
                         RecordingController.startRecording(
                             context =
@@ -125,12 +179,31 @@ class CampusPilotInCallService : InCallService() {
                                 callType,
                         )
 
+                    Log.i(
+                        TAG,
+                        "RecordingController.startRecording result=$started",
+                    )
+
+                    Log.i(
+                        TAG,
+                        "capturePath=" +
+                            RecordingController
+                                .currentCapturePath(),
+                    )
+
                     recordingStartedForCall =
                         started
                 }
             }
 
             Call.STATE_DISCONNECTED -> {
+
+                Log.i(
+                    TAG,
+                    "CALL DISCONNECTED recordingStarted=$recordingStartedForCall " +
+                        "controllerRecording=" +
+                        RecordingController.isRecording(),
+                )
 
                 if (
                     recordingStartedForCall ||
@@ -143,6 +216,11 @@ class CampusPilotInCallService : InCallService() {
 
                     recordingStartedForCall =
                         false
+
+                    Log.i(
+                        TAG,
+                        "Recording stop requested",
+                    )
                 }
             }
         }

@@ -16,9 +16,19 @@ export const loginApi = (
   );
 };
 
+export const logoutApi = (
+  refreshToken: string,
+) => {
+  return baseApi.post(
+    API_ENDPOINTS.AUTH.LOGOUT,
+    {
+      RefreshToken: refreshToken,
+    },
+  );
+};
 export const forgotPasswordApi = (
   data: {
-    username: string;
+    Username: string;
   },
 ) => {
   return baseApi.post(
@@ -29,7 +39,7 @@ export const forgotPasswordApi = (
 
 export const verifyOtpApi = (
   data: {
-    email: string;
+    Username: string;
     otp: string;
   },
 ) => {
@@ -41,7 +51,7 @@ export const verifyOtpApi = (
 
 export const resetPasswordApi = (
   data: {
-    email: string;
+    Username: string;
     newPassword: string;
     confirmPassword: string;
   },

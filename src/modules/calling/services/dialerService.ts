@@ -1,17 +1,50 @@
-import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
-import { PERMISSIONS, RESULTS, requestMultiple, checkMultiple } from 'react-native-permissions';
+import {
+  NativeEventEmitter,
+  NativeModules,
+  Platform,
+} from 'react-native';
 
-import type { CallInfo } from '../types/calling.types';
+import {
+  PERMISSIONS,
+  RESULTS,
+  requestMultiple,
+  checkMultiple,
+} from 'react-native-permissions';
 
-const { DialerModule } = NativeModules;
+import type {
+  CallInfo,
+} from '../types/calling.types';
 
-type CallStateCallback = (call: CallInfo) => void;
+const {
+  DialerModule,
+} = NativeModules;
+
+type CallStateCallback = (
+  call: CallInfo,
+) => void;
+
+export type PhoneState =
+  | 'ringing'
+  | 'offhook'
+  | 'idle';
+
+export interface PhoneStateEvent {
+  state: PhoneState;
+  phoneNumber?: string;
+}
+
+type PhoneStateCallback = (
+  event: PhoneStateEvent,
+) => void;
 
 function getStoragePermission() {
-  // Android 13+ (API 33+) uses READ_MEDIA_AUDIO; older versions use READ_EXTERNAL_STORAGE
-  if (Platform.OS === 'android' && Platform.Version >= 33) {
+  if (
+    Platform.OS === 'android' &&
+    Platform.Version >= 33
+  ) {
     return PERMISSIONS.ANDROID.READ_MEDIA_AUDIO;
   }
+
   return PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE;
 }
 
@@ -27,12 +60,22 @@ function getDialerPermissions() {
 }
 
 class DialerService {
-  private nativeEventEmitter = DialerModule
-    ? new NativeEventEmitter(DialerModule)
-    : null;
+  private nativeEventEmitter =
+    DialerModule
+      ? new NativeEventEmitter(
+          DialerModule,
+        )
+      : null;
+
+  // ============================================================
+  // EXISTING DIALER METHODS
+  // ============================================================
 
   async isDefaultDialer(): Promise<boolean> {
-    if (!DialerModule) return false;
+    if (!DialerModule) {
+      return false;
+    }
+
     try {
       return await DialerModule.isDefaultDialer();
     } catch {
@@ -41,81 +84,282 @@ class DialerService {
   }
 
   async requestDefaultDialerRole(): Promise<boolean> {
-    if (!DialerModule) return false;
+    if (!DialerModule) {
+      return false;
+    }
+
     return DialerModule.requestDefaultDialerRole();
   }
 
-  async requestCallPermissions(): Promise<Record<string, boolean>> {
-    const permissions = getDialerPermissions();
-    const results = await requestMultiple(permissions);
+  async requestCallPermissions(): Promise<
+    Record<string, boolean>
+  > {
+    const permissions =
+      getDialerPermissions();
 
-    const grants: Record<string, boolean> = {};
-    (Object.keys(results) as Array<keyof typeof results>).forEach((key) => {
-      grants[key as string] = results[key] === RESULTS.GRANTED;
+    const results =
+      await requestMultiple(
+        permissions,
+      );
+
+    const grants: Record<
+      string,
+      boolean
+    > = {};
+
+    (
+      Object.keys(results) as Array<
+        keyof typeof results
+      >
+    ).forEach(key => {
+      grants[key as string] =
+        results[key] === RESULTS.GRANTED;
     });
 
     return grants;
   }
 
-  async getCallPermissionStatus(): Promise<Record<string, boolean>> {
-    const permissions = getDialerPermissions();
-    const results = await checkMultiple(permissions);
+  async getCallPermissionStatus(): Promise<
+    Record<string, boolean>
+  > {
+    const permissions =
+      getDialerPermissions();
 
-    const grants: Record<string, boolean> = {};
-    (Object.keys(results) as Array<keyof typeof results>).forEach((key) => {
-      grants[key as string] = results[key] === RESULTS.GRANTED;
+    const results =
+      await checkMultiple(
+        permissions,
+      );
+
+    const grants: Record<
+      string,
+      boolean
+    > = {};
+
+    (
+      Object.keys(results) as Array<
+        keyof typeof results
+      >
+    ).forEach(key => {
+      grants[key as string] =
+        results[key] === RESULTS.GRANTED;
     });
 
     return grants;
   }
 
-  async getDefaultDialerPackage(): Promise<string | null> {
-    if (!DialerModule) return null;
+  async getDefaultDialerPackage(): Promise<
+    string | null
+  > {
+    if (!DialerModule) {
+      return null;
+    }
+
     try {
-      return await DialerModule.getDefaultDialerPackage();
+      return await DialerModule
+        .getDefaultDialerPackage();
     } catch {
       return null;
     }
   }
 
   async getDefaultDialerName(): Promise<string> {
-    if (!DialerModule) return 'none';
+    if (!DialerModule) {
+      return 'none';
+    }
+
     try {
-      return await DialerModule.getDefaultDialerName();
+      return await DialerModule
+        .getDefaultDialerName();
     } catch {
       return 'none';
     }
   }
 
   async hasNonGoogleDialer(): Promise<boolean> {
-    if (!DialerModule) return false;
+    if (!DialerModule) {
+      return false;
+    }
+
     try {
-      return await DialerModule.hasNonGoogleDialer();
+      return await DialerModule
+        .hasNonGoogleDialer();
     } catch {
       return false;
     }
   }
 
   async canRequestDefaultDialerRole(): Promise<boolean> {
-    if (!DialerModule) return false;
+    if (!DialerModule) {
+      return false;
+    }
+
     try {
-      return await DialerModule.canRequestDefaultDialerRole();
+      return await DialerModule
+        .canRequestDefaultDialerRole();
     } catch {
       return false;
     }
   }
 
-  subscribe(callback: CallStateCallback): () => void {
+  // ============================================================
+  // OPEN ANDROID DIALER
+  // ============================================================
+
+  async openDialer(
+    phoneNumber: string,
+  ): Promise<boolean> {
+    if (!DialerModule) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.openDialer(
+        phoneNumber,
+      );
+    } catch (error) {
+      console.warn(
+        '[DialerService] Failed to open dialer:',
+        error,
+      );
+
+      return false;
+    }
+  }
+    async getRecentAudioRecordings(
+  afterTimeMillis: number,
+): Promise<
+  Array<{
+    id: string;
+    displayName?: string;
+    dateAdded: number;
+    dateModified: number;
+    duration: number;
+    mimeType?: string;
+    size: number;
+    filePath?: string;
+    contentUri?: string;
+  }>
+> {
+  if (!DialerModule) {
+    return [];
+  }
+
+  try {
+    return await DialerModule
+      .getRecentAudioRecordings(
+        afterTimeMillis,
+      );
+  } catch (error) {
+    console.warn(
+      '[DialerService] Failed to get recent audio recordings:',
+      error,
+    );
+
+    return [];
+  }
+}
+
+  // ============================================================
+  // PHONE STATE OBSERVER
+  // ============================================================
+
+  async startPhoneStateObserver(): Promise<boolean> {
+    if (!DialerModule) {
+      return false;
+    }
+
+    try {
+      return await DialerModule
+        .startPhoneStateObserver();
+    } catch (error) {
+      console.warn(
+        '[DialerService] Failed to start phone-state observer:',
+        error,
+      );
+
+      return false;
+    }
+  }
+
+  async stopPhoneStateObserver(): Promise<boolean> {
+    if (!DialerModule) {
+      return false;
+    }
+
+    try {
+      return await DialerModule
+        .stopPhoneStateObserver();
+    } catch (error) {
+      console.warn(
+        '[DialerService] Failed to stop phone-state observer:',
+        error,
+      );
+
+      return false;
+    }
+  }
+
+  async isPhoneStateObserverStarted(): Promise<boolean> {
+    if (!DialerModule) {
+      return false;
+    }
+
+    try {
+      return await DialerModule
+        .isPhoneStateObserverStarted();
+    } catch {
+      return false;
+    }
+  }
+
+  subscribePhoneState(
+    callback: PhoneStateCallback,
+  ): () => void {
     if (!this.nativeEventEmitter) {
       return () => {};
     }
 
-    const subscription = this.nativeEventEmitter.addListener(
-      'dialer-call-state-changed',
-      (event: CallInfo) => {
-        callback(event);
-      },
-    );
+    const subscription =
+      this.nativeEventEmitter.addListener(
+        'phone-state-changed',
+        (
+          event: PhoneStateEvent,
+        ) => {
+          console.log(
+            '[PHONE STATE OBSERVER]',
+            JSON.stringify(event),
+          );
+
+          callback(event);
+        },
+      );
+
+    return () => {
+      subscription.remove();
+    };
+  }
+
+  // ============================================================
+  // LEGACY DIALER CALL EVENT
+  // Kept temporarily so existing code does not break.
+  // ============================================================
+
+  subscribe(
+    callback: CallStateCallback,
+  ): () => void {
+    if (!this.nativeEventEmitter) {
+      return () => {};
+    }
+
+    const subscription =
+      this.nativeEventEmitter.addListener(
+        'dialer-call-state-changed',
+        (
+          event: CallInfo,
+        ) => {
+          callback(event);
+        },
+      );
 
     return () => {
       subscription.remove();
@@ -123,4 +367,5 @@ class DialerService {
   }
 }
 
-export const dialerService = new DialerService();
+export const dialerService =
+  new DialerService();

@@ -48,7 +48,7 @@ const onSubmit = async (
 
     const response =
       await resetPasswordApi({
-        email,
+        Username: email,
         newPassword:
           data.password,
         confirmPassword:

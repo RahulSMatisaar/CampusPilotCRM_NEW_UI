@@ -120,6 +120,10 @@ export type RecordingStatus =
   | 'failed'
   | 'no-audio';
 
+export type RecordingStorageScope =
+  | 'private'
+  | 'public';
+
 export interface RecordingFile {
   id: string;
 
@@ -134,6 +138,8 @@ export interface RecordingFile {
   duration?: number;
 
   capturePath: RecordingCapturePath;
+
+  storageScope: RecordingStorageScope;
 
   status: RecordingStatus;
 }
