@@ -3,7 +3,9 @@ import {
   type PhoneState,
   type PhoneStateEvent,
 } from './dialerService';
-
+import {
+  callSyncService,
+} from './callSyncService';
 type CallDirection =
   | 'incoming'
   | 'outgoing'
@@ -183,28 +185,77 @@ private async handleIdle(): Promise<void> {
    *
    * Recording lifecycle is NOT handled here.
    *
-   * CampusPilotInCallService is responsible
-   * for stopping recording when Android
-   * reports Call.STATE_DISCONNECTED.
+   * For our current OEM-dialer flow, we first
+   * complete the locally tracked call metadata.
+   *
+   * The recording itself will be matched in
+   * the next recording-detection step.
    */
 
   console.log(
     '[PhoneCallService] Call idle',
   );
 
-  const recentRecordings =
-    await dialerService.getRecentAudioRecordings(
-      Date.now() - 5 * 60 * 1000,
+  const activeCall =
+    callSyncService.getActiveOutgoingCall();
+
+  if (activeCall) {
+    const callEndedAt =
+      new Date().toISOString();
+
+    const startedAt =
+      new Date(
+        activeCall.callStartedAt,
+      ).getTime();
+
+    const endedAt =
+      new Date(
+        callEndedAt,
+      ).getTime();
+
+    const durationSeconds =
+      Math.max(
+        0,
+        Math.round(
+          (endedAt - startedAt) /
+            1000,
+        ),
+      );
+
+    callSyncService.completeCall(
+      activeCall.id,
+      callEndedAt,
+      durationSeconds,
     );
 
-  console.log(
-    '[TEST] Recordings after call:',
-    JSON.stringify(
-      recentRecordings,
-      null,
-      2,
-    ),
-  );
+    console.log(
+      '[PhoneCallService] Call metadata completed',
+      {
+        callId:
+          activeCall.id,
+
+        leadId:
+          activeCall.leadId,
+
+        phone:
+          activeCall.phoneNumber,
+
+        callType:
+          activeCall.callType,
+
+        callStartedAt:
+          activeCall.callStartedAt,
+
+        callEndedAt,
+
+        durationSeconds,
+      },
+    );
+  } else {
+    console.log(
+      '[PhoneCallService] No pending outgoing call found',
+    );
+  }
 
   this.resetCallState();
 }

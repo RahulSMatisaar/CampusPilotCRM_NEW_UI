@@ -1,17 +1,21 @@
-import type {
-  CallSyncRecord,
-  CallSyncStatus,
-} from '../types/callSync.types';
-
+import type {CallSyncRecord,CallSyncStatus,} from '../types/callSync.types';
+import {callSyncStorage,} from './callSyncStorage';
 type Listener = (
   records: CallSyncRecord[],
 ) => void;
 
 class CallSyncService {
-  private records = new Map<
-    string,
-    CallSyncRecord
-  >();
+ private records = new Map<
+  string,
+  CallSyncRecord
+>(
+  callSyncStorage
+    .load()
+    .map(record => [
+      record.id,
+      record,
+    ]),
+);
 
   private listeners = new Set<Listener>();
 
@@ -63,11 +67,85 @@ class CallSyncService {
       record.id,
       record,
     );
-
+    callSyncStorage.save(
+  Array.from(
+    this.records.values(),
+  ),
+);
     this.notify();
 
     return record;
   }
+  getActiveOutgoingCall(): CallSyncRecord | null {
+  const records =
+    Array.from(
+      this.records.values(),
+    );
+
+  const active =
+    records
+      .filter(
+        record =>
+        record.callType === 'outgoing' &&
+!record.callEndedAt &&
+(
+  record.status ===
+    'waiting-for-recording' ||
+  record.status ===
+    'pending'
+)
+      )
+      .sort(
+        (a, b) =>
+          b.callStartedAt.localeCompare(
+            a.callStartedAt,
+          ),
+      );
+
+  return active[0] ?? null;
+}
+getPendingCalls(): CallSyncRecord[] {
+  return Array.from(
+    this.records.values(),
+  ).filter(
+    record =>
+      record.status ===
+        'waiting-for-recording',
+  );
+}
+completeCall(
+  id: string,
+  callEndedAt: string,
+  durationSeconds: number,
+): void {
+  const existing =
+    this.records.get(id);
+
+  if (!existing) {
+    return;
+  }
+
+  this.records.set(id, {
+    ...existing,
+
+    callEndedAt,
+
+    durationSeconds,
+
+    status:
+      'waiting-for-recording',
+
+    updatedAt:
+      new Date().toISOString(),
+  });
+  callSyncStorage.save(
+  Array.from(
+    this.records.values(),
+  ),
+);
+
+  this.notify();
+}
 
   updateStatus(
     id: string,
@@ -88,6 +166,11 @@ class CallSyncService {
       updatedAt:
         new Date().toISOString(),
     });
+    callSyncStorage.save(
+  Array.from(
+    this.records.values(),
+  ),
+);
 
     this.notify();
   }

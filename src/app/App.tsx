@@ -8,8 +8,7 @@ import {  store,} from '../store';
 import RootNavigator from '../navigation/RootNavigator';
 import {phoneCallService,} from '../modules/calling/services/phoneCallService';
 import {recordingEngine,} from '../modules/calling/services/recordingEngine';
-import { dialerService,} from '../modules/calling/services/dialerService';
-
+import {  recordingDetector,} from '../modules/calling/services/recordingDetector';
 function PhoneCallMonitor() {
   useEffect(() => {
     const initialize = async () => {
@@ -17,19 +16,7 @@ function PhoneCallMonitor() {
         await recordingEngine.initializeStorage();
 
         await phoneCallService.initialize();
-        const recentRecordings =
-  await dialerService.getRecentAudioRecordings(
-    Date.now() - 10 * 60 * 1000,
-  );
-
-console.log(
-  '[TEST] Recent MediaStore recordings:',
-  JSON.stringify(
-    recentRecordings,
-    null,
-    2,
-  ),
-);
+        await recordingDetector.start();
       } catch (error) {
         console.warn(
           '[App] Failed to initialize recording storage:',
@@ -41,8 +28,10 @@ console.log(
     void initialize();
 
     return () => {
-      void phoneCallService.dispose();
-    };
+  recordingDetector.stop();
+
+  void phoneCallService.dispose();
+};
   }, []);
 
   return null;
