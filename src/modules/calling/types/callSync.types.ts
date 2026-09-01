@@ -6,7 +6,7 @@ export type CallSyncStatus =
   | 'failed';
 
 export interface CallSyncRecord {
-  id: string;
+  id: number;
 
   leadId: string;
 

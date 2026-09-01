@@ -14,7 +14,7 @@ function PhoneCallMonitor() {
     const initialize = async () => {
       try {
         await recordingEngine.initializeStorage();
-
+      
         await phoneCallService.initialize();
         await recordingDetector.start();
       } catch (error) {
@@ -22,6 +22,7 @@ function PhoneCallMonitor() {
           '[App] Failed to initialize recording storage:',
           error,
         );
+        
       }
     };
 

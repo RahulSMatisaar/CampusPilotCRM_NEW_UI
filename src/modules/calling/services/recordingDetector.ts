@@ -29,6 +29,7 @@ class RecordingDetector {
     ReturnType<typeof setInterval> | null =
     null;
 
+  private checking = false;
   private readonly intervalMs = 3000;
 
   async start(): Promise<void> {
@@ -62,121 +63,138 @@ class RecordingDetector {
   }
 
   private async check(): Promise<void> {
-    if (!this.running) {
+    if (!this.running || this.checking) {
       return;
     }
 
-    const pendingCall =
-      this.getPendingCall();
-
-    if (!pendingCall) {
-      return;
-    }
-
-    /*
-     * Search recordings created/modified shortly
-     * after the tracked call started.
-     *
-     * We use a small safety window because the OEM
-     * recorder may finish writing a few seconds after
-     * the phone reaches IDLE.
-     */
-    const startTime =
-      new Date(
-        pendingCall.callStartedAt,
-      ).getTime();
-
-    const searchFrom =
-      Math.max(
-        0,
-        startTime - 30 * 1000,
-      );
+    this.checking = true;
 
     try {
+      const pendingCalls =
+        callSyncService
+          .getPendingCalls()
+          .filter(
+            record =>
+              !!record.callEndedAt,
+          );
+
+      if (!pendingCalls.length) {
+        return;
+      }
+      /*
+       * Find the earliest completed call.
+       * We use it as the starting point for
+       * one MediaStore query.
+       */
+      const earliestCallStart =
+        Math.min(
+          ...pendingCalls.map(
+            call =>
+              new Date(
+                call.callStartedAt,
+              ).getTime(),
+          ),
+        );
+
+      const searchFrom =
+        Math.max(
+          0,
+          earliestCallStart -
+          30 * 1000,
+        );
+
+      /*
+       * Get recordings once for this scan.
+       * Every completed pending call will be
+       * matched independently against this list.
+       */
       const recordings =
         await dialerService
           .getRecentAudioRecordings(
             searchFrom,
           );
-
       if (!recordings.length) {
         return;
       }
+      const matchedRecordingIds =
+        callSyncService.getMatchedRecordingIds();
 
-      const match =
-        this.findMatchingRecording(
-          pendingCall,
-          recordings,
+      let availableRecordings =
+        recordings.filter(
+          recording =>
+            !matchedRecordingIds.has(
+              recording.id,
+            ),
         );
 
-      if (!match) {
-        return;
+      for (
+        const pendingCall
+        of pendingCalls
+      ) {
+        const match =
+          this.findMatchingRecording(
+            pendingCall,
+            availableRecordings,
+          );
+
+        if (!match) {
+          continue;
+        }
+        matchedRecordingIds.add(
+          match.id,
+        );
+        availableRecordings =
+          availableRecordings.filter(
+            recording =>
+              recording.id !== match.id,
+          );
+        callSyncService.updateStatus(
+          pendingCall.id,
+          'pending',
+          {
+            recordingId: match.id,
+
+            recordingPath:
+              match.filePath ??
+              match.contentUri,
+          },
+        );
+        console.log(
+          '[RecordingDetector] Recording matched',
+          {
+            callId:
+              pendingCall.id,
+
+            leadId:
+              pendingCall.leadId,
+
+            recordingId:
+              match.id,
+
+            filePath:
+              match.filePath,
+
+            displayName:
+              match.displayName,
+
+            duration:
+              match.duration,
+          },
+        );
+
+
       }
-
-      console.log(
-        '[RecordingDetector] Recording matched',
-        {
-          callId:
-            pendingCall.id,
-          leadId:
-            pendingCall.leadId,
-          recordingId:
-            match.id,
-          filePath:
-            match.filePath,
-          displayName:
-            match.displayName,
-          duration:
-            match.duration,
-        },
-      );
-
-      callSyncService.updateStatus(
-        pendingCall.id,
-        'pending',
-        {
-          recordingId:
-            match.id,
-
-          recordingPath:
-            match.filePath ??
-            match.contentUri,
-
-          updatedAt:
-            new Date().toISOString(),
-        },
-      );
 
     } catch (error) {
       console.warn(
         '[RecordingDetector] Failed to check recordings:',
         error,
       );
+    } finally {
+      this.checking = false;
     }
   }
 
- private getPendingCall():
-  CallSyncRecord | null {
-  const records =
-    callSyncService.getPendingCalls();
-
-  const pending =
-    records
-      .filter(
-        record =>
-          record.status ===
-            'waiting-for-recording' &&
-          !!record.callEndedAt,
-      )
-      .sort(
-        (a, b) =>
-          b.callStartedAt.localeCompare(
-            a.callStartedAt,
-          ),
-      );
-
-  return pending[0] ?? null;
-}
   private findMatchingRecording(
     call: CallSyncRecord,
     recordings: MediaStoreRecording[],
@@ -189,8 +207,8 @@ class RecordingDetector {
     const callEnd =
       call.callEndedAt
         ? new Date(
-            call.callEndedAt,
-          ).getTime()
+          call.callEndedAt,
+        ).getTime()
         : Date.now();
 
     const expectedDuration =
@@ -204,6 +222,9 @@ class RecordingDetector {
     const candidates =
       recordings.filter(
         recording => {
+          /*
+           * Accept audio files only.
+           */
           if (
             recording.mimeType &&
             !recording.mimeType
@@ -231,6 +252,10 @@ class RecordingDetector {
               addedAt,
             );
 
+          /*
+           * Recording must not be too old
+           * relative to the call start.
+           */
           if (
             recordingTime <
             callStart - 60 * 1000
@@ -238,6 +263,10 @@ class RecordingDetector {
             return false;
           }
 
+          /*
+           * Allow the OEM recorder some time
+           * after the call ends to finish writing.
+           */
           if (
             recordingTime >
             callEnd + 5 * 60 * 1000
@@ -254,9 +283,12 @@ class RecordingDetector {
     }
 
     /*
-     * First try phone-number matching because your
-     * current OEM recorder puts the number in the
-     * filename.
+     * First choice:
+     * phone number contained in the recording filename.
+     *
+     * Your tested OEM recorder generates names like:
+     *
+     * Suryawanshi Rahul D(9623620618)_20260831152932.mp3
      */
     if (normalizedPhone) {
       const phoneMatch =
@@ -275,7 +307,12 @@ class RecordingDetector {
     }
 
     /*
-     * Second choice: duration similarity.
+     * Second choice:
+     * duration similarity.
+     *
+     * This remains a fallback because the OEM
+     * recording duration may differ from the
+     * phone-state duration.
      */
     if (expectedDuration > 0) {
       const durationMatch =
@@ -286,8 +323,8 @@ class RecordingDetector {
               difference:
                 Math.abs(
                   recording.duration /
-                    1000 -
-                    expectedDuration,
+                  1000 -
+                  expectedDuration,
                 ),
             }),
           )
@@ -306,7 +343,8 @@ class RecordingDetector {
     }
 
     /*
-     * Final fallback: newest candidate.
+     * Final fallback:
+     * use the newest candidate.
      */
     return (
       candidates.sort(

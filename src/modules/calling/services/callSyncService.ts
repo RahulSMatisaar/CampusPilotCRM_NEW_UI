@@ -6,7 +6,7 @@ type Listener = (
 
 class CallSyncService {
  private records = new Map<
-  string,
+  number,
   CallSyncRecord
 >(
   callSyncStorage
@@ -44,7 +44,7 @@ class CallSyncService {
   }
 
   createPendingCall(params: {
-    id: string;
+    id: number;
     leadId: string;
     phoneNumber: string;
     callType: 'incoming' | 'outgoing';
@@ -113,8 +113,27 @@ getPendingCalls(): CallSyncRecord[] {
         'waiting-for-recording',
   );
 }
+getMatchedRecordingIds(): Set<string> {
+  return new Set(
+    Array.from(
+      this.records.values(),
+    )
+      .map(record => record.recordingId)
+      .filter(
+        (id): id is string =>
+          !!id,
+      ),
+  );
+}
+clearAll(): void {
+  this.records.clear();
+
+  callSyncStorage.clear();
+
+  this.notify();
+}
 completeCall(
-  id: string,
+  id: number,
   callEndedAt: string,
   durationSeconds: number,
 ): void {
@@ -148,7 +167,7 @@ completeCall(
 }
 
   updateStatus(
-    id: string,
+    id: number,
     status: CallSyncStatus,
     updates?: Partial<CallSyncRecord>,
   ): void {

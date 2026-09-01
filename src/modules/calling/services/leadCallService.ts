@@ -24,8 +24,11 @@ class LeadCallService {
       );
     }
 
-    const callId =
-      `${lead.id}-${Date.now()}`;
+  const callId =
+  Date.now() * 1000 +
+  Math.floor(
+    Math.random() * 1000,
+  );
 
     const callStartedAt =
       new Date().toISOString();
