@@ -1,0 +1,204 @@
+import {
+  store,
+} from '../store';
+
+import baseApi from './baseApi';
+import { ENV } from '../../config/env';
+import {
+  Directory,
+  File,
+  Paths,
+} from 'expo-file-system';
+export interface CreateCallDetailsParams {
+  callId: number;
+  leadId: string;
+  callType: 'incoming' | 'outgoing';
+  callStatus: string;
+  callStartedAt: string;
+  callEndedAt?: string;
+  durationSeconds?: number;
+  provider?: string;
+  failureReason?: string;
+  metadata?: string;
+  recording?: {
+    uri: string;
+    name: string;
+    type: string;
+  };
+}
+
+export const createCallDetails =
+  async (
+    params: CreateCallDetailsParams,
+  ) => {
+         const formData =
+      new FormData();
+
+    formData.append(
+      'CallId',
+      String(params.callId),
+    );
+
+    formData.append(
+      'LeadId',
+      params.leadId,
+    );
+
+    formData.append(
+      'CallType',
+      params.callType,
+    );
+
+    formData.append(
+      'CallStatus',
+      params.callStatus,
+    );
+
+    formData.append(
+      'callStartedAt',
+      params.callStartedAt,
+    );
+
+    if (params.callEndedAt) {
+      formData.append(
+        'callEndedAt',
+        params.callEndedAt,
+      );
+    }
+
+    if (
+      params.durationSeconds !==
+      undefined
+    ) {
+      formData.append(
+        'durationSeconds',
+        String(
+          params.durationSeconds,
+        ),
+      );
+    }
+
+    if (params.provider) {
+      formData.append(
+        'Provider',
+        params.provider,
+      );
+    }
+
+    if (params.failureReason) {
+      formData.append(
+        'FailureReason',
+        params.failureReason,
+      );
+    }
+
+    if (params.metadata) {
+      formData.append(
+        'Metadata',
+        params.metadata,
+      );
+    }
+
+    if (params.recording) {
+      formData.append(
+        'Recording',
+        {
+         uri:
+  params.recording.uri.startsWith(
+    'file://',
+  ) ||
+  params.recording.uri.startsWith(
+    'content://',
+  )
+    ? params.recording.uri
+    : `file://${params.recording.uri}`,
+          name: params.recording.name,
+          type: params.recording.type,
+        } as any,
+      );
+    }
+
+    const token =
+      store.getState().auth.accessToken;
+
+    return baseApi.post(
+      '/CallDetails/Create',
+      formData,
+      {
+        headers: {
+          Authorization:
+            `Bearer ${token}`,
+          'Content-Type':
+            'multipart/form-data',
+        },
+      },
+    );
+  };
+ export const getRecordingsByLeadId = async (leadId: string) => {
+  return baseApi.get('/CallDetails/GetRecordingsByLeadId', {
+    params: { leadId },
+  });
+};
+export const downloadRecordingToCache = async (
+  callId: number,
+  fileName: string,
+): Promise<string> => {
+  const cacheDirectory = new Directory(
+    Paths.cache,
+    'call-recordings',
+  );
+
+  cacheDirectory.create({
+    idempotent: true,
+    intermediates: true,
+  });
+
+  const cachedFile = new File(
+    cacheDirectory,
+    fileName,
+  );
+
+  if (cachedFile.exists) {
+  console.log(
+    '[CallRecordings] Deleting old cached file =>',
+    cachedFile.uri,
+  );
+
+  cachedFile.delete();
+}
+
+  const token =
+    store.getState().auth.accessToken;
+
+  if (!token) {
+    throw new Error(
+      'Authentication token is missing.',
+    );
+  }
+
+  const url =
+    `${ENV.LEAD_API_URL}/CallDetails/DownloadRecording?callId=${callId}`;
+
+  console.log(
+    '[CallRecordings] Downloading =>',
+    url,
+  );
+
+  const downloadedFile =
+    await File.downloadFileAsync(
+      url,
+      cachedFile,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+  console.log(
+    '[CallRecordings] Downloaded =>',
+    downloadedFile.uri,
+  );
+
+  return downloadedFile.uri;
+};

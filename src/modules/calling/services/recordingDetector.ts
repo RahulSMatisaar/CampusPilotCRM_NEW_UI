@@ -148,17 +148,25 @@ class RecordingDetector {
             recording =>
               recording.id !== match.id,
           );
-        callSyncService.updateStatus(
-          pendingCall.id,
-          'pending',
-          {
-            recordingId: match.id,
+       callSyncService.updateStatus(
+  pendingCall.id,
+  'pending',
+  {
+    recordingId: match.id,
 
-            recordingPath:
-              match.filePath ??
-              match.contentUri,
-          },
-        );
+    recordingPath:
+      match.filePath ??
+      match.contentUri,
+
+    recordingDurationSeconds:
+      Math.round(
+        match.duration / 1000,
+      ),
+  },
+);
+        void callSyncService.syncRecord(
+  pendingCall.id,
+);
         console.log(
           '[RecordingDetector] Recording matched',
           {

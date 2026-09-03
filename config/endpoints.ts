@@ -27,4 +27,14 @@ RESET_PASSWORD:
     DELETE: `${ENV.LEAD_API_URL}/Leads/DeleteLead`,
     GET_TIMELINE: `${ENV.LEAD_API_URL}/Leads/GetTimeline/GetTimeline`,
   },
+  CALL_DETAILS: {
+  CREATE:
+    `${ENV.LEAD_API_URL}/CallDetails/Create`,
+
+  GET_RECORDINGS_BY_LEAD_ID:
+    `${ENV.LEAD_API_URL}/CallDetails/GetRecordingsByLeadId`,
+
+  DOWNLOAD_RECORDING:
+    `${ENV.LEAD_API_URL}/CallDetails/DownloadRecording`,
+},
 };

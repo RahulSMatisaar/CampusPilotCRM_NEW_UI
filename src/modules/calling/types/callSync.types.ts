@@ -19,6 +19,7 @@ export interface CallSyncRecord {
   callEndedAt?: string;
 
   durationSeconds?: number;
+  recordingDurationSeconds?: number;
 
   recordingPath?: string;
 

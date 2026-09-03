@@ -21,16 +21,17 @@
     "web": {
       "favicon": "./assets/appicon.png"
     },
-   "plugins": [
-  "expo-secure-store",
-  "@react-native-community/datetimepicker",
-  [
-    "@config-plugins/react-native-webrtc",
-    {
-      "cameraPermission": false,
-      "microphonePermission": "CampusPilot CRM requires microphone access for VoIP calls."
-    }
-  ]
-]
+    "plugins": [
+      "expo-secure-store",
+      "@react-native-community/datetimepicker",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": false,
+          "microphonePermission": "CampusPilot CRM requires microphone access for VoIP calls."
+        }
+      ],
+      "expo-audio"
+    ]
   }
 }

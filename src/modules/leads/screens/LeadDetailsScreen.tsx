@@ -1,12 +1,9 @@
 
 import React, { useEffect, useState } from 'react';
 import {ScrollView,View,Text,StyleSheet,TouchableOpacity,ActivityIndicator,} from 'react-native';
-import {
-  useRoute,
-  useNavigation,
-} from '@react-navigation/native';
+import { useRoute,useNavigation,} from '@react-navigation/native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-
+import CallRecordings from '../components/CallRecordings';
 import LeadSummaryCard from '../components/LeadSummaryCard';
 import LeadActionBar from '../components/LeadActionBar';
 import ActivityTimeline from '../components/ActivityTimeline';
@@ -18,12 +15,13 @@ export default function LeadDetailsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
 
+  
   const [lead, setLead] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const [activeTab, setActiveTab] = useState<
-    'details' | 'timeline'
-  >('details');
+  'details' | 'timeline' | 'recordings'
+>('details');
 
   useEffect(() => {
     loadLead();
@@ -124,6 +122,7 @@ export default function LeadDetailsScreen() {
             color="#FF8A3D"
           />
         </TouchableOpacity>
+        
       </View>
 
       {/* Lead Summary */}
@@ -177,16 +176,41 @@ export default function LeadDetailsScreen() {
             Activity Timeline
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+  style={[
+    styles.tab,
+    activeTab === 'recordings' &&
+      styles.activeTab,
+  ]}
+  onPress={() =>
+    setActiveTab('recordings')
+  }
+  activeOpacity={0.7}
+>
+  <Text
+    style={[
+      styles.tabText,
+      activeTab === 'recordings' &&
+        styles.activeTabText,
+    ]}
+  >
+    Call Recordings
+  </Text>
+</TouchableOpacity>
       </View>
 
       {/* Tab Content */}
       {activeTab === 'details' ? (
-        <LeadDetails lead={lead} />
-      ) : (
-        <ActivityTimeline
-          leadId={lead.id}
-        />
-      )}
+  <LeadDetails lead={lead} />
+) : activeTab === 'timeline' ? (
+  <ActivityTimeline
+    leadId={lead.id}
+  />
+) : (
+  <CallRecordings
+  leadId={lead.id}
+/>
+)}
     </ScrollView>
   );
 }
@@ -280,4 +304,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
   },
+  
 });

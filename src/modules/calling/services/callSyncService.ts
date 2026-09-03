@@ -1,5 +1,8 @@
 import type {CallSyncRecord,CallSyncStatus,} from '../types/callSync.types';
 import {callSyncStorage,} from './callSyncStorage';
+import {
+  createCallDetails,
+} from '../../../api/callDetailsApi';
 type Listener = (
   records: CallSyncRecord[],
 ) => void;
@@ -125,13 +128,7 @@ getMatchedRecordingIds(): Set<string> {
       ),
   );
 }
-clearAll(): void {
-  this.records.clear();
 
-  callSyncStorage.clear();
-
-  this.notify();
-}
 completeCall(
   id: number,
   callEndedAt: string,
@@ -193,6 +190,115 @@ completeCall(
 
     this.notify();
   }
+  async syncRecord(
+  id: number,
+): Promise<void> {
+  const existing =
+    this.records.get(id);
+
+  if (!existing) {
+    return;
+  }
+
+  if (!existing.recordingPath) {
+    console.warn(
+      '[CallSyncService] Cannot sync: recording path is missing.',
+      {
+        callId: id,
+      },
+    );
+
+    return;
+  }
+
+  this.updateStatus(
+    id,
+    'uploading',
+  );
+
+  try {
+    await createCallDetails({
+      callId:
+        existing.id,
+
+      leadId:
+        existing.leadId,
+
+      callType:
+        existing.callType,
+
+      callStatus:
+        'ended',
+
+      callStartedAt:
+        existing.callStartedAt,
+
+      callEndedAt:
+        existing.callEndedAt,
+
+     durationSeconds:
+  existing.recordingDurationSeconds ??
+  existing.durationSeconds,
+
+      provider:
+        'native-dialer',
+
+      recording: {
+        uri:
+          existing.recordingPath,
+
+        name:
+          existing.recordingPath
+            .split('/')
+            .pop() ??
+          `call-${existing.id}.mp3`,
+
+        type:
+          'audio/mpeg',
+      },
+    });
+
+    this.updateStatus(
+      id,
+      'synced',
+    );
+
+    console.log(
+      '[CallSyncService] Call synced successfully',
+      {
+        callId:
+          existing.id,
+
+        leadId:
+          existing.leadId,
+      },
+    );
+  } catch (error) {
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : 'Failed to sync call recording.';
+
+    this.updateStatus(
+      id,
+      'failed',
+      {
+        errorMessage,
+      },
+    );
+
+    console.warn(
+      '[CallSyncService] Failed to sync call',
+      {
+        callId:
+          existing.id,
+
+        error:
+          errorMessage,
+      },
+    );
+  }
+}
 
   getByLeadId(
     leadId: string,
