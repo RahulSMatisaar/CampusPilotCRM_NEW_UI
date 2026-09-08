@@ -240,7 +240,7 @@ class CallSyncService {
           hasCallEndedAt:
             !!record.callEndedAt,
           status:
-            'no-call',
+            'not-connected',
         },
       );
     }
