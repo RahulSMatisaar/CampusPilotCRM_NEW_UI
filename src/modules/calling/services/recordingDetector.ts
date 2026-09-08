@@ -68,6 +68,7 @@ class RecordingDetector {
     }
 
     this.checking = true;
+     callSyncService.expireWaitingCalls();
 
     try {
       const pendingCalls =
@@ -350,19 +351,8 @@ class RecordingDetector {
       }
     }
 
-    /*
-     * Final fallback:
-     * use the newest candidate.
-     */
-    return (
-      candidates.sort(
-        (a, b) =>
-          b.dateModified -
-          a.dateModified,
-      )[0] ?? null
-    );
+    return null;
   }
-
   private normalizePhone(
     value?: string,
   ): string {

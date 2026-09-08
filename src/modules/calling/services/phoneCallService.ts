@@ -196,10 +196,10 @@ private async handleIdle(): Promise<void> {
     '[PhoneCallService] Call idle',
   );
 
-  const activeCall =
-    callSyncService.getActiveOutgoingCall();
+ const activeCall =
+  callSyncService.getActiveOutgoingCall();
 
-  if (activeCall) {
+if (activeCall && this.activeCall) {
     const callEndedAt =
       new Date().toISOString();
 

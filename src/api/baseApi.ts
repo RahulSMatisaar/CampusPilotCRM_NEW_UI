@@ -13,7 +13,7 @@ baseURL: ENV.LEAD_API_URL,
 baseApi.interceptors.request.use((config) => {
   const token = store.getState().auth.accessToken;
 
-  console.log('TOKEN =>', token);
+  // console.log('TOKEN =>', token);
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;

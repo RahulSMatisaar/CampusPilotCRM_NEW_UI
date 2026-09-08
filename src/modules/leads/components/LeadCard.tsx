@@ -37,28 +37,38 @@ export default function LeadCard({
   lead,
   onPress,
 }: Props) {
-  const [
-    callSync,
-    setCallSync,
-  ] =
-    useState<CallSyncRecord | null>(
-      null,
-    );
 
+ const [callSync, setCallSync] =
+    useState<CallSyncRecord | null>(null);
+
+const [remainingSeconds, setRemainingSeconds] =
+    useState<number | null>(null);
   useEffect(() => {
     if (!lead) {
-      setCallSync(null);
-      return;
-    }
+  setCallSync(null);
+  setRemainingSeconds(null);
+  return;
+}
 
-    const updateCallSync =
-      () => {
-        setCallSync(
-          callSyncService.getByLeadId(
-            lead.id,
+   const updateCallSync = () => {
+    const record =
+      callSyncService.getByLeadId(
+        lead.id,
+      );
+
+    setCallSync(record);
+
+    if (record) {
+      setRemainingSeconds(
+        callSyncService
+          .getRecordingWaitRemainingSeconds(
+            record.id,
           ),
-        );
-      };
+      );
+    } else {
+      setRemainingSeconds(null);
+    }
+  };
 
     updateCallSync();
 
@@ -66,8 +76,36 @@ export default function LeadCard({
       callSyncService.subscribe(
         updateCallSync,
       );
+     const countdownTimer = setInterval(() => {
+    if (!lead?.id) {
+      return;
+    }
 
-    return unsubscribe;
+    const record =
+      callSyncService.getByLeadId(
+        lead.id,
+      );
+
+    if (
+      record?.status ===
+      'waiting-for-recording'
+    ) {
+      setRemainingSeconds(
+        callSyncService
+          .getRecordingWaitRemainingSeconds(
+            record.id,
+          ),
+      );
+    } else {
+      setRemainingSeconds(null);
+    }
+  }, 1000);
+
+   return () => {
+  unsubscribe();
+  clearInterval(countdownTimer);
+};
+
   }, [lead?.id]);
 
   if (!lead) {
@@ -80,8 +118,13 @@ export default function LeadCard({
     }
 
     switch (callSync.status) {
-      case 'waiting-for-recording':
-        return '🎙 Waiting for recording...';
+    case 'waiting-for-recording':
+  return `🎙 Waiting for recording... ${
+    remainingSeconds ?? 0
+  }s`;
+
+  case 'not-connected':
+  return '📞 Call not connected';
 
       case 'pending':
         return '🎙 Recording stored • Pending sync';
@@ -141,15 +184,12 @@ export default function LeadCard({
             </Text>
           </View>
 
-          <Text style={styles.createdOn}>
-            Lead Code: {lead.leadCode}
-          </Text>
         </View>
       </View>
 
       <View style={styles.actions}>
         {/* CALL */}
-        {/* CALL */}
+    
 <TouchableOpacity
   style={styles.actionButton}
   onPress={() => {
@@ -175,7 +215,7 @@ export default function LeadCard({
         </TouchableOpacity>
 
         {/* WHATSAPP */}
-        {/* WHATSAPP */}
+    
 <TouchableOpacity
   style={styles.actionButton}
   onPress={() =>

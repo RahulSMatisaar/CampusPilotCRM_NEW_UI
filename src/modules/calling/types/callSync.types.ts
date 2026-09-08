@@ -3,7 +3,8 @@ export type CallSyncStatus =
   | 'pending'
   | 'uploading'
   | 'synced'
-  | 'failed';
+  | 'failed'
+  | 'not-connected';
 
 export interface CallSyncRecord {
   id: number;
