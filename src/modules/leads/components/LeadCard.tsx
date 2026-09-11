@@ -6,17 +6,18 @@ import React, {
 import {
   leadCallService,
 } from '../../calling/services/leadCallService';
+
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Linking,
- 
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
+
+import { useNavigation } from '@react-navigation/native';
 
 import { Lead } from '../types/lead.types';
 
@@ -37,38 +38,40 @@ export default function LeadCard({
   lead,
   onPress,
 }: Props) {
+  const navigation = useNavigation<any>();
 
- const [callSync, setCallSync] =
+  const [callSync, setCallSync] =
     useState<CallSyncRecord | null>(null);
 
-const [remainingSeconds, setRemainingSeconds] =
+  const [remainingSeconds, setRemainingSeconds] =
     useState<number | null>(null);
+
   useEffect(() => {
     if (!lead) {
-  setCallSync(null);
-  setRemainingSeconds(null);
-  return;
-}
-
-   const updateCallSync = () => {
-    const record =
-      callSyncService.getByLeadId(
-        lead.id,
-      );
-
-    setCallSync(record);
-
-    if (record) {
-      setRemainingSeconds(
-        callSyncService
-          .getRecordingWaitRemainingSeconds(
-            record.id,
-          ),
-      );
-    } else {
+      setCallSync(null);
       setRemainingSeconds(null);
+      return;
     }
-  };
+
+    const updateCallSync = () => {
+      const record =
+        callSyncService.getByLeadId(
+          lead.id,
+        );
+
+      setCallSync(record);
+
+      if (record) {
+        setRemainingSeconds(
+          callSyncService
+            .getRecordingWaitRemainingSeconds(
+              record.id,
+            ),
+        );
+      } else {
+        setRemainingSeconds(null);
+      }
+    };
 
     updateCallSync();
 
@@ -76,36 +79,36 @@ const [remainingSeconds, setRemainingSeconds] =
       callSyncService.subscribe(
         updateCallSync,
       );
-     const countdownTimer = setInterval(() => {
-    if (!lead?.id) {
-      return;
-    }
 
-    const record =
-      callSyncService.getByLeadId(
-        lead.id,
-      );
+    const countdownTimer = setInterval(() => {
+      if (!lead?.id) {
+        return;
+      }
 
-    if (
-      record?.status ===
-      'waiting-for-recording'
-    ) {
-      setRemainingSeconds(
-        callSyncService
-          .getRecordingWaitRemainingSeconds(
-            record.id,
-          ),
-      );
-    } else {
-      setRemainingSeconds(null);
-    }
-  }, 1000);
+      const record =
+        callSyncService.getByLeadId(
+          lead.id,
+        );
 
-   return () => {
-  unsubscribe();
-  clearInterval(countdownTimer);
-};
+      if (
+        record?.status ===
+        'waiting-for-recording'
+      ) {
+        setRemainingSeconds(
+          callSyncService
+            .getRecordingWaitRemainingSeconds(
+              record.id,
+            ),
+        );
+      } else {
+        setRemainingSeconds(null);
+      }
+    }, 1000);
 
+    return () => {
+      unsubscribe();
+      clearInterval(countdownTimer);
+    };
   }, [lead?.id]);
 
   if (!lead) {
@@ -118,13 +121,13 @@ const [remainingSeconds, setRemainingSeconds] =
     }
 
     switch (callSync.status) {
-    case 'waiting-for-recording':
-  return `🎙 Waiting for recording... ${
-    remainingSeconds ?? 0
-  }s`;
+      case 'waiting-for-recording':
+        return `🎙 Waiting for recording... ${
+          remainingSeconds ?? 0
+        }s`;
 
-  case 'not-connected':
-  return '📞 Call not connected';
+      case 'not-connected':
+        return '📞 Call not connected';
 
       case 'pending':
         return '🎙 Recording stored • Pending sync';
@@ -183,26 +186,25 @@ const [remainingSeconds, setRemainingSeconds] =
               {lead.status}
             </Text>
           </View>
-
         </View>
       </View>
 
       <View style={styles.actions}>
+
         {/* CALL */}
-    
-<TouchableOpacity
-  style={styles.actionButton}
-  onPress={() => {
-    void leadCallService
-      .startCall(lead)
-      .catch(error => {
-        console.warn(
-          '[LeadCard] Failed to start call:',
-          error,
-        );
-      });
-  }}
->
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={() => {
+            void leadCallService
+              .startCall(lead)
+              .catch(error => {
+                console.warn(
+                  '[LeadCard] Failed to start call:',
+                  error,
+                );
+              });
+          }}
+        >
           <MaterialIcons
             name="call"
             size={18}
@@ -215,15 +217,17 @@ const [remainingSeconds, setRemainingSeconds] =
         </TouchableOpacity>
 
         {/* WHATSAPP */}
-    
-<TouchableOpacity
-  style={styles.actionButton}
-  onPress={() =>
-    Linking.openURL(
-      `https://wa.me/91${lead.studentMobile}`,
-    )
-  }
->
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={() =>
+            navigation.navigate(
+              'WhatsAppSend',
+              {
+                leadId: lead.id,
+              },
+            )
+          }
+        >
           <FontAwesome
             name="whatsapp"
             size={18}
