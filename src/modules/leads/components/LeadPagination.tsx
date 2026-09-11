@@ -33,16 +33,19 @@ export default function LeadPagination({
           styles.iconButton,
           !hasPreviousPage && styles.disabledButton,
         ]}
+        activeOpacity={0.7}
       >
         <MaterialIcons
           name="chevron-left"
           size={22}
-          color={hasPreviousPage ? '#FFFFFF' : '#9CA3AF'}
+          color={
+            hasPreviousPage ? '#374151' : '#9CA3AF'
+          }
         />
       </TouchableOpacity>
 
       <Text style={styles.pageText}>
-        {page} / {totalPages || 1}
+        Page {page} of {totalPages || 1}
       </Text>
 
       <TouchableOpacity
@@ -52,11 +55,14 @@ export default function LeadPagination({
           styles.iconButton,
           !hasNextPage && styles.disabledButton,
         ]}
+        activeOpacity={0.7}
       >
         <MaterialIcons
           name="chevron-right"
           size={22}
-          color={hasNextPage ? '#FFFFFF' : '#9CA3AF'}
+          color={
+            hasNextPage ? '#374151' : '#9CA3AF'
+          }
         />
       </TouchableOpacity>
     </View>
@@ -67,29 +73,32 @@ const styles = StyleSheet.create({
   container: {
     marginHorizontal: 16,
     marginVertical: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
 
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
 
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
 
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
 
   iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
 
-    backgroundColor: '#FF8A3D',
+    backgroundColor: '#FFFFFF',
 
     justifyContent: 'center',
     alignItems: 'center',
+
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
 
   disabledButton: {
@@ -97,8 +106,8 @@ const styles = StyleSheet.create({
   },
 
   pageText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1F2937',
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
   },
 });

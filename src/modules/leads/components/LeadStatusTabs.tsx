@@ -1,45 +1,65 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { LeadStatusCount } from '../types/lead.types';
-import { STATUS_ORDER } from '../constants/leadStatusTabs';
 import {
   ScrollView,
   TouchableOpacity,
   Text,
   StyleSheet,
 } from 'react-native';
- 
+
 interface Props {
   statusCounts: LeadStatusCount[];
   totalRecords: number;
   selected: string;
   onSelect: (status: string) => void;
 }
+
+const REQUIRED_STATUSES = [
+  'Hot Leads',
+  'Warm Leads',
+  'Cold Leads',
+  'Closed Leads',
+  'Admitted Leads',
+];
+
+const getStatusCount = (
+  statusCounts: LeadStatusCount[] = [],
+  status: string,
+) => {
+  const item = statusCounts.find(
+    (x) => x.status === status,
+  );
+
+  return item?.count ?? 0;
+};
+
 export default function LeadStatusTabs({
   statusCounts,
   totalRecords,
   selected,
   onSelect,
 }: Props) {
-  
-const tabs = [
-  {
-    status: 'All',
-    count: totalRecords,
-  },
-  ...[...(statusCounts ?? [])].sort(
-    (a, b) =>
-      STATUS_ORDER.indexOf(a.status) -
-      STATUS_ORDER.indexOf(b.status),
-  ),
-];
+  const tabs = [
+    {
+      status: 'All',
+      label: 'All Leads',
+      count: totalRecords,
+    },
+    ...REQUIRED_STATUSES.map((status) => ({
+      status,
+      label: status,
+      count: getStatusCount(statusCounts, status),
+    })),
+  ];
+
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.container}
     >
-{tabs.map((item) => (
-               <TouchableOpacity
+      {tabs.map((item) => (
+        <TouchableOpacity
           key={item.status}
           style={[
             styles.tab,
@@ -51,10 +71,10 @@ const tabs = [
             style={[
               styles.tabText,
               selected === item.status &&
-              styles.activeText,
+                styles.activeText,
             ]}
           >
-            {item.status} ({item.count})
+            {item.label} ({item.count})
           </Text>
         </TouchableOpacity>
       ))}
@@ -88,6 +108,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#374151',
   },
+
   activeText: {
     color: '#FFFFFF',
     fontWeight: '700',
