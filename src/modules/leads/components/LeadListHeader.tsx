@@ -41,13 +41,7 @@ export default function LeadListHeader({
       </View>
 
       <View style={styles.rightSection}>
-        <TouchableOpacity>
-          <MaterialIcons
-            name="ios-share"
-            size={22}
-            color="#1F2937"
-          />
-        </TouchableOpacity>
+       
 
         <TouchableOpacity>
           <MaterialIcons
