@@ -1,5 +1,5 @@
 import React from 'react';
-import { LeadStatusCount } from '../types/lead.types';
+
 import {
   ScrollView,
   TouchableOpacity,
@@ -7,13 +7,25 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import {
+  LeadStatusCount,
+} from '../types/lead.types';
+
 interface Props {
   statusCounts: LeadStatusCount[];
   totalRecords: number;
   selected: string;
-  onSelect: (status: string) => void;
+  onSelect: (
+    status: string,
+  ) => void;
 }
 
+/*
+ * IMPORTANT:
+ * These are your EXISTING CRM statuses.
+ * Do not replace with the sample
+ * New / Contacted / Qualified tabs.
+ */
 const REQUIRED_STATUSES = [
   'Hot Leads',
   'Warm Leads',
@@ -45,72 +57,134 @@ export default function LeadStatusTabs({
       label: 'All Leads',
       count: totalRecords,
     },
-    ...REQUIRED_STATUSES.map((status) => ({
-      status,
-      label: status,
-      count: getStatusCount(statusCounts, status),
-    })),
+
+    ...REQUIRED_STATUSES.map(
+      (status) => ({
+        status,
+        label: status,
+        count: getStatusCount(
+          statusCounts,
+          status,
+        ),
+      }),
+    ),
   ];
 
   return (
     <ScrollView
       horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.container}
+      showsHorizontalScrollIndicator={
+        false
+      }
+      contentContainerStyle={
+        styles.container
+      }
     >
-      {tabs.map((item) => (
-        <TouchableOpacity
-          key={item.status}
-          style={[
-            styles.tab,
-            selected === item.status && styles.activeTab,
-          ]}
-          onPress={() => onSelect(item.status)}
-        >
-          <Text
+      {tabs.map((item) => {
+        const active =
+          selected === item.status;
+
+        return (
+          <TouchableOpacity
+            key={item.status}
+            activeOpacity={0.8}
             style={[
-              styles.tabText,
-              selected === item.status &&
-                styles.activeText,
+              styles.tab,
+              active &&
+                styles.activeTab,
             ]}
+            onPress={() =>
+              onSelect(item.status)
+            }
           >
-            {item.label} ({item.count})
-          </Text>
-        </TouchableOpacity>
-      ))}
+            <Text
+              style={[
+                styles.tabText,
+                active &&
+                  styles.activeText,
+              ]}
+            >
+              {item.label}
+            </Text>
+
+            <Text
+              style={[
+                styles.countText,
+                active &&
+                  styles.activeCountText,
+              ]}
+            >
+              {item.count}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingLeft: 16,
+    paddingRight: 8,
+
+    paddingTop: 2,
+    paddingBottom: 10,
+
+    alignItems: 'center',
   },
 
   tab: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 22,
+    minHeight: 31,
+
+    flexDirection: 'row',
+    alignItems: 'center',
+
+    paddingHorizontal: 11,
+
+    borderRadius: 16,
+
     backgroundColor: '#FFFFFF',
-    marginRight: 10,
+
+    marginRight: 7,
+
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E4E6ED',
   },
 
   activeTab: {
-    backgroundColor: '#FF8A3D',
-    borderColor: '#FF8A3D',
+    backgroundColor: '#596AF0',
+    borderColor: '#596AF0',
   },
 
   tabText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#374151',
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#565C6C',
   },
 
   activeText: {
     color: '#FFFFFF',
+  },
+
+  countText: {
+    fontSize: 8.5,
     fontWeight: '700',
+
+    color: '#777D8D',
+
+    marginLeft: 5,
+
+    backgroundColor: '#F0F1F5',
+
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+
+    borderRadius: 8,
+  },
+
+  activeCountText: {
+    color: '#596AF0',
+    backgroundColor: '#FFFFFF',
   },
 });

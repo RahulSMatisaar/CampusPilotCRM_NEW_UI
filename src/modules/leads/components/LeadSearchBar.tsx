@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
+import React, {
+  useState,
+} from 'react';
+
 import {
   View,
   TextInput,
   StyleSheet,
   TouchableOpacity,
 } from 'react-native';
+
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 interface Props {
@@ -18,44 +22,54 @@ export default function LeadSearchBar({
   onChangeText,
   onSearch,
 }: Props) {
-  const [focused, setFocused] = useState(false);
+  const [focused, setFocused] =
+    useState(false);
 
   return (
     <View
       style={[
         styles.container,
-        focused && styles.containerFocused,
+        focused &&
+          styles.containerFocused,
       ]}
     >
-      {!focused && (
-        <MaterialIcons
-          name="search"
-          size={20}
-          color="#94A3B8"
-          style={styles.leftIcon}
-        />
-      )}
+      <MaterialIcons
+        name="search"
+        size={18}
+        color={
+          focused
+            ? '#596AF0'
+            : '#9095A3'
+        }
+        style={styles.leftIcon}
+      />
 
       <TextInput
-        placeholder="Search Name, Email or Phone"
-        placeholderTextColor="#94A3B8"
+        placeholder="Search name, email or phone"
+        placeholderTextColor="#9A9EAB"
         value={value}
         onChangeText={onChangeText}
         style={styles.input}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() =>
+          setFocused(true)
+        }
+        onBlur={() =>
+          setFocused(false)
+        }
         returnKeyType="search"
         onSubmitEditing={onSearch}
       />
 
-      {focused && (
+      {value.length > 0 && (
         <TouchableOpacity
+          activeOpacity={0.7}
           onPress={onSearch}
+          style={styles.searchButton}
         >
           <MaterialIcons
-            name="search"
-            size={22}
-            color="#FF8A3D"
+            name="arrow-forward"
+            size={16}
+            color="#FFFFFF"
           />
         </TouchableOpacity>
       )}
@@ -67,27 +81,52 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+
     backgroundColor: '#FFFFFF',
+
     marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 12,
-    paddingHorizontal: 14,
-    height: 50,
-    borderRadius: 12,
+    marginTop: 3,
+    marginBottom: 8,
+
+    paddingLeft: 12,
+    paddingRight: 6,
+
+    height: 43,
+
+    borderRadius: 10,
+
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E5E7ED',
   },
 
   containerFocused: {
-    borderColor: '#FF8A3D',
+    borderColor: '#AEB7FF',
   },
 
   leftIcon: {
-    marginRight: 10,
+    marginRight: 7,
   },
 
   input: {
     flex: 1,
-    fontSize: 14,
+
+    height: '100%',
+
+    fontSize: 11,
+    color: '#282D3D',
+
+    paddingVertical: 0,
+  },
+
+  searchButton: {
+    width: 31,
+    height: 31,
+
+    borderRadius: 8,
+
+    backgroundColor: '#596AF0',
+
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

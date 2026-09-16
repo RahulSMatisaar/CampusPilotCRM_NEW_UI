@@ -36,20 +36,24 @@ export default function LeadsScreen({
   const [selectedStatus, setSelectedStatus] =
     useState('All');
 
-  const [leads, setLeads] = useState<Lead[]>([]);
+  const [leads, setLeads] =
+    useState<Lead[]>([]);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] =
+    useState(false);
 
   const [allStatusCounts, setAllStatusCounts] =
     useState<LeadStatusCount[]>([]);
 
-  const [page, setPage] = useState(1);
+  const [page, setPage] =
+    useState(1);
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] =
+    useState('');
 
-  // Keep backend pagination.
-  // 50 leads are loaded per page.
-  const [pageSize] = useState(50);
+  // Keep backend pagination exactly as before.
+  const [pageSize] =
+    useState(50);
 
   const [allTotalRecords, setAllTotalRecords] =
     useState(0);
@@ -87,17 +91,22 @@ export default function LeadsScreen({
       const params = {
         pageNumber: page,
         pageSize,
-        search: search.trim() || undefined,
+        search:
+          search.trim() || undefined,
         status:
           selectedStatus === 'All'
             ? undefined
             : selectedStatus,
       };
 
-      console.log('API Params:', params);
+      console.log(
+        'API Params:',
+        params,
+      );
 
       /*
-       * Get current page of leads.
+       * Existing backend call.
+       * DO NOT CHANGE.
        */
       const response =
         await getAssignedLeads(params);
@@ -113,11 +122,7 @@ export default function LeadsScreen({
       setLeads(leadData);
 
       /*
-       * Get total count / pagination information.
-       *
-       * This is separate from the paginated
-       * lead-list API because the list API
-       * does not return totalRecords/totalPages.
+       * Existing total count call.
        */
       const countResponse =
         await getAssignedLeadsCount({
@@ -137,10 +142,6 @@ export default function LeadsScreen({
           countData?.totalRecords ?? 0,
         );
 
-      /*
-       * Use API totalPages when available.
-       * Otherwise calculate it from totalRecords.
-       */
       const apiTotalPages =
         Number(
           countData?.totalPages ?? 0,
@@ -150,7 +151,8 @@ export default function LeadsScreen({
         Math.max(
           1,
           Math.ceil(
-            currentTotalRecords / pageSize,
+            currentTotalRecords /
+              pageSize,
           ),
         );
 
@@ -159,9 +161,6 @@ export default function LeadsScreen({
           ? apiTotalPages
           : calculatedTotalPages;
 
-      /*
-       * Store pagination state.
-       */
       setTotalPages(
         currentTotalPages,
       );
@@ -171,17 +170,14 @@ export default function LeadsScreen({
       );
 
       setHasNextPage(
-        page < currentTotalPages,
+        page <
+          currentTotalPages,
       );
 
-      /*
-       * Header should show the total number
-       * of assigned leads, not the number
-       * of leads loaded on the current page.
-       *
-       * Keep the All Leads total separately.
-       */
-      if (selectedStatus === 'All') {
+      if (
+        selectedStatus ===
+        'All'
+      ) {
         setAllTotalRecords(
           currentTotalRecords,
         );
@@ -212,190 +208,229 @@ export default function LeadsScreen({
   };
 
   /*
-   * Load status counts once when the screen opens.
-   *
-   * We do not reload this on every search
-   * keystroke because these are the overall
-   * status-card counts.
+   * Existing status-count API.
    */
-  const loadStatusCounts = async () => {
-    try {
-      const response =
-        await getLeadStatusCounts();
+  const loadStatusCounts =
+    async () => {
+      try {
+        const response =
+          await getLeadStatusCounts();
 
-      const counts =
-        response.data?.data ?? [];
+        const counts =
+          response.data?.data ?? [];
 
-      setAllStatusCounts(counts);
-    } catch (error: any) {
-      console.log(
-        'Status Count Error:',
-        error.message,
-      );
+        setAllStatusCounts(
+          counts,
+        );
+      } catch (error: any) {
+        console.log(
+          'Status Count Error:',
+          error.message,
+        );
 
-      console.log(
-        'Status Count Status:',
-        error.response?.status,
-      );
+        console.log(
+          'Status Count Status:',
+          error.response?.status,
+        );
 
-      console.log(
-        'Status Count Data:',
-        error.response?.data,
-      );
-    }
-  };
+        console.log(
+          'Status Count Data:',
+          error.response?.data,
+        );
+      }
+    };
 
   useEffect(() => {
     loadStatusCounts();
   }, []);
 
   /*
-   * Status tab selection.
-   *
-   * Whenever a different status is selected,
-   * start from page 1.
+   * Existing status selection.
    */
-  const handleStatusSelect = (
-    status: string,
-  ) => {
-    if (status === selectedStatus) {
-      return;
-    }
+  const handleStatusSelect =
+    (status: string) => {
+      if (
+        status ===
+        selectedStatus
+      ) {
+        return;
+      }
 
-    setPage(1);
-    setSelectedStatus(status);
-
-    listRef.current?.scrollToOffset({
-      offset: 0,
-      animated: false,
-    });
-  };
-
-  /*
-   * Search.
-   *
-   * Existing LeadSearchBar remains unchanged.
-   * If we are already on page 1, reload using
-   * the current search value.
-   *
-   * If we are on another page, changing to
-   * page 1 triggers loadLeads().
-   */
-  const handleSearch = () => {
-    if (page !== 1) {
       setPage(1);
 
-      listRef.current?.scrollToOffset({
-        offset: 0,
-        animated: false,
-      });
-    } else {
-      loadLeads();
-    }
-  };
+      setSelectedStatus(
+        status,
+      );
+
+      listRef.current?.scrollToOffset(
+        {
+          offset: 0,
+          animated: false,
+        },
+      );
+    };
 
   /*
-   * Go to previous page.
+   * Existing search behavior.
    */
-  const handlePreviousPage = () => {
-    if (!hasPreviousPage) {
-      return;
-    }
+  const handleSearch =
+    () => {
+      if (page !== 1) {
+        setPage(1);
 
-    setPage((currentPage) =>
-      Math.max(
-        1,
-        currentPage - 1,
-      ),
-    );
-
-    listRef.current?.scrollToOffset({
-      offset: 0,
-      animated: false,
-    });
-  };
+        listRef.current?.scrollToOffset(
+          {
+            offset: 0,
+            animated: false,
+          },
+        );
+      } else {
+        loadLeads();
+      }
+    };
 
   /*
-   * Go to next page.
+   * Existing previous page.
    */
-  const handleNextPage = () => {
-    if (!hasNextPage) {
-      return;
-    }
+  const handlePreviousPage =
+    () => {
+      if (
+        !hasPreviousPage
+      ) {
+        return;
+      }
 
-    setPage(
-      (currentPage) =>
-        currentPage + 1,
-    );
+      setPage(
+        (currentPage) =>
+          Math.max(
+            1,
+            currentPage - 1,
+          ),
+      );
 
-    listRef.current?.scrollToOffset({
-      offset: 0,
-      animated: false,
-    });
-  };
+      listRef.current?.scrollToOffset(
+        {
+          offset: 0,
+          animated: false,
+        },
+      );
+    };
+
+  /*
+   * Existing next page.
+   */
+  const handleNextPage =
+    () => {
+      if (
+        !hasNextPage
+      ) {
+        return;
+      }
+
+      setPage(
+        (currentPage) =>
+          currentPage + 1,
+      );
+
+      listRef.current?.scrollToOffset(
+        {
+          offset: 0,
+          animated: false,
+        },
+      );
+    };
 
   return (
-    <View style={styles.container}>
+    <View
+      style={styles.container}
+    >
+      {/* HEADER */}
       <LeadListHeader
         navigation={navigation}
-        totalRecords={allTotalRecords}
+        totalRecords={
+          allTotalRecords
+        }
       />
 
-      <View style={styles.divider} />
+      <View
+        style={styles.headerDivider}
+      />
 
-      <View style={styles.topSection}>
+      {/* SEARCH + STATUS */}
+      <View
+        style={styles.controlsSection}
+      >
         <LeadSearchBar
           value={search}
-          onChangeText={setSearch}
-          onSearch={handleSearch}
+          onChangeText={
+            setSearch
+          }
+          onSearch={
+            handleSearch
+          }
         />
 
         <LeadStatusTabs
-          statusCounts={allStatusCounts}
-          totalRecords={allTotalRecords}
-          selected={selectedStatus}
-          onSelect={handleStatusSelect}
+          statusCounts={
+            allStatusCounts
+          }
+          totalRecords={
+            allTotalRecords
+          }
+          selected={
+            selectedStatus
+          }
+          onSelect={
+            handleStatusSelect
+          }
         />
       </View>
 
+      {/* LEADS */}
       <FlatList
         ref={listRef}
         data={leads}
         refreshing={loading}
-        onRefresh={loadLeads}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
+        onRefresh={
+          loadLeads
+        }
+        keyExtractor={(
+          item,
+        ) => item.id}
+        renderItem={({
+          item,
+        }) => (
           <LeadCard
             lead={item}
             onPress={() =>
               navigation.navigate(
                 'LeadDetails',
                 {
-                  leadId: item.id,
+                  leadId:
+                    item.id,
                 },
               )
             }
           />
         )}
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={
+          false
+        }
         contentContainerStyle={
           styles.listContent
         }
-
-        /*
-         * Pagination is the footer of the list.
-         *
-         * Therefore it appears AFTER all leads
-         * on the current page instead of at the top.
-         */
         ListFooterComponent={
           <LeadPagination
             page={page}
-            totalPages={totalPages}
+            totalPages={
+              totalPages
+            }
             hasPreviousPage={
               hasPreviousPage
             }
-            hasNextPage={hasNextPage}
+            hasNextPage={
+              hasNextPage
+            }
             onPrevious={
               handlePreviousPage
             }
@@ -406,16 +441,19 @@ export default function LeadsScreen({
         }
       />
 
+      {/* ADD LEAD FAB */}
       <TouchableOpacity
         style={styles.fab}
-        activeOpacity={0.8}
+        activeOpacity={0.85}
         onPress={() =>
-          navigation.navigate('AddLead')
+          navigation.navigate(
+            'AddLead',
+          )
         }
       >
         <MaterialIcons
           name="person-add"
-          size={24}
+          size={22}
           color="#FFFFFF"
         />
       </TouchableOpacity>
@@ -426,32 +464,59 @@ export default function LeadsScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+
+    backgroundColor:
+      '#F4F5FA',
   },
 
-  topSection: {
-    marginBottom: 2,
+  headerDivider: {
+    height: 1,
+
+    backgroundColor:
+      '#E9EAF0',
+  },
+
+  controlsSection: {
+    paddingTop: 4,
+
+    backgroundColor:
+      '#F4F5FA',
   },
 
   listContent: {
-    paddingBottom: 20,
+    paddingTop: 2,
+    paddingBottom: 100,
   },
 
   fab: {
     position: 'absolute',
-    right: 20,
-    bottom: 85,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#FF8A3D',
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 5,
-  },
 
-  divider: {
-    height: 1,
-    backgroundColor: '#E5E7EB',
+    right: 18,
+    bottom: 82,
+
+    width: 52,
+    height: 52,
+
+    borderRadius: 26,
+
+    backgroundColor:
+      '#596AF0',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    elevation: 6,
+
+    shadowColor:
+      '#000000',
+
+    shadowOffset: {
+      width: 0,
+      height: 3,
+    },
+
+    shadowOpacity: 0.18,
+
+    shadowRadius: 5,
   },
 });

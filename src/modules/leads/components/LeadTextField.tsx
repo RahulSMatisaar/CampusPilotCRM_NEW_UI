@@ -1,4 +1,7 @@
-import React from 'react';
+import React, {
+  useState,
+} from 'react';
+
 import {
   View,
   Text,
@@ -11,7 +14,9 @@ interface Props {
   placeholder?: string;
   multiline?: boolean;
   value?: string;
-  onChangeText?: (text: string) => void;
+  onChangeText?: (
+    text: string,
+  ) => void;
   editable?: boolean;
 }
 
@@ -23,56 +28,94 @@ export default function LeadTextField({
   onChangeText,
   editable = true,
 }: Props) {
+  const [focused, setFocused] =
+    useState(false);
+
   return (
     <View style={styles.container}>
       <Text style={styles.label}>
         {label}
       </Text>
 
-  <TextInput
-  value={value}
-  onChangeText={onChangeText}
-  placeholder={placeholder}
-  multiline={multiline}
-  editable={editable}
-  style={[
-    styles.input,
-    !editable && styles.disabledInput,
-    multiline && styles.multilineInput,
-  ]}
-  placeholderTextColor="#94A3B8"
-/>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        multiline={multiline}
+        editable={editable}
+        onFocus={() =>
+          setFocused(true)
+        }
+        onBlur={() =>
+          setFocused(false)
+        }
+        style={[
+          styles.input,
+
+          focused &&
+            styles.focusedInput,
+
+          !editable &&
+            styles.disabledInput,
+
+          multiline &&
+            styles.multilineInput,
+        ]}
+        placeholderTextColor="#A0A4B1"
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 1,
+    marginBottom: 11,
   },
 
   label: {
-    fontSize: 14,
+    fontSize: 10,
     fontWeight: '600',
-    color: '#334155',
+
+    color: '#555B6B',
+
     marginBottom: 6,
   },
 
   input: {
-    height: 50,
-    backgroundColor: '#FFFFFF',
+    minHeight: 43,
+
+    backgroundColor: '#F9FAFC',
+
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderColor: '#E3E5EC',
+
+    borderRadius: 9,
+
+    paddingHorizontal: 11,
+
+    color: '#292E3E',
+    fontSize: 11,
   },
+
+  focusedInput: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#AAB3FF',
+  },
+
   multilineInput: {
-  height: 120,
-  textAlignVertical: 'top',
-  paddingTop: 12,
-},
-disabledInput: {
-  backgroundColor: '#F8FAFC',
-  color: '#64748B',
-},
+    minHeight: 95,
+
+    textAlignVertical: 'top',
+
+    paddingTop: 11,
+    paddingBottom: 11,
+  },
+
+  disabledInput: {
+    backgroundColor: '#F2F3F6',
+
+    color: '#777D8C',
+
+    borderColor: '#E7E8ED',
+  },
 });

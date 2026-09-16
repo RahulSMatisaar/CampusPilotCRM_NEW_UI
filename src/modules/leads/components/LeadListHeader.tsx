@@ -1,10 +1,12 @@
 import React from 'react';
+
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
 } from 'react-native';
+
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 interface Props {
@@ -19,19 +21,24 @@ export default function LeadListHeader({
   return (
     <View style={styles.container}>
       <View style={styles.leftSection}>
+        {/* EXISTING SIDEBAR */}
         <TouchableOpacity
-          onPress={() => navigation.openDrawer()}
+          style={styles.menuButton}
+          activeOpacity={0.8}
+          onPress={() =>
+            navigation.openDrawer()
+          }
         >
           <MaterialIcons
             name="menu"
-            size={24}
-            color="#1F2937"
+            size={21}
+            color="#252A3A"
           />
         </TouchableOpacity>
 
         <View style={styles.titleContainer}>
           <Text style={styles.title}>
-            Lead List
+            Leads
           </Text>
 
           <Text style={styles.subtitle}>
@@ -40,29 +47,33 @@ export default function LeadListHeader({
         </View>
       </View>
 
-      <View style={styles.rightSection}>
-       
-
-        <TouchableOpacity>
-          <MaterialIcons
-            name="tune"
-            size={24}
-            color="#1F2937"
-          />
-        </TouchableOpacity>
-      </View>
+      {/* EXISTING FILTER BUTTON */}
+      <TouchableOpacity
+        style={styles.filterButton}
+        activeOpacity={0.8}
+      >
+        <MaterialIcons
+          name="tune"
+          size={19}
+          color="#596AF0"
+        />
+      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    height: 60,
+    minHeight: 64,
+
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+
     paddingHorizontal: 16,
-    backgroundColor: '#FFFFFF',
+    paddingVertical: 9,
+
+    backgroundColor: '#F4F5FA',
   },
 
   leftSection: {
@@ -70,25 +81,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
-  rightSection: {
-    flexDirection: 'row',
+  menuButton: {
+    width: 35,
+    height: 35,
+
+    borderRadius: 18,
+
+    backgroundColor: '#ECEEF4',
+
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 16,
   },
 
   titleContainer: {
-    marginLeft: 12,
+    marginLeft: 10,
   },
 
   title: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#1F2937',
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#222738',
   },
 
   subtitle: {
-    fontSize: 13,
-    color: '#6B7280',
+    fontSize: 9.5,
+    color: '#7B8190',
     marginTop: 2,
+  },
+
+  filterButton: {
+    width: 35,
+    height: 35,
+
+    borderRadius: 10,
+
+    backgroundColor: '#FFFFFF',
+
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    borderWidth: 1,
+    borderColor: '#E6E8EF',
   },
 });

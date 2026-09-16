@@ -11,34 +11,36 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 interface Props {
   label: string;
   value?: string;
+  required?: boolean;
   onPress?: () => void;
 }
 
 export default function LeadDropdown({
   label,
   value,
+  required = false,
   onPress,
 }: Props) {
   return (
     <View style={styles.container}>
       <Text style={styles.label}>
         {label}
+        {required && <Text style={styles.required}> *</Text>}
       </Text>
 
       <TouchableOpacity
-  style={styles.dropdown}
-  onPress={onPress}
->
-       <Text
-  style={[
-    styles.placeholder,
-    value && {
-      color: '#111827',
-    },
-  ]}
->
-  {value || 'Select'}
-</Text>
+        style={styles.dropdown}
+        onPress={onPress}
+        activeOpacity={0.7}
+      >
+        <Text
+          style={[
+            styles.placeholder,
+            value && styles.value,
+          ]}
+        >
+          {value || 'Select'}
+        </Text>
 
         <MaterialIcons
           name="keyboard-arrow-down"
@@ -62,6 +64,10 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
 
+  required: {
+    color: '#EF4444',
+  },
+
   dropdown: {
     height: 50,
     backgroundColor: '#FFFFFF',
@@ -76,5 +82,10 @@ const styles = StyleSheet.create({
 
   placeholder: {
     color: '#94A3B8',
+    fontSize: 14,
+  },
+
+  value: {
+    color: '#111827',
   },
 });

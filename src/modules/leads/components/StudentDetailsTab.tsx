@@ -2,345 +2,867 @@ import React, { useState } from 'react';
 import {
   View,
   StyleSheet,
+  Text,
+  TextInput,
 } from 'react-native';
 
-import LeadTextField from './LeadTextField';
 import LeadDropdown from './LeadDropdown';
-import SelectionModal from './SelectionModal';
+import SelectionModal, {
+  SelectionOption,
+} from './SelectionModal';
 
-import {
-  genderOptions,
-  programOptions,
-  statusOptions,
-  shiftOptions,
-  channelOptions,
-  casteOptions,
-  stateOptions,
-  cityOptions,
-  districtOptions,
-  talukaOptions,
-} from '../constants/editLeadOptions';
+import { DropdownResponse } from '../../../api/leadApi';
+import { LeadFormState } from '../types/leadForm';
+
+interface Props {
+  form: LeadFormState;
+
+  dropdowns: DropdownResponse;
+
+  updateForm: (
+    patch: Partial<LeadFormState>,
+  ) => void;
+
+  updateJourney: (
+    patch: Partial<LeadFormState['leadJourney']>,
+  ) => void;
+
+  updatePreference: (
+    patch: Partial<LeadFormState['preferences'][0]>,
+  ) => void;
+}
+
+/*
+ * Gender is not coming from GetMultiple,
+ * so keep these as local options.
+ *
+ * These IDs should match the backend gender enum.
+ */
+const genderOptions: SelectionOption[] = [
+  {
+    id: 1,
+    label: 'Male',
+  },
+  {
+    id: 2,
+    label: 'Female',
+  },
+  {
+    id: 3,
+    label: 'Other',
+  },
+];
+
+/*
+ * Convert backend dropdown response into
+ * SelectionModal format.
+ */
+const getOptions = (
+  dropdowns: DropdownResponse,
+  key: string,
+): SelectionOption[] => {
+  const provider = dropdowns?.[key];
+
+  if (!provider?.success || !provider.data) {
+    return [];
+  }
+
+  return provider.data.map(
+    (item: {
+      id: number | string;
+      name: string;
+    }) => ({
+      id: item.id,
+      label: item.name,
+    }),
+  );
+};
 
 export default function StudentDetailsTab({
-  lead,
-}: any) {
-
-  // Dropdown Values
-  const [gender, setGender] = useState(
-    lead?.gender || ''
+  form,
+  dropdowns,
+  updateForm,
+  updateJourney,
+  updatePreference,
+}: Props) {
+  const [modal, setModal] = useState<string | null>(
+    null,
   );
 
-  const [program, setProgram] = useState(
-    lead?.program || ''
+  /*
+   * ================================
+   * BACKEND DROPDOWNS
+   * ================================
+   */
+
+  const cityOptions = getOptions(
+    dropdowns,
+    'City',
   );
 
-  const [status, setStatus] = useState(
-    lead?.status || ''
+  const districtOptions = getOptions(
+    dropdowns,
+    'District',
   );
 
-  const [shift, setShift] = useState(
-    'Morning'
+  const talukaOptions = getOptions(
+    dropdowns,
+    'Taluka',
   );
 
-  const [channel, setChannel] = useState(
-    lead?.source || ''
+  const courseOptions = getOptions(
+    dropdowns,
+    'Course',
   );
 
-  const [caste, setCaste] = useState('');
+  const programOptions = getOptions(
+    dropdowns,
+    'Program',
+  );
 
-  const [state, setState] = useState('');
+  const shiftOptions = getOptions(
+    dropdowns,
+    'Shift',
+  );
 
-  const [city, setCity] = useState('');
+  const channelOptions = getOptions(
+    dropdowns,
+    'Channel',
+  );
 
-  const [district, setDistrict] =
-    useState('');
+  const sourceOptions = getOptions(
+    dropdowns,
+    'Source',
+  );
 
-  const [taluka, setTaluka] =
-    useState('');
+  const statusOptions = getOptions(
+    dropdowns,
+    'LeadStatus',
+  );
 
+  const subStatusOptions = getOptions(
+    dropdowns,
+    'SubStatus',
+  );
 
-  // Modal States
-  const [genderModalVisible,
-    setGenderModalVisible] =
-    useState(false);
+  const ownerOptions = getOptions(
+    dropdowns,
+    'Users',
+  );
 
-  const [programModalVisible,
-    setProgramModalVisible] =
-    useState(false);
+  const enquiryOptions = getOptions(
+    dropdowns,
+    'EnquiryFor',
+  );
 
-  const [statusModalVisible,
-    setStatusModalVisible] =
-    useState(false);
+  /*
+   * Caste and State are currently not included
+   * in the GetMultiple key list supplied by backend.
+   *
+   * Therefore we keep empty arrays here until the
+   * backend provides these through GetMultiple or
+   * confirms the exact IDs.
+   */
+  const stateOptions: SelectionOption[] =
+    getOptions(dropdowns, 'State');
 
-  const [shiftModalVisible,
-    setShiftModalVisible] =
-    useState(false);
+  const casteOptions: SelectionOption[] =
+    getOptions(dropdowns, 'Caste');
 
-  const [channelModalVisible,
-    setChannelModalVisible] =
-    useState(false);
+  /*
+   * First preference.
+   *
+   * API payload supports multiple preferences,
+   * but the current UI edits the first preference.
+   */
+  const preference =
+    form.preferences?.[0];
 
-  const [casteModalVisible,
-    setCasteModalVisible] =
-    useState(false);
+  /*
+   * ================================
+   * DISPLAY SELECTED NAME
+   * ================================
+   */
 
-  const [stateModalVisible,
-    setStateModalVisible] =
-    useState(false);
+  const selectedName = (
+    options: SelectionOption[],
+    id?: number | string | null,
+  ): string => {
+    if (
+      id === undefined ||
+      id === null ||
+      id === '' ||
+      Number(id) === 0
+    ) {
+      return '';
+    }
 
-  const [cityModalVisible,
-    setCityModalVisible] =
-    useState(false);
+    return (
+      options.find(
+        (item: SelectionOption) =>
+          String(item.id) === String(id),
+      )?.label || ''
+    );
+  };
 
-  const [districtModalVisible,
-    setDistrictModalVisible] =
-    useState(false);
+  /*
+   * ================================
+   * DROPDOWN SELECTION
+   * ================================
+   */
 
-  const [talukaModalVisible,
-    setTalukaModalVisible] =
-    useState(false);
+  const selectOption = (
+    option: SelectionOption,
+  ) => {
+    switch (modal) {
+      case 'gender':
+        updateForm({
+          gender: Number(option.id),
+        });
+        break;
+
+      case 'state':
+        /*
+         * Selecting a state clears dependent
+         * location fields.
+         */
+        updateForm({
+          stateId: Number(option.id),
+          cityId: 0,
+          districtId: 0,
+          talukaId: 0,
+        });
+        break;
+
+      case 'city':
+        updateForm({
+          cityId: Number(option.id),
+        });
+        break;
+
+      case 'district':
+        updateForm({
+          districtId: Number(option.id),
+        });
+        break;
+
+      case 'taluka':
+        updateForm({
+          talukaId: Number(option.id),
+        });
+        break;
+
+      case 'caste':
+        updateForm({
+          casteId: Number(option.id),
+        });
+        break;
+
+      case 'course':
+        updatePreference({
+          courseId: Number(option.id),
+        });
+        break;
+
+      case 'program':
+        updatePreference({
+          programIds: [
+            Number(option.id),
+          ],
+        });
+        break;
+
+      case 'shift':
+        updatePreference({
+          shiftId: Number(option.id),
+        });
+        break;
+
+      case 'channel':
+        updateJourney({
+          channelId: Number(option.id),
+        });
+        break;
+
+      case 'source':
+        updateJourney({
+          sourceIds: [
+            Number(option.id),
+          ],
+        });
+        break;
+
+      case 'status':
+        updateJourney({
+          leadStatusMasterId:
+            Number(option.id),
+        });
+        break;
+
+      case 'subStatus':
+        updateJourney({
+          subStatusId:
+            Number(option.id),
+        });
+        break;
+
+      case 'owner':
+        updateJourney({
+          leadOwnerId:
+            Number(option.id),
+        });
+        break;
+
+      case 'enquiry':
+        updateJourney({
+          enquiredForId:
+            Number(option.id),
+        });
+        break;
+
+      default:
+        break;
+    }
+
+    setModal(null);
+  };
+
+  /*
+   * ================================
+   * MODAL HELPER
+   * ================================
+   */
+
+  const renderModal = (
+    modalKey: string,
+    title: string,
+    options: SelectionOption[],
+    selectedId?: number | string | null,
+  ) => (
+    <SelectionModal
+      visible={modal === modalKey}
+      title={title}
+      options={options}
+      selectedId={selectedId}
+      onClose={() => setModal(null)}
+      onSelect={selectOption}
+    />
+  );
 
   return (
     <View style={styles.container}>
 
-      <LeadTextField
-        label="Student Name *"
-        value={lead?.name}
+      {/* =====================================
+          STUDENT INFORMATION
+      ====================================== */}
+
+      <Text style={styles.sectionTitle}>
+        Student Information
+      </Text>
+
+      <Field
+        label="Student Name"
+        required
+        value={form.studentName}
+        onChangeText={(value: string) =>
+          updateForm({
+            studentName: value,
+          })
+        }
+        placeholder="Enter student name"
       />
 
-      <LeadTextField
-        label="Student Mobile *"
-        value={lead?.phone}
+      <Field
+        label="Student Mobile"
+        required
+        value={form.studentMobile}
+        onChangeText={(value: string) =>
+          updateForm({
+            studentMobile: value,
+          })
+        }
+        placeholder="Enter student mobile"
+        keyboardType="phone-pad"
       />
 
-      <LeadTextField
+      <Field
         label="Parent Mobile"
+        value={form.parentMobile}
+        onChangeText={(value: string) =>
+          updateForm({
+            parentMobile: value,
+          })
+        }
         placeholder="Enter parent mobile"
+        keyboardType="phone-pad"
       />
 
-      <LeadDropdown
-        label="Gender *"
-        value={gender}
-        onPress={() =>
-          setGenderModalVisible(true)
-        }
-      />
-
-      <LeadTextField
+      <Field
         label="Email"
-        value={lead?.email}
+        value={form.email}
+        onChangeText={(value: string) =>
+          updateForm({
+            email: value,
+          })
+        }
+        placeholder="Enter email"
+        keyboardType="email-address"
+        autoCapitalize="none"
       />
 
+      {/* =====================================
+          GENDER
+      ====================================== */}
+
       <LeadDropdown
-        label="Caste *"
-        value={caste}
+        label="Gender"
+        value={selectedName(
+          genderOptions,
+          form.gender,
+        )}
         onPress={() =>
-          setCasteModalVisible(true)
+          setModal('gender')
+        }
+      />
+
+      {/* =====================================
+          CASTE
+      ====================================== */}
+
+      <LeadDropdown
+        label="Caste"
+        value={selectedName(
+          casteOptions,
+          form.casteId,
+        )}
+        onPress={() =>
+          setModal('caste')
+        }
+      />
+
+      {/* =====================================
+          LOCATION
+      ====================================== */}
+
+      <Text style={styles.sectionTitle}>
+        Location
+      </Text>
+
+      <LeadDropdown
+        label="State"
+        value={selectedName(
+          stateOptions,
+          form.stateId,
+        )}
+        onPress={() =>
+          setModal('state')
         }
       />
 
       <LeadDropdown
-        label="State *"
-        value={state}
+        label="City"
+        value={selectedName(
+          cityOptions,
+          form.cityId,
+        )}
         onPress={() =>
-          setStateModalVisible(true)
+          setModal('city')
         }
       />
 
       <LeadDropdown
-        label="City *"
-        value={city}
+        label="District"
+        value={selectedName(
+          districtOptions,
+          form.districtId,
+        )}
         onPress={() =>
-          setCityModalVisible(true)
+          setModal('district')
         }
       />
 
       <LeadDropdown
-        label="District *"
-        value={district}
+        label="Taluka"
+        value={selectedName(
+          talukaOptions,
+          form.talukaId,
+        )}
         onPress={() =>
-          setDistrictModalVisible(true)
+          setModal('taluka')
+        }
+      />
+
+      {/* =====================================
+          COURSE PREFERENCE
+      ====================================== */}
+
+      <Text style={styles.sectionTitle}>
+        Course Preference
+      </Text>
+
+      <LeadDropdown
+        label="Preferred Course"
+        value={selectedName(
+          courseOptions,
+          preference?.courseId,
+        )}
+        onPress={() =>
+          setModal('course')
         }
       />
 
       <LeadDropdown
-        label="Taluka *"
-        value={taluka}
+        label="Program"
+        value={selectedName(
+          programOptions,
+          preference?.programIds?.[0],
+        )}
         onPress={() =>
-          setTalukaModalVisible(true)
+          setModal('program')
         }
       />
 
       <LeadDropdown
-        label="Preferred Course *"
+        label="Shift"
+        value={selectedName(
+          shiftOptions,
+          preference?.shiftId,
+        )}
+        onPress={() =>
+          setModal('shift')
+        }
       />
 
+      {/* =====================================
+          LEAD JOURNEY
+      ====================================== */}
+
+      <Text style={styles.sectionTitle}>
+        Lead Journey
+      </Text>
+
       <LeadDropdown
-        label="Program *"
-        value={program}
+        label="Channel"
+        value={selectedName(
+          channelOptions,
+          form.leadJourney.channelId,
+        )}
         onPress={() =>
-          setProgramModalVisible(true)
+          setModal('channel')
         }
       />
 
       <LeadDropdown
-        label="Shift *"
-        value={shift}
+        label="Source"
+        value={selectedName(
+          sourceOptions,
+          form.leadJourney.sourceIds?.[0],
+        )}
         onPress={() =>
-          setShiftModalVisible(true)
+          setModal('source')
         }
       />
 
       <LeadDropdown
-        label="Channel *"
-        value={channel}
+        label="Status"
+        value={selectedName(
+          statusOptions,
+          form.leadJourney
+            .leadStatusMasterId,
+        )}
         onPress={() =>
-          setChannelModalVisible(true)
+          setModal('status')
         }
       />
 
       <LeadDropdown
-        label="Unique Source *"
-      />
-
-      <LeadDropdown
-        label="Status *"
-        value={status}
+        label="Sub Status"
+        value={selectedName(
+          subStatusOptions,
+          form.leadJourney.subStatusId,
+        )}
         onPress={() =>
-          setStatusModalVisible(true)
+          setModal('subStatus')
         }
       />
 
       <LeadDropdown
-        label="Sub Status *"
+        label="Lead Owner"
+        value={selectedName(
+          ownerOptions,
+          form.leadJourney.leadOwnerId,
+        )}
+        onPress={() =>
+          setModal('owner')
+        }
       />
 
       <LeadDropdown
-        label="Lead Owner *"
+        label="Enquired For"
+        value={selectedName(
+          enquiryOptions,
+          form.leadJourney.enquiredForId,
+        )}
+        onPress={() =>
+          setModal('enquiry')
+        }
       />
 
-      <LeadDropdown
-        label="Next Action Date *"
-      />
+      {/* =====================================
+          ADDITIONAL INFORMATION
+      ====================================== */}
 
-      <LeadDropdown
-        label="Time *"
-      />
-
-      <LeadTextField
+      <Field
         label="Additional Information"
-        placeholder="Enter additional information"
+        value={form.remarks}
+        onChangeText={(value: string) =>
+          updateForm({
+            remarks: value,
+          })
+        }
+        placeholder="Enter additional notes or comments"
         multiline
       />
 
-      {/* Selection Modals */}
+      {/* =====================================
+          MODALS
+      ====================================== */}
 
-      <SelectionModal
-        visible={genderModalVisible}
-        title="Select Gender"
-        options={genderOptions}
-        onClose={() =>
-          setGenderModalVisible(false)
-        }
-        onSelect={setGender}
-      />
+      {renderModal(
+        'gender',
+        'Select Gender',
+        genderOptions,
+        form.gender,
+      )}
 
-      <SelectionModal
-        visible={casteModalVisible}
-        title="Select Caste"
-        options={casteOptions}
-        onClose={() =>
-          setCasteModalVisible(false)
-        }
-        onSelect={setCaste}
-      />
+      {renderModal(
+        'state',
+        'Select State',
+        stateOptions,
+        form.stateId,
+      )}
 
-      <SelectionModal
-        visible={stateModalVisible}
-        title="Select State"
-        options={stateOptions}
-        onClose={() =>
-          setStateModalVisible(false)
-        }
-        onSelect={setState}
-      />
+      {renderModal(
+        'city',
+        'Select City',
+        cityOptions,
+        form.cityId,
+      )}
 
-      <SelectionModal
-        visible={cityModalVisible}
-        title="Select City"
-        options={cityOptions}
-        onClose={() =>
-          setCityModalVisible(false)
-        }
-        onSelect={setCity}
-      />
+      {renderModal(
+        'district',
+        'Select District',
+        districtOptions,
+        form.districtId,
+      )}
 
-      <SelectionModal
-        visible={districtModalVisible}
-        title="Select District"
-        options={districtOptions}
-        onClose={() =>
-          setDistrictModalVisible(false)
-        }
-        onSelect={setDistrict}
-      />
+      {renderModal(
+        'taluka',
+        'Select Taluka',
+        talukaOptions,
+        form.talukaId,
+      )}
 
-      <SelectionModal
-        visible={talukaModalVisible}
-        title="Select Taluka"
-        options={talukaOptions}
-        onClose={() =>
-          setTalukaModalVisible(false)
-        }
-        onSelect={setTaluka}
-      />
+      {renderModal(
+        'caste',
+        'Select Caste',
+        casteOptions,
+        form.casteId,
+      )}
 
-      <SelectionModal
-        visible={programModalVisible}
-        title="Select Program"
-        options={programOptions}
-        onClose={() =>
-          setProgramModalVisible(false)
-        }
-        onSelect={setProgram}
-      />
+      {renderModal(
+        'course',
+        'Select Course',
+        courseOptions,
+        preference?.courseId || 0,
+      )}
 
-      <SelectionModal
-        visible={shiftModalVisible}
-        title="Select Shift"
-        options={shiftOptions}
-        onClose={() =>
-          setShiftModalVisible(false)
-        }
-        onSelect={setShift}
-      />
+      {renderModal(
+        'program',
+        'Select Program',
+        programOptions,
+        preference?.programIds?.[0] || 0,
+      )}
 
-      <SelectionModal
-        visible={channelModalVisible}
-        title="Select Channel"
-        options={channelOptions}
-        onClose={() =>
-          setChannelModalVisible(false)
-        }
-        onSelect={setChannel}
-      />
+      {renderModal(
+        'shift',
+        'Select Shift',
+        shiftOptions,
+        preference?.shiftId || 0,
+      )}
 
-      <SelectionModal
-        visible={statusModalVisible}
-        title="Select Status"
-        options={statusOptions}
-        onClose={() =>
-          setStatusModalVisible(false)
-        }
-        onSelect={setStatus}
+      {renderModal(
+        'channel',
+        'Select Channel',
+        channelOptions,
+        form.leadJourney.channelId,
+      )}
+
+      {renderModal(
+        'source',
+        'Select Source',
+        sourceOptions,
+        form.leadJourney
+          .sourceIds?.[0] || 0,
+      )}
+
+      {renderModal(
+        'status',
+        'Select Status',
+        statusOptions,
+        form.leadJourney
+          .leadStatusMasterId,
+      )}
+
+      {renderModal(
+        'subStatus',
+        'Select Sub Status',
+        subStatusOptions,
+        form.leadJourney
+          .subStatusId,
+      )}
+
+      {renderModal(
+        'owner',
+        'Select Lead Owner',
+        ownerOptions,
+        form.leadJourney
+          .leadOwnerId,
+      )}
+
+      {renderModal(
+        'enquiry',
+        'Select Enquired For',
+        enquiryOptions,
+        form.leadJourney
+          .enquiredForId,
+      )}
+    </View>
+  );
+}
+
+/* =========================================================
+   FIELD
+========================================================= */
+
+interface FieldProps {
+  label: string;
+
+  required?: boolean;
+
+  value: string;
+
+  onChangeText: (
+    value: string,
+  ) => void;
+
+  placeholder?: string;
+
+  keyboardType?:
+    | 'default'
+    | 'email-address'
+    | 'phone-pad'
+    | 'numeric'
+    | 'decimal-pad';
+
+  multiline?: boolean;
+
+  autoCapitalize?:
+    | 'none'
+    | 'sentences'
+    | 'words'
+    | 'characters';
+}
+
+function Field({
+  label,
+  required = false,
+  value,
+  onChangeText,
+  placeholder,
+  keyboardType = 'default',
+  multiline = false,
+  autoCapitalize = 'sentences',
+}: FieldProps) {
+  return (
+    <View style={styles.fieldContainer}>
+
+      <Text style={styles.label}>
+        {label}
+
+        {required && (
+          <Text style={styles.required}>
+            {' '}*
+          </Text>
+        )}
+      </Text>
+
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor="#94A3B8"
+        keyboardType={keyboardType}
+        multiline={multiline}
+        autoCapitalize={autoCapitalize}
+        style={[
+          styles.input,
+          multiline &&
+            styles.multiline,
+        ]}
       />
 
     </View>
   );
 }
 
+/* =========================================================
+   STYLES
+========================================================= */
+
 const styles = StyleSheet.create({
   container: {
     padding: 12,
+    paddingBottom: 30,
+  },
+
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#111827',
+    marginTop: 8,
+    marginBottom: 14,
+  },
+
+  fieldContainer: {
+    marginBottom: 16,
+  },
+
+  label: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#334155',
+    marginBottom: 6,
+  },
+
+  required: {
+    color: '#EF4444',
+  },
+
+  input: {
+    height: 50,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    color: '#111827',
+    fontSize: 14,
+  },
+
+  multiline: {
+    height: 110,
+    paddingTop: 12,
+    textAlignVertical: 'top',
   },
 });

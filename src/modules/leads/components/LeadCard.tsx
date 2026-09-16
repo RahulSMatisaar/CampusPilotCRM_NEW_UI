@@ -4,10 +4,6 @@ import React, {
 } from 'react';
 
 import {
-  leadCallService,
-} from '../../calling/services/leadCallService';
-
-import {
   View,
   Text,
   StyleSheet,
@@ -20,6 +16,10 @@ import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import { useNavigation } from '@react-navigation/native';
 
 import { Lead } from '../types/lead.types';
+
+import {
+  leadCallService,
+} from '../../calling/services/leadCallService';
 
 import {
   callSyncService,
@@ -80,30 +80,31 @@ export default function LeadCard({
         updateCallSync,
       );
 
-    const countdownTimer = setInterval(() => {
-      if (!lead?.id) {
-        return;
-      }
+    const countdownTimer =
+      setInterval(() => {
+        if (!lead?.id) {
+          return;
+        }
 
-      const record =
-        callSyncService.getByLeadId(
-          lead.id,
-        );
+        const record =
+          callSyncService.getByLeadId(
+            lead.id,
+          );
 
-      if (
-        record?.status ===
-        'waiting-for-recording'
-      ) {
-        setRemainingSeconds(
-          callSyncService
-            .getRecordingWaitRemainingSeconds(
-              record.id,
-            ),
-        );
-      } else {
-        setRemainingSeconds(null);
-      }
-    }, 1000);
+        if (
+          record?.status ===
+          'waiting-for-recording'
+        ) {
+          setRemainingSeconds(
+            callSyncService
+              .getRecordingWaitRemainingSeconds(
+                record.id,
+              ),
+          );
+        } else {
+          setRemainingSeconds(null);
+        }
+      }, 1000);
 
     return () => {
       unsubscribe();
@@ -115,7 +116,9 @@ export default function LeadCard({
     return null;
   }
 
-  const getSyncStatusText = (): string | null => {
+  const getSyncStatusText = ():
+    | string
+    | null => {
     if (!callSync) {
       return null;
     }
@@ -149,55 +152,125 @@ export default function LeadCard({
   const syncStatusText =
     getSyncStatusText();
 
+  const initials = lead.studentName
+    ? lead.studentName
+        .trim()
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((item) =>
+          item.charAt(0).toUpperCase(),
+        )
+        .join('')
+    : '?';
+
   return (
     <TouchableOpacity
       style={styles.card}
-      activeOpacity={0.9}
+      activeOpacity={0.92}
       onPress={onPress}
     >
+      {/* TOP DETAILS */}
       <View style={styles.topRow}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>
-            {lead.studentName?.charAt(0) ?? '?'}
+            {initials}
           </Text>
         </View>
 
         <View style={styles.info}>
-          <Text style={styles.name}>
-            {lead.studentName || 'Unknown'}
-          </Text>
+          <View style={styles.nameRow}>
+            <Text
+              style={styles.name}
+              numberOfLines={1}
+            >
+              {lead.studentName ||
+                'Unknown'}
+            </Text>
 
-          <Text style={styles.email}>
-            {lead.email || '-'}
-          </Text>
+            <View style={styles.statusBadge}>
+              <Text
+                style={styles.statusText}
+                numberOfLines={1}
+              >
+                {lead.status || '-'}
+              </Text>
+            </View>
+          </View>
 
-          <Text style={styles.phone}>
-            {lead.studentMobile || '-'}
-          </Text>
+          <View style={styles.detailRow}>
+            <MaterialIcons
+              name="mail-outline"
+              size={13}
+              color="#8B90A0"
+            />
 
-          <Text style={styles.program}>
-            {lead.programs?.length
-              ? lead.programs.join(', ')
-              : 'No Program'}
-          </Text>
+            <Text
+              style={styles.detailText}
+              numberOfLines={1}
+            >
+              {lead.email || '-'}
+            </Text>
+          </View>
 
-          <View style={styles.statusBadge}>
-            <Text style={styles.statusText}>
-              {lead.status}
+          <View style={styles.detailRow}>
+            <MaterialIcons
+              name="phone"
+              size={13}
+              color="#8B90A0"
+            />
+
+            <Text
+              style={styles.detailText}
+              numberOfLines={1}
+            >
+              {lead.studentMobile || '-'}
             </Text>
           </View>
         </View>
       </View>
 
-      <View style={styles.actions}>
+      {/* PROGRAM */}
+      <View style={styles.programContainer}>
+        <View style={styles.programIcon}>
+          <MaterialIcons
+            name="school"
+            size={14}
+            color="#6171F4"
+          />
+        </View>
 
+        <Text
+          style={styles.program}
+          numberOfLines={2}
+        >
+          {lead.programs?.length
+            ? lead.programs.join(' • ')
+            : 'No Program'}
+        </Text>
+      </View>
+
+      {/* EXISTING CALL SYNC */}
+      {syncStatusText && (
+        <View style={styles.syncStatus}>
+          <Text
+            style={styles.syncStatusText}
+          >
+            {syncStatusText}
+          </Text>
+        </View>
+      )}
+
+      {/* ACTIONS */}
+      <View style={styles.actions}>
         {/* CALL */}
         <TouchableOpacity
           style={styles.actionButton}
+          activeOpacity={0.75}
           onPress={() => {
             void leadCallService
               .startCall(lead)
-              .catch(error => {
+              .catch((error) => {
                 console.warn(
                   '[LeadCard] Failed to start call:',
                   error,
@@ -205,20 +278,30 @@ export default function LeadCard({
               });
           }}
         >
-          <MaterialIcons
-            name="call"
-            size={18}
-            color="#FF8A3D"
-          />
+          <View
+            style={[
+              styles.actionIcon,
+              styles.callIcon,
+            ]}
+          >
+            <MaterialIcons
+              name="call"
+              size={16}
+              color="#6171F4"
+            />
+          </View>
 
           <Text style={styles.actionText}>
             Call
           </Text>
         </TouchableOpacity>
 
+        <View style={styles.actionDivider} />
+
         {/* WHATSAPP */}
         <TouchableOpacity
           style={styles.actionButton}
+          activeOpacity={0.75}
           onPress={() =>
             navigation.navigate(
               'WhatsAppSend',
@@ -228,22 +311,35 @@ export default function LeadCard({
             )
           }
         >
-          <FontAwesome
-            name="whatsapp"
-            size={18}
-            color="#25D366"
-          />
+          <View
+            style={[
+              styles.actionIcon,
+              styles.whatsappIcon,
+            ]}
+          >
+            <FontAwesome
+              name="whatsapp"
+              size={16}
+              color="#20A36B"
+            />
+          </View>
 
           <Text style={styles.actionText}>
             WhatsApp
           </Text>
         </TouchableOpacity>
 
+        <View style={styles.actionDivider} />
+
         {/* EDIT */}
         <TouchableOpacity
           style={styles.actionButton}
+          activeOpacity={0.75}
           onPress={() => {
-            // later:
+            // Existing Edit functionality
+            // intentionally left exactly as
+            // it currently exists in your app.
+            //
             // navigation.navigate(
             //   'LeadEdit',
             //   {
@@ -252,25 +348,24 @@ export default function LeadCard({
             // );
           }}
         >
-          <MaterialIcons
-            name="edit"
-            size={18}
-            color="#3B82F6"
-          />
+          <View
+            style={[
+              styles.actionIcon,
+              styles.editIcon,
+            ]}
+          >
+            <MaterialIcons
+              name="edit"
+              size={15}
+              color="#8B62D9"
+            />
+          </View>
 
           <Text style={styles.actionText}>
             Edit
           </Text>
         </TouchableOpacity>
       </View>
-
-      {syncStatusText && (
-        <View style={styles.syncStatus}>
-          <Text style={styles.syncStatusText}>
-            {syncStatusText}
-          </Text>
-        </View>
-      )}
     </TouchableOpacity>
   );
 }
@@ -278,119 +373,221 @@ export default function LeadCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 16,
-    marginHorizontal: 12,
-    marginBottom: 12,
-    elevation: 3,
+    borderRadius: 13,
+
+    marginHorizontal: 16,
+    marginBottom: 10,
+
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 9,
+
+    borderWidth: 1,
+    borderColor: '#E8EAF0',
+
+    shadowColor: '#000000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.035,
+    shadowRadius: 5,
+
+    elevation: 1,
   },
 
   topRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
   },
 
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#FF8A3D',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+
+    backgroundColor: '#EEF0FF',
+
     justifyContent: 'center',
     alignItems: 'center',
+
+    marginRight: 11,
   },
 
   avatarText: {
-    color: '#FFFFFF',
-    fontSize: 18,
+    color: '#596AF0',
+    fontSize: 13,
     fontWeight: '700',
   },
 
   info: {
     flex: 1,
-    marginLeft: 12,
+  },
+
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+
+    marginBottom: 5,
   },
 
   name: {
-    fontSize: 18,
+    flex: 1,
+
+    fontSize: 15,
     fontWeight: '700',
-    color: '#111827',
-  },
+    color: '#242938',
 
-  email: {
-    marginTop: 1,
-    color: '#64748B',
-    fontSize: 13,
-  },
-
-  phone: {
-    marginTop: 1,
-    color: '#64748B',
-    fontSize: 13,
-  },
-
-  program: {
-    marginTop: 4,
-    color: '#64748B',
-    fontSize: 13,
+    marginRight: 8,
   },
 
   statusBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#FFF4E8',
-    paddingHorizontal: 10,
+    maxWidth: 105,
+
+    backgroundColor: '#EEF0FF',
+
+    borderRadius: 10,
+
+    paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
-    marginTop: 8,
   },
 
   statusText: {
-    color: '#FF8A3D',
-    fontSize: 12,
+    color: '#596AF0',
+
+    fontSize: 9,
     fontWeight: '600',
   },
 
-  createdOn: {
-    marginTop: 6,
-    color: '#94A3B8',
-    fontSize: 12,
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+
+    marginTop: 2,
+  },
+
+  detailText: {
+    flex: 1,
+
+    marginLeft: 5,
+
+    color: '#7A7F8E',
+    fontSize: 10.5,
+  },
+
+  programContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+
+    backgroundColor: '#F8F9FC',
+
+    borderRadius: 8,
+
+    marginTop: 11,
+
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+  },
+
+  programIcon: {
+    width: 23,
+    height: 23,
+    borderRadius: 6,
+
+    backgroundColor: '#EEF0FF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginRight: 7,
+  },
+
+  program: {
+    flex: 1,
+
+    color: '#555B6B',
+
+    fontSize: 10,
     fontWeight: '500',
+
+    lineHeight: 14,
+  },
+
+  syncStatus: {
+    marginTop: 8,
+
+    backgroundColor: '#F8F9FC',
+
+    borderRadius: 7,
+
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+
+  syncStatusText: {
+    fontSize: 9,
+    fontWeight: '500',
+    color: '#73798A',
   },
 
   actions: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 14,
-    paddingTop: 12,
+    alignItems: 'center',
+
+    marginTop: 10,
+
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: '#EFF0F4',
+
+    paddingTop: 8,
   },
 
   actionButton: {
     flex: 1,
-    height: 50,
-    borderRadius: 10,
-    backgroundColor: '#F8FAFC',
+
+    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginHorizontal: 4,
+
+    minHeight: 31,
+  },
+
+  actionIcon: {
+    width: 24,
+    height: 24,
+
+    borderRadius: 7,
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginRight: 5,
+  },
+
+  callIcon: {
+    backgroundColor: '#EEF0FF',
+  },
+
+  whatsappIcon: {
+    backgroundColor: '#EAF8F1',
+  },
+
+  editIcon: {
+    backgroundColor: '#F3EDFF',
   },
 
   actionText: {
-    fontSize: 11,
-    marginTop: 3,
+    color: '#4E5463',
+
+    fontSize: 9.5,
     fontWeight: '600',
-    color: '#475569',
   },
 
-  syncStatus: {
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
+  actionDivider: {
+    width: 1,
+    height: 22,
 
-  syncStatusText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
+    backgroundColor: '#ECEEF3',
   },
 });

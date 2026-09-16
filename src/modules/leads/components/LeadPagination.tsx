@@ -1,10 +1,12 @@
 import React from 'react';
+
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 interface Props {
@@ -29,39 +31,51 @@ export default function LeadPagination({
       <TouchableOpacity
         disabled={!hasPreviousPage}
         onPress={onPrevious}
+        activeOpacity={0.7}
         style={[
           styles.iconButton,
-          !hasPreviousPage && styles.disabledButton,
+          !hasPreviousPage &&
+            styles.disabledButton,
         ]}
-        activeOpacity={0.7}
       >
         <MaterialIcons
           name="chevron-left"
-          size={22}
+          size={20}
           color={
-            hasPreviousPage ? '#374151' : '#9CA3AF'
+            hasPreviousPage
+              ? '#596AF0'
+              : '#B6BAC5'
           }
         />
       </TouchableOpacity>
 
-      <Text style={styles.pageText}>
-        Page {page} of {totalPages || 1}
-      </Text>
+      <View style={styles.pageInfo}>
+        <Text style={styles.pageText}>
+          Page {page}
+        </Text>
+
+        <Text style={styles.totalText}>
+          of {totalPages || 1}
+        </Text>
+      </View>
 
       <TouchableOpacity
         disabled={!hasNextPage}
         onPress={onNext}
+        activeOpacity={0.7}
         style={[
           styles.iconButton,
-          !hasNextPage && styles.disabledButton,
+          !hasNextPage &&
+            styles.disabledButton,
         ]}
-        activeOpacity={0.7}
       >
         <MaterialIcons
           name="chevron-right"
-          size={22}
+          size={20}
           color={
-            hasNextPage ? '#374151' : '#9CA3AF'
+            hasNextPage
+              ? '#596AF0'
+              : '#B6BAC5'
           }
         />
       </TouchableOpacity>
@@ -72,42 +86,56 @@ export default function LeadPagination({
 const styles = StyleSheet.create({
   container: {
     marginHorizontal: 16,
-    marginVertical: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    marginTop: 2,
+    marginBottom: 14,
+
+    minHeight: 45,
+
+    paddingHorizontal: 7,
+    paddingVertical: 6,
 
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
 
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+
+    borderRadius: 11,
 
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E7E9EF',
   },
 
   iconButton: {
     width: 32,
     height: 32,
+
     borderRadius: 8,
 
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#EEF0FF',
 
     justifyContent: 'center',
     alignItems: 'center',
-
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
   },
 
   disabledButton: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F3F4F7',
+  },
+
+  pageInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 
   pageText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#374151',
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#333848',
+  },
+
+  totalText: {
+    fontSize: 9.5,
+    color: '#858A98',
+    marginLeft: 4,
   },
 });

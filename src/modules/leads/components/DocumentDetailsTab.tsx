@@ -2,39 +2,98 @@ import React from 'react';
 import {
   View,
   Text,
+  TouchableOpacity,
   StyleSheet,
 } from 'react-native';
 
-const documents = [
-  'SSC Marksheet',
-  'HSC Marksheet',
-  'Leaving Certificate',
-  'Caste Certificate',
-  'Caste Validity',
-  'Income Certificate',
-  'Nationality Certificate',
-  'Domicile Certificate',
-  'Migration Certificate',
-  'Gap Certificate',
-  'Aadhar Card',
-  'Passport Photo',
-];
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
-export default function DocumentDetailsTab() {
+import { DropdownResponse } from '../../../api/leadApi';
+import { LeadFormState } from '../types/leadForm';
+
+interface Props {
+  form: LeadFormState;
+  dropdowns: DropdownResponse;
+  updateDocuments: (ids: number[]) => void;
+}
+
+export default function DocumentDetailsTab({
+  form,
+  dropdowns,
+  updateDocuments,
+}: Props) {
+  const documents =
+    dropdowns?.DocumentType?.success &&
+    dropdowns.DocumentType.data
+      ? dropdowns.DocumentType.data
+      : [];
+
+  const toggleDocument = (id: number) => {
+    const exists =
+      form.submittedDocumentTypeIds.includes(id);
+
+    if (exists) {
+      updateDocuments(
+        form.submittedDocumentTypeIds.filter(
+          (item) => item !== id,
+        ),
+      );
+    } else {
+      updateDocuments([
+        ...form.submittedDocumentTypeIds,
+        id,
+      ]);
+    }
+  };
+
   return (
     <View style={styles.container}>
-      {documents.map((item) => (
-        <View
-          key={item}
-          style={styles.documentRow}
-        >
-          <View style={styles.checkbox} />
+      <Text style={styles.sectionTitle}>
+        Submitted Documents
+      </Text>
 
-          <Text style={styles.documentText}>
-            {item}
-          </Text>
-        </View>
-      ))}
+      {documents.map((document) => {
+        const checked =
+          form.submittedDocumentTypeIds.includes(
+            document.id,
+          );
+
+        return (
+          <TouchableOpacity
+            key={document.id}
+            style={styles.documentRow}
+            activeOpacity={0.7}
+            onPress={() =>
+              toggleDocument(document.id)
+            }
+          >
+            <View
+              style={[
+                styles.checkbox,
+                checked && styles.checked,
+              ]}
+            >
+              {checked && (
+                <MaterialIcons
+                  name="check"
+                  size={16}
+                  color="#FFFFFF"
+                />
+              )}
+            </View>
+
+            <Text style={styles.documentText}>
+              {document.name}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+
+      {documents.length === 0 && (
+        <Text style={styles.empty}>
+          No document types available.
+        </Text>
+      )}
     </View>
   );
 }
@@ -42,6 +101,14 @@ export default function DocumentDetailsTab() {
 const styles = StyleSheet.create({
   container: {
     padding: 12,
+    paddingBottom: 30,
+  },
+
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 16,
   },
 
   documentRow: {
@@ -51,6 +118,8 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 12,
     marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
   },
 
   checkbox: {
@@ -60,11 +129,24 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
     borderRadius: 6,
     marginRight: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  checked: {
+    backgroundColor: '#FF8A3D',
+    borderColor: '#FF8A3D',
   },
 
   documentText: {
     flex: 1,
     fontSize: 14,
     color: '#111827',
+  },
+
+  empty: {
+    textAlign: 'center',
+    color: '#94A3B8',
+    paddingVertical: 30,
   },
 });

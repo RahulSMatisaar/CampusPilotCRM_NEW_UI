@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
   Text,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
-import { useRoute } from '@react-navigation/native';
+
+import { useNavigation, useRoute } from '@react-navigation/native';
 
 import EditLeadHeader from '../components/EditLeadHeader';
 import EditLeadTabs from '../components/EditLeadTabs';
@@ -14,53 +17,368 @@ import StudentDetailsTab from '../components/StudentDetailsTab';
 import AcademicDetailsTab from '../components/AcademicDetailsTab';
 import DocumentDetailsTab from '../components/DocumentDetailsTab';
 
+import {
+  createLead,
+  getLeadDropdowns,
+  DropdownResponse,
+  CreateLeadPayload,
+} from '../../../api/leadApi';
+
+import { LeadFormState } from '../types/leadForm';
+
+const createPreferenceId = () => {
+  return `${Date.now()}-${Math.random()
+    .toString(16)
+    .slice(2)}`;
+};
+
+const initialForm: LeadFormState = {
+  studentName: '',
+  studentMobile: '',
+  parentMobile: '',
+  email: '',
+
+  stateId: 0,
+  cityId: 0,
+  districtId: 0,
+  talukaId: 0,
+  casteId: 0,
+  gender: 0,
+
+  remarks: '',
+
+  academic: {
+    tenthPercentage: 0,
+    twelthPercentage: 0,
+    diplomaPercentage: 0,
+    graduationPercentage: 0,
+    hscPcmTotal: 0,
+    hscPmsTotal: 0,
+    jeeScore: 0,
+    cetPcmScore: 0,
+    diplomaStreamId: 0,
+    entranceExamId: 0,
+    entranceExamPercentile: 0,
+    lastInstitute: '',
+    comment: '',
+  },
+
+  preferences: [
+    {
+      preferenceId: createPreferenceId(),
+      courseId: 0,
+      programIds: [],
+      shiftId: 0,
+      admissionTypeId: 0,
+      admissionCategoryId: 0,
+      escalationCallId: 0,
+    },
+  ],
+
+  leadJourney: {
+    channelId: 0,
+    sourceIds: [],
+    leadStatusMasterId: 0,
+    subStatusId: 0,
+    leadOwnerId: 0,
+    sendEmail: false,
+    sendSms: false,
+    enquiredForId: 0,
+    notes: '',
+    uniqueSourceId: 0,
+    nextActionAt: new Date().toISOString(),
+  },
+
+  leadDocuments: [],
+
+  submittedDocumentTypeIds: [],
+};
+
 export default function AddLeadScreen() {
+  const navigation = useNavigation<any>();
   const route = useRoute<any>();
 
-  const [activeTab, setActiveTab] = useState('student');
+  const [activeTab, setActiveTab] =
+    useState('student');
 
-  // Form state
-  const [lead,] = useState({
-    name: route.params?.name ?? '',
-    phone: route.params?.phone ?? '',
-    email: route.params?.email ?? '',
-    gender: '',
-    program: '',
-    status: '',
-    source: '',
-  });
+  const [form, setForm] =
+    useState<LeadFormState>(() => ({
+      ...initialForm,
+      studentName: route.params?.name ?? '',
+      studentMobile: route.params?.phone ?? '',
+      email: route.params?.email ?? '',
+    }));
+
+  const [dropdowns, setDropdowns] =
+    useState<DropdownResponse>({});
+
+  const [loadingDropdowns, setLoadingDropdowns] =
+    useState(true);
+
+  const [saving, setSaving] =
+    useState(false);
+
+  useEffect(() => {
+    loadDropdowns();
+  }, []);
+
+  const loadDropdowns = async () => {
+    try {
+      setLoadingDropdowns(true);
+
+      const response =
+        await getLeadDropdowns();
+
+      setDropdowns(response);
+    } catch (error: any) {
+      console.error(
+        'GetMultiple dropdown error:',
+        error,
+      );
+
+      Alert.alert(
+        'Error',
+        'Unable to load lead dropdown data.',
+      );
+    } finally {
+      setLoadingDropdowns(false);
+    }
+  };
+
+  const updateForm = (
+    patch: Partial<LeadFormState>,
+  ) => {
+    setForm((previous) => ({
+      ...previous,
+      ...patch,
+    }));
+  };
+
+  const updateAcademic = (
+    patch: Partial<LeadFormState['academic']>,
+  ) => {
+    setForm((previous) => ({
+      ...previous,
+      academic: {
+        ...previous.academic,
+        ...patch,
+      },
+    }));
+  };
+
+  const updateJourney = (
+    patch: Partial<LeadFormState['leadJourney']>,
+  ) => {
+    setForm((previous) => ({
+      ...previous,
+      leadJourney: {
+        ...previous.leadJourney,
+        ...patch,
+      },
+    }));
+  };
+
+  const updatePreference = (
+    patch: Partial<LeadFormState['preferences'][0]>,
+  ) => {
+    setForm((previous) => ({
+      ...previous,
+      preferences: [
+        {
+          ...previous.preferences[0],
+          ...patch,
+        },
+      ],
+    }));
+  };
+
+  const updateDocuments = (ids: number[]) => {
+    setForm((previous) => ({
+      ...previous,
+      submittedDocumentTypeIds: ids,
+    }));
+  };
+
+  const validate = () => {
+    if (!form.studentName.trim()) {
+      Alert.alert(
+        'Validation',
+        'Please enter student name.',
+      );
+      setActiveTab('student');
+      return false;
+    }
+
+    if (!form.studentMobile.trim()) {
+      Alert.alert(
+        'Validation',
+        'Please enter student mobile.',
+      );
+      setActiveTab('student');
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleCreateLead = async () => {
+    if (!validate()) return;
+
+    try {
+      setSaving(true);
+
+      const payload: CreateLeadPayload = {
+        leadBasic: {
+          studentName: form.studentName.trim(),
+          studentMobile: form.studentMobile.trim(),
+          parentMobile: form.parentMobile.trim(),
+          email: form.email.trim(),
+
+          stateId: form.stateId,
+          cityId: form.cityId,
+          districtId: form.districtId,
+          talukaId: form.talukaId,
+
+          gender: form.gender,
+
+          remarks: form.remarks.trim(),
+
+          casteId: form.casteId,
+        },
+
+        academic: form.academic,
+
+        preferences: form.preferences,
+
+        leadJourney: {
+          ...form.leadJourney,
+          nextActionAt:
+            form.leadJourney.nextActionAt ||
+            new Date().toISOString(),
+        },
+
+        leadDocuments:
+          form.leadDocuments,
+
+        submittedDocumentTypeIds:
+          form.submittedDocumentTypeIds,
+
+        submitDraft: true,
+      };
+
+      console.log(
+        'CREATE LEAD PAYLOAD:',
+        JSON.stringify(payload, null, 2),
+      );
+
+      await createLead(payload);
+
+      Alert.alert(
+        'Success',
+        'Lead created successfully.',
+        [
+          {
+            text: 'OK',
+            onPress: () => navigation.goBack(),
+          },
+        ],
+      );
+    } catch (error: any) {
+      console.error(
+        'Create lead error:',
+        error?.response?.data || error,
+      );
+
+      const message =
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        'Unable to create lead.';
+
+      Alert.alert('Create Lead Failed', message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <View style={styles.container}>
-      <EditLeadHeader title="Add Lead" />
+      <EditLeadHeader
+        title="Add Lead"
+        onSavePress={handleCreateLead}
+      />
 
       <EditLeadTabs
         activeTab={activeTab}
         onChange={setActiveTab}
       />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {activeTab === 'student' && (
-          <StudentDetailsTab
-            lead={lead}
-           
+      {loadingDropdowns ? (
+        <View style={styles.loader}>
+          <ActivityIndicator
+            size="large"
+            color="#FF8A3D"
           />
-        )}
 
-        {activeTab === 'academic' && (
-          <AcademicDetailsTab />
-        )}
+          <Text style={styles.loadingText}>
+            Loading lead data...
+          </Text>
+        </View>
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {activeTab === 'student' && (
+            <StudentDetailsTab
+              form={form}
+              dropdowns={dropdowns}
+              updateForm={updateForm}
+              updateJourney={updateJourney}
+              updatePreference={
+                updatePreference
+              }
+            />
+          )}
 
-        {activeTab === 'documents' && (
-          <DocumentDetailsTab />
-        )}
-      </ScrollView>
+          {activeTab === 'academic' && (
+            <AcademicDetailsTab
+              form={form}
+              dropdowns={dropdowns}
+              updateAcademic={updateAcademic}
+            />
+          )}
+
+          {activeTab === 'documents' && (
+            <DocumentDetailsTab
+              form={form}
+              dropdowns={dropdowns}
+              updateDocuments={
+                updateDocuments
+              }
+            />
+          )}
+        </ScrollView>
+      )}
 
       <View style={styles.footer}>
-        <TouchableOpacity style={styles.saveButton}>
-          <Text style={styles.saveButtonText}>
-            Add Lead
-          </Text>
+        <TouchableOpacity
+          style={[
+            styles.saveButton,
+            saving && styles.disabledButton,
+          ]}
+          onPress={handleCreateLead}
+          disabled={saving || loadingDropdowns}
+          activeOpacity={0.8}
+        >
+          {saving ? (
+            <ActivityIndicator
+              color="#FFFFFF"
+            />
+          ) : (
+            <Text style={styles.saveButtonText}>
+              Add Lead
+            </Text>
+          )}
         </TouchableOpacity>
       </View>
     </View>
@@ -73,19 +391,36 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
 
+  loader: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  loadingText: {
+    marginTop: 12,
+    color: '#64748B',
+    fontSize: 14,
+  },
+
   footer: {
     backgroundColor: '#FFFFFF',
-    padding: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
   },
 
   saveButton: {
     height: 52,
-    borderRadius: 12,
     backgroundColor: '#FF8A3D',
-    justifyContent: 'center',
+    borderRadius: 12,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  disabledButton: {
+    opacity: 0.6,
   },
 
   saveButtonText: {
