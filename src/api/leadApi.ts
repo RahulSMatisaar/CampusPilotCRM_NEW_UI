@@ -1,33 +1,42 @@
-import axios from 'axios';
+// api/leadApi.ts
 
+import axios from 'axios';
 import { store } from '../store';
 import { API_ENDPOINTS } from '../../config/endpoints';
 import { ENV } from '../../config/env';
 
-export interface GetLeadsParams {
-  pageNumber?: number;
-  pageSize?: number;
-  search?: string;
-  status?: string;
-}
+/* =========================================================
+   AUTH HEADERS
+========================================================= */
+
+const getAuthHeaders = () => {
+  const token = store.getState().auth.accessToken;
+  return {
+    Authorization: `Bearer ${token}`,
+  };
+};
 
 /* =========================================================
    DROPDOWN TYPES
 ========================================================= */
 
 export interface DropdownOption {
-  id: number;
+  id: number | string;
   name: string;
   displayOrder?: number | null;
 }
 
 export interface DropdownProvider {
-  success: boolean;
-  error: string | null;
-  data: DropdownOption[] | null;
+  success?: boolean;
+  error?: string | null;
+  data?: DropdownOption[] | null;
 }
 
 export type DropdownResponse = Record<string, DropdownProvider>;
+
+/* =========================================================
+   LEAD FORM DROPDOWN KEYS
+========================================================= */
 
 export const LEAD_DROPDOWN_KEYS = [
   'Users',
@@ -37,68 +46,232 @@ export const LEAD_DROPDOWN_KEYS = [
   'Shift',
   'Channel',
   'LeadStatus',
-  'City',
-  'District',
-  'Taluka',
-  'Source',
-  'SubStatus',
-  'Program',
-  'DiplomaStream',
-  'EntranceExam',
+  'Expertise',
   'AdmissionType',
   'AdmissionCategory',
   'EscalationCall',
-  'EnquiryFor',
-  'DocumentType',
+  'DiplomaStream',
+  'EntranceExam',
+  'DocumentSubmitted',
 ];
 
 /* =========================================================
-   FORM TYPES
+   NORMALIZER
+========================================================= */
+
+export const normalizeDropdown = (raw: any): DropdownOption[] => {
+  if (!raw) return [];
+
+  let items: any[] = [];
+
+  if (Array.isArray(raw)) {
+    items = raw;
+  } else if (Array.isArray(raw?.data?.data)) {
+    items = raw.data.data;
+  } else if (Array.isArray(raw?.data?.items)) {
+    items = raw.data.items;
+  } else if (Array.isArray(raw?.data)) {
+    items = raw.data;
+  } else if (Array.isArray(raw?.items)) {
+    items = raw.items;
+  } else if (typeof raw === 'object') {
+    items = Object.entries(raw).map(([k, v]) => ({
+      id: k,
+      name: String(v),
+    }));
+  }
+
+  return items
+    .filter(Boolean)
+    .map((item, idx): DropdownOption => {
+      if (typeof item === 'string' || typeof item === 'number') {
+        return { id: String(item), name: String(item) };
+      }
+
+      const id =
+        item?.id ??
+        item?.subStatusId ??
+        item?.statusId ??
+        item?.leadStatusMasterId ??
+        item?.courseId ??
+        item?.programId ??
+        item?.districtId ??
+        item?.talukaId ??
+        item?.cityId ??
+        item?.stateId ??
+        item?.casteId ??
+        item?.shiftId ??
+        item?.channelId ??
+        item?.sourceId ??
+        item?.value ??
+        item?.key ??
+        idx + 1;
+
+      const name =
+        item?.name ||
+        item?.subStatusName ||
+        item?.statusName ||
+        item?.leadStatusName ||
+        item?.courseName ||
+        item?.programName ||
+        item?.districtName ||
+        item?.talukaName ||
+        item?.cityName ||
+        item?.stateName ||
+        item?.casteName ||
+        item?.shiftName ||
+        item?.channelName ||
+        item?.sourceName ||
+        item?.label ||
+        item?.text ||
+        item?.title ||
+        String(id);
+
+      return { id, name: String(name) };
+    });
+};
+
+/* =========================================================
+   GET MULTIPLE DROPDOWNS
+========================================================= */
+
+export const getLeadDropdowns =
+  async (): Promise<DropdownResponse> => {
+    const response = await axios.get<any>(
+      `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
+      {
+        params: {
+          keys: LEAD_DROPDOWN_KEYS.join(','),
+        },
+        headers: getAuthHeaders(),
+      },
+    );
+
+    const raw = response.data?.data ?? response.data ?? {};
+
+    const normalized: DropdownResponse = {};
+
+    Object.keys(raw).forEach((key) => {
+      const provider = raw[key];
+      normalized[key] = {
+        success: provider?.success ?? true,
+        error: provider?.error ?? null,
+        data: normalizeDropdown(provider),
+      };
+    });
+
+    return normalized;
+  };
+
+/* =========================================================
+   CASCADING LOOKUP
+========================================================= */
+
+export const getLookupDropdown = async (
+  type: string,
+  parentId: number | string,
+): Promise<DropdownOption[]> => {
+  if (
+    parentId === null ||
+    parentId === undefined ||
+    parentId === 0 ||
+    parentId === '0' ||
+    parentId === ''
+  ) {
+    return [];
+  }
+
+  try {
+    const response = await axios.get<any>(
+      `${ENV.LEAD_API_URL}/Dropdown/lookup/${type}`,
+      {
+        params: { parentId },
+        headers: getAuthHeaders(),
+      },
+    );
+
+    const raw = response.data?.data ?? response.data ?? [];
+    return normalizeDropdown(raw);
+  } catch (err) {
+    console.error(`[getLookupDropdown] ${type} failed`, err);
+    return [];
+  }
+};
+
+/* =========================================================
+   SUBSTATUS
+========================================================= */
+
+export const getSubStatusesForStatus = async (
+  statusId: number | string,
+): Promise<DropdownOption[]> => {
+  if (!statusId || statusId === 0 || statusId === '0') {
+    return [];
+  }
+
+  try {
+    const response = await axios.get<any>(
+      `${ENV.LEAD_API_URL}/Dropdown/lookup/SubStatus`,
+      {
+        params: { parentId: statusId },
+        headers: getAuthHeaders(),
+      },
+    );
+
+    return normalizeDropdown(response.data?.data ?? response.data);
+  } catch (err) {
+    console.error('[getSubStatusesForStatus] failed', err);
+    return [];
+  }
+};
+
+/* =========================================================
+   FORM PAYLOAD TYPES
 ========================================================= */
 
 export interface AcademicPayload {
-  tenthPercentage: number;
-  twelthPercentage: number;
-  diplomaPercentage: number;
-  graduationPercentage: number;
-  hscPcmTotal: number;
-  hscPmsTotal: number;
-  jeeScore: number;
-  cetPcmScore: number;
-  diplomaStreamId: number;
-  entranceExamId: number;
-  entranceExamPercentile: number;
+  tenthPercentage: number | null;
+  twelthPercentage: number | null;
+  diplomaPercentage: number | null;
+  graduationPercentage: number | null;
+  hscPcmTotal: number | null;
+  hscPmsTotal: number | null;
+  jeeScore: number | null;
+  cetPcmScore: number | null;
+  diplomaStreamId: number | null;
+  entranceExamId: number | null;
+  entranceExamPercentile: number | null;
   lastInstitute: string;
   comment: string;
 }
 
 export interface PreferencePayload {
-  preferenceId: string;
+  preferenceId: string | null;
   courseId: number;
   programIds: number[];
-  shiftId: number;
-  admissionTypeId: number;
-  admissionCategoryId: number;
-  escalationCallId: number;
+  shiftId: number | null;
+  admissionTypeId: number | null;
+  admissionCategoryId: number | null;
+  escalationCallId: number | null;
 }
 
 export interface LeadJourneyPayload {
-  channelId: number;
+  channelId: number | null;
   sourceIds: number[];
   leadStatusMasterId: number;
   subStatusId: number;
   leadOwnerId: number;
   sendEmail: boolean;
   sendSms: boolean;
-  enquiredForId: number;
+  enquiredForId: number | null;
   notes: string;
-  uniqueSourceId: number;
-  nextActionAt: string;
+  uniqueSourceId: number | null;
+  nextActionAt: string | null;
 }
 
 export interface LeadDocumentPayload {
-  documentId: string;
-  documentTypeId: number;
+  documentId: string | null;
+  documentTypeId: number | null;
   originalFileName: string;
   storedFileName: string;
   fileUrl: string;
@@ -122,72 +295,85 @@ export interface LeadBasicPayload {
 }
 
 /* =========================================================
-   CREATE PAYLOAD
+   CREATE PAYLOAD — FLAT (matches backend CreateLeadRequest)
 ========================================================= */
 
 export interface CreateLeadPayload {
+  studentName: string;
+  studentMobile: string;
+  parentMobile: string;
+  email: string;
+  stateId: number;
+  cityId: number;
+  districtId: number;
+  talukaId: number;
+  casteId: number;
+  gender: number;
+  remarks: string;
+  academic: AcademicPayload;
+  preferences: PreferencePayload[];
+  leadJourney: LeadJourneyPayload;
+  leadDocuments: LeadDocumentPayload[];
+  submittedDocumentTypeIds: number[];
+}
+
+/* =========================================================
+   UPDATE PAYLOAD — WRAPPED IN leadBasic
+========================================================= */
+
+export interface UpdateLeadPayload {
   leadBasic: LeadBasicPayload;
   academic: AcademicPayload;
   preferences: PreferencePayload[];
   leadJourney: LeadJourneyPayload;
   leadDocuments: LeadDocumentPayload[];
   submittedDocumentTypeIds: number[];
-  submitDraft: boolean;
 }
 
 /* =========================================================
-   UPDATE PAYLOAD
-========================================================= */
-
-export interface UpdateLeadPayload extends LeadBasicPayload {
-  academic: AcademicPayload;
-  preferences: PreferencePayload[];
-  leadJourney: LeadJourneyPayload;
-  leadDocuments: LeadDocumentPayload[];
-  submittedDocumentTypeIds: number[];
-}
-
-/* =========================================================
-   COMMON AUTH HEADER
-========================================================= */
-
-const getAuthHeaders = () => {
-  const token = store.getState().auth.accessToken;
-
-  return {
-    Authorization: `Bearer ${token}`,
-  };
-};
-
-/* =========================================================
-   GET MULTIPLE DROPDOWNS
-========================================================= */
-
-export const getLeadDropdowns = async (): Promise<DropdownResponse> => {
-  const response = await axios.get<DropdownResponse>(
-    `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
-    {
-      params: {
-        keys: LEAD_DROPDOWN_KEYS.join(','),
-      },
-      headers: getAuthHeaders(),
-    },
-  );
-
-  return response.data;
-};
-
-/* =========================================================
-   CREATE LEAD
+   CREATE LEAD — FLAT body, no dto, preferenceId null
 ========================================================= */
 
 export const createLead = (payload: CreateLeadPayload) => {
+  const cleanedPreferences = Array.isArray(payload.preferences)
+    ? payload.preferences.map((p) => ({
+        preferenceId: null,
+        courseId: p.courseId,
+        programIds: p.programIds ?? [],
+        shiftId: p.shiftId || null,
+        admissionTypeId: p.admissionTypeId || null,
+        admissionCategoryId: p.admissionCategoryId || null,
+        escalationCallId: p.escalationCallId || null,
+      }))
+    : [];
+
+  const body = {
+    studentName: payload.studentName,
+    studentMobile: payload.studentMobile,
+    parentMobile: payload.parentMobile,
+    email: payload.email,
+    stateId: payload.stateId,
+    cityId: payload.cityId,
+    districtId: payload.districtId,
+    talukaId: payload.talukaId,
+    casteId: payload.casteId,
+    gender: payload.gender,
+    remarks: payload.remarks,
+    academic: {
+      ...payload.academic,
+      diplomaStreamId: payload.academic.diplomaStreamId || null,
+      entranceExamId: payload.academic.entranceExamId || null,
+    },
+    preferences: cleanedPreferences,
+    leadJourney: payload.leadJourney,
+    leadDocuments: payload.leadDocuments,
+    submittedDocumentTypeIds: payload.submittedDocumentTypeIds,
+  };
+
   return axios.post(
     `${ENV.LEAD_API_URL}/Leads/Create`,
-    payload,
-    {
-      headers: getAuthHeaders(),
-    },
+    body,
+    { headers: getAuthHeaders() },
   );
 };
 
@@ -202,60 +388,47 @@ export const updateLead = (
   return axios.put(
     `${ENV.LEAD_API_URL}/Leads/UpdateLead/${leadId}`,
     payload,
-    {
-      headers: getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   );
 };
 
 /* =========================================================
-   EXISTING LEAD APIs
+   EXISTING APIs
 ========================================================= */
 
-export const getAssignedLeads = (
-  params: GetLeadsParams,
-) => {
-  return axios.get(
-    API_ENDPOINTS.LEADS.GET_ASSIGNED,
-    {
-      params,
-      headers: getAuthHeaders(),
-    },
-  );
-};
+export interface GetLeadsParams {
+  pageNumber?: number;
+  pageSize?: number;
+  search?: string;
+  status?: string;
+}
+
+export const getAssignedLeads = (params: GetLeadsParams) =>
+  axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, {
+    params,
+    headers: getAuthHeaders(),
+  });
 
 export const getAssignedLeadsCount = (
   params: GetLeadsParams = {},
-) => {
-  return axios.get(
+) =>
+  axios.get(
     `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`,
-    {
-      params,
-      headers: getAuthHeaders(),
-    },
+    { params, headers: getAuthHeaders() },
   );
-};
 
 export const getLeadStatusCounts = (
   params: GetLeadsParams = {},
-) => {
-  return axios.get(
+) =>
+  axios.get(
     `${ENV.LEAD_API_URL}/Leads/GetLeadStatusCounts/status-counts`,
-    {
-      params,
-      headers: getAuthHeaders(),
-    },
+    { params, headers: getAuthHeaders() },
   );
-};
 
-export const getLeadById = (leadId: string) => {
-  return axios.get(
-    `${API_ENDPOINTS.LEADS.GET_BY_ID}/${leadId}`,
-    {
-      headers: getAuthHeaders(),
-    },
-  );
-};
+export const getLeadById = (leadId: string) =>
+  axios.get(`${API_ENDPOINTS.LEADS.GET_BY_ID}/${leadId}`, {
+    headers: getAuthHeaders(),
+  });
 
 export interface GetTimelineParams {
   leadId: string;
@@ -269,16 +442,11 @@ export const getLeadTimeline = ({
   startDate,
   endDate,
   activityTypes,
-}: GetTimelineParams) => {
-  return axios.get(
+}: GetTimelineParams) =>
+  axios.get(
     `${API_ENDPOINTS.LEADS.GET_TIMELINE}/${leadId}`,
     {
-      params: {
-        startDate,
-        endDate,
-        activityTypes,
-      },
+      params: { startDate, endDate, activityTypes },
       headers: getAuthHeaders(),
     },
   );
-};

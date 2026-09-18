@@ -26,12 +26,6 @@ import {
 
 import { LeadFormState } from '../types/leadForm';
 
-const createPreferenceId = () => {
-  return `${Date.now()}-${Math.random()
-    .toString(16)
-    .slice(2)}`;
-};
-
 const initialForm: LeadFormState = {
   studentName: '',
   studentMobile: '',
@@ -65,7 +59,7 @@ const initialForm: LeadFormState = {
 
   preferences: [
     {
-      preferenceId: createPreferenceId(),
+      preferenceId: '',
       courseId: 0,
       programIds: [],
       shiftId: 0,
@@ -98,25 +92,18 @@ export default function AddLeadScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
 
-  const [activeTab, setActiveTab] =
-    useState('student');
+  const [activeTab, setActiveTab] = useState('student');
 
-  const [form, setForm] =
-    useState<LeadFormState>(() => ({
-      ...initialForm,
-      studentName: route.params?.name ?? '',
-      studentMobile: route.params?.phone ?? '',
-      email: route.params?.email ?? '',
-    }));
+  const [form, setForm] = useState<LeadFormState>(() => ({
+    ...initialForm,
+    studentName: route.params?.name ?? '',
+    studentMobile: route.params?.phone ?? '',
+    email: route.params?.email ?? '',
+  }));
 
-  const [dropdowns, setDropdowns] =
-    useState<DropdownResponse>({});
-
-  const [loadingDropdowns, setLoadingDropdowns] =
-    useState(true);
-
-  const [saving, setSaving] =
-    useState(false);
+  const [dropdowns, setDropdowns] = useState<DropdownResponse>({});
+  const [loadingDropdowns, setLoadingDropdowns] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     loadDropdowns();
@@ -125,56 +112,31 @@ export default function AddLeadScreen() {
   const loadDropdowns = async () => {
     try {
       setLoadingDropdowns(true);
-
-      const response =
-        await getLeadDropdowns();
-
+      const response = await getLeadDropdowns();
       setDropdowns(response);
     } catch (error: any) {
-      console.error(
-        'GetMultiple dropdown error:',
-        error,
-      );
-
-      Alert.alert(
-        'Error',
-        'Unable to load lead dropdown data.',
-      );
+      console.error('GetMultiple dropdown error:', error);
+      Alert.alert('Error', 'Unable to load lead dropdown data.');
     } finally {
       setLoadingDropdowns(false);
     }
   };
 
-  const updateForm = (
-    patch: Partial<LeadFormState>,
-  ) => {
+  const updateForm = (patch: Partial<LeadFormState>) => {
+    setForm((previous) => ({ ...previous, ...patch }));
+  };
+
+  const updateAcademic = (patch: Partial<LeadFormState['academic']>) => {
     setForm((previous) => ({
       ...previous,
-      ...patch,
+      academic: { ...previous.academic, ...patch },
     }));
   };
 
-  const updateAcademic = (
-    patch: Partial<LeadFormState['academic']>,
-  ) => {
+  const updateJourney = (patch: Partial<LeadFormState['leadJourney']>) => {
     setForm((previous) => ({
       ...previous,
-      academic: {
-        ...previous.academic,
-        ...patch,
-      },
-    }));
-  };
-
-  const updateJourney = (
-    patch: Partial<LeadFormState['leadJourney']>,
-  ) => {
-    setForm((previous) => ({
-      ...previous,
-      leadJourney: {
-        ...previous.leadJourney,
-        ...patch,
-      },
+      leadJourney: { ...previous.leadJourney, ...patch },
     }));
   };
 
@@ -183,12 +145,7 @@ export default function AddLeadScreen() {
   ) => {
     setForm((previous) => ({
       ...previous,
-      preferences: [
-        {
-          ...previous.preferences[0],
-          ...patch,
-        },
-      ],
+      preferences: [{ ...previous.preferences[0], ...patch }],
     }));
   };
 
@@ -201,23 +158,15 @@ export default function AddLeadScreen() {
 
   const validate = () => {
     if (!form.studentName.trim()) {
-      Alert.alert(
-        'Validation',
-        'Please enter student name.',
-      );
+      Alert.alert('Validation', 'Please enter student name.');
       setActiveTab('student');
       return false;
     }
-
     if (!form.studentMobile.trim()) {
-      Alert.alert(
-        'Validation',
-        'Please enter student mobile.',
-      );
+      Alert.alert('Validation', 'Please enter student mobile.');
       setActiveTab('student');
       return false;
     }
-
     return true;
   };
 
@@ -227,43 +176,64 @@ export default function AddLeadScreen() {
     try {
       setSaving(true);
 
+      // FLAT payload — matches backend CreateLeadRequest exactly.
+      // Backend requires: null (not 0) for any ID field the user did not select.
+      const cleanAcademic = {
+        tenthPercentage: form.academic.tenthPercentage || null,
+        twelthPercentage: form.academic.twelthPercentage || null,
+        diplomaPercentage: form.academic.diplomaPercentage || null,
+        graduationPercentage: form.academic.graduationPercentage || null,
+        hscPcmTotal: form.academic.hscPcmTotal || null,
+        hscPmsTotal: form.academic.hscPmsTotal || null,
+        jeeScore: form.academic.jeeScore || null,
+        cetPcmScore: form.academic.cetPcmScore || null,
+        diplomaStreamId: form.academic.diplomaStreamId || null,
+        entranceExamId: form.academic.entranceExamId || null,
+        entranceExamPercentile:
+          form.academic.entranceExamPercentile || null,
+        lastInstitute: form.academic.lastInstitute || '',
+        comment: form.academic.comment || '',
+      };
+
+      const cleanPreferences = form.preferences.map((p) => ({
+        preferenceId: null,
+        courseId: p.courseId,
+        programIds: p.programIds ?? [],
+        shiftId: p.shiftId || null,
+        admissionTypeId: p.admissionTypeId || null,
+        admissionCategoryId: p.admissionCategoryId || null,
+        escalationCallId: p.escalationCallId || null,
+      }));
+
       const payload: CreateLeadPayload = {
-        leadBasic: {
-          studentName: form.studentName.trim(),
-          studentMobile: form.studentMobile.trim(),
-          parentMobile: form.parentMobile.trim(),
-          email: form.email.trim(),
+        studentName: form.studentName.trim(),
+        studentMobile: form.studentMobile.trim(),
+        parentMobile: form.parentMobile.trim(),
+        email: form.email.trim(),
 
-          stateId: form.stateId,
-          cityId: form.cityId,
-          districtId: form.districtId,
-          talukaId: form.talukaId,
+        stateId: form.stateId,
+        cityId: form.cityId,
+        districtId: form.districtId,
+        talukaId: form.talukaId,
+        casteId: form.casteId,
+        gender: form.gender,
+        remarks: form.remarks.trim(),
 
-          gender: form.gender,
-
-          remarks: form.remarks.trim(),
-
-          casteId: form.casteId,
-        },
-
-        academic: form.academic,
-
-        preferences: form.preferences,
+        academic: cleanAcademic as any,
+        preferences: cleanPreferences as any,
 
         leadJourney: {
           ...form.leadJourney,
-          nextActionAt:
-            form.leadJourney.nextActionAt ||
-            new Date().toISOString(),
+          channelId: form.leadJourney.channelId || null,
+          sourceIds: form.leadJourney.sourceIds ?? [],
+          subStatusId: form.leadJourney.subStatusId || 0,
+          uniqueSourceId: form.leadJourney.uniqueSourceId || null,
+          enquiredForId: form.leadJourney.enquiredForId || null,
+          nextActionAt: null,
         },
 
-        leadDocuments:
-          form.leadDocuments,
-
-        submittedDocumentTypeIds:
-          form.submittedDocumentTypeIds,
-
-        submitDraft: true,
+        leadDocuments: form.leadDocuments,
+        submittedDocumentTypeIds: form.submittedDocumentTypeIds,
       };
 
       console.log(
@@ -273,16 +243,9 @@ export default function AddLeadScreen() {
 
       await createLead(payload);
 
-      Alert.alert(
-        'Success',
-        'Lead created successfully.',
-        [
-          {
-            text: 'OK',
-            onPress: () => navigation.goBack(),
-          },
-        ],
-      );
+      Alert.alert('Success', 'Lead created successfully.', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
     } catch (error: any) {
       console.error(
         'Create lead error:',
@@ -314,14 +277,8 @@ export default function AddLeadScreen() {
 
       {loadingDropdowns ? (
         <View style={styles.loader}>
-          <ActivityIndicator
-            size="large"
-            color="#FF8A3D"
-          />
-
-          <Text style={styles.loadingText}>
-            Loading lead data...
-          </Text>
+          <ActivityIndicator size="large" color="#FF8A3D" />
+          <Text style={styles.loadingText}>Loading lead data...</Text>
         </View>
       ) : (
         <ScrollView
@@ -334,9 +291,7 @@ export default function AddLeadScreen() {
               dropdowns={dropdowns}
               updateForm={updateForm}
               updateJourney={updateJourney}
-              updatePreference={
-                updatePreference
-              }
+              updatePreference={updatePreference}
             />
           )}
 
@@ -352,9 +307,7 @@ export default function AddLeadScreen() {
             <DocumentDetailsTab
               form={form}
               dropdowns={dropdowns}
-              updateDocuments={
-                updateDocuments
-              }
+              updateDocuments={updateDocuments}
             />
           )}
         </ScrollView>
@@ -362,22 +315,15 @@ export default function AddLeadScreen() {
 
       <View style={styles.footer}>
         <TouchableOpacity
-          style={[
-            styles.saveButton,
-            saving && styles.disabledButton,
-          ]}
+          style={[styles.saveButton, saving && styles.disabledButton]}
           onPress={handleCreateLead}
           disabled={saving || loadingDropdowns}
           activeOpacity={0.8}
         >
           {saving ? (
-            <ActivityIndicator
-              color="#FFFFFF"
-            />
+            <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.saveButtonText}>
-              Add Lead
-            </Text>
+            <Text style={styles.saveButtonText}>Add Lead</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -386,23 +332,9 @@ export default function AddLeadScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-
-  loader: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  loadingText: {
-    marginTop: 12,
-    color: '#64748B',
-    fontSize: 14,
-  },
-
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 12, color: '#64748B', fontSize: 14 },
   footer: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
@@ -410,7 +342,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
   },
-
   saveButton: {
     height: 52,
     backgroundColor: '#FF8A3D',
@@ -418,14 +349,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  disabledButton: {
-    opacity: 0.6,
-  },
-
-  saveButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
+  disabledButton: { opacity: 0.6 },
+  saveButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });
