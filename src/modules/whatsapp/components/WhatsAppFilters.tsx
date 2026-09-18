@@ -29,17 +29,17 @@ export default function WhatsAppFilters() {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#F7F8FA',
-    paddingHorizontal: 16,
-    paddingTop: 12,
+    backgroundColor: '#F5F6FA',
+    paddingHorizontal: 12,
+    paddingTop: 8,
     paddingBottom: 4,
   },
 
   filterCard: {
     backgroundColor: '#FFFFFF',
-    minHeight: 58,
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    minHeight: 50,
+    borderRadius: 12,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
@@ -47,34 +47,34 @@ const styles = StyleSheet.create({
   },
 
   iconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: '#E8F8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   iconText: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
     color: '#16865A',
   },
 
   textContainer: {
-    marginLeft: 11,
+    marginLeft: 9,
     flex: 1,
   },
 
   title: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: '#1F2937',
   },
 
   subtitle: {
-    marginTop: 2,
-    fontSize: 11,
+    marginTop: 1,
+    fontSize: 10,
     color: '#8A93A1',
   },
 });

@@ -66,12 +66,12 @@ export default function WhatsAppHeader({
 
 const styles = StyleSheet.create({
   container: {
-    height: 72,
+    height: 60,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#EEF0F3',
   },
@@ -83,28 +83,28 @@ const styles = StyleSheet.create({
   },
 
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F5F7F9',
+    backgroundColor: '#F5F6FA',
   },
 
   titleContainer: {
-    marginLeft: 12,
+    marginLeft: 9,
   },
 
   title: {
-    fontSize: 19,
+    fontSize: 16,
     fontWeight: '700',
     color: '#111827',
-    letterSpacing: -0.2,
+    letterSpacing: -0.1,
   },
 
   subtitle: {
-    marginTop: 2,
-    fontSize: 11,
+    marginTop: 1,
+    fontSize: 10,
     fontWeight: '500',
     color: '#8A93A1',
   },
@@ -112,14 +112,14 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
 
   actionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#F5F7F9',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F5F6FA',
     alignItems: 'center',
     justifyContent: 'center',
   },

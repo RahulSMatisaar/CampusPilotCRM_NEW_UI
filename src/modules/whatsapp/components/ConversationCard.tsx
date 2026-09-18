@@ -60,12 +60,12 @@ export default function ConversationCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginBottom: 10,
-    minHeight: 76,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    minHeight: 68,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
@@ -73,23 +73,23 @@ const styles = StyleSheet.create({
   },
 
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: '#E8F8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   avatarText: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: '700',
     color: '#16865A',
   },
 
   content: {
     flex: 1,
-    marginLeft: 13,
+    marginLeft: 10,
   },
 
   topRow: {
@@ -100,14 +100,14 @@ const styles = StyleSheet.create({
 
   name: {
     flex: 1,
-    marginRight: 10,
-    fontSize: 15,
+    marginRight: 8,
+    fontSize: 14,
     fontWeight: '700',
     color: '#1F2937',
   },
 
   time: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '500',
     color: '#9CA3AF',
   },
@@ -115,22 +115,22 @@ const styles = StyleSheet.create({
   bottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 7,
+    marginTop: 4,
   },
 
   message: {
     flex: 1,
-    marginRight: 8,
-    fontSize: 12.5,
-    lineHeight: 18,
+    marginRight: 6,
+    fontSize: 12,
+    lineHeight: 16,
     color: '#7B8492',
   },
 
   badge: {
-    minWidth: 23,
-    height: 23,
-    paddingHorizontal: 6,
-    borderRadius: 12,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
     backgroundColor: '#25D366',
     alignItems: 'center',
     justifyContent: 'center',
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
 
   badgeText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
   },
 });

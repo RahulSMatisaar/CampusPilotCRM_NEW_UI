@@ -395,84 +395,85 @@ export default function WhatsAppSendScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F8FA',
+    backgroundColor: '#F5F6FA',
   },
 
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderBottomWidth: 1,
     borderBottomColor: '#E5E7EB',
   },
 
   backButton: {
-    width: 42,
-    height: 42,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
+    marginRight: 7,
   },
 
   backText: {
-    fontSize: 36,
-    lineHeight: 38,
+    fontSize: 30,
+    lineHeight: 32,
     color: '#111827',
   },
 
   headerTitle: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
     color: '#111827',
   },
 
   headerSubtitle: {
-    marginTop: 2,
-    fontSize: 12,
+    marginTop: 1,
+    fontSize: 10,
     color: '#6B7280',
   },
 
   content: {
-    padding: 16,
-    paddingBottom: 40,
+    padding: 12,
+    paddingBottom: 28,
   },
 
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 14,
     fontWeight: '700',
     color: '#111827',
-    marginBottom: 12,
+    marginBottom: 8,
   },
 
   templateList: {
-    gap: 10,
+    gap: 7,
   },
 
   templateCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 15,
+    borderRadius: 10,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
 
   selectedTemplateCard: {
     borderColor: '#25D366',
-    borderWidth: 2,
+    borderWidth: 1.5,
+    backgroundColor: '#F7FFFA',
   },
 
   templateHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
   },
 
   templateName: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '700',
     color: '#111827',
   },
@@ -482,70 +483,70 @@ const styles = StyleSheet.create({
   },
 
   publishedBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 12,
     backgroundColor: '#DCFCE7',
   },
 
   publishedText: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '700',
     color: '#15803D',
   },
 
   templateBody: {
-    marginTop: 10,
-    fontSize: 13,
-    lineHeight: 19,
+    marginTop: 7,
+    fontSize: 11.5,
+    lineHeight: 17,
     color: '#6B7280',
   },
 
   previewSection: {
-    marginTop: 26,
+    marginTop: 18,
   },
 
   recipientCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 15,
-    marginBottom: 10,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 8,
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
 
   messageCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 15,
+    borderRadius: 10,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
 
   label: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '600',
     color: '#6B7280',
-    marginBottom: 6,
+    marginBottom: 4,
   },
 
   recipient: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
     color: '#111827',
   },
 
   message: {
-    fontSize: 15,
-    lineHeight: 23,
+    fontSize: 13,
+    lineHeight: 19,
     color: '#111827',
   },
 
   sendButton: {
-    marginTop: 18,
+    marginTop: 12,
     backgroundColor: '#25D366',
-    borderRadius: 12,
-    minHeight: 52,
+    borderRadius: 10,
+    minHeight: 46,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -556,60 +557,60 @@ const styles = StyleSheet.create({
 
   sendButtonText: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
   },
 
   center: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
+    paddingVertical: 30,
   },
 
   previewLoading: {
     alignItems: 'center',
-    paddingVertical: 30,
+    paddingVertical: 24,
   },
 
   loadingText: {
-    marginTop: 10,
-    fontSize: 13,
+    marginTop: 7,
+    fontSize: 11,
     color: '#6B7280',
   },
 
   emptyBox: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 20,
+    borderRadius: 10,
+    padding: 16,
     alignItems: 'center',
   },
 
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
     color: '#111827',
   },
 
   emptyText: {
-    marginTop: 6,
+    marginTop: 5,
     textAlign: 'center',
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 11.5,
+    lineHeight: 17,
     color: '#6B7280',
   },
 
   errorBox: {
     backgroundColor: '#FEF2F2',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 16,
+    borderRadius: 9,
+    padding: 10,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: '#FECACA',
   },
 
   errorText: {
     color: '#B91C1C',
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 11.5,
+    lineHeight: 17,
   },
 });
