@@ -2,150 +2,317 @@ import React, {
   useEffect,
   useState,
 } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { getLeadTimeline } from '../../../api/leadApi';
-import { TimelineItem } from '../types/timeline.types';
-import TimelineActivitySelector from './ActivityTimeline/TimelineActivitySelector';
-import TimelineDateRange from './ActivityTimeline/TimelineDateRange';
-import TimelineFilter from './ActivityTimeline/TimelineFilter';
-import TimelineSort from './ActivityTimeline/TimelineSort';
-import TimelineList from './ActivityTimeline/TimelineList';
-import { DateRange } from '../../calendar/types/calendar.types';
+
+import {
+  View,
+  Text,
+  StyleSheet,
+} from 'react-native';
+
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
+import {
+  getLeadTimeline,
+} from '../../../api/leadApi';
+
+import {
+  TimelineItem,
+} from '../types/timeline.types';
+
+import TimelineActivitySelector
+  from './ActivityTimeline/TimelineActivitySelector';
+
+import TimelineDateRange
+  from './ActivityTimeline/TimelineDateRange';
+
+import TimelineFilter
+  from './ActivityTimeline/TimelineFilter';
+
+import TimelineSort
+  from './ActivityTimeline/TimelineSort';
+
+import TimelineList
+  from './ActivityTimeline/TimelineList';
+
+import {
+  DateRange,
+} from '../../calendar/types/calendar.types';
+
 export default function ActivityTimeline({
   leadId,
 }: {
   leadId: string;
-}) { 
-const [
-  selectedActivities,
-  setSelectedActivities,
-] = useState<string[]>([
-  'Lead Activity',
-  'Counsellor Activity',
-  'Lead History',
-  'Lead Journey',
-]);
-const [
-  selectedDateRange,
-  setSelectedDateRange,
-] = useState<DateRange>({});
-const [sortOrder, setSortOrder] =
-  useState<'Newest' | 'Oldest'>(
-    'Newest',
-  );
+}) {
+  const [
+    selectedActivities,
+    setSelectedActivities,
+  ] = useState<string[]>([
+    'Lead Activity',
+    'Counsellor Activity',
+    'Lead History',
+    'Lead Journey',
+  ]);
 
-const [timeline, setTimeline] =
-useState<TimelineItem[]>([]);
-useEffect(() => {
-  if (leadId) {
-    loadTimeline();
-  }
-}, [leadId,
-  selectedActivities,
-]);
+  const [
+    selectedDateRange,
+    setSelectedDateRange,
+  ] = useState<DateRange>({});
 
-const loadTimeline = async () => {
-  try {
-    const response =
-      await getLeadTimeline({
-        leadId,
-      });
-
-    console.log(
-      'TIMELINE',
-      JSON.stringify(
-        response.data,
-        null,
-        2,
-      ),
+  const [sortOrder, setSortOrder] =
+    useState<'Newest' | 'Oldest'>(
+      'Newest',
     );
 
-    setTimeline(
-  response.data,
-);
-  } catch (error) {
-    console.log(error);
-  }
-};
-   return (
-  <View style={styles.container}>
-<TimelineActivitySelector
-  value={selectedActivities}
-  onChange={setSelectedActivities}
-/>  
-  <TimelineDateRange
-  value={selectedDateRange}
-  onChange={setSelectedDateRange}
-/>
+  const [timeline, setTimeline] =
+    useState<TimelineItem[]>([]);
 
-    <View style={styles.filterRow}>
-      <TimelineFilter />
+  useEffect(() => {
+    if (leadId) {
+      loadTimeline();
+    }
+  }, [
+    leadId,
+    selectedActivities,
+  ]);
 
-     <TimelineSort
-  value={sortOrder}
-  onChange={setSortOrder}
-/>
+  const loadTimeline = async () => {
+    try {
+      const response =
+        await getLeadTimeline({
+          leadId,
+        });
+
+      console.log(
+        'TIMELINE',
+        JSON.stringify(
+          response.data,
+          null,
+          2,
+        ),
+      );
+
+      setTimeline(
+        response.data,
+      );
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+
+      {/* HEADER */}
+      <View style={styles.header}>
+        <View style={styles.headerIcon}>
+          <MaterialIcons
+            name="timeline"
+            size={19}
+            color="#596AF0"
+          />
+        </View>
+
+        <View style={styles.headerText}>
+          <Text style={styles.title}>
+            Activity Timeline
+          </Text>
+
+          <Text style={styles.subtitle}>
+            Track lead activity and history
+          </Text>
+        </View>
+      </View>
+
+      {/* ACTIVITY SELECTOR */}
+      <View style={styles.filterCard}>
+        <TimelineActivitySelector
+          value={selectedActivities}
+          onChange={setSelectedActivities}
+        />
+
+        <View style={styles.separator} />
+
+        <TimelineDateRange
+          value={selectedDateRange}
+          onChange={setSelectedDateRange}
+        />
+
+        <View style={styles.filterRow}>
+          <TimelineFilter />
+
+          <TimelineSort
+            value={sortOrder}
+            onChange={setSortOrder}
+          />
+        </View>
+      </View>
+
+      {/* TIMELINE */}
+      <View style={styles.timelineArea}>
+
+        {timeline.length === 0 ? (
+          <View style={styles.emptyState}>
+
+            <View style={styles.emptyIcon}>
+              <MaterialIcons
+                name="timeline"
+                size={25}
+                color="#596AF0"
+              />
+            </View>
+
+            <Text style={styles.emptyTitle}>
+              No activities found
+            </Text>
+
+            <Text style={styles.emptyDescription}>
+              There are no activities available
+              for this lead yet.
+            </Text>
+
+          </View>
+        ) : (
+          <TimelineList
+            data={timeline}
+          />
+        )}
+
+      </View>
+
     </View>
-
-    {timeline.length === 0 ? (
-      <Text style={styles.emptyText}>
-        No activities found.
-      </Text>
-    ) : (
-      <TimelineList
-        data={timeline}
-      />
-    )}
-  </View>
-);
+  );
 }
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#F8FAFC',
-    margin: 12,
-    borderRadius: 12,
-    padding: 16,
-    elevation: 2,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 8,
+
+    backgroundColor: '#FFFFFF',
+
+    borderRadius: 17,
+
+    padding: 14,
+
+    borderWidth: 1,
+    borderColor: '#E8EAF1',
+
+    shadowColor: '#000000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.035,
+    shadowRadius: 7,
+
+    elevation: 1,
   },
-emptyText: {
-  textAlign: 'center',
-  color: '#9CA3AF',
-  paddingVertical: 20,
-},
 
-timelineCard: {
-  paddingVertical: 16,
-  borderBottomWidth: 1,
-  borderBottomColor: '#E5E7EB',
-},
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
 
-date: {
-  fontSize: 12,
-  color: '#9CA3AF',
-},
+  headerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
 
-title: {
-  marginTop: 6,
-  fontSize: 16,
-  fontWeight: '700',
-  color: '#111827',
-},
+    backgroundColor: '#EEF0FF',
 
-description: {
-  marginTop: 4,
-  color: '#4B5563',
-},
+    alignItems: 'center',
+    justifyContent: 'center',
 
-user: {
-  marginTop: 8,
-  fontSize: 13,
-  color: '#6B7280',
-},
-filterRow: {
-  flexDirection: 'row',
-  marginTop: 16,
-  marginHorizontal: 16,
-  alignItems: 'center',
-},
+    marginRight: 10,
+  },
+
+  headerText: {
+    flex: 1,
+  },
+
+  title: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#292E3E',
+  },
+
+  subtitle: {
+    marginTop: 2,
+    fontSize: 9.5,
+    color: '#9298A7',
+  },
+
+  filterCard: {
+    marginTop: 14,
+
+    backgroundColor: '#F7F8FA',
+
+    borderRadius: 13,
+
+    padding: 10,
+
+    borderWidth: 1,
+    borderColor: '#ECEEF2',
+  },
+
+  separator: {
+    height: 1,
+    backgroundColor: '#E8EAF0',
+    marginVertical: 9,
+  },
+
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+
+  timelineArea: {
+    marginTop: 12,
+  },
+
+  emptyState: {
+    alignItems: 'center',
+
+    backgroundColor: '#F8F9FB',
+
+    borderRadius: 13,
+
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+
+    borderWidth: 1,
+    borderColor: '#ECEEF2',
+  },
+
+  emptyIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+
+    backgroundColor: '#EEF0FF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginBottom: 10,
+  },
+
+  emptyTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#454B5B',
+  },
+
+  emptyDescription: {
+    marginTop: 5,
+
+    fontSize: 10,
+    lineHeight: 15,
+
+    color: '#9298A7',
+
+    textAlign: 'center',
+  },
 });

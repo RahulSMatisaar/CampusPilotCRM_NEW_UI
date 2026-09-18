@@ -1,160 +1,351 @@
 import React from 'react';
+
 import {
   View,
   Text,
   StyleSheet,
 } from 'react-native';
 
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
 export default function LeadDetails({
   lead,
 }: any) {
+  const DetailItem = ({
+    icon,
+    label,
+    value,
+  }: {
+    icon: string;
+    label: string;
+    value: any;
+  }) => (
+    <View style={styles.item}>
+
+      <View style={styles.iconBox}>
+        <MaterialIcons
+          name={icon}
+          size={17}
+          color="#596AF0"
+        />
+      </View>
+
+      <View style={styles.itemContent}>
+        <Text style={styles.label}>
+          {label}
+        </Text>
+
+        <Text
+          style={styles.value}
+          numberOfLines={3}
+        >
+          {value || '--'}
+        </Text>
+      </View>
+
+    </View>
+  );
+
   return (
-    <View style={styles.section}>
-     
+    <View style={styles.container}>
 
-      <View style={styles.row}>
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Student Name
-          </Text>
-          <Text style={styles.value}>
-            {lead.studentName || '--'}
-          </Text>
+      {/* CONTACT INFORMATION */}
+      <View style={styles.card}>
+
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionIcon}>
+            <MaterialIcons
+              name="person-outline"
+              size={18}
+              color="#596AF0"
+            />
+          </View>
+
+          <View>
+            <Text style={styles.sectionTitle}>
+              Contact Information
+            </Text>
+
+            <Text style={styles.sectionSubtitle}>
+              Student and parent details
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Email
-          </Text>
-          <Text style={styles.value}>
-            {lead.email || '--'}
-          </Text>
+        <View style={styles.divider} />
+
+        <View style={styles.grid}>
+          <DetailItem
+            icon="person-outline"
+            label="Student Name"
+            value={lead.studentName}
+          />
+
+          <DetailItem
+            icon="email"
+            label="Email"
+            value={lead.email}
+          />
+
+          <DetailItem
+            icon="phone"
+            label="Student Mobile"
+            value={lead.studentMobile}
+          />
+
+          <DetailItem
+            icon="phone"
+            label="Parent Mobile"
+            value={lead.parentMobile}
+          />
         </View>
+
       </View>
 
-      <View style={styles.row}>
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Student Mobile
-          </Text>
-          <Text style={styles.value}>
-            {lead.studentMobile || '--'}
-          </Text>
+      {/* LEAD JOURNEY */}
+      <View style={styles.card}>
+
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionIcon}>
+            <MaterialIcons
+              name="trending-up"
+              size={18}
+              color="#596AF0"
+            />
+          </View>
+
+          <View>
+            <Text style={styles.sectionTitle}>
+              Lead Journey
+            </Text>
+
+            <Text style={styles.sectionSubtitle}>
+              Current lead ownership and status
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Parent Mobile
-          </Text>
-          <Text style={styles.value}>
-            {lead.parentMobile || '--'}
-          </Text>
+        <View style={styles.divider} />
+
+        <View style={styles.grid}>
+          <DetailItem
+            icon="person"
+            label="Lead Owner"
+            value={
+              lead.leadJourney?.leadOwnerName
+            }
+          />
+
+          <DetailItem
+            icon="share"
+            label="Channel"
+            value={
+              lead.leadJourney?.channelName
+            }
+          />
+
+          <DetailItem
+            icon="flag"
+            label="Status"
+            value={
+              lead.leadJourney?.leadStatusName
+            }
+          />
+
+          <DetailItem
+            icon="label-outline"
+            label="Sub Status"
+            value={
+              lead.leadJourney?.subStatusName
+            }
+          />
+
+          <DetailItem
+            icon="language"
+            label="Source"
+            value={
+              lead.leadJourney?.sourceNames?.join(', ')
+            }
+          />
+
+          <DetailItem
+            icon="event"
+            label="Next Follow-up"
+            value={
+              lead.leadJourney?.nextActionAt
+            }
+          />
         </View>
+
       </View>
 
-      <View style={styles.row}>
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Lead Owner
-          </Text>
-          <Text style={styles.value}>
-            {lead.leadJourney?.leadOwnerName || '--'}
-          </Text>
+      {/* REMARKS */}
+      <View style={styles.card}>
+
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionIcon}>
+            <MaterialIcons
+              name="notes"
+              size={18}
+              color="#596AF0"
+            />
+          </View>
+
+          <View>
+            <Text style={styles.sectionTitle}>
+              Remarks
+            </Text>
+
+            <Text style={styles.sectionSubtitle}>
+              Additional information
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Channel
-          </Text>
-          <Text style={styles.value}>
-            {lead.leadJourney?.channelName || '--'}
-          </Text>
-        </View>
-      </View>
+        <View style={styles.divider} />
 
-      <View style={styles.row}>
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Status
-          </Text>
-          <Text style={styles.value}>
-            {lead.leadJourney?.leadStatusName || '--'}
-          </Text>
-        </View>
-
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Sub Status
-          </Text>
-          <Text style={styles.value}>
-            {lead.leadJourney?.subStatusName || '--'}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.row}>
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Source
-          </Text>
-          <Text style={styles.value}>
-            {lead.leadJourney?.sourceNames?.join(', ') || '--'}
-          </Text>
-        </View>
-
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Next Follow-up
-          </Text>
-          <Text style={styles.value}>
-            {lead.leadJourney?.nextActionAt || '--'}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.row}>
-        <View style={styles.item}>
-          <Text style={styles.label}>
-            Remarks
-          </Text>
-          <Text style={styles.value}>
+        <View style={styles.remarksBox}>
+          <Text style={styles.remarksText}>
             {lead.remarks || '--'}
           </Text>
         </View>
+
       </View>
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: {
-    backgroundColor: '#FFFFFF',
-    margin: 12,
-    borderRadius: 12,
-    padding: 16,
+  container: {
+    paddingBottom: 8,
   },
 
-  row: {
+  card: {
+    backgroundColor: '#FFFFFF',
+
+    marginHorizontal: 16,
+    marginTop: 10,
+
+    borderRadius: 17,
+
+    padding: 15,
+
+    borderWidth: 1,
+    borderColor: '#E8EAF1',
+
+    shadowColor: '#000000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.035,
+    shadowRadius: 7,
+
+    elevation: 1,
+  },
+
+  sectionHeader: {
     flexDirection: 'row',
-    marginTop: 18,
+    alignItems: 'center',
+  },
+
+  sectionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+
+    backgroundColor: '#EEF0FF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginRight: 10,
+  },
+
+  sectionTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#292E3E',
+  },
+
+  sectionSubtitle: {
+    marginTop: 2,
+    fontSize: 9.5,
+    color: '#9298A7',
+  },
+
+  divider: {
+    height: 1,
+    backgroundColor: '#ECEEF3',
+    marginTop: 14,
+    marginBottom: 2,
+  },
+
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
   },
 
   item: {
+    width: '50%',
+    flexDirection: 'row',
+
+    paddingTop: 14,
+    paddingRight: 10,
+  },
+
+  iconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+
+    backgroundColor: '#F5F6FF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginRight: 8,
+  },
+
+  itemContent: {
     flex: 1,
-    paddingRight: 12,
+    minWidth: 0,
   },
 
   label: {
-    fontSize: 12,
-    color: '#94A3B8',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    marginBottom: 4,
+    fontSize: 8.5,
+    fontWeight: '700',
+    color: '#9AA0AE',
+    letterSpacing: 0.35,
   },
 
   value: {
-    fontSize: 15,
-    color: '#111827',
-    fontWeight: '500',
+    marginTop: 3,
+    fontSize: 11.5,
+    lineHeight: 16,
+
+    fontWeight: '600',
+    color: '#414858',
+  },
+
+  remarksBox: {
+    marginTop: 12,
+
+    backgroundColor: '#F7F8FA',
+
+    borderRadius: 11,
+
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+
+    borderWidth: 1,
+    borderColor: '#ECEEF2',
+  },
+
+  remarksText: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#596274',
   },
 });

@@ -17,17 +17,25 @@ export default function LeadFormSection({
 }: Props) {
   return (
     <View style={styles.container}>
+
       <View style={styles.titleRow}>
-        <View style={styles.titleAccent} />
+
+        <View style={styles.titleIcon}>
+          <View style={styles.titleAccent} />
+        </View>
 
         <Text style={styles.title}>
           {title}
         </Text>
+
       </View>
+
+      <View style={styles.divider} />
 
       <View style={styles.content}>
         {children}
       </View>
+
     </View>
   );
 }
@@ -37,24 +45,24 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
 
     marginHorizontal: 16,
-    marginBottom: 10,
+    marginBottom: 14,
 
-    borderRadius: 12,
+    borderRadius: 18,
 
-    paddingHorizontal: 13,
-    paddingTop: 12,
-    paddingBottom: 13,
+    paddingHorizontal: 15,
+    paddingTop: 15,
+    paddingBottom: 8,
 
     borderWidth: 1,
-    borderColor: '#E7E9EF',
+    borderColor: '#E8ECEE',
 
     shadowColor: '#000000',
     shadowOffset: {
       width: 0,
       height: 2,
     },
-    shadowOpacity: 0.025,
-    shadowRadius: 5,
+    shadowOpacity: 0.035,
+    shadowRadius: 6,
 
     elevation: 1,
   },
@@ -66,21 +74,34 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 
+  titleIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: '#EAF7F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+
   titleAccent: {
-    width: 3,
-    height: 15,
-
-    borderRadius: 2,
-
-    backgroundColor: '#596AF0',
-
-    marginRight: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#128C7E',
   },
 
   title: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#252A3A',
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#172126',
+  },
+
+  divider: {
+    height: 1,
+    backgroundColor: '#F0F2F3',
+    marginBottom: 12,
   },
 
   content: {

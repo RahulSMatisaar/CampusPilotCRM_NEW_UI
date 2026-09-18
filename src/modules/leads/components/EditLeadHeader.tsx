@@ -24,52 +24,100 @@ export default function EditLeadHeader({
 
   return (
     <View style={styles.container}>
+
       <TouchableOpacity
         onPress={() => navigation.goBack()}
+        style={styles.backButton}
+        activeOpacity={0.7}
       >
         <MaterialIcons
           name="arrow-back"
-          size={24}
-          color="#111827"
+          size={21}
+          color="#172126"
         />
       </TouchableOpacity>
 
-      <Text style={styles.title}>
-        {title}
-      </Text>
+      <View style={styles.titleContainer}>
+        <Text
+          style={styles.title}
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+
+        <Text style={styles.subtitle}>
+          Lead Information
+        </Text>
+      </View>
 
       {showSaveIcon ? (
-        <TouchableOpacity onPress={onSavePress}>
+        <TouchableOpacity
+          onPress={onSavePress}
+          style={styles.saveButton}
+          activeOpacity={0.75}
+        >
           <MaterialIcons
             name="save"
-            size={22}
-            color="#FF8A3D"
+            size={20}
+            color="#128C7E"
           />
         </TouchableOpacity>
       ) : (
-        <View style={{ width: 22 }} />
+        <View style={styles.rightSpacer} />
       )}
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    height: 60,
+    height: 70,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: '#EEF0F2',
+  },
+
+  backButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: '#F4F6F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  titleContainer: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 10,
   },
 
   title: {
-    flex: 1,
-    marginLeft: 12,
     fontSize: 18,
-    fontWeight: '700',
-    color: '#111827',
+    fontWeight: '800',
+    color: '#172126',
+  },
+
+  subtitle: {
+    marginTop: 3,
+    fontSize: 11,
+    color: '#8A9499',
+  },
+
+  saveButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: '#EAF7F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  rightSpacer: {
+    width: 42,
   },
 });

@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   Modal,
 } from 'react-native';
+
 import {
   getRecordingsByLeadId,
   downloadRecordingToCache,
@@ -21,9 +22,11 @@ import {
   useAudioPlayerStatus,
 } from 'expo-audio';
 
+import MaterialIcons
+  from 'react-native-vector-icons/MaterialIcons';
 
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import Slider from '@react-native-community/slider';
+import Slider
+  from '@react-native-community/slider';
 
 export default function CallRecordings({
   leadId,
@@ -31,20 +34,26 @@ export default function CallRecordings({
   leadId: string;
 }) {
   const player = useAudioPlayer(null);
-  const playerStatus = useAudioPlayerStatus(player);
-  useEffect(() => {
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      status => {
-        console.log(
-          '[AudioPlayer] STATUS =>',
-          status,
-        );
-      },
-    );
 
-    return () => subscription.remove();
+  const playerStatus =
+    useAudioPlayerStatus(player);
+
+  useEffect(() => {
+    const subscription =
+      player.addListener(
+        'playbackStatusUpdate',
+        status => {
+          console.log(
+            '[AudioPlayer] STATUS =>',
+            status,
+          );
+        },
+      );
+
+    return () =>
+      subscription.remove();
   }, [player]);
+
   const [
     recordings,
     setRecordings,
@@ -55,13 +64,22 @@ export default function CallRecordings({
 
   const [error, setError] =
     useState<string | null>(null);
-  const [playingCallId, setPlayingCallId] =
-    useState<number | null>(null);
-  const [playerVisible, setPlayerVisible] =
-    useState(false);
 
-  const [currentRecording, setCurrentRecording] =
-    useState<any | null>(null);
+  const [
+    playingCallId,
+    setPlayingCallId,
+  ] = useState<number | null>(null);
+
+  const [
+    playerVisible,
+    setPlayerVisible,
+  ] = useState(false);
+
+  const [
+    currentRecording,
+    setCurrentRecording,
+  ] = useState<any | null>(null);
+
   useEffect(() => {
     loadRecordings();
   }, [leadId]);
@@ -102,155 +120,296 @@ export default function CallRecordings({
         setLoading(false);
       }
     };
-  const formatTime = (seconds: number = 0) => {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = Math.floor(
-      seconds % 60,
-    );
 
-    return `${minutes}:${String(
-      remainingSeconds,
-    ).padStart(2, '0')}`;
-  };
-  const formatRecordingDuration = (seconds: number = 0) => {
-  if (seconds < 60) {
-    return `${seconds} sec`;
-  }
+  const formatTime =
+    (seconds: number = 0) => {
+      const minutes =
+        Math.floor(seconds / 60);
 
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = seconds % 60;
+      const remainingSeconds =
+        Math.floor(seconds % 60);
 
-  if (minutes < 60) {
-    return `${minutes} min ${remainingSeconds} sec`;
-  }
+      return `${minutes}:${String(
+        remainingSeconds,
+      ).padStart(2, '0')}`;
+    };
 
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
+  const formatRecordingDuration =
+    (seconds: number = 0) => {
+      if (seconds < 60) {
+        return `${seconds} sec`;
+      }
 
-  return `${hours} hr ${remainingMinutes} min`;
-};
+      const minutes =
+        Math.floor(seconds / 60);
 
-  const handlePlay = async (recording: any) => {
-    try {
-      setCurrentRecording(recording);
-      setPlayerVisible(true);
-      setPlayingCallId(recording.callId);
+      const remainingSeconds =
+        seconds % 60;
 
-      const fileName = decodeURIComponent(
-        recording.fileName,
-      );
+      if (minutes < 60) {
+        return `${minutes} min ${remainingSeconds} sec`;
+      }
 
-      const fileUri =
-        await downloadRecordingToCache(
-          recording.callId,
-          fileName,
+      const hours =
+        Math.floor(minutes / 60);
+
+      const remainingMinutes =
+        minutes % 60;
+
+      return `${hours} hr ${remainingMinutes} min`;
+    };
+
+  const handlePlay =
+    async (recording: any) => {
+      try {
+        setCurrentRecording(
+          recording,
         );
 
-      console.log(
-        '[AudioPlayer] File URI =>',
-        fileUri,
-      );
+        setPlayerVisible(true);
 
-      player.replace({
-        uri: fileUri,
-      });
+        setPlayingCallId(
+          recording.callId,
+        );
 
-      console.log(
-        '[AudioPlayer] Starting playback',
-      );
-      player.play();
-    } catch (error) {
-      console.log(
-        'PLAY RECORDING ERROR =>',
-        error,
-      );
-    } finally {
-      setPlayingCallId(null);
-    }
-  };
+        const fileName =
+          decodeURIComponent(
+            recording.fileName,
+          );
+
+        const fileUri =
+          await downloadRecordingToCache(
+            recording.callId,
+            fileName,
+          );
+
+        console.log(
+          '[AudioPlayer] File URI =>',
+          fileUri,
+        );
+
+        player.replace({
+          uri: fileUri,
+        });
+
+        console.log(
+          '[AudioPlayer] Starting playback',
+        );
+
+        player.play();
+      } catch (error) {
+        console.log(
+          'PLAY RECORDING ERROR =>',
+          error,
+        );
+      } finally {
+        setPlayingCallId(null);
+      }
+    };
+
   return (
-
     <View style={styles.recordingsContainer}>
-      <Text style={styles.recordingsTitle}>
-        Call Recordings
-      </Text>
 
-      {loading ? (
-        <ActivityIndicator size="large" />
-      ) : error ? (
-        <Text style={styles.emptyText}>
-          {error}
-        </Text>
-      ) : recordings.length === 0 ? (
-        <Text style={styles.emptyText}>
-          No call recordings found.
-        </Text>
-      ) : (
-        recordings.map(recording => (
-          <View
-            key={recording.callId}
-            style={styles.recordingCard}
-          >
-            <View style={styles.recordingHeader}>
-              <MaterialIcons
-                name="call"
-                size={22}
-                color="#FF8A3D"
-              />
+      {/* HEADER */}
+      <View style={styles.header}>
 
-              <Text
-                style={styles.recordingDuration}
-              >
-           {formatRecordingDuration(recording.duration,)}
+        <View style={styles.headerIcon}>
+          <MaterialIcons
+            name="mic"
+            size={19}
+            color="#596AF0"
+          />
+        </View>
+
+        <View style={styles.headerText}>
+          <Text style={styles.recordingsTitle}>
+            Call Recordings
+          </Text>
+
+          <Text style={styles.recordingsSubtitle}>
+            Recorded conversations with this lead
+          </Text>
+        </View>
+
+        {!loading &&
+          !error &&
+          recordings.length > 0 && (
+            <View style={styles.countBadge}>
+              <Text style={styles.countText}>
+                {recordings.length}
               </Text>
             </View>
+          )}
 
-            <Text
-              style={styles.recordingFileName}
-              numberOfLines={2}
-            >
-              {decodeURIComponent(recording.fileName)}
+      </View>
+
+      {/* CONTENT */}
+      <View style={styles.content}>
+
+        {loading ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator
+              size="small"
+              color="#596AF0"
+            />
+
+            <Text style={styles.stateText}>
+              Loading recordings...
+            </Text>
+          </View>
+        ) : error ? (
+          <View style={styles.stateContainer}>
+
+            <View style={styles.stateIcon}>
+              <MaterialIcons
+                name="error-outline"
+                size={24}
+                color="#596AF0"
+              />
+            </View>
+
+            <Text style={styles.stateTitle}>
+              Unable to load recordings
             </Text>
 
-            <Text style={styles.recordingDate}>
-  {new Date(
-    recording.callDateTime,
-  ).toLocaleString(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-   
-  })}
-</Text>
+            <Text style={styles.stateText}>
+              {error}
+            </Text>
 
-            <View style={styles.recordingFooter}>
-              
-              <TouchableOpacity
-                style={styles.playButton}
-                activeOpacity={0.7}
-                onPress={() => handlePlay(recording)}
-                disabled={playingCallId === recording.callId}
-              >
-                <MaterialIcons
-                  name="play-arrow"
-                  size={20}
-                  color="#FFFFFF"
-                />
-
-                <Text style={styles.playText}>
-                  {playingCallId === recording.callId
-                    ? 'Loading...'
-                    : 'Play'}
-                </Text>
-              </TouchableOpacity>
-            </View>
           </View>
-        ))
-      )}
+        ) : recordings.length === 0 ? (
+          <View style={styles.stateContainer}>
 
+            <View style={styles.stateIcon}>
+              <MaterialIcons
+                name="mic-none"
+                size={24}
+                color="#596AF0"
+              />
+            </View>
 
+            <Text style={styles.stateTitle}>
+              No call recordings
+            </Text>
+
+            <Text style={styles.stateText}>
+              No recorded calls were found for this lead.
+            </Text>
+
+          </View>
+        ) : (
+          recordings.map(
+            recording => (
+              <View
+                key={recording.callId}
+                style={styles.recordingCard}
+              >
+
+                {/* RECORDING HEADER */}
+                <View style={styles.recordingHeader}>
+
+                  <View style={styles.callIcon}>
+                    <MaterialIcons
+                      name="call"
+                      size={19}
+                      color="#18A66A"
+                    />
+                  </View>
+
+                  <View style={styles.recordingTitleArea}>
+                    <Text
+                      style={styles.recordingFileName}
+                      numberOfLines={2}
+                    >
+                      {decodeURIComponent(
+                        recording.fileName,
+                      )}
+                    </Text>
+
+                    <Text style={styles.recordingDate}>
+                      {new Date(
+                        recording.callDateTime,
+                      ).toLocaleString(
+                        undefined,
+                        {
+                          year: 'numeric',
+                          month: '2-digit',
+                          day: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        },
+                      )}
+                    </Text>
+                  </View>
+
+                  <View style={styles.durationBadge}>
+                    <MaterialIcons
+                      name="schedule"
+                      size={12}
+                      color="#697080"
+                    />
+
+                    <Text style={styles.recordingDuration}>
+                      {formatRecordingDuration(
+                        recording.duration,
+                      )}
+                    </Text>
+                  </View>
+
+                </View>
+
+                {/* PLAY */}
+                <View style={styles.recordingFooter}>
+
+                  <TouchableOpacity
+                    style={styles.playButton}
+                    activeOpacity={0.8}
+                    onPress={() =>
+                      handlePlay(
+                        recording,
+                      )
+                    }
+                    disabled={
+                      playingCallId ===
+                      recording.callId
+                    }
+                  >
+                    <MaterialIcons
+                      name="play-arrow"
+                      size={19}
+                      color="#FFFFFF"
+                    />
+
+                    <Text style={styles.playText}>
+                      {playingCallId ===
+                      recording.callId
+                        ? 'Loading...'
+                        : 'Play Recording'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.audioHint}>
+                    <MaterialIcons
+                      name="headset"
+                      size={14}
+                      color="#9298A7"
+                    />
+
+                    <Text style={styles.audioHintText}>
+                      Audio
+                    </Text>
+                  </View>
+
+                </View>
+
+              </View>
+            ),
+          )
+        )}
+
+      </View>
+
+      {/* PLAYER MODAL */}
       <Modal
         visible={playerVisible}
         transparent
@@ -261,10 +420,13 @@ export default function CallRecordings({
         }}
       >
         <View style={styles.modalOverlay}>
+
           <View style={styles.playerModal}>
 
+            {/* CLOSE */}
             <TouchableOpacity
               style={styles.closeButton}
+              activeOpacity={0.75}
               onPress={() => {
                 player.pause();
                 setPlayerVisible(false);
@@ -272,10 +434,19 @@ export default function CallRecordings({
             >
               <MaterialIcons
                 name="close"
-                size={24}
-                color="#111827"
+                size={22}
+                color="#596274"
               />
             </TouchableOpacity>
+
+            {/* PLAYER ICON */}
+            <View style={styles.playerIcon}>
+              <MaterialIcons
+                name="graphic-eq"
+                size={28}
+                color="#596AF0"
+              />
+            </View>
 
             <Text
               style={styles.playerTitle}
@@ -283,8 +454,8 @@ export default function CallRecordings({
             >
               {currentRecording
                 ? decodeURIComponent(
-                  currentRecording.fileName,
-                )
+                    currentRecording.fileName,
+                  )
                 : 'Call Recording'}
             </Text>
 
@@ -292,9 +463,7 @@ export default function CallRecordings({
               {formatTime(
                 playerStatus.currentTime,
               )}
-              {' '}
-              ─────────
-              {' '}
+              {'  —  '}
               {formatTime(
                 playerStatus.duration,
               )}
@@ -312,14 +481,17 @@ export default function CallRecordings({
               onSlidingComplete={value => {
                 player.seekTo(value);
               }}
-              minimumTrackTintColor="#111827"
-              maximumTrackTintColor="#9CA3AF"
-              thumbTintColor="#111827"
+              minimumTrackTintColor="#596AF0"
+              maximumTrackTintColor="#D8DBE4"
+              thumbTintColor="#596AF0"
             />
 
+            {/* CONTROLS */}
             <View style={styles.playerControls}>
 
               <TouchableOpacity
+                style={styles.controlButton}
+                activeOpacity={0.7}
                 onPress={() => {
                   player.seekTo(0);
                   player.play();
@@ -327,32 +499,41 @@ export default function CallRecordings({
               >
                 <MaterialIcons
                   name="replay"
-                  size={38}
-                  color="#111827"
+                  size={24}
+                  color="#596274"
                 />
               </TouchableOpacity>
 
               <TouchableOpacity
+                style={styles.controlButton}
+                activeOpacity={0.7}
                 onPress={() => {
-                  const newTime = Math.max(
-                    0,
-                    playerStatus.currentTime - 10,
-                  );
+                  const newTime =
+                    Math.max(
+                      0,
+                      playerStatus.currentTime -
+                        10,
+                    );
 
-                  player.seekTo(newTime);
+                  player.seekTo(
+                    newTime,
+                  );
                 }}
               >
                 <MaterialIcons
                   name="replay-10"
-                  size={38}
-                  color="#111827"
+                  size={27}
+                  color="#596274"
                 />
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.mainPlayButton}
+                activeOpacity={0.8}
                 onPress={() => {
-                  if (playerStatus.playing) {
+                  if (
+                    playerStatus.playing
+                  ) {
                     player.pause();
                   } else {
                     player.play();
@@ -365,182 +546,434 @@ export default function CallRecordings({
                       ? 'pause'
                       : 'play-arrow'
                   }
-                  size={42}
-                  color="#111827"
+                  size={32}
+                  color="#FFFFFF"
                 />
               </TouchableOpacity>
 
               <TouchableOpacity
+                style={styles.controlButton}
+                activeOpacity={0.7}
                 onPress={() => {
-                  const newTime = Math.min(
-                    playerStatus.duration,
-                    playerStatus.currentTime + 10,
-                  );
+                  const newTime =
+                    Math.min(
+                      playerStatus.duration,
+                      playerStatus.currentTime +
+                        10,
+                    );
 
-                  player.seekTo(newTime);
+                  player.seekTo(
+                    newTime,
+                  );
                 }}
               >
-                <MaterialIcons   
+                <MaterialIcons
                   name="forward-10"
-                  size={38}
-                  color="#111827"
+                  size={27}
+                  color="#596274"
                 />
               </TouchableOpacity>
 
-             <TouchableOpacity
-  onPress={() => {
-    console.log(
-      '[CallRecordings] More options',
-    );
-  }}
->
-  <MaterialIcons
-    name="more-vert"
-    size={38}
-    color="#111827"
-  />
-</TouchableOpacity>
+              <TouchableOpacity
+                style={styles.controlButton}
+                activeOpacity={0.7}
+                onPress={() => {
+                  console.log(
+                    '[CallRecordings] More options',
+                  );
+                }}
+              >
+                <MaterialIcons
+                  name="more-vert"
+                  size={25}
+                  color="#596274"
+                />
+              </TouchableOpacity>
 
             </View>
+
           </View>
+
         </View>
       </Modal>
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   recordingsContainer: {
-    backgroundColor: '#F8FAFC',
-    margin: 12,
-    borderRadius: 12,
-    padding: 16,
-    elevation: 2,
+    backgroundColor: '#FFFFFF',
+
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 8,
+
+    borderRadius: 17,
+
+    padding: 14,
+
+    borderWidth: 1,
+    borderColor: '#E8EAF1',
+
+    shadowColor: '#000000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.035,
+    shadowRadius: 7,
+
+    elevation: 1,
+  },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  headerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+
+    backgroundColor: '#EEF0FF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginRight: 10,
+  },
+
+  headerText: {
+    flex: 1,
   },
 
   recordingsTitle: {
-    fontSize: 18,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#111827',
-    marginBottom: 14,
+    color: '#292E3E',
+  },
+
+  recordingsSubtitle: {
+    marginTop: 2,
+    fontSize: 9.5,
+    color: '#9298A7',
+  },
+
+  countBadge: {
+    minWidth: 28,
+    height: 28,
+
+    paddingHorizontal: 8,
+
+    borderRadius: 10,
+
+    backgroundColor: '#EEF0FF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  countText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#596AF0',
+  },
+
+  content: {
+    marginTop: 14,
   },
 
   recordingCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 12,
+    backgroundColor: '#F8F9FB',
+
+    borderRadius: 14,
+
+    padding: 12,
+
+    marginBottom: 10,
+
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E9EBF0',
   },
 
   recordingHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
 
-  recordingDuration: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#374151',
+  callIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+
+    backgroundColor: '#E9F8F1',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginRight: 10,
+  },
+
+  recordingTitleArea: {
+    flex: 1,
+    minWidth: 0,
   },
 
   recordingFileName: {
-    marginTop: 10,
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#111827',
+    fontSize: 11.5,
+    lineHeight: 16,
+
+    fontWeight: '700',
+    color: '#3B4251',
   },
 
   recordingDate: {
-    marginTop: 6,
-    fontSize: 12,
-    color: '#6B7280',
+    marginTop: 4,
+
+    fontSize: 9.5,
+    color: '#9298A7',
+  },
+
+  durationBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+
+    marginLeft: 7,
+
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+
+    borderRadius: 8,
+
+    backgroundColor: '#FFFFFF',
+
+    borderWidth: 1,
+    borderColor: '#E5E7EC',
+  },
+
+  recordingDuration: {
+    marginLeft: 3,
+
+    fontSize: 8.5,
+    fontWeight: '600',
+    color: '#697080',
   },
 
   recordingFooter: {
-    marginTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+
+    marginTop: 12,
+
+    paddingTop: 10,
+
+    borderTopWidth: 1,
+    borderTopColor: '#E7E9EE',
   },
 
- 
   playButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FF8A3D',
+
+    backgroundColor: '#596AF0',
+
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
+    paddingVertical: 8,
+
+    borderRadius: 10,
   },
 
   playText: {
     marginLeft: 4,
+
     color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 13,
+
+    fontWeight: '700',
+    fontSize: 10,
   },
-  emptyText: {
-    textAlign: 'center',
-    color: '#9CA3AF',
-    paddingVertical: 20,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'center',
+
+  audioHint: {
+    flexDirection: 'row',
     alignItems: 'center',
   },
 
+  audioHintText: {
+    marginLeft: 4,
+    fontSize: 9,
+    color: '#9298A7',
+  },
+
+  stateContainer: {
+    alignItems: 'center',
+
+    backgroundColor: '#F8F9FB',
+
+    borderRadius: 13,
+
+    paddingVertical: 25,
+    paddingHorizontal: 20,
+
+    borderWidth: 1,
+    borderColor: '#ECEEF2',
+  },
+
+  stateIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+
+    backgroundColor: '#EEF0FF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginBottom: 9,
+  },
+
+  stateTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#454B5B',
+  },
+
+  stateText: {
+    marginTop: 6,
+
+    fontSize: 9.5,
+    lineHeight: 15,
+
+    color: '#9298A7',
+
+    textAlign: 'center',
+  },
+
+  modalOverlay: {
+    flex: 1,
+
+    backgroundColor: 'rgba(20, 24, 35, 0.55)',
+
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    paddingHorizontal: 18,
+  },
+
   playerModal: {
-    width: '92%',
+    width: '100%',
+
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 24,
-    elevation: 8,
+
+    borderRadius: 24,
+
+    padding: 22,
+
+    elevation: 10,
   },
 
   closeButton: {
     alignSelf: 'flex-end',
+
+    width: 34,
+    height: 34,
+
+    borderRadius: 10,
+
+    backgroundColor: '#F3F4F7',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  playerIcon: {
+    alignSelf: 'center',
+
+    width: 64,
+    height: 64,
+
+    borderRadius: 20,
+
+    backgroundColor: '#EEF0FF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    marginTop: 2,
   },
 
   playerTitle: {
-    marginTop: 8,
-    fontSize: 16,
+    marginTop: 14,
+
+    fontSize: 14,
+    lineHeight: 20,
+
     fontWeight: '700',
-    color: '#111827',
+    color: '#292E3E',
+
     textAlign: 'center',
   },
 
   playerTime: {
-    marginTop: 24,
+    marginTop: 18,
+
     textAlign: 'center',
-    fontSize: 13,
-    color: '#374151',
+
+    fontSize: 11,
+    fontWeight: '600',
+
+    color: '#697080',
   },
 
   slider: {
     width: '100%',
     height: 40,
-    marginTop: 4,
+
+    marginTop: 3,
   },
 
   playerControls: {
-    marginTop: 18,
+    marginTop: 12,
+
     flexDirection: 'row',
+
     alignItems: 'center',
+
     justifyContent: 'space-between',
   },
 
-  mainPlayButton: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 2,
-    borderColor: '#111827',
+  controlButton: {
+    width: 42,
+    height: 42,
+
+    borderRadius: 12,
+
+    backgroundColor: '#F4F5F8',
+
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  mainPlayButton: {
+    width: 58,
+    height: 58,
+
+    borderRadius: 29,
+
+    backgroundColor: '#596AF0',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    shadowColor: '#596AF0',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.22,
+    shadowRadius: 7,
+
+    elevation: 5,
   },
 });

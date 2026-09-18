@@ -16,33 +16,47 @@ export default function WhatsAppHeader({
       <View style={styles.leftSection}>
         <TouchableOpacity
           onPress={() => navigation.openDrawer()}
+          style={styles.iconButton}
+          activeOpacity={0.7}
         >
           <MaterialIcons
             name="menu"
-            size={24}
-            color="#1F2937"
+            size={23}
+            color="#374151"
           />
         </TouchableOpacity>
 
-        <Text style={styles.title}>
-          WhatsApp
-        </Text>
+        <View style={styles.titleContainer}>
+          <Text style={styles.title}>
+            WhatsApp
+          </Text>
+
+          <Text style={styles.subtitle}>
+            Communication Center
+          </Text>
+        </View>
       </View>
 
       <View style={styles.actions}>
-        <TouchableOpacity>
+        <TouchableOpacity
+          style={styles.actionButton}
+          activeOpacity={0.7}
+        >
           <MaterialIcons
             name="search"
-            size={24}
-            color="#1F2937"
+            size={22}
+            color="#374151"
           />
         </TouchableOpacity>
 
-        <TouchableOpacity>
+        <TouchableOpacity
+          style={styles.actionButton}
+          activeOpacity={0.7}
+        >
           <MaterialIcons
             name="tune"
-            size={24}
-            color="#1F2937"
+            size={22}
+            color="#374151"
           />
         </TouchableOpacity>
       </View>
@@ -52,27 +66,61 @@ export default function WhatsAppHeader({
 
 const styles = StyleSheet.create({
   container: {
-    height: 60,
+    height: 72,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF0F3',
   },
 
   leftSection: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+  },
+
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F5F7F9',
+  },
+
+  titleContainer: {
+    marginLeft: 12,
   },
 
   title: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '700',
-    marginLeft: 12,
+    color: '#111827',
+    letterSpacing: -0.2,
+  },
+
+  subtitle: {
+    marginTop: 2,
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#8A93A1',
   },
 
   actions: {
     flexDirection: 'row',
-    gap: 16,
+    alignItems: 'center',
+    gap: 8,
+  },
+
+  actionButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F5F7F9',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

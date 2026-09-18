@@ -6,12 +6,15 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
 export default function EditLeadTabs({
   activeTab,
   onChange,
 }: any) {
   return (
     <View style={styles.container}>
+
       <TouchableOpacity
         style={[
           styles.tab,
@@ -21,7 +24,18 @@ export default function EditLeadTabs({
         onPress={() =>
           onChange('student')
         }
+        activeOpacity={0.8}
       >
+        <MaterialIcons
+          name="person-outline"
+          size={17}
+          color={
+            activeTab === 'student'
+              ? '#FFFFFF'
+              : '#7A858B'
+          }
+        />
+
         <Text
           style={[
             styles.text,
@@ -29,7 +43,7 @@ export default function EditLeadTabs({
               styles.activeText,
           ]}
         >
-          Student Details
+          Student
         </Text>
       </TouchableOpacity>
 
@@ -42,7 +56,18 @@ export default function EditLeadTabs({
         onPress={() =>
           onChange('academic')
         }
+        activeOpacity={0.8}
       >
+        <MaterialIcons
+          name="school"
+          size={17}
+          color={
+            activeTab === 'academic'
+              ? '#FFFFFF'
+              : '#7A858B'
+          }
+        />
+
         <Text
           style={[
             styles.text,
@@ -50,7 +75,7 @@ export default function EditLeadTabs({
               styles.activeText,
           ]}
         >
-          Academic Details
+          Academic
         </Text>
       </TouchableOpacity>
 
@@ -63,7 +88,18 @@ export default function EditLeadTabs({
         onPress={() =>
           onChange('documents')
         }
+        activeOpacity={0.8}
       >
+        <MaterialIcons
+          name="description"
+          size={17}
+          color={
+            activeTab === 'documents'
+              ? '#FFFFFF'
+              : '#7A858B'
+          }
+        />
+
         <Text
           style={[
             styles.text,
@@ -74,43 +110,47 @@ export default function EditLeadTabs({
           Documents
         </Text>
       </TouchableOpacity>
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-  flexDirection: 'row',
-  backgroundColor: '#FFFFFF',
-  marginHorizontal: 12,
-  marginTop: 12,
-  marginBottom: 12,
-  padding: 4,
-  borderRadius: 12,
-},
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 16,
+    marginTop: 14,
+    marginBottom: 14,
+    padding: 4,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E8ECEE',
+  },
 
   tab: {
-  flex: 1,
-  paddingVertical: 12,
-  alignItems: 'center',
-  borderRadius: 10,
-},
+    flex: 1,
+    minHeight: 46,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+  },
 
- activeTab: {
-  flex: 1,
-  backgroundColor: '#FF8A3D',
-  borderRadius: 10,
-  paddingVertical: 12,
-  alignItems: 'center',
-},
+  activeTab: {
+    backgroundColor: '#128C7E',
+  },
+
   text: {
-  fontSize: 12,
-  fontWeight: '600',
-  color: '#64748B',
-},
+    marginLeft: 5,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#7A858B',
+  },
 
-activeText: {
-  color: '#FFFFFF',
-  fontWeight: '700',
-},
+  activeText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
 });

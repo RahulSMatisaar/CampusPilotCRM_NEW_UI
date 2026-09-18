@@ -162,11 +162,13 @@ export default function AddLeadScreen() {
       setActiveTab('student');
       return false;
     }
+
     if (!form.studentMobile.trim()) {
       Alert.alert('Validation', 'Please enter student mobile.');
       setActiveTab('student');
       return false;
     }
+
     return true;
   };
 
@@ -270,20 +272,34 @@ export default function AddLeadScreen() {
         onSavePress={handleCreateLead}
       />
 
-      <EditLeadTabs
-        activeTab={activeTab}
-        onChange={setActiveTab}
-      />
+      <View style={styles.tabWrapper}>
+        <EditLeadTabs
+          activeTab={activeTab}
+          onChange={setActiveTab}
+        />
+      </View>
 
       {loadingDropdowns ? (
         <View style={styles.loader}>
-          <ActivityIndicator size="large" color="#FF8A3D" />
-          <Text style={styles.loadingText}>Loading lead data...</Text>
+          <View style={styles.loaderCard}>
+            <View style={styles.loaderIcon}>
+              <ActivityIndicator size="small" color="#FF8A3D" />
+            </View>
+
+            <Text style={styles.loadingTitle}>
+              Loading lead data
+            </Text>
+
+            <Text style={styles.loadingText}>
+              Preparing the lead form...
+            </Text>
+          </View>
         </View>
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.scrollContent}
         >
           {activeTab === 'student' && (
             <StudentDetailsTab
@@ -315,15 +331,38 @@ export default function AddLeadScreen() {
 
       <View style={styles.footer}>
         <TouchableOpacity
-          style={[styles.saveButton, saving && styles.disabledButton]}
+          style={[
+            styles.saveButton,
+            saving && styles.disabledButton,
+          ]}
           onPress={handleCreateLead}
           disabled={saving || loadingDropdowns}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
         >
           {saving ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <>
+              <ActivityIndicator color="#FFFFFF" />
+
+              <Text style={styles.savingText}>
+                Creating Lead...
+              </Text>
+            </>
           ) : (
-            <Text style={styles.saveButtonText}>Add Lead</Text>
+            <>
+              <View style={styles.plusCircle}>
+                <Text style={styles.plusText}>+</Text>
+              </View>
+
+              <View style={styles.saveTextContainer}>
+                <Text style={styles.saveButtonText}>
+                  Add Lead
+                </Text>
+
+                <Text style={styles.saveButtonSubtext}>
+                  Create new lead
+                </Text>
+              </View>
+            </>
           )}
         </TouchableOpacity>
       </View>
@@ -332,23 +371,138 @@ export default function AddLeadScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 12, color: '#64748B', fontSize: 14 },
+  container: {
+    flex: 1,
+    backgroundColor: '#F7F9FA',
+  },
+
+  tabWrapper: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF1F2',
+  },
+
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 25,
+  },
+
+  loader: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 30,
+    backgroundColor: '#F7F9FA',
+  },
+
+  loaderCard: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    paddingVertical: 30,
+    paddingHorizontal: 22,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#ECEFF1',
+  },
+
+  loaderIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#FFF1E7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 13,
+  },
+
+  loadingTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#20282D',
+  },
+
+  loadingText: {
+    marginTop: 5,
+    fontSize: 12,
+    color: '#8A949A',
+    textAlign: 'center',
+  },
+
   footer: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 10,
+    paddingBottom: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: '#E9ECEE',
   },
+
   saveButton: {
-    height: 52,
+    minHeight: 58,
     backgroundColor: '#FF8A3D',
-    borderRadius: 12,
+    borderRadius: 17,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 18,
+
+    shadowColor: '#FF8A3D',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+
+    elevation: 3,
   },
-  disabledButton: { opacity: 0.6 },
-  saveButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+
+  disabledButton: {
+    opacity: 0.6,
+  },
+
+  plusCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+
+  plusText: {
+    color: '#FFFFFF',
+    fontSize: 23,
+    lineHeight: 25,
+    fontWeight: '400',
+  },
+
+  saveTextContainer: {
+    alignItems: 'flex-start',
+  },
+
+  saveButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+
+  saveButtonSubtext: {
+    marginTop: 2,
+    color: 'rgba(255,255,255,0.72)',
+    fontSize: 10,
+  },
+
+  savingText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+    marginLeft: 9,
+  },
 });

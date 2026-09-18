@@ -16,27 +16,43 @@ export default function ConversationCard({
 }: Props) {
   return (
     <View style={styles.card}>
-      <View style={styles.row}>
-        <Text style={styles.name}>
-          {conversation.leadName}
-        </Text>
-
-        <Text style={styles.time}>
-          {conversation.time}
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>
+          {conversation.leadName?.charAt(0)?.toUpperCase() || '?'}
         </Text>
       </View>
 
-      <Text style={styles.message}>
-        {conversation.lastMessage}
-      </Text>
+      <View style={styles.content}>
+        <View style={styles.topRow}>
+          <Text
+            style={styles.name}
+            numberOfLines={1}
+          >
+            {conversation.leadName}
+          </Text>
 
-      {conversation.unreadCount > 0 && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>
-            {conversation.unreadCount}
+          <Text style={styles.time}>
+            {conversation.time}
           </Text>
         </View>
-      )}
+
+        <View style={styles.bottomRow}>
+          <Text
+            style={styles.message}
+            numberOfLines={1}
+          >
+            {conversation.lastMessage}
+          </Text>
+
+          {conversation.unreadCount > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {conversation.unreadCount}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
     </View>
   );
 }
@@ -44,45 +60,85 @@ export default function ConversationCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 12,
+    marginHorizontal: 16,
     marginBottom: 10,
-    borderRadius: 12,
-    padding: 16,
-    elevation: 2,
+    minHeight: 76,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#EEF0F3',
   },
 
-  row: {
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#E8F8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  avatarText: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#16865A',
+  },
+
+  content: {
+    flex: 1,
+    marginLeft: 13,
+  },
+
+  topRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
 
   name: {
+    flex: 1,
+    marginRight: 10,
+    fontSize: 15,
     fontWeight: '700',
+    color: '#1F2937',
   },
 
   time: {
-    color: '#6B7280',
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#9CA3AF',
+  },
+
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 7,
   },
 
   message: {
-    marginTop: 8,
-    color: '#6B7280',
+    flex: 1,
+    marginRight: 8,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#7B8492',
   },
 
   badge: {
-    alignSelf: 'flex-end',
-    marginTop: 10,
-    width: 24,
-    height: 24,
+    minWidth: 23,
+    height: 23,
+    paddingHorizontal: 6,
     borderRadius: 12,
     backgroundColor: '#25D366',
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
 
   badgeText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
 });

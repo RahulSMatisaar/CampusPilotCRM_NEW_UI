@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Linking,
+  Text,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -23,17 +24,24 @@ export default function LeadActionBar({
       {/* SMS */}
       <TouchableOpacity
         style={styles.action}
+        activeOpacity={0.75}
         onPress={() =>
           Linking.openURL(
             `sms:${lead.studentMobile}`,
           )
         }
       >
-        <MaterialIcons
-          name="message"
-          size={26}
-          color="#FF8A3D"
-        />
+        <View style={[styles.iconCircle, styles.smsIcon]}>
+          <MaterialIcons
+            name="message"
+            size={20}
+            color="#596AF0"
+          />
+        </View>
+
+        <Text style={styles.actionLabel}>
+          SMS
+        </Text>
       </TouchableOpacity>
 
       <View style={styles.divider} />
@@ -41,17 +49,24 @@ export default function LeadActionBar({
       {/* EMAIL */}
       <TouchableOpacity
         style={styles.action}
+        activeOpacity={0.75}
         onPress={() =>
           Linking.openURL(
             `mailto:${lead.email}`,
           )
         }
       >
-        <MaterialIcons
-          name="email"
-          size={26}
-          color="#FF8A3D"
-        />
+        <View style={[styles.iconCircle, styles.emailIcon]}>
+          <MaterialIcons
+            name="email"
+            size={20}
+            color="#596AF0"
+          />
+        </View>
+
+        <Text style={styles.actionLabel}>
+          Email
+        </Text>
       </TouchableOpacity>
 
       <View style={styles.divider} />
@@ -59,17 +74,24 @@ export default function LeadActionBar({
       {/* CALL */}
       <TouchableOpacity
         style={styles.action}
+        activeOpacity={0.75}
         onPress={() =>
           Linking.openURL(
             `tel:${lead.studentMobile}`,
           )
         }
       >
-        <MaterialIcons
-          name="call"
-          size={26}
-          color="#FF8A3D"
-        />
+        <View style={[styles.iconCircle, styles.callIcon]}>
+          <MaterialIcons
+            name="call"
+            size={20}
+            color="#18A66A"
+          />
+        </View>
+
+        <Text style={styles.actionLabel}>
+          Call
+        </Text>
       </TouchableOpacity>
 
       <View style={styles.divider} />
@@ -77,6 +99,7 @@ export default function LeadActionBar({
       {/* WHATSAPP */}
       <TouchableOpacity
         style={styles.action}
+        activeOpacity={0.75}
         onPress={() =>
           navigation.navigate(
             'WhatsAppSend',
@@ -86,11 +109,17 @@ export default function LeadActionBar({
           )
         }
       >
-        <FontAwesome
-          name="whatsapp"
-          size={28}
-          color="#25D366"
-        />
+        <View style={[styles.iconCircle, styles.whatsappIcon]}>
+          <FontAwesome
+            name="whatsapp"
+            size={21}
+            color="#25D366"
+          />
+        </View>
+
+        <Text style={styles.actionLabel}>
+          WhatsApp
+        </Text>
       </TouchableOpacity>
 
     </View>
@@ -101,10 +130,27 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 12,
-    borderRadius: 14,
+
+    marginHorizontal: 16,
+    marginTop: 10,
+
+    borderRadius: 16,
+
     paddingVertical: 10,
+
+    borderWidth: 1,
+    borderColor: '#E8EAF1',
+
+    shadowColor: '#000000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+
     elevation: 2,
   },
 
@@ -112,12 +158,46 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
+    paddingVertical: 3,
+  },
+
+  iconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  smsIcon: {
+    backgroundColor: '#EEF0FF',
+  },
+
+  emailIcon: {
+    backgroundColor: '#EEF0FF',
+  },
+
+  callIcon: {
+    backgroundColor: '#E9F8F1',
+  },
+
+  whatsappIcon: {
+    backgroundColor: '#EAF9F0',
+  },
+
+  actionLabel: {
+    marginTop: 5,
+
+    fontSize: 9,
+    fontWeight: '700',
+
+    color: '#697080',
   },
 
   divider: {
     width: 1,
-    height: 28,
-    backgroundColor: '#E5E7EB',
+    height: 36,
+    backgroundColor: '#E9EAF0',
   },
 });

@@ -33,6 +33,7 @@ export default function LeadTextField({
 
   return (
     <View style={styles.container}>
+
       <Text style={styles.label}>
         {label}
       </Text>
@@ -61,61 +62,68 @@ export default function LeadTextField({
           multiline &&
             styles.multilineInput,
         ]}
-        placeholderTextColor="#A0A4B1"
+        placeholderTextColor="#A0A9AE"
       />
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 11,
+    marginBottom: 13,
   },
 
   label: {
-    fontSize: 10,
-    fontWeight: '600',
-
-    color: '#555B6B',
-
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4F5A60',
     marginBottom: 6,
   },
 
   input: {
-    minHeight: 43,
+    minHeight: 46,
 
-    backgroundColor: '#F9FAFC',
+    backgroundColor: '#F8FAFB',
 
     borderWidth: 1,
-    borderColor: '#E3E5EC',
+    borderColor: '#E3E8EA',
 
-    borderRadius: 9,
+    borderRadius: 12,
 
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
 
-    color: '#292E3E',
-    fontSize: 11,
+    color: '#172126',
+    fontSize: 13,
   },
 
   focusedInput: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#AAB3FF',
+    borderColor: '#65BFA2',
+
+    shadowColor: '#128C7E',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
   },
 
   multilineInput: {
-    minHeight: 95,
+    minHeight: 100,
 
     textAlignVertical: 'top',
 
-    paddingTop: 11,
-    paddingBottom: 11,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
 
   disabledInput: {
-    backgroundColor: '#F2F3F6',
+    backgroundColor: '#F1F3F4',
 
-    color: '#777D8C',
+    color: '#7B858A',
 
-    borderColor: '#E7E8ED',
+    borderColor: '#E5E8E9',
   },
 });

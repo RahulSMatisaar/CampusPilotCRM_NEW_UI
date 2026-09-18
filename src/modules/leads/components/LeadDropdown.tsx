@@ -1,4 +1,5 @@
 import React from 'react';
+
 import {
   View,
   Text,
@@ -23,69 +24,113 @@ export default function LeadDropdown({
 }: Props) {
   return (
     <View style={styles.container}>
+
       <Text style={styles.label}>
         {label}
-        {required && <Text style={styles.required}> *</Text>}
+
+        {required && (
+          <Text style={styles.required}>
+            {' '}*
+          </Text>
+        )}
       </Text>
 
       <TouchableOpacity
-        style={styles.dropdown}
+        style={[
+          styles.dropdown,
+          value &&
+            styles.dropdownWithValue,
+        ]}
         onPress={onPress}
-        activeOpacity={0.7}
+        activeOpacity={0.75}
       >
+
         <Text
           style={[
             styles.placeholder,
-            value && styles.value,
+            value &&
+              styles.value,
           ]}
+          numberOfLines={1}
         >
           {value || 'Select'}
         </Text>
 
-        <MaterialIcons
-          name="keyboard-arrow-down"
-          size={22}
-          color="#64748B"
-        />
+        <View style={styles.arrowContainer}>
+          <MaterialIcons
+            name="keyboard-arrow-down"
+            size={20}
+            color={
+              value
+                ? '#128C7E'
+                : '#7A858B'
+            }
+          />
+        </View>
+
       </TouchableOpacity>
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
 
   label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4F5A60',
     marginBottom: 6,
   },
 
   required: {
-    color: '#EF4444',
+    color: '#E05252',
   },
 
   dropdown: {
-    height: 50,
-    backgroundColor: '#FFFFFF',
+    minHeight: 46,
+
+    backgroundColor: '#F8FAFB',
+
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderColor: '#E3E8EA',
+
+    borderRadius: 12,
+
+    paddingLeft: 12,
+    paddingRight: 7,
+
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
 
+  dropdownWithValue: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#DCE5E3',
+  },
+
   placeholder: {
-    color: '#94A3B8',
-    fontSize: 14,
+    flex: 1,
+    color: '#A0A9AE',
+    fontSize: 13,
   },
 
   value: {
-    color: '#111827',
+    color: '#172126',
+    fontWeight: '600',
+  },
+
+  arrowContainer: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#F0F4F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
   },
 });

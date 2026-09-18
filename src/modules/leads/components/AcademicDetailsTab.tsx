@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+
 import {
   View,
   StyleSheet,
@@ -7,11 +8,13 @@ import {
 } from 'react-native';
 
 import LeadDropdown from './LeadDropdown';
+
 import SelectionModal, {
   SelectionOption,
 } from './SelectionModal';
 
 import { DropdownResponse } from '../../../api/leadApi';
+
 import { LeadFormState } from '../types/leadForm';
 
 interface Props {
@@ -44,11 +47,9 @@ export default function AcademicDetailsTab({
   dropdowns,
   updateAcademic,
 }: Props) {
-  const [modal, setModal] = useState<string | null>(null);
+  const [modal, setModal] =
+    useState<string | null>(null);
 
-  /*
-   * Dropdown values coming from backend
-   */
   const diplomaOptions = getOptions(
     dropdowns,
     'DiplomaStream',
@@ -59,9 +60,6 @@ export default function AcademicDetailsTab({
     'EntranceExam',
   );
 
-  /*
-   * Convert selected ID into display name
-   */
   const selectedName = (
     options: SelectionOption[],
     id?: number | null,
@@ -78,17 +76,11 @@ export default function AcademicDetailsTab({
     );
   };
 
-  /*
-   * Render a selection modal.
-   *
-   * modalKey = internal state key
-   * title = visible modal title
-   */
   const renderModal = (
     modalKey: string,
     title: string,
     options: SelectionOption[],
-    selectedId: number,
+    selectedId: number | null,
   ) => (
     <SelectionModal
       visible={modal === modalKey}
@@ -99,13 +91,15 @@ export default function AcademicDetailsTab({
       onSelect={(option: SelectionOption) => {
         if (modalKey === 'diploma') {
           updateAcademic({
-            diplomaStreamId: Number(option.id),
+            diplomaStreamId:
+              Number(option.id),
           });
         }
 
         if (modalKey === 'entrance') {
           updateAcademic({
-            entranceExamId: Number(option.id),
+            entranceExamId:
+              Number(option.id),
           });
         }
 
@@ -116,162 +110,252 @@ export default function AcademicDetailsTab({
 
   return (
     <View style={styles.container}>
+
       {/* =========================
           ACADEMIC PERFORMANCE
-      ========================== */}
+      ========================= */}
 
-      <Text style={styles.sectionTitle}>
-        Academic Performance
-      </Text>
+      <View style={styles.sectionHeader}>
+        <View style={styles.sectionIcon}>
+          <Text style={styles.sectionIconText}>
+            %
+          </Text>
+        </View>
 
-      <NumberField
-        label="10th Percentage"
-        value={form.academic.tenthPercentage}
-        onChange={(value: number) =>
-          updateAcademic({
-            tenthPercentage: value,
-          })
-        }
-      />
+        <View style={styles.sectionHeaderText}>
+          <Text style={styles.sectionTitle}>
+            Academic Performance
+          </Text>
 
-      <NumberField
-        label="HSC Percentage"
-        value={form.academic.twelthPercentage}
-        onChange={(value: number) =>
-          updateAcademic({
-            twelthPercentage: value,
-          })
-        }
-      />
+          <Text style={styles.sectionSubtitle}>
+            Enter the student's academic scores
+          </Text>
+        </View>
+      </View>
 
-      <NumberField
-        label="Diploma Percentage"
-        value={form.academic.diplomaPercentage}
-        onChange={(value: number) =>
-          updateAcademic({
-            diplomaPercentage: value,
-          })
-        }
-      />
+      <View style={styles.sectionCard}>
 
-      <NumberField
-        label="Graduation Percentage"
-        value={form.academic.graduationPercentage}
-        onChange={(value: number) =>
-          updateAcademic({
-            graduationPercentage: value,
-          })
-        }
-      />
+        <NumberField
+          label="10th Percentage"
+          value={
+            form.academic.tenthPercentage
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              tenthPercentage: value,
+            })
+          }
+        />
 
-      <NumberField
-        label="HSC PCM Total"
-        value={form.academic.hscPcmTotal}
-        onChange={(value: number) =>
-          updateAcademic({
-            hscPcmTotal: value,
-          })
-        }
-      />
+        <NumberField
+          label="HSC Percentage"
+          value={
+            form.academic.twelthPercentage
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              twelthPercentage: value,
+            })
+          }
+        />
 
-      <NumberField
-        label="HSC PMS Total"
-        value={form.academic.hscPmsTotal}
-        onChange={(value: number) =>
-          updateAcademic({
-            hscPmsTotal: value,
-          })
-        }
-      />
+        <NumberField
+          label="Diploma Percentage"
+          value={
+            form.academic.diplomaPercentage
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              diplomaPercentage: value,
+            })
+          }
+        />
 
-      <NumberField
-        label="JEE Score"
-        value={form.academic.jeeScore}
-        onChange={(value: number) =>
-          updateAcademic({
-            jeeScore: value,
-          })
-        }
-      />
+        <NumberField
+          label="Graduation Percentage"
+          value={
+            form.academic.graduationPercentage
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              graduationPercentage: value,
+            })
+          }
+        />
 
-      <NumberField
-        label="CET PCM Score"
-        value={form.academic.cetPcmScore}
-        onChange={(value: number) =>
-          updateAcademic({
-            cetPcmScore: value,
-          })
-        }
-      />
+        <NumberField
+          label="HSC PCM Total"
+          value={
+            form.academic.hscPcmTotal
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              hscPcmTotal: value,
+            })
+          }
+        />
 
-      {/* =========================
-          DIPLOMA STREAM
-      ========================== */}
+        <NumberField
+          label="HSC PMS Total"
+          value={
+            form.academic.hscPmsTotal
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              hscPmsTotal: value,
+            })
+          }
+        />
 
-      <LeadDropdown
-        label="Diploma Stream"
-        value={selectedName(
-          diplomaOptions,
-          form.academic.diplomaStreamId,
-        )}
-        onPress={() => setModal('diploma')}
-      />
+        <NumberField
+          label="JEE Score"
+          value={
+            form.academic.jeeScore
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              jeeScore: value,
+            })
+          }
+        />
 
-      {/* =========================
-          ENTRANCE EXAM
-      ========================== */}
+        <NumberField
+          label="CET PCM Score"
+          value={
+            form.academic.cetPcmScore
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              cetPcmScore: value,
+            })
+          }
+        />
 
-      <LeadDropdown
-        label="Entrance Exam"
-        value={selectedName(
-          entranceOptions,
-          form.academic.entranceExamId,
-        )}
-        onPress={() => setModal('entrance')}
-      />
-
-      <NumberField
-        label="Entrance Exam Percentile"
-        value={form.academic.entranceExamPercentile}
-        onChange={(value: number) =>
-          updateAcademic({
-            entranceExamPercentile: value,
-          })
-        }
-      />
+      </View>
 
       {/* =========================
-          LAST INSTITUTE
-      ========================== */}
+          DIPLOMA & ENTRANCE
+      ========================= */}
 
-      <TextField
-        label="Last School/College Attended"
-        value={form.academic.lastInstitute}
-        onChange={(value: string) =>
-          updateAcademic({
-            lastInstitute: value,
-          })
-        }
-      />
+      <View style={styles.sectionHeader}>
+        <View style={styles.sectionIcon}>
+          <Text style={styles.sectionIconText}>
+            ↑
+          </Text>
+        </View>
+
+        <View style={styles.sectionHeaderText}>
+          <Text style={styles.sectionTitle}>
+            Entrance Details
+          </Text>
+
+          <Text style={styles.sectionSubtitle}>
+            Diploma and entrance examination information
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.sectionCard}>
+
+        {/* DIPLOMA STREAM */}
+
+        <LeadDropdown
+          label="Diploma Stream"
+          value={selectedName(
+            diplomaOptions,
+            form.academic.diplomaStreamId,
+          )}
+          onPress={() =>
+            setModal('diploma')
+          }
+        />
+
+        {/* ENTRANCE EXAM */}
+
+        <LeadDropdown
+          label="Entrance Exam"
+          value={selectedName(
+            entranceOptions,
+            form.academic.entranceExamId,
+          )}
+          onPress={() =>
+            setModal('entrance')
+          }
+        />
+
+        <NumberField
+          label="Entrance Exam Percentile"
+          value={
+            form.academic
+              .entranceExamPercentile
+          }
+          onChange={(value: number) =>
+            updateAcademic({
+              entranceExamPercentile: value,
+            })
+          }
+        />
+
+      </View>
 
       {/* =========================
-          COMMENT
-      ========================== */}
+          PREVIOUS EDUCATION
+      ========================= */}
 
-      <TextField
-        label="Comment"
-        value={form.academic.comment}
-        onChange={(value: string) =>
-          updateAcademic({
-            comment: value,
-          })
-        }
-        multiline
-      />
+      <View style={styles.sectionHeader}>
+        <View style={styles.sectionIcon}>
+          <Text style={styles.sectionIconText}>
+            i
+          </Text>
+        </View>
+
+        <View style={styles.sectionHeaderText}>
+          <Text style={styles.sectionTitle}>
+            Previous Education
+          </Text>
+
+          <Text style={styles.sectionSubtitle}>
+            Previous institute and additional comments
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.sectionCard}>
+
+        {/* LAST INSTITUTE */}
+
+        <TextField
+          label="Last School/College Attended"
+          value={
+            form.academic.lastInstitute
+          }
+          onChange={(value: string) =>
+            updateAcademic({
+              lastInstitute: value,
+            })
+          }
+        />
+
+        {/* COMMENT */}
+
+        <TextField
+          label="Comment"
+          value={
+            form.academic.comment
+          }
+          onChange={(value: string) =>
+            updateAcademic({
+              comment: value,
+            })
+          }
+          multiline
+        />
+
+      </View>
 
       {/* =========================
           MODALS
-      ========================== */}
+      ========================= */}
 
       {renderModal(
         'diploma',
@@ -286,6 +370,7 @@ export default function AcademicDetailsTab({
         entranceOptions,
         form.academic.entranceExamId,
       )}
+
     </View>
   );
 }
@@ -296,7 +381,7 @@ export default function AcademicDetailsTab({
 
 interface NumberFieldProps {
   label: string;
-  value: number;
+  value: number | null;
   onChange: (value: number) => void;
 }
 
@@ -308,11 +393,13 @@ function NumberField({
   return (
     <TextField
       label={label}
-      value={value === 0 ? '' : String(value)}
+      value={
+        value === 0 || value === null
+          ? ''
+          : String(value)
+      }
       onChange={(text: string) => {
-        /*
-         * Empty field should become 0
-         */
+
         if (text.trim() === '') {
           onChange(0);
           return;
@@ -357,24 +444,43 @@ function TextField({
 }: TextFieldProps) {
   return (
     <View style={styles.field}>
+
       <Text style={styles.label}>
         {label}
       </Text>
 
-      <TextInput
-        value={value}
-        onChangeText={(text: string) =>
-          onChange(text)
-        }
-        placeholder={`Enter ${label.toLowerCase()}`}
-        placeholderTextColor="#94A3B8"
-        keyboardType={keyboardType}
-        multiline={multiline}
+      <View
         style={[
-          styles.input,
-          multiline && styles.multiline,
+          styles.inputWrapper,
+          multiline &&
+            styles.multilineWrapper,
         ]}
-      />
+      >
+
+        <TextInput
+          value={value}
+          onChangeText={(text: string) =>
+            onChange(text)
+          }
+          placeholder={`Enter ${label.toLowerCase()}`}
+          placeholderTextColor="#A5AAB7"
+          keyboardType={keyboardType}
+          multiline={multiline}
+          style={[
+            styles.input,
+            multiline &&
+              styles.multiline,
+          ]}
+        />
+
+        {!multiline && (
+          <View style={styles.inputAccent}>
+            <View style={styles.inputAccentDot} />
+          </View>
+        )}
+
+      </View>
+
     </View>
   );
 }
@@ -384,44 +490,145 @@ function TextField({
 ========================================================= */
 
 const styles = StyleSheet.create({
+
   container: {
-    padding: 12,
-    paddingBottom: 30,
+    paddingHorizontal: 2,
+    paddingTop: 4,
+    paddingBottom: 35,
+  },
+
+  /* =========================
+     SECTION HEADER
+  ========================= */
+
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+
+  sectionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: '#EEF0FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+
+  sectionIconText: {
+    color: '#596AF0',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+
+  sectionHeaderText: {
+    flex: 1,
   },
 
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#111827',
-    marginTop: 8,
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#252A3A',
+  },
+
+  sectionSubtitle: {
+    marginTop: 2,
+    fontSize: 9.5,
+    color: '#858A98',
+  },
+
+  /* =========================
+     SECTION CARD
+  ========================= */
+
+  sectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 17,
+    paddingHorizontal: 14,
+    paddingTop: 15,
+    paddingBottom: 2,
+    marginBottom: 7,
+    borderWidth: 1,
+    borderColor: '#E8EAF0',
+    shadowColor: '#252A3A',
+    shadowOffset: {
+      width: 0,
+      height: 3,
+    },
+    shadowOpacity: 0.035,
+    shadowRadius: 9,
+    elevation: 1,
+  },
+
+  /* =========================
+     FIELD
+  ========================= */
+
+  field: {
     marginBottom: 14,
   },
 
-  field: {
-    marginBottom: 16,
+  label: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#4F5668',
+    marginBottom: 7,
+    marginLeft: 2,
   },
 
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 6,
+  /* =========================
+     INPUT
+  ========================= */
+
+  inputWrapper: {
+    minHeight: 48,
+    position: 'relative',
+    justifyContent: 'center',
+    backgroundColor: '#F8F9FC',
+    borderWidth: 1,
+    borderColor: '#E4E6ED',
+    borderRadius: 13,
+    overflow: 'hidden',
+  },
+
+  multilineWrapper: {
+    minHeight: 105,
   },
 
   input: {
-    height: 50,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    color: '#111827',
-    fontSize: 14,
+    minHeight: 47,
+    paddingHorizontal: 13,
+    paddingRight: 30,
+    color: '#252A3A',
+    fontSize: 12.5,
+    fontWeight: '500',
   },
 
   multiline: {
-    height: 110,
+    minHeight: 103,
     paddingTop: 12,
+    paddingBottom: 12,
+    paddingRight: 13,
     textAlignVertical: 'top',
+    lineHeight: 18,
+  },
+
+  inputAccent: {
+    position: 'absolute',
+    right: 10,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+
+  inputAccentDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#596AF0',
   },
 });

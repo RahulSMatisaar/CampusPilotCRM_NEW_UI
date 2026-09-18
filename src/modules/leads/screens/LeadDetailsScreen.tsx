@@ -118,18 +118,40 @@ export default function LeadDetailsScreen() {
             styles.loadingCard
           }
         >
-          <ActivityIndicator
-            size="small"
-            color="#596AF0"
-          />
+          <View
+            style={styles.loadingIcon}
+          >
+            <MaterialIcons
+              name="person-search"
+              size={24}
+              color="#596AF0"
+            />
+          </View>
+
+          <Text
+            style={
+              styles.loadingTitle
+            }
+          >
+            Loading Lead
+          </Text>
 
           <Text
             style={
               styles.loadingText
             }
           >
-            Loading lead...
+            Please wait while we fetch
+            the lead details...
           </Text>
+
+          <ActivityIndicator
+            size="small"
+            color="#596AF0"
+            style={
+              styles.loadingIndicator
+            }
+          />
         </View>
       </View>
     );
@@ -157,7 +179,7 @@ export default function LeadDetailsScreen() {
           >
             <MaterialIcons
               name="person-outline"
-              size={24}
+              size={26}
               color="#596AF0"
             />
           </View>
@@ -175,9 +197,8 @@ export default function LeadDetailsScreen() {
               styles.errorDescription
             }
           >
-            Something went wrong
-            while loading the lead
-            details.
+            Something went wrong while
+            loading the lead details.
           </Text>
 
           <TouchableOpacity
@@ -187,6 +208,12 @@ export default function LeadDetailsScreen() {
             }
             activeOpacity={0.8}
           >
+            <MaterialIcons
+              name="arrow-back"
+              size={17}
+              color="#FFFFFF"
+            />
+
             <Text
               style={
                 styles.errorBackText
@@ -210,8 +237,10 @@ export default function LeadDetailsScreen() {
         false
       }
     >
+
       {/* HEADER */}
       <View style={styles.header}>
+
         <TouchableOpacity
           onPress={handleBack}
           style={
@@ -231,13 +260,39 @@ export default function LeadDetailsScreen() {
             styles.headerTitleContainer
           }
         >
-          <Text
+          <View
             style={
-              styles.headerTitle
+              styles.headerTitleRow
             }
           >
-            Lead Details
-          </Text>
+            <Text
+              style={
+                styles.headerTitle
+              }
+            >
+              Lead Details
+            </Text>
+
+            <View
+              style={
+                styles.headerBadge
+              }
+            >
+              <MaterialIcons
+                name="verified-user"
+                size={11}
+                color="#596AF0"
+              />
+
+              <Text
+                style={
+                  styles.headerBadgeText
+                }
+              >
+                LEAD
+              </Text>
+            </View>
+          </View>
 
           <Text
             style={
@@ -293,12 +348,51 @@ export default function LeadDetailsScreen() {
         />
       </View>
 
+      {/* SECTION LABEL */}
+      <View
+        style={
+          styles.sectionHeading
+        }
+      >
+        <View
+          style={
+            styles.sectionHeadingIcon
+          }
+        >
+          <MaterialIcons
+            name="description"
+            size={15}
+            color="#596AF0"
+          />
+        </View>
+
+        <View>
+          <Text
+            style={
+              styles.sectionHeadingTitle
+            }
+          >
+            Lead Information
+          </Text>
+
+          <Text
+            style={
+              styles.sectionHeadingSubtitle
+            }
+          >
+            Details, activity & recordings
+          </Text>
+        </View>
+      </View>
+
       {/* TABS */}
       <View
         style={
           styles.tabsContainer
         }
       >
+
+        {/* DETAILS */}
         <TouchableOpacity
           style={[
             styles.tab,
@@ -313,16 +407,25 @@ export default function LeadDetailsScreen() {
           }
           activeOpacity={0.7}
         >
-          <MaterialIcons
-            name="person-outline"
-            size={16}
-            color={
+          <View
+            style={[
+              styles.tabIcon,
               activeTab ===
-              'details'
-                ? '#596AF0'
-                : '#9297A5'
-            }
-          />
+                'details' &&
+                styles.activeTabIcon,
+            ]}
+          >
+            <MaterialIcons
+              name="person-outline"
+              size={16}
+              color={
+                activeTab ===
+                'details'
+                  ? '#596AF0'
+                  : '#9297A5'
+              }
+            />
+          </View>
 
           <Text
             style={[
@@ -336,6 +439,7 @@ export default function LeadDetailsScreen() {
           </Text>
         </TouchableOpacity>
 
+        {/* TIMELINE */}
         <TouchableOpacity
           style={[
             styles.tab,
@@ -350,16 +454,25 @@ export default function LeadDetailsScreen() {
           }
           activeOpacity={0.7}
         >
-          <MaterialIcons
-            name="timeline"
-            size={16}
-            color={
+          <View
+            style={[
+              styles.tabIcon,
               activeTab ===
-              'timeline'
-                ? '#596AF0'
-                : '#9297A5'
-            }
-          />
+                'timeline' &&
+                styles.activeTabIcon,
+            ]}
+          >
+            <MaterialIcons
+              name="timeline"
+              size={16}
+              color={
+                activeTab ===
+                'timeline'
+                  ? '#596AF0'
+                  : '#9297A5'
+              }
+            />
+          </View>
 
           <Text
             style={[
@@ -373,6 +486,7 @@ export default function LeadDetailsScreen() {
           </Text>
         </TouchableOpacity>
 
+        {/* RECORDINGS */}
         <TouchableOpacity
           style={[
             styles.tab,
@@ -387,16 +501,25 @@ export default function LeadDetailsScreen() {
           }
           activeOpacity={0.7}
         >
-          <MaterialIcons
-            name="mic-none"
-            size={16}
-            color={
+          <View
+            style={[
+              styles.tabIcon,
               activeTab ===
-              'recordings'
-                ? '#596AF0'
-                : '#9297A5'
-            }
-          />
+                'recordings' &&
+                styles.activeTabIcon,
+            ]}
+          >
+            <MaterialIcons
+              name="mic-none"
+              size={16}
+              color={
+                activeTab ===
+                'recordings'
+                  ? '#596AF0'
+                  : '#9297A5'
+              }
+            />
+          </View>
 
           <Text
             style={[
@@ -433,262 +556,324 @@ export default function LeadDetailsScreen() {
           />
         )}
       </View>
+
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
-
-    backgroundColor:
-      '#F4F5FA',
+    backgroundColor: '#F5F6FA',
   },
 
   contentContainer: {
-    paddingBottom: 35,
+    paddingBottom: 40,
   },
+
+  /* =========================
+     LOADING
+  ========================= */
 
   loadingContainer: {
     flex: 1,
-
     alignItems: 'center',
-    justifyContent:
-      'center',
-
-    backgroundColor:
-      '#F4F5FA',
+    justifyContent: 'center',
+    backgroundColor: '#F5F6FA',
+    paddingHorizontal: 24,
   },
 
   loadingCard: {
-    backgroundColor:
-      '#FFFFFF',
-
-    borderRadius: 14,
-
-    paddingHorizontal: 25,
-    paddingVertical: 20,
-
+    width: '88%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    paddingHorizontal: 28,
+    paddingVertical: 30,
     alignItems: 'center',
-
     borderWidth: 1,
-    borderColor: '#E7E9EF',
+    borderColor: '#E9EAF0',
+    shadowColor: '#252A3A',
+    shadowOffset: {
+      width: 0,
+      height: 5,
+    },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
+  },
+
+  loadingIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 18,
+    backgroundColor: '#EEF0FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 15,
+  },
+
+  loadingTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#252A3A',
   },
 
   loadingText: {
-    marginTop: 9,
-
-    color: '#777D8C',
-
+    marginTop: 6,
+    color: '#858A98',
     fontSize: 11,
-    fontWeight: '500',
+    lineHeight: 17,
+    textAlign: 'center',
   },
 
+  loadingIndicator: {
+    marginTop: 18,
+  },
+
+  /* =========================
+     ERROR
+  ========================= */
+
   errorCard: {
-    width: '86%',
-
-    backgroundColor:
-      '#FFFFFF',
-
-    borderRadius: 16,
-
-    padding: 22,
-
+    width: '88%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    paddingHorizontal: 25,
+    paddingVertical: 28,
     alignItems: 'center',
-
     borderWidth: 1,
-    borderColor: '#E7E9EF',
+    borderColor: '#E9EAF0',
+    shadowColor: '#252A3A',
+    shadowOffset: {
+      width: 0,
+      height: 5,
+    },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
   },
 
   errorIcon: {
-    width: 48,
-    height: 48,
-
-    borderRadius: 24,
-
-    backgroundColor:
-      '#EEF0FF',
-
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: '#EEF0FF',
     alignItems: 'center',
-    justifyContent:
-      'center',
-
-    marginBottom: 12,
+    justifyContent: 'center',
+    marginBottom: 14,
   },
 
   errorTitle: {
-    fontSize: 15,
-
+    fontSize: 16,
     fontWeight: '700',
-
     color: '#292E3E',
   },
 
   errorDescription: {
-    marginTop: 6,
-
-    fontSize: 10.5,
-
-    lineHeight: 16,
-
+    marginTop: 7,
+    fontSize: 11,
+    lineHeight: 17,
     color: '#858A98',
-
     textAlign: 'center',
   },
 
   errorBackButton: {
-    marginTop: 17,
-
-    height: 40,
-
+    marginTop: 20,
+    minHeight: 42,
     paddingHorizontal: 22,
-
-    borderRadius: 9,
-
-    backgroundColor:
-      '#596AF0',
-
+    borderRadius: 12,
+    backgroundColor: '#596AF0',
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent:
-      'center',
+    justifyContent: 'center',
   },
 
   errorBackText: {
+    marginLeft: 7,
     color: '#FFFFFF',
-
     fontSize: 11,
-
     fontWeight: '700',
   },
 
+  /* =========================
+     HEADER
+  ========================= */
+
   header: {
-    minHeight: 62,
-
+    minHeight: 70,
     flexDirection: 'row',
-
     alignItems: 'center',
-
-    paddingHorizontal: 14,
-
-    backgroundColor:
-      '#FFFFFF',
-
+    paddingHorizontal: 16,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-
-    borderBottomColor:
-      '#E8E9EF',
+    borderBottomColor: '#E9EAF0',
   },
 
   backButton: {
-    width: 36,
-    height: 36,
-
-    borderRadius: 10,
-
-    backgroundColor:
-      '#F1F2F6',
-
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F7',
     alignItems: 'center',
-    justifyContent:
-      'center',
-
-    marginRight: 9,
+    justifyContent: 'center',
+    marginRight: 11,
   },
 
   headerTitleContainer: {
     flex: 1,
   },
 
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
   headerTitle: {
-    fontSize: 16,
-
+    fontSize: 17,
     fontWeight: '700',
-
     color: '#252A3A',
   },
 
+  headerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: '#EEF0FF',
+  },
+
+  headerBadgeText: {
+    marginLeft: 3,
+    fontSize: 7.5,
+    fontWeight: '800',
+    color: '#596AF0',
+    letterSpacing: 0.4,
+  },
+
   headerSubtitle: {
-    fontSize: 9.5,
-
+    fontSize: 10,
     color: '#858A98',
-
-    marginTop: 2,
+    marginTop: 3,
   },
 
   editButton: {
-    width: 36,
-    height: 36,
-
-    borderRadius: 10,
-
-    backgroundColor:
-      '#EEF0FF',
-
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#EEF0FF',
     alignItems: 'center',
-    justifyContent:
-      'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E0E3FF',
   },
+
+  /* =========================
+     SECTIONS
+  ========================= */
 
   section: {
-    marginTop: 8,
+    marginTop: 10,
+    marginHorizontal: 14,
   },
+
+  sectionHeading: {
+    marginTop: 18,
+    marginHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  sectionHeadingIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#EEF0FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 9,
+  },
+
+  sectionHeadingTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#252A3A',
+  },
+
+  sectionHeadingSubtitle: {
+    fontSize: 9.5,
+    color: '#858A98',
+    marginTop: 2,
+  },
+
+  /* =========================
+     TABS
+  ========================= */
 
   tabsContainer: {
     flexDirection: 'row',
-
-    marginTop: 8,
-
-    marginHorizontal: 16,
-
-    backgroundColor:
-      '#FFFFFF',
-
-    borderRadius: 11,
-
-    padding: 4,
-
+    marginTop: 11,
+    marginHorizontal: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 15,
+    padding: 5,
     borderWidth: 1,
-
-    borderColor:
-      '#E6E8EF',
+    borderColor: '#E6E8EF',
+    shadowColor: '#252A3A',
+    shadowOffset: {
+      width: 0,
+      height: 3,
+    },
+    shadowOpacity: 0.035,
+    shadowRadius: 8,
+    elevation: 1,
   },
 
   tab: {
     flex: 1,
-
-    minHeight: 38,
-
+    minHeight: 43,
     flexDirection: 'row',
-
     alignItems: 'center',
-    justifyContent:
-      'center',
-
-    borderRadius: 8,
+    justifyContent: 'center',
+    borderRadius: 11,
   },
 
   activeTab: {
-    backgroundColor:
-      '#EEF0FF',
+    backgroundColor: '#EEF0FF',
+  },
+
+  tabIcon: {
+    width: 25,
+    height: 25,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  activeTabIcon: {
+    backgroundColor: '#FFFFFF',
   },
 
   tabText: {
     marginLeft: 5,
-
-    fontSize: 9.5,
-
+    fontSize: 10,
     fontWeight: '600',
-
     color: '#858A98',
   },
 
   activeTabText: {
     color: '#596AF0',
-
     fontWeight: '700',
   },
 
+  /* =========================
+     TAB CONTENT
+  ========================= */
+
   tabContent: {
-    marginTop: 5,
+    marginTop: 8,
+    marginHorizontal: 14,
   },
 });
