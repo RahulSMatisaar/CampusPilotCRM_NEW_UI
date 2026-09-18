@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
   },
 
   activeTab: {
-    backgroundColor: '#128C7E',
+    backgroundColor: '#596AF0',
   },
 
   text: {

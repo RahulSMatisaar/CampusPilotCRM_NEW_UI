@@ -59,7 +59,7 @@ export default function EditLeadHeader({
           <MaterialIcons
             name="save"
             size={20}
-            color="#128C7E"
+            color= "#596AF0"
           />
         </TouchableOpacity>
       ) : (
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   subtitle: {
     marginTop: 3,
     fontSize: 11,
-    color: '#8A9499',
+    color: '#728995',
   },
 
   saveButton: {

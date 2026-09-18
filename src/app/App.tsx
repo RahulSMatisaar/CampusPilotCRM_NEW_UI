@@ -48,7 +48,8 @@ export default function App() {
           <View
             style={{
               flex: 1,
-              backgroundColor: '#FF8A3D',
+              backgroundColor: '#596AF0',
+              
             }}
           >
             <StatusBar style="light" />

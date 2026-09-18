@@ -973,14 +973,14 @@ const styles = StyleSheet.create({
 
     borderRadius: 14,
 
-    backgroundColor: '#18A66A',
+    backgroundColor: '#596AF0',
 
     flexDirection: 'row',
 
     alignItems: 'center',
     justifyContent: 'center',
 
-    shadowColor: '#18A66A',
+    shadowColor: '#596AF0',
     shadowOffset: {
       width: 0,
       height: 4,

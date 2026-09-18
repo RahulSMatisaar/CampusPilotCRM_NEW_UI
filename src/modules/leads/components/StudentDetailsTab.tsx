@@ -894,7 +894,7 @@ const styles = StyleSheet.create({
     marginBottom: 13,
     paddingLeft: 11,
     borderLeftWidth: 3,
-    borderLeftColor: '#128C7E',
+    borderLeftColor: '#596AF0',
   },
 
   fieldContainer: {

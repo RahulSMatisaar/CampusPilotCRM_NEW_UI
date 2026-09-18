@@ -335,19 +335,13 @@ export default function LeadCard({
         <TouchableOpacity
           style={styles.actionButton}
           activeOpacity={0.75}
-          onPress={() => {
-            // Existing Edit functionality
-            // intentionally left exactly as
-            // it currently exists in your app.
-            //
-            // navigation.navigate(
-            //   'LeadEdit',
-            //   {
-            //     id: lead.id,
-            //   },
-            // );
-          }}
+          onPress={() =>
+            navigation.navigate('EditLead', {
+              leadId: lead.id,
+            })
+          }
         >
+
           <View
             style={[
               styles.actionIcon,

@@ -444,14 +444,14 @@ const styles = StyleSheet.create({
 
   saveButton: {
     minHeight: 58,
-    backgroundColor: '#FF8A3D',
+    backgroundColor: '#596AF0',
     borderRadius: 17,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
 
-    shadowColor: '#FF8A3D',
+    shadowColor: '#596AF0',
     shadowOpacity: 0.18,
     shadowRadius: 8,
     shadowOffset: {

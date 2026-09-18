@@ -20,7 +20,7 @@ export default function BottomTabNavigator() {
       screenOptions={({ route }) => ({
         headerShown: false,
 
-        tabBarActiveTintColor: '#FF8A3D',
+        tabBarActiveTintColor: '#596AF0',
         tabBarInactiveTintColor: '#9CA3AF',
 
         tabBarStyle: {
