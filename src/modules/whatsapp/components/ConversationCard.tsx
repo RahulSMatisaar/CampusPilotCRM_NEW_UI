@@ -1,24 +1,35 @@
 import React from 'react';
+
 import {
   View,
   Text,
   StyleSheet,
+  TouchableOpacity,
 } from 'react-native';
 
-import { WhatsAppConversation } from '../types/whatsapp.types';
+import { Lead } from '../../leads/types/lead.types';
 
 interface Props {
-  conversation: WhatsAppConversation;
+  lead: Lead;
+  onPress?: () => void;
 }
 
 export default function ConversationCard({
-  conversation,
+  lead,
+  onPress,
 }: Props) {
+  const initial =
+    lead.studentName?.charAt(0)?.toUpperCase() || '?';
+
   return (
-    <View style={styles.card}>
+    <TouchableOpacity
+      style={styles.card}
+      activeOpacity={0.85}
+      onPress={onPress}
+    >
       <View style={styles.avatar}>
         <Text style={styles.avatarText}>
-          {conversation.leadName?.charAt(0)?.toUpperCase() || '?'}
+          {initial}
         </Text>
       </View>
 
@@ -28,12 +39,19 @@ export default function ConversationCard({
             style={styles.name}
             numberOfLines={1}
           >
-            {conversation.leadName}
+            {lead.studentName || 'Unknown'}
           </Text>
 
-          <Text style={styles.time}>
-            {conversation.time}
-          </Text>
+          {lead.status ? (
+            <View style={styles.statusBadge}>
+              <Text
+                style={styles.statusText}
+                numberOfLines={1}
+              >
+                {lead.status}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.bottomRow}>
@@ -41,19 +59,11 @@ export default function ConversationCard({
             style={styles.message}
             numberOfLines={1}
           >
-            {conversation.lastMessage}
+            {lead.studentMobile || '-'}
           </Text>
-
-          {conversation.unreadCount > 0 && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {conversation.unreadCount}
-              </Text>
-            </View>
-          )}
         </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -106,10 +116,18 @@ const styles = StyleSheet.create({
     color: '#1F2937',
   },
 
-  time: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: '#9CA3AF',
+  statusBadge: {
+    maxWidth: 110,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: '#EEF0FF',
+  },
+
+  statusText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#596AF0',
   },
 
   bottomRow: {
@@ -120,25 +138,8 @@ const styles = StyleSheet.create({
 
   message: {
     flex: 1,
-    marginRight: 6,
     fontSize: 12,
     lineHeight: 16,
     color: '#7B8492',
-  },
-
-  badge: {
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 5,
-    borderRadius: 10,
-    backgroundColor: '#25D366',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  badgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
   },
 });

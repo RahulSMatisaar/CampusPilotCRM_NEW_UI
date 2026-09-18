@@ -1,45 +1,155 @@
-import React from 'react';
+import React, {
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
 import {
   View,
   FlatList,
   StyleSheet,
-  TouchableOpacity,
+  ActivityIndicator,
+  Text,
 } from 'react-native';
-import WhatsAppFilters from '../components/WhatsAppFilters';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
+
 import WhatsAppHeader from '../components/WhatsAppHeader';
 import ConversationCard from '../components/ConversationCard';
+import LeadSearchBar from '../../leads/components/LeadSearchBar';
 
-import { whatsappMockData } from '../mock/whatsappMockData';
+import {
+  getAssignedLeads,
+} from '../../../api/leadApi';
+
+import {
+  Lead,
+} from '../../leads/types/lead.types';
 
 export default function WhatsAppScreen({
   navigation,
 }: any) {
+  const [leads, setLeads] =
+    useState<Lead[]>([]);
+
+  const [loading, setLoading] =
+    useState(false);
+
+  const [search, setSearch] =
+    useState('');
+
+  const [page, setPage] =
+    useState(1);
+
+  const [pageSize] =
+    useState(50);
+
+  const listRef =
+    useRef<FlatList<Lead>>(null);
+
+  useEffect(() => {
+    loadLeads();
+  }, [page]);
+
+  const loadLeads = async () => {
+    try {
+      setLoading(true);
+
+      const params = {
+        pageNumber: page,
+        pageSize,
+        search: search.trim() || undefined,
+      };
+
+      const response =
+        await getAssignedLeads(params);
+
+      const leadData =
+        response.data?.data?.data ?? [];
+
+      setLeads(leadData);
+    } catch (error: any) {
+      console.log(
+        'WhatsApp tab load error:',
+        error?.response?.data || error.message,
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSearch = () => {
+    if (page !== 1) {
+      setPage(1);
+      listRef.current?.scrollToOffset({
+        offset: 0,
+        animated: false,
+      });
+    } else {
+      loadLeads();
+    }
+  };
+
+  const openSendScreen = (lead: Lead) => {
+    navigation.navigate('WhatsAppSend', {
+      leadId: lead.id,
+    });
+  };
+
   return (
     <SafeAreaView
-    style={{ flex: 1 }}
-    edges={['top']}
-  >
-    <View style={styles.container}>
-      <WhatsAppHeader navigation={navigation} />
-     <WhatsAppFilters />
+      style={{ flex: 1 }}
+      edges={['top']}
+    >
+      <View style={styles.container}>
 
-      <FlatList
-    data={whatsappMockData}
-    keyExtractor={(item) => item.id}
-    renderItem={({ item }) => (
-      <ConversationCard conversation={item} />
-    )}
-  />
-       <TouchableOpacity style={styles.fab}>
-    <MaterialIcons
-      name="chat"
-      size={26}
-      color="#FFFFFF"
-    />
-      </TouchableOpacity>
-    </View>
+        <WhatsAppHeader navigation={navigation} />
+
+        <View style={styles.searchWrapper}>
+          <LeadSearchBar
+            value={search}
+            onChangeText={setSearch}
+            onSearch={handleSearch}
+          />
+        </View>
+
+        {loading && leads.length === 0 ? (
+          <View style={styles.center}>
+            <ActivityIndicator
+              size="large"
+              color="#596AF0"
+            />
+
+            <Text style={styles.loadingText}>
+              Loading leads...
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            ref={listRef}
+            data={leads}
+            refreshing={loading}
+            onRefresh={loadLeads}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => (
+              <ConversationCard
+                lead={item}
+                onPress={() => openSendScreen(item)}
+              />
+            )}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.listContent}
+            ListEmptyComponent={
+              <View style={styles.center}>
+                <Text style={styles.emptyText}>
+                  No leads found.
+                </Text>
+              </View>
+            }
+          />
+        )}
+
+      </View>
     </SafeAreaView>
   );
 }
@@ -47,19 +157,33 @@ export default function WhatsAppScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F5F6FA',
   },
 
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#25D366',
-    justifyContent: 'center',
+  searchWrapper: {
+    paddingTop: 6,
+  },
+
+  listContent: {
+    paddingTop: 4,
+    paddingBottom: 40,
+  },
+
+  center: {
+    flex: 1,
     alignItems: 'center',
-    elevation: 5,
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+
+  loadingText: {
+    marginTop: 8,
+    fontSize: 11,
+    color: '#6B7280',
+  },
+
+  emptyText: {
+    fontSize: 12,
+    color: '#6B7280',
   },
 });

@@ -1,4 +1,4 @@
-import React, { 
+import React, {
   useCallback,
   useEffect,
   useState,
@@ -13,6 +13,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import type {
   NativeStackScreenProps,
@@ -215,10 +217,13 @@ export default function WhatsAppSendScreen({
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={styles.backButton}
+          activeOpacity={0.7}
         >
-          <Text style={styles.backText}>
-            ‹
-          </Text>
+          <MaterialIcons
+            name="arrow-back"
+            size={20}
+            color="#111827"
+          />
         </TouchableOpacity>
 
         <View>
@@ -409,17 +414,13 @@ const styles = StyleSheet.create({
   },
 
   backButton: {
-    width: 34,
-    height: 34,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F7',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 7,
-  },
-
-  backText: {
-    fontSize: 30,
-    lineHeight: 32,
-    color: '#111827',
+    marginRight: 9,
   },
 
   headerTitle: {
