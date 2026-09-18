@@ -9,10 +9,7 @@ import {
   Alert,
 } from 'react-native';
 
-import {
-  useNavigation,
-  useRoute,
-} from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 
 import EditLeadHeader from '../components/EditLeadHeader';
 import EditLeadTabs from '../components/EditLeadTabs';
@@ -104,20 +101,11 @@ export default function EditLeadScreen() {
 
   const leadId = route.params?.leadId;
 
-  const [activeTab, setActiveTab] =
-    useState('student');
-
-  const [form, setForm] =
-    useState<LeadFormState>(emptyForm);
-
-  const [dropdowns, setDropdowns] =
-    useState<DropdownResponse>({});
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [saving, setSaving] =
-    useState(false);
+  const [activeTab, setActiveTab] = useState('student');
+  const [form, setForm] = useState<LeadFormState>(emptyForm);
+  const [dropdowns, setDropdowns] = useState<DropdownResponse>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (leadId) {
@@ -129,27 +117,18 @@ export default function EditLeadScreen() {
     try {
       setLoading(true);
 
-      const [
-        leadResponse,
-        dropdownResponse,
-      ] = await Promise.all([
+      const [leadResponse, dropdownResponse] = await Promise.all([
         getLeadById(String(leadId)),
         getLeadDropdowns(),
       ]);
 
       setDropdowns(dropdownResponse);
 
-      const apiLead =
-        leadResponse.data?.data ??
-        leadResponse.data;
+      const apiLead = leadResponse.data?.data ?? leadResponse.data;
 
       console.log(
         'EDIT LEAD RESPONSE:',
-        JSON.stringify(
-          apiLead,
-          null,
-          2,
-        ),
+        JSON.stringify(apiLead, null, 2),
       );
 
       setForm(mapApiLeadToForm(apiLead));
@@ -159,52 +138,29 @@ export default function EditLeadScreen() {
         error?.response?.data || error,
       );
 
-      Alert.alert(
-        'Error',
-        'Unable to load lead details.',
-        [
-          {
-            text: 'OK',
-            onPress: () =>
-              navigation.goBack(),
-          },
-        ],
-      );
+      Alert.alert('Error', 'Unable to load lead details.', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
     } finally {
       setLoading(false);
     }
   };
 
-  const updateForm = (
-    patch: Partial<LeadFormState>,
-  ) => {
+  const updateForm = (patch: Partial<LeadFormState>) => {
+    setForm((previous) => ({ ...previous, ...patch }));
+  };
+
+  const updateAcademic = (patch: Partial<LeadFormState['academic']>) => {
     setForm((previous) => ({
       ...previous,
-      ...patch,
+      academic: { ...previous.academic, ...patch },
     }));
   };
 
-  const updateAcademic = (
-    patch: Partial<LeadFormState['academic']>,
-  ) => {
+  const updateJourney = (patch: Partial<LeadFormState['leadJourney']>) => {
     setForm((previous) => ({
       ...previous,
-      academic: {
-        ...previous.academic,
-        ...patch,
-      },
-    }));
-  };
-
-  const updateJourney = (
-    patch: Partial<LeadFormState['leadJourney']>,
-  ) => {
-    setForm((previous) => ({
-      ...previous,
-      leadJourney: {
-        ...previous.leadJourney,
-        ...patch,
-      },
+      leadJourney: { ...previous.leadJourney, ...patch },
     }));
   };
 
@@ -213,12 +169,7 @@ export default function EditLeadScreen() {
   ) => {
     setForm((previous) => ({
       ...previous,
-      preferences: [
-        {
-          ...previous.preferences[0],
-          ...patch,
-        },
-      ],
+      preferences: [{ ...previous.preferences[0], ...patch }],
     }));
   };
 
@@ -231,27 +182,18 @@ export default function EditLeadScreen() {
 
   const handleUpdate = async () => {
     if (!leadId) {
-      Alert.alert(
-        'Error',
-        'Lead ID is missing.',
-      );
+      Alert.alert('Error', 'Lead ID is missing.');
       return;
     }
 
     if (!form.studentName.trim()) {
-      Alert.alert(
-        'Validation',
-        'Student name is required.',
-      );
+      Alert.alert('Validation', 'Student name is required.');
       setActiveTab('student');
       return;
     }
 
     if (!form.studentMobile.trim()) {
-      Alert.alert(
-        'Validation',
-        'Student mobile is required.',
-      );
+      Alert.alert('Validation', 'Student mobile is required.');
       setActiveTab('student');
       return;
     }
@@ -259,81 +201,63 @@ export default function EditLeadScreen() {
     try {
       setSaving(true);
 
+      // WRAPPED payload — matches Leads/UpdateLead/{id} swagger.
+      // Any ID field that is 0 becomes null, because the backend
+      // treats 0 as an invalid ID for optional foreign keys.
       const payload: UpdateLeadPayload = {
-        studentName:
-          form.studentName.trim(),
+        leadBasic: {
+          studentName: form.studentName.trim(),
+          studentMobile: form.studentMobile.trim(),
+          parentMobile: form.parentMobile.trim(),
+          email: form.email.trim(),
+          stateId: form.stateId || (null as any),
+          cityId: form.cityId || (null as any),
+          districtId: form.districtId || (null as any),
+          talukaId: form.talukaId || (null as any),
+          gender: form.gender || (null as any),
+          remarks: form.remarks.trim(),
+          casteId: form.casteId || (null as any),
+        },
 
-        studentMobile:
-          form.studentMobile.trim(),
+        academic: {
+          ...form.academic,
+          diplomaStreamId: form.academic.diplomaStreamId || null,
+          entranceExamId: form.academic.entranceExamId || null,
+          entranceExamPercentile:
+            form.academic.entranceExamPercentile || null,
+        } as any,
 
-        parentMobile:
-          form.parentMobile.trim(),
+        preferences: form.preferences.map((p) => ({
+          ...p,
+          shiftId: p.shiftId || null,
+          admissionTypeId: p.admissionTypeId || null,
+          admissionCategoryId: p.admissionCategoryId || null,
+          escalationCallId: p.escalationCallId || null,
+        })) as any,
 
-        email:
-          form.email.trim(),
+        leadJourney: {
+          ...form.leadJourney,
+          channelId: form.leadJourney.channelId || null,
+          enquiredForId: form.leadJourney.enquiredForId || null,
+          uniqueSourceId: form.leadJourney.uniqueSourceId || null,
+          subStatusId: form.leadJourney.subStatusId || 0,
+          nextActionAt: null,
+        } as any,
 
-        stateId:
-          form.stateId,
-
-        cityId:
-          form.cityId,
-
-        districtId:
-          form.districtId,
-
-        talukaId:
-          form.talukaId,
-
-        casteId:
-          form.casteId,
-
-        gender:
-          form.gender,
-
-        remarks:
-          form.remarks.trim(),
-
-        academic:
-          form.academic,
-
-        preferences:
-          form.preferences,
-
-        leadJourney:
-          form.leadJourney,
-
-        leadDocuments:
-          form.leadDocuments,
-
-        submittedDocumentTypeIds:
-          form.submittedDocumentTypeIds,
+        leadDocuments: form.leadDocuments,
+        submittedDocumentTypeIds: form.submittedDocumentTypeIds,
       };
 
       console.log(
         'UPDATE LEAD PAYLOAD:',
-        JSON.stringify(
-          payload,
-          null,
-          2,
-        ),
+        JSON.stringify(payload, null, 2),
       );
 
-      await updateLead(
-        String(leadId),
-        payload,
-      );
+      await updateLead(String(leadId), payload);
 
-      Alert.alert(
-        'Success',
-        'Lead updated successfully.',
-        [
-          {
-            text: 'OK',
-            onPress: () =>
-              navigation.goBack(),
-          },
-        ],
-      );
+      Alert.alert('Success', 'Lead updated successfully.', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
     } catch (error: any) {
       console.error(
         'Update lead error:',
@@ -345,10 +269,7 @@ export default function EditLeadScreen() {
         error?.response?.data?.error ||
         'Unable to update lead.';
 
-      Alert.alert(
-        'Update Lead Failed',
-        message,
-      );
+      Alert.alert('Update Lead Failed', message);
     } finally {
       setSaving(false);
     }
@@ -357,14 +278,8 @@ export default function EditLeadScreen() {
   if (loading) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator
-          size="large"
-          color="#FF8A3D"
-        />
-
-        <Text style={styles.loadingText}>
-          Loading lead...
-        </Text>
+        <ActivityIndicator size="large" color="#FF8A3D" />
+        <Text style={styles.loadingText}>Loading lead...</Text>
       </View>
     );
   }
@@ -391,9 +306,7 @@ export default function EditLeadScreen() {
             dropdowns={dropdowns}
             updateForm={updateForm}
             updateJourney={updateJourney}
-            updatePreference={
-              updatePreference
-            }
+            updatePreference={updatePreference}
           />
         )}
 
@@ -409,19 +322,14 @@ export default function EditLeadScreen() {
           <DocumentDetailsTab
             form={form}
             dropdowns={dropdowns}
-            updateDocuments={
-              updateDocuments
-            }
+            updateDocuments={updateDocuments}
           />
         )}
       </ScrollView>
 
       <View style={styles.footer}>
         <TouchableOpacity
-          style={[
-            styles.saveButton,
-            saving && styles.disabledButton,
-          ]}
+          style={[styles.saveButton, saving && styles.disabledButton]}
           onPress={handleUpdate}
           disabled={saving}
           activeOpacity={0.8}
@@ -429,9 +337,7 @@ export default function EditLeadScreen() {
           {saving ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.saveButtonText}>
-              Edit Lead
-            </Text>
+            <Text style={styles.saveButtonText}>Edit Lead</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -443,250 +349,92 @@ export default function EditLeadScreen() {
    MAP API RESPONSE → FORM
 ========================================================= */
 
-function mapApiLeadToForm(
-  lead: any,
-): LeadFormState {
-  const preference =
-    lead?.preferences?.[0];
-
-  const academic =
-    lead?.academic || {};
-
-  const journey =
-    lead?.leadJourney || {};
+function mapApiLeadToForm(lead: any): LeadFormState {
+  const preference = lead?.preferences?.[0];
+  const academic = lead?.academic || {};
+  const journey = lead?.leadJourney || {};
 
   return {
-    studentName:
-      lead?.studentName ?? '',
+    studentName: lead?.studentName ?? '',
+    studentMobile: lead?.studentMobile ?? '',
+    parentMobile: lead?.parentMobile ?? '',
+    email: lead?.email ?? '',
 
-    studentMobile:
-      lead?.studentMobile ?? '',
+    stateId: Number(lead?.stateId ?? 0),
+    cityId: Number(lead?.cityId ?? 0),
+    districtId: Number(lead?.districtId ?? 0),
+    talukaId: Number(lead?.talukaId ?? 0),
+    casteId: Number(lead?.casteId ?? 0),
+    gender: Number(lead?.genderId ?? lead?.gender ?? 0),
 
-    parentMobile:
-      lead?.parentMobile ?? '',
-
-    email:
-      lead?.email ?? '',
-
-    stateId:
-      Number(lead?.stateId ?? 0),
-
-    cityId:
-      Number(lead?.cityId ?? 0),
-
-    districtId:
-      Number(lead?.districtId ?? 0),
-
-    talukaId:
-      Number(lead?.talukaId ?? 0),
-
-    casteId:
-      Number(lead?.casteId ?? 0),
-
-    gender:
-      Number(lead?.gender ?? 0),
-
-    remarks:
-      lead?.remarks ?? '',
+    remarks: lead?.remarks ?? '',
 
     academic: {
-      tenthPercentage:
-        Number(
-          academic.tenthPercentage ?? 0,
-        ),
-
-      twelthPercentage:
-        Number(
-          academic.twelthPercentage ?? 0,
-        ),
-
-      diplomaPercentage:
-        Number(
-          academic.diplomaPercentage ?? 0,
-        ),
-
-      graduationPercentage:
-        Number(
-          academic.graduationPercentage ?? 0,
-        ),
-
-      hscPcmTotal:
-        Number(
-          academic.hscPcmTotal ?? 0,
-        ),
-
-      hscPmsTotal:
-        Number(
-          academic.hscPmsTotal ?? 0,
-        ),
-
-      jeeScore:
-        Number(
-          academic.jeeScore ?? 0,
-        ),
-
-      cetPcmScore:
-        Number(
-          academic.cetPcmScore ?? 0,
-        ),
-
-      diplomaStreamId:
-        Number(
-          academic.diplomaStreamId ?? 0,
-        ),
-
-      entranceExamId:
-        Number(
-          academic.entranceExamId ?? 0,
-        ),
-
-      entranceExamPercentile:
-        Number(
-          academic.entranceExamPercentile ?? 0,
-        ),
-
-      lastInstitute:
-        academic.lastInstitute ?? '',
-
-      comment:
-        academic.comment ?? '',
+      tenthPercentage: Number(academic.tenthPercentage ?? 0),
+      twelthPercentage: Number(academic.twelthPercentage ?? 0),
+      diplomaPercentage: Number(academic.diplomaPercentage ?? 0),
+      graduationPercentage: Number(academic.graduationPercentage ?? 0),
+      hscPcmTotal: Number(academic.hscPcmTotal ?? 0),
+      hscPmsTotal: Number(academic.hscPmsTotal ?? 0),
+      jeeScore: Number(academic.jeeScore ?? 0),
+      cetPcmScore: Number(academic.cetPcmScore ?? 0),
+      diplomaStreamId: Number(academic.diplomaStreamId ?? 0),
+      entranceExamId: Number(academic.entranceExamId ?? 0),
+      entranceExamPercentile: Number(academic.entranceExamPercentile ?? 0),
+      lastInstitute: academic.lastInstitute ?? '',
+      comment: academic.comment ?? '',
     },
 
     preferences: [
       {
-        preferenceId:
-          preference?.preferenceId ??
-          createPreferenceId(),
-
-        courseId:
-          Number(
-            preference?.courseId ?? 0,
-          ),
-
-        programIds:
-          Array.isArray(
-            preference?.programIds,
-          )
-            ? preference.programIds.map(
-                Number,
-              )
-            : [],
-
-        shiftId:
-          Number(
-            preference?.shiftId ?? 0,
-          ),
-
-        admissionTypeId:
-          Number(
-            preference?.admissionTypeId ?? 0,
-          ),
-
-        admissionCategoryId:
-          Number(
-            preference?.admissionCategoryId ?? 0,
-          ),
-
-        escalationCallId:
-          Number(
-            preference?.escalationCallId ?? 0,
-          ),
+        preferenceId: preference?.preferenceId ?? createPreferenceId(),
+        courseId: Number(preference?.courseId ?? 0),
+        programIds: Array.isArray(preference?.programIds)
+          ? preference.programIds.map(Number)
+          : [],
+        shiftId: Number(preference?.shiftId ?? 0),
+        admissionTypeId: Number(preference?.admissionTypeId ?? 0),
+        admissionCategoryId: Number(preference?.admissionCategoryId ?? 0),
+        escalationCallId: Number(preference?.escalationCallId ?? 0),
       },
     ],
 
     leadJourney: {
-      channelId:
-        Number(
-          journey?.channelId ?? 0,
-        ),
-
-      sourceIds:
-        Array.isArray(
-          journey?.sourceIds,
-        )
-          ? journey.sourceIds.map(Number)
-          : [],
-
-      leadStatusMasterId:
-        Number(
-          journey?.leadStatusMasterId ?? 0,
-        ),
-
-      subStatusId:
-        Number(
-          journey?.subStatusId ?? 0,
-        ),
-
-      leadOwnerId:
-        Number(
-          journey?.leadOwnerId ?? 0,
-        ),
-
-      sendEmail:
-        Boolean(
-          journey?.sendEmail,
-        ),
-
-      sendSms:
-        Boolean(
-          journey?.sendSms,
-        ),
-
-      enquiredForId:
-        Number(
-          journey?.enquiredForId ?? 0,
-        ),
-
-      notes:
-        journey?.notes ?? '',
-
-      uniqueSourceId:
-        Number(
-          journey?.uniqueSourceId ?? 0,
-        ),
-
-      nextActionAt:
-        journey?.nextActionAt ??
-        new Date().toISOString(),
+      channelId: Number(journey?.channelId ?? 0),
+      sourceIds: Array.isArray(journey?.sourceIds)
+        ? journey.sourceIds.map(Number)
+        : [],
+      leadStatusMasterId: Number(journey?.leadStatusMasterId ?? 0),
+      subStatusId: Number(journey?.subStatusId ?? 0),
+      leadOwnerId: Number(journey?.leadOwnerId ?? 0),
+      sendEmail: Boolean(journey?.sendEmail),
+      sendSms: Boolean(journey?.sendSms),
+      enquiredForId: Number(journey?.enquiredForId ?? 0),
+      notes: journey?.notes ?? '',
+      uniqueSourceId: Number(journey?.uniqueSourceId ?? 0),
+      nextActionAt: journey?.nextActionAt ?? new Date().toISOString(),
     },
 
-    leadDocuments:
-      Array.isArray(
-        lead?.leadDocuments,
-      )
-        ? lead.leadDocuments
-        : [],
+    leadDocuments: Array.isArray(lead?.leadDocuments)
+      ? lead.leadDocuments
+      : [],
 
-    submittedDocumentTypeIds:
-      Array.isArray(
-        lead?.submittedDocumentTypeIds,
-      )
-        ? lead.submittedDocumentTypeIds.map(
-            Number,
-          )
-        : [],
+    submittedDocumentTypeIds: Array.isArray(lead?.submittedDocumentTypeIds)
+      ? lead.submittedDocumentTypeIds.map(Number)
+      : [],
   };
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
 
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
   loader: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#F8FAFC',
   },
-
-  loadingText: {
-    marginTop: 12,
-    color: '#64748B',
-    fontSize: 14,
-  },
-
+  loadingText: { marginTop: 12, color: '#64748B', fontSize: 14 },
   footer: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
@@ -694,7 +442,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
   },
-
   saveButton: {
     height: 52,
     backgroundColor: '#FF8A3D',
@@ -702,14 +449,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  disabledButton: {
-    opacity: 0.6,
-  },
-
-  saveButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
+  disabledButton: { opacity: 0.6 },
+  saveButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });
