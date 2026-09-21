@@ -26,6 +26,8 @@ import {
 
 import { LeadFormState } from '../types/leadForm';
 
+const TAB_ORDER = ['student', 'academic', 'documents'];
+
 const initialForm: LeadFormState = {
   studentName: '',
   studentMobile: '',
@@ -87,6 +89,84 @@ const initialForm: LeadFormState = {
 
   submittedDocumentTypeIds: [],
 };
+
+/* =========================================================
+   VALIDATION HELPERS
+========================================================= */
+
+const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
+const MOBILE_REGEX = /^[6-9]\d{9}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const isStudentStepValid = (form: LeadFormState): boolean => {
+  const name = (form.studentName || '').trim();
+  if (!name) return false;
+  if (!NAME_REGEX.test(name)) return false;
+
+  const mobile = (form.studentMobile || '').trim();
+  if (!MOBILE_REGEX.test(mobile)) return false;
+
+  const email = (form.email || '').trim();
+  if (email && !EMAIL_REGEX.test(email)) return false;
+
+  // Parent mobile is optional, but if given must be 10 digits starting 6-9
+  const parent = (form.parentMobile || '').trim();
+  if (parent && !MOBILE_REGEX.test(parent)) return false;
+
+  // Required dropdown selections
+  if (!form.gender) return false;
+  if (!form.casteId) return false;
+  if (!form.stateId) return false;
+  if (!form.districtId) return false;
+  if (!form.talukaId) return false;
+
+  // Preferred course
+  const courseId = form.preferences?.[0]?.courseId ?? 0;
+  if (!courseId) return false;
+
+  return true;
+};
+
+const isValidPercent = (v: number | null | undefined): boolean => {
+  if (v === null || v === undefined || v === 0) return true; // blank = OK
+  return v >= 0 && v <= 100;
+};
+
+const isValidScore = (v: number | null | undefined): boolean => {
+  if (v === null || v === undefined || v === 0) return true;
+  return v >= 0;
+};
+
+const isAcademicStepValid = (form: LeadFormState): boolean => {
+  const a = form.academic;
+
+  if (!isValidPercent(a.tenthPercentage)) return false;
+  if (!isValidPercent(a.twelthPercentage)) return false;
+  if (!isValidPercent(a.diplomaPercentage)) return false;
+  if (!isValidPercent(a.graduationPercentage)) return false;
+  if (!isValidPercent(a.entranceExamPercentile)) return false;
+
+  if (!isValidScore(a.hscPcmTotal)) return false;
+  if (!isValidScore(a.hscPmsTotal)) return false;
+  if (!isValidScore(a.jeeScore)) return false;
+  if (!isValidScore(a.cetPcmScore)) return false;
+
+  // If entrance exam selected, percentile must be provided
+  if (a.entranceExamId && !a.entranceExamPercentile) return false;
+
+  return true;
+};
+
+const isDocumentsStepValid = (form: LeadFormState): boolean => {
+  return (
+    Array.isArray(form.submittedDocumentTypeIds) &&
+    form.submittedDocumentTypeIds.length > 0
+  );
+};
+
+/* =========================================================
+   SCREEN
+========================================================= */
 
 export default function AddLeadScreen() {
   const navigation = useNavigation<any>();
@@ -156,30 +236,52 @@ export default function AddLeadScreen() {
     }));
   };
 
-  const validate = () => {
-    if (!form.studentName.trim()) {
-      Alert.alert('Validation', 'Please enter student name.');
-      setActiveTab('student');
-      return false;
-    }
+  /* ---- step validity ---- */
 
-    if (!form.studentMobile.trim()) {
-      Alert.alert('Validation', 'Please enter student mobile.');
-      setActiveTab('student');
-      return false;
-    }
+  const currentStepValid = (() => {
+    if (activeTab === 'student') return isStudentStepValid(form);
+    if (activeTab === 'academic') return isAcademicStepValid(form);
+    if (activeTab === 'documents') return isDocumentsStepValid(form);
+    return false;
+  })();
 
-    return true;
+  const allPreviousStepsValid =
+    isStudentStepValid(form) && isAcademicStepValid(form);
+
+  const isLastStep = activeTab === 'documents';
+
+  const canPress = isLastStep
+    ? allPreviousStepsValid && isDocumentsStepValid(form)
+    : currentStepValid;
+
+  const handleContinue = () => {
+    const idx = TAB_ORDER.indexOf(activeTab);
+    if (idx < TAB_ORDER.length - 1) {
+      setActiveTab(TAB_ORDER[idx + 1]);
+    }
   };
 
   const handleCreateLead = async () => {
-    if (!validate()) return;
+    // Final safety: validate all steps before submit
+    if (!isStudentStepValid(form)) {
+      Alert.alert('Validation', 'Please complete student details.');
+      setActiveTab('student');
+      return;
+    }
+    if (!isAcademicStepValid(form)) {
+      Alert.alert('Validation', 'Please check academic details.');
+      setActiveTab('academic');
+      return;
+    }
+    if (!isDocumentsStepValid(form)) {
+      Alert.alert('Validation', 'Please select at least one document.');
+      setActiveTab('documents');
+      return;
+    }
 
     try {
       setSaving(true);
 
-      // FLAT payload — matches backend CreateLeadRequest exactly.
-      // Backend requires: null (not 0) for any ID field the user did not select.
       const cleanAcademic = {
         tenthPercentage: form.academic.tenthPercentage || null,
         twelthPercentage: form.academic.twelthPercentage || null,
@@ -238,10 +340,7 @@ export default function AddLeadScreen() {
         submittedDocumentTypeIds: form.submittedDocumentTypeIds,
       };
 
-      console.log(
-        'CREATE LEAD PAYLOAD:',
-        JSON.stringify(payload, null, 2),
-      );
+      console.log('CREATE LEAD PAYLOAD:', JSON.stringify(payload, null, 2));
 
       await createLead(payload);
 
@@ -249,19 +348,22 @@ export default function AddLeadScreen() {
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     } catch (error: any) {
-      console.error(
-        'Create lead error:',
-        error?.response?.data || error,
-      );
-
+      console.error('Create lead error:', error?.response?.data || error);
       const message =
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         'Unable to create lead.';
-
       Alert.alert('Create Lead Failed', message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePrimaryAction = () => {
+    if (isLastStep) {
+      handleCreateLead();
+    } else {
+      handleContinue();
     }
   };
 
@@ -283,7 +385,7 @@ export default function AddLeadScreen() {
         <View style={styles.loader}>
           <View style={styles.loaderCard}>
             <View style={styles.loaderIcon}>
-              <ActivityIndicator size="small" color="#FF8A3D" />
+              <ActivityIndicator size="small" color="#596AF0" />
             </View>
 
             <Text style={styles.loadingTitle}>
@@ -333,16 +435,15 @@ export default function AddLeadScreen() {
         <TouchableOpacity
           style={[
             styles.saveButton,
-            saving && styles.disabledButton,
+            (!canPress || saving) && styles.disabledButton,
           ]}
-          onPress={handleCreateLead}
-          disabled={saving || loadingDropdowns}
+          onPress={handlePrimaryAction}
+          disabled={!canPress || saving || loadingDropdowns}
           activeOpacity={0.85}
         >
           {saving ? (
             <>
               <ActivityIndicator color="#FFFFFF" />
-
               <Text style={styles.savingText}>
                 Creating Lead...
               </Text>
@@ -350,16 +451,20 @@ export default function AddLeadScreen() {
           ) : (
             <>
               <View style={styles.plusCircle}>
-                <Text style={styles.plusText}>+</Text>
+                <Text style={styles.plusText}>
+                  {isLastStep ? '+' : '→'}
+                </Text>
               </View>
 
               <View style={styles.saveTextContainer}>
                 <Text style={styles.saveButtonText}>
-                  Add Lead
+                  {isLastStep ? 'Add Lead' : 'Continue'}
                 </Text>
 
                 <Text style={styles.saveButtonSubtext}>
-                  Create new lead
+                  {isLastStep
+                    ? 'Create new lead'
+                    : 'Next step'}
                 </Text>
               </View>
             </>
@@ -414,7 +519,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#FFF1E7',
+    backgroundColor: '#EEF0FF',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 13,
@@ -454,16 +559,12 @@ const styles = StyleSheet.create({
     shadowColor: '#596AF0',
     shadowOpacity: 0.18,
     shadowRadius: 8,
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-
+    shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
 
   disabledButton: {
-    opacity: 0.6,
+    opacity: 0.5,
   },
 
   plusCircle: {
@@ -478,9 +579,9 @@ const styles = StyleSheet.create({
 
   plusText: {
     color: '#FFFFFF',
-    fontSize: 23,
-    lineHeight: 25,
-    fontWeight: '400',
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: '600',
   },
 
   saveTextContainer: {
