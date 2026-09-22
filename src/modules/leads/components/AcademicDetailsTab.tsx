@@ -20,7 +20,6 @@ import { LeadFormState } from '../types/leadForm';
 interface Props {
   form: LeadFormState;
   dropdowns: DropdownResponse;
-
   updateAcademic: (
     patch: Partial<LeadFormState['academic']>,
   ) => void;
@@ -31,15 +30,33 @@ const getOptions = (
   key: string,
 ): SelectionOption[] => {
   const provider = dropdowns?.[key];
-
-  if (!provider?.success || !provider.data) {
-    return [];
-  }
-
+  if (!provider?.success || !provider.data) return [];
   return provider.data.map((item) => ({
     id: item.id,
     label: item.name,
   }));
+};
+
+const getPercentError = (
+  v: number | null | undefined,
+): string | null => {
+  if (v === null || v === undefined) return null;
+  if (v < 0) return 'Cannot be negative.';
+  if (v > 100) return 'Must be between 0 and 100.';
+  const str = String(v);
+  if (str.includes('.') && str.split('.')[1].length > 2) {
+    return 'At most 2 decimal places.';
+  }
+  return null;
+};
+
+const getScoreError = (
+  v: number | null | undefined,
+): string | null => {
+  if (v === null || v === undefined) return null;
+  if (v < 0) return 'Cannot be negative.';
+  if (v > 999) return 'Must be 999 or less.';
+  return null;
 };
 
 export default function AcademicDetailsTab({
@@ -47,32 +64,21 @@ export default function AcademicDetailsTab({
   dropdowns,
   updateAcademic,
 }: Props) {
-  const [modal, setModal] =
-    useState<string | null>(null);
+  const [modal, setModal] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const markTouched = (key: string) =>
+    setTouched((prev) => ({ ...prev, [key]: true }));
 
-  const diplomaOptions = getOptions(
-    dropdowns,
-    'DiplomaStream',
-  );
-
-  const entranceOptions = getOptions(
-    dropdowns,
-    'EntranceExam',
-  );
+  const diplomaOptions = getOptions(dropdowns, 'DiplomaStream');
+  const entranceOptions = getOptions(dropdowns, 'EntranceExam');
 
   const selectedName = (
     options: SelectionOption[],
     id?: number | null,
   ): string => {
-    if (!id) {
-      return '';
-    }
-
+    if (!id) return '';
     return (
-      options.find(
-        (item: SelectionOption) =>
-          Number(item.id) === Number(id),
-      )?.label || ''
+      options.find((item) => Number(item.id) === Number(id))?.label || ''
     );
   };
 
@@ -90,43 +96,40 @@ export default function AcademicDetailsTab({
       onClose={() => setModal(null)}
       onSelect={(option: SelectionOption) => {
         if (modalKey === 'diploma') {
-          updateAcademic({
-            diplomaStreamId:
-              Number(option.id),
-          });
+          updateAcademic({ diplomaStreamId: Number(option.id) });
         }
-
         if (modalKey === 'entrance') {
-          updateAcademic({
-            entranceExamId:
-              Number(option.id),
-          });
+          updateAcademic({ entranceExamId: Number(option.id) });
         }
-
         setModal(null);
       }}
     />
   );
 
+  const tenthErr = getPercentError(form.academic.tenthPercentage);
+  const twelthErr = getPercentError(form.academic.twelthPercentage);
+  const diplomaErr = getPercentError(form.academic.diplomaPercentage);
+  const gradErr = getPercentError(form.academic.graduationPercentage);
+  const entrancePctErr = getPercentError(form.academic.entranceExamPercentile);
+  const hscPcmErr = getScoreError(form.academic.hscPcmTotal);
+  const hscPmsErr = getScoreError(form.academic.hscPmsTotal);
+  const jeeErr = getScoreError(form.academic.jeeScore);
+  const cetErr = getScoreError(form.academic.cetPcmScore);
+
+  const show = (key: string, err: string | null) =>
+    touched[key] ? err : null;
+
   return (
     <View style={styles.container}>
 
-      {/* =========================
-          ACADEMIC PERFORMANCE
-      ========================= */}
-
       <View style={styles.sectionHeader}>
         <View style={styles.sectionIcon}>
-          <Text style={styles.sectionIconText}>
-            %
-          </Text>
+          <Text style={styles.sectionIconText}>%</Text>
         </View>
-
         <View style={styles.sectionHeaderText}>
           <Text style={styles.sectionTitle}>
             Academic Performance
           </Text>
-
           <Text style={styles.sectionSubtitle}>
             Enter the student's academic scores
           </Text>
@@ -134,121 +137,78 @@ export default function AcademicDetailsTab({
       </View>
 
       <View style={styles.sectionCard}>
-
         <NumberField
           label="10th Percentage"
-          value={
-            form.academic.tenthPercentage
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              tenthPercentage: value,
-            })
-          }
+          value={form.academic.tenthPercentage}
+          onChange={(v) => updateAcademic({ tenthPercentage: v })}
+          onBlur={() => markTouched('tenthPercentage')}
+          error={show('tenthPercentage', tenthErr)}
+          mode="percent"
         />
-
         <NumberField
           label="HSC Percentage"
-          value={
-            form.academic.twelthPercentage
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              twelthPercentage: value,
-            })
-          }
+          value={form.academic.twelthPercentage}
+          onChange={(v) => updateAcademic({ twelthPercentage: v })}
+          onBlur={() => markTouched('twelthPercentage')}
+          error={show('twelthPercentage', twelthErr)}
+          mode="percent"
         />
-
         <NumberField
           label="Diploma Percentage"
-          value={
-            form.academic.diplomaPercentage
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              diplomaPercentage: value,
-            })
-          }
+          value={form.academic.diplomaPercentage}
+          onChange={(v) => updateAcademic({ diplomaPercentage: v })}
+          onBlur={() => markTouched('diplomaPercentage')}
+          error={show('diplomaPercentage', diplomaErr)}
+          mode="percent"
         />
-
         <NumberField
           label="Graduation Percentage"
-          value={
-            form.academic.graduationPercentage
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              graduationPercentage: value,
-            })
-          }
+          value={form.academic.graduationPercentage}
+          onChange={(v) => updateAcademic({ graduationPercentage: v })}
+          onBlur={() => markTouched('graduationPercentage')}
+          error={show('graduationPercentage', gradErr)}
+          mode="percent"
         />
-
         <NumberField
           label="HSC PCM Total"
-          value={
-            form.academic.hscPcmTotal
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              hscPcmTotal: value,
-            })
-          }
+          value={form.academic.hscPcmTotal}
+          onChange={(v) => updateAcademic({ hscPcmTotal: v })}
+          onBlur={() => markTouched('hscPcmTotal')}
+          error={show('hscPcmTotal', hscPcmErr)}
+          mode="score"
         />
-
         <NumberField
           label="HSC PMS Total"
-          value={
-            form.academic.hscPmsTotal
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              hscPmsTotal: value,
-            })
-          }
+          value={form.academic.hscPmsTotal}
+          onChange={(v) => updateAcademic({ hscPmsTotal: v })}
+          onBlur={() => markTouched('hscPmsTotal')}
+          error={show('hscPmsTotal', hscPmsErr)}
+          mode="score"
         />
-
         <NumberField
           label="JEE Score"
-          value={
-            form.academic.jeeScore
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              jeeScore: value,
-            })
-          }
+          value={form.academic.jeeScore}
+          onChange={(v) => updateAcademic({ jeeScore: v })}
+          onBlur={() => markTouched('jeeScore')}
+          error={show('jeeScore', jeeErr)}
+          mode="score"
         />
-
         <NumberField
           label="CET PCM Score"
-          value={
-            form.academic.cetPcmScore
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              cetPcmScore: value,
-            })
-          }
+          value={form.academic.cetPcmScore}
+          onChange={(v) => updateAcademic({ cetPcmScore: v })}
+          onBlur={() => markTouched('cetPcmScore')}
+          error={show('cetPcmScore', cetErr)}
+          mode="score"
         />
-
       </View>
-
-      {/* =========================
-          DIPLOMA & ENTRANCE
-      ========================= */}
 
       <View style={styles.sectionHeader}>
         <View style={styles.sectionIcon}>
-          <Text style={styles.sectionIconText}>
-            ↑
-          </Text>
+          <Text style={styles.sectionIconText}>↑</Text>
         </View>
-
         <View style={styles.sectionHeaderText}>
-          <Text style={styles.sectionTitle}>
-            Entrance Details
-          </Text>
-
+          <Text style={styles.sectionTitle}>Entrance Details</Text>
           <Text style={styles.sectionSubtitle}>
             Diploma and entrance examination information
           </Text>
@@ -256,64 +216,32 @@ export default function AcademicDetailsTab({
       </View>
 
       <View style={styles.sectionCard}>
-
-        {/* DIPLOMA STREAM */}
-
         <LeadDropdown
           label="Diploma Stream"
-          value={selectedName(
-            diplomaOptions,
-            form.academic.diplomaStreamId,
-          )}
-          onPress={() =>
-            setModal('diploma')
-          }
+          value={selectedName(diplomaOptions, form.academic.diplomaStreamId)}
+          onPress={() => setModal('diploma')}
         />
-
-        {/* ENTRANCE EXAM */}
-
         <LeadDropdown
           label="Entrance Exam"
-          value={selectedName(
-            entranceOptions,
-            form.academic.entranceExamId,
-          )}
-          onPress={() =>
-            setModal('entrance')
-          }
+          value={selectedName(entranceOptions, form.academic.entranceExamId)}
+          onPress={() => setModal('entrance')}
         />
-
         <NumberField
           label="Entrance Exam Percentile"
-          value={
-            form.academic
-              .entranceExamPercentile
-          }
-          onChange={(value: number) =>
-            updateAcademic({
-              entranceExamPercentile: value,
-            })
-          }
+          value={form.academic.entranceExamPercentile}
+          onChange={(v) => updateAcademic({ entranceExamPercentile: v })}
+          onBlur={() => markTouched('entranceExamPercentile')}
+          error={show('entranceExamPercentile', entrancePctErr)}
+          mode="percent"
         />
-
       </View>
-
-      {/* =========================
-          PREVIOUS EDUCATION
-      ========================= */}
 
       <View style={styles.sectionHeader}>
         <View style={styles.sectionIcon}>
-          <Text style={styles.sectionIconText}>
-            i
-          </Text>
+          <Text style={styles.sectionIconText}>i</Text>
         </View>
-
         <View style={styles.sectionHeaderText}>
-          <Text style={styles.sectionTitle}>
-            Previous Education
-          </Text>
-
+          <Text style={styles.sectionTitle}>Previous Education</Text>
           <Text style={styles.sectionSubtitle}>
             Previous institute and additional comments
           </Text>
@@ -321,41 +249,18 @@ export default function AcademicDetailsTab({
       </View>
 
       <View style={styles.sectionCard}>
-
-        {/* LAST INSTITUTE */}
-
         <TextField
           label="Last School/College Attended"
-          value={
-            form.academic.lastInstitute
-          }
-          onChange={(value: string) =>
-            updateAcademic({
-              lastInstitute: value,
-            })
-          }
+          value={form.academic.lastInstitute}
+          onChange={(v) => updateAcademic({ lastInstitute: v })}
         />
-
-        {/* COMMENT */}
-
         <TextField
           label="Comment"
-          value={
-            form.academic.comment
-          }
-          onChange={(value: string) =>
-            updateAcademic({
-              comment: value,
-            })
-          }
+          value={form.academic.comment}
+          onChange={(v) => updateAcademic({ comment: v })}
           multiline
         />
-
       </View>
-
-      {/* =========================
-          MODALS
-      ========================= */}
 
       {renderModal(
         'diploma',
@@ -363,69 +268,77 @@ export default function AcademicDetailsTab({
         diplomaOptions,
         form.academic.diplomaStreamId,
       )}
-
       {renderModal(
         'entrance',
         'Select Entrance Exam',
         entranceOptions,
         form.academic.entranceExamId,
       )}
-
     </View>
   );
 }
-
-/* =========================================================
-   NUMBER FIELD
-========================================================= */
 
 interface NumberFieldProps {
   label: string;
   value: number | null;
   onChange: (value: number) => void;
+  onBlur?: () => void;
+  error?: string | null;
+  mode?: 'percent' | 'score';
 }
 
 function NumberField({
   label,
   value,
   onChange,
+  onBlur,
+  error,
+  mode = 'score',
 }: NumberFieldProps) {
   return (
     <TextField
       label={label}
-      value={
-        value === 0 || value === null
-          ? ''
-          : String(value)
-      }
+      value={value === 0 || value === null ? '' : String(value)}
       onChange={(text: string) => {
-
         if (text.trim() === '') {
           onChange(0);
           return;
         }
 
-        const parsed = Number(text);
+        let cleaned = text.replace(/[^0-9.]/g, '');
 
-        onChange(
-          Number.isFinite(parsed)
-            ? parsed
-            : 0,
-        );
+        if (mode === 'score') {
+          cleaned = cleaned.replace(/\./g, '').slice(0, 3);
+        } else {
+          const parts = cleaned.split('.');
+          if (parts.length > 2) {
+            cleaned = parts[0] + '.' + parts.slice(1).join('');
+          }
+          const [intPart, decPart] = cleaned.split('.');
+          const cappedInt = (intPart || '').slice(0, 3);
+          const cappedDec =
+            decPart !== undefined ? decPart.slice(0, 2) : undefined;
+          cleaned =
+            cappedDec !== undefined
+              ? `${cappedInt}.${cappedDec}`
+              : cappedInt;
+        }
+
+        const parsed = Number(cleaned);
+        onChange(Number.isFinite(parsed) ? parsed : 0);
       }}
+      onBlur={onBlur}
+      error={error}
       keyboardType="decimal-pad"
     />
   );
 }
 
-/* =========================================================
-   TEXT FIELD
-========================================================= */
-
 interface TextFieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   multiline?: boolean;
   keyboardType?:
     | 'default'
@@ -433,73 +346,60 @@ interface TextFieldProps {
     | 'numeric'
     | 'email-address'
     | 'phone-pad';
+  error?: string | null;
 }
 
 function TextField({
   label,
   value,
   onChange,
+  onBlur,
   multiline = false,
   keyboardType = 'default',
+  error,
 }: TextFieldProps) {
+  const hasError = Boolean(error);
+
   return (
     <View style={styles.field}>
-
-      <Text style={styles.label}>
-        {label}
-      </Text>
+      <Text style={styles.label}>{label}</Text>
 
       <View
         style={[
           styles.inputWrapper,
-          multiline &&
-            styles.multilineWrapper,
+          multiline && styles.multilineWrapper,
+          hasError && styles.inputWrapperError,
         ]}
       >
-
         <TextInput
           value={value}
-          onChangeText={(text: string) =>
-            onChange(text)
-          }
+          onChangeText={onChange}
+          onBlur={onBlur}
           placeholder={`Enter ${label.toLowerCase()}`}
           placeholderTextColor="#A5AAB7"
           keyboardType={keyboardType}
           multiline={multiline}
-          style={[
-            styles.input,
-            multiline &&
-              styles.multiline,
-          ]}
+          style={[styles.input, multiline && styles.multiline]}
         />
 
-        {!multiline && (
+        {!multiline && !hasError && (
           <View style={styles.inputAccent}>
             <View style={styles.inputAccentDot} />
           </View>
         )}
-
       </View>
 
+      {hasError && <Text style={styles.errorText}>{error}</Text>}
     </View>
   );
 }
 
-/* =========================================================
-   STYLES
-========================================================= */
-
 const styles = StyleSheet.create({
-
   container: {
     paddingHorizontal: 2,
     paddingTop: 4,
     paddingBottom: 35,
   },
-
-  /* =========================
-     SECTION HEADER
-  ========================= */
 
   sectionHeader: {
     flexDirection: 'row',
@@ -525,9 +425,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  sectionHeaderText: {
-    flex: 1,
-  },
+  sectionHeaderText: { flex: 1 },
 
   sectionTitle: {
     fontSize: 14,
@@ -541,10 +439,6 @@ const styles = StyleSheet.create({
     color: '#858A98',
   },
 
-  /* =========================
-     SECTION CARD
-  ========================= */
-
   sectionCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 17,
@@ -555,22 +449,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E8EAF0',
     shadowColor: '#252A3A',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.035,
     shadowRadius: 9,
     elevation: 1,
   },
 
-  /* =========================
-     FIELD
-  ========================= */
-
-  field: {
-    marginBottom: 14,
-  },
+  field: { marginBottom: 14 },
 
   label: {
     fontSize: 10.5,
@@ -579,10 +464,6 @@ const styles = StyleSheet.create({
     marginBottom: 7,
     marginLeft: 2,
   },
-
-  /* =========================
-     INPUT
-  ========================= */
 
   inputWrapper: {
     minHeight: 48,
@@ -595,9 +476,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 
-  multilineWrapper: {
-    minHeight: 105,
+  inputWrapperError: {
+    borderColor: '#E05252',
+    backgroundColor: '#FFF7F7',
   },
+
+  multilineWrapper: { minHeight: 105 },
 
   input: {
     minHeight: 47,
@@ -630,5 +514,12 @@ const styles = StyleSheet.create({
     height: 5,
     borderRadius: 3,
     backgroundColor: '#596AF0',
+  },
+
+  errorText: {
+    marginTop: 5,
+    fontSize: 10.5,
+    color: '#E05252',
+    fontWeight: '600',
   },
 });

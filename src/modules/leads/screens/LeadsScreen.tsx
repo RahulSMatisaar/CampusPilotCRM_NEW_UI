@@ -14,6 +14,10 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import {
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+
+import {
   getAssignedLeads,
   getAssignedLeadsCount,
   getLeadStatusCounts,
@@ -33,6 +37,8 @@ import LeadPagination from '../components/LeadPagination';
 export default function LeadsScreen({
   navigation,
 }: any) {
+  const insets = useSafeAreaInsets();
+
   const [selectedStatus, setSelectedStatus] =
     useState('All');
 
@@ -51,7 +57,7 @@ export default function LeadsScreen({
   const [search, setSearch] =
     useState('');
 
-  // Keep backend pagination exactly as before.
+  // Page size is fixed at 50.
   const [pageSize] =
     useState(50);
 
@@ -83,11 +89,6 @@ export default function LeadsScreen({
     try {
       setLoading(true);
 
-      console.log(
-        'Selected Status:',
-        selectedStatus,
-      );
-
       const params = {
         pageNumber: page,
         pageSize,
@@ -99,31 +100,14 @@ export default function LeadsScreen({
             : selectedStatus,
       };
 
-      console.log(
-        'API Params:',
-        params,
-      );
-
-      /*
-       * Existing backend call.
-       * DO NOT CHANGE.
-       */
       const response =
         await getAssignedLeads(params);
 
       const leadData =
         response.data?.data?.data ?? [];
 
-      console.log(
-        'Leads Count:',
-        leadData.length,
-      );
-
       setLeads(leadData);
 
-      /*
-       * Existing total count call.
-       */
       const countResponse =
         await getAssignedLeadsCount({
           search:
@@ -142,12 +126,9 @@ export default function LeadsScreen({
           countData?.totalRecords ?? 0,
         );
 
-      const apiTotalPages =
-        Number(
-          countData?.totalPages ?? 0,
-        );
-
-      const calculatedTotalPages =
+      // Always compute locally — the backend's totalPages
+      // is based on a different page size (10) than ours (50).
+      const currentTotalPages =
         Math.max(
           1,
           Math.ceil(
@@ -155,11 +136,6 @@ export default function LeadsScreen({
               pageSize,
           ),
         );
-
-      const currentTotalPages =
-        apiTotalPages > 0
-          ? apiTotalPages
-          : calculatedTotalPages;
 
       setTotalPages(
         currentTotalPages,
@@ -244,9 +220,6 @@ export default function LeadsScreen({
     loadStatusCounts();
   }, []);
 
-  /*
-   * Existing status selection.
-   */
   const handleStatusSelect =
     (status: string) => {
       if (
@@ -270,9 +243,6 @@ export default function LeadsScreen({
       );
     };
 
-  /*
-   * Existing search behavior.
-   */
   const handleSearch =
     () => {
       if (page !== 1) {
@@ -289,9 +259,6 @@ export default function LeadsScreen({
       }
     };
 
-  /*
-   * Existing previous page.
-   */
   const handlePreviousPage =
     () => {
       if (
@@ -316,9 +283,6 @@ export default function LeadsScreen({
       );
     };
 
-  /*
-   * Existing next page.
-   */
   const handleNextPage =
     () => {
       if (
@@ -416,9 +380,13 @@ export default function LeadsScreen({
         showsVerticalScrollIndicator={
           false
         }
-        contentContainerStyle={
-          styles.listContent
-        }
+        contentContainerStyle={[
+          styles.listContent,
+          {
+            paddingBottom:
+              100 + insets.bottom,
+          },
+        ]}
         ListFooterComponent={
           <LeadPagination
             page={page}
@@ -443,7 +411,12 @@ export default function LeadsScreen({
 
       {/* ADD LEAD FAB */}
       <TouchableOpacity
-        style={styles.fab}
+        style={[
+          styles.fab,
+          {
+            bottom: 82 + insets.bottom,
+          },
+        ]}
         activeOpacity={0.85}
         onPress={() =>
           navigation.navigate(
@@ -485,14 +458,14 @@ const styles = StyleSheet.create({
 
   listContent: {
     paddingTop: 2,
-    paddingBottom: 100,
+    // paddingBottom is set dynamically in JSX
+    // to include insets.bottom.
   },
 
   fab: {
     position: 'absolute',
 
     right: 18,
-    bottom: 82,
 
     width: 52,
     height: 52,
