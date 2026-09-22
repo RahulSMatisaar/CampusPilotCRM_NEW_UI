@@ -99,7 +99,7 @@ export default function WhatsAppScreen({
   return (
     <SafeAreaView
       style={{ flex: 1 }}
-      edges={['top']}
+      edges={[]}
     >
       <View style={styles.container}>
 
