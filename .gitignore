@@ -37,15 +37,11 @@ yarn-error.*
 *.tsbuildinfo
 
 # generated native folders
-/android
+
 /ios
 
-# Keep CampusPilotCRM Android source tracked
-!/android/app/
-!/android/app/src/
-!/android/app/src/main/
-!/android/app/src/main/java/
-!/android/app/src/main/java/com/
-!/android/app/src/main/java/com/anonymous/
-!/android/app/src/main/java/com/anonymous/CampusPilotCRM/
-!/android/app/src/main/java/com/anonymous/CampusPilotCRM/**
+
+android/app/.cxx/
+android/app/build/
+android/build/
+android/.gradle/
