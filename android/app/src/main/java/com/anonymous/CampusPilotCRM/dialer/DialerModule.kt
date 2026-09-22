@@ -196,6 +196,7 @@ fun openDialer(
         }
     }
     @ReactMethod
+@ReactMethod
 fun getRecentAudioRecordings(
     afterTimeMillis: Double,
     promise: Promise,
@@ -212,14 +213,28 @@ fun getRecentAudioRecordings(
             MediaStore.Audio.Media.DATA,
         )
 
+        /*
+         * Some OEM recorders can update DATE_ADDED and
+         * DATE_MODIFIED differently.
+         *
+         * Therefore accept a recording when either
+         * timestamp is newer than afterTimeMillis.
+         */
+        val afterSeconds =
+            (afterTimeMillis / 1000.0)
+                .toLong()
+
         val selection =
-            "${MediaStore.Audio.Media.DATE_MODIFIED} >= ?"
+            "(" +
+                "${MediaStore.Audio.Media.DATE_MODIFIED} >= ? " +
+                "OR " +
+                "${MediaStore.Audio.Media.DATE_ADDED} >= ?" +
+            ")"
 
         val selectionArgs =
             arrayOf(
-                (afterTimeMillis / 1000.0)
-                    .toLong()
-                    .toString(),
+                afterSeconds.toString(),
+                afterSeconds.toString(),
             )
 
         val sortOrder =
@@ -282,47 +297,68 @@ fun getRecentAudioRecordings(
             while (cursor.moveToNext()) {
 
                 val id =
-                    if (idIndex >= 0)
+                    if (idIndex >= 0) {
                         cursor.getLong(idIndex)
-                    else
+                    } else {
                         -1L
+                    }
 
                 val displayName =
-                    if (nameIndex >= 0)
+                    if (
+                        nameIndex >= 0 &&
+                        !cursor.isNull(nameIndex)
+                    ) {
                         cursor.getString(nameIndex)
-                    else
+                    } else {
                         null
+                    }
 
                 val dateAdded =
-                    if (addedIndex >= 0)
+                    if (addedIndex >= 0) {
                         cursor.getLong(addedIndex)
-                    else
+                    } else {
                         0L
+                    }
 
                 val dateModified =
-                    if (modifiedIndex >= 0)
+                    if (modifiedIndex >= 0) {
                         cursor.getLong(modifiedIndex)
-                    else
+                    } else {
                         0L
+                    }
 
                 val duration =
-                    if (durationIndex >= 0)
+                    if (durationIndex >= 0) {
                         cursor.getLong(durationIndex)
-                    else
+                    } else {
                         0L
+                    }
 
                 val mimeType =
-                    if (mimeIndex >= 0)
+                    if (
+                        mimeIndex >= 0 &&
+                        !cursor.isNull(mimeIndex)
+                    ) {
                         cursor.getString(mimeIndex)
-                    else
+                    } else {
                         null
+                    }
 
                 val size =
-                    if (sizeIndex >= 0)
+                    if (sizeIndex >= 0) {
                         cursor.getLong(sizeIndex)
-                    else
+                    } else {
                         0L
+                    }
 
+                /*
+                 * IMPORTANT:
+                 *
+                 * Do not assume any OEM recording folder.
+                 *
+                 * Android/MediaStore gives us the actual
+                 * physical location dynamically when available.
+                 */
                 val filePath =
                     if (
                         dataIndex >= 0 &&
@@ -333,6 +369,10 @@ fun getRecentAudioRecordings(
                         null
                     }
 
+                /*
+                 * Build the MediaStore URI dynamically
+                 * from the MediaStore ID.
+                 */
                 val contentUri =
                     if (id >= 0L) {
                         MediaStore.Audio.Media
@@ -346,6 +386,21 @@ fun getRecentAudioRecordings(
                     } else {
                         null
                     }
+
+                /*
+                 * Return only valid audio records.
+                 *
+                 * This prevents unrelated MediaStore entries
+                 * from entering the recording detector.
+                 */
+                if (
+                    mimeType != null &&
+                    !mimeType
+                        .lowercase()
+                        .startsWith("audio/")
+                ) {
+                    continue
+                }
 
                 val item =
                     Arguments.createMap().apply {
@@ -411,6 +466,7 @@ fun getRecentAudioRecordings(
         promise.resolve(recordings)
 
     } catch (error: Exception) {
+
         promise.reject(
             "MEDIASTORE_RECORDINGS_ERROR",
             error.message,
