@@ -155,9 +155,9 @@ class RecordingDetector {
   {
     recordingId: match.id,
 
-    recordingPath:
-      match.filePath ??
-      match.contentUri,
+   recordingPath:
+  match.contentUri ??
+  match.filePath,
 
     recordingDurationSeconds:
       Math.round(
