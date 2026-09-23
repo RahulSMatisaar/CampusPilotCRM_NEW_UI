@@ -155,7 +155,7 @@ export default function LeadSummaryCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
+    marginHorizontal: 14,
     marginTop: 12,
     borderRadius: 18,
     padding: 16,
@@ -251,6 +251,7 @@ const styles = StyleSheet.create({
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
+     flexWrap: 'wrap',
     marginTop: 16,
   },
 
@@ -284,7 +285,8 @@ const styles = StyleSheet.create({
 
   subStatusChip: {
     marginLeft: 8,
-
+    marginTop: 6,                 // ← space when wrapped
+    maxWidth: '100%',  
     paddingHorizontal: 11,
     paddingVertical: 7,
 

@@ -231,15 +231,13 @@ export default function LeadDetailsScreen() {
 
   return (
     <ScrollView
-      style={styles.container}
-      contentContainerStyle={[
-        styles.contentContainer,
-        { paddingBottom: 40 + insets.bottom },
-      ]}
-      showsVerticalScrollIndicator={
-        false
-      }
-    >
+  style={styles.container}
+  contentContainerStyle={[
+    styles.contentContainer,
+    { paddingBottom: 40 + insets.bottom },
+  ]}
+  showsVerticalScrollIndicator={false}
+>
 
       {/* HEADER */}
       <View style={styles.header}>
@@ -778,13 +776,12 @@ const styles = StyleSheet.create({
   ========================= */
 
   section: {
-    marginTop: 10,
-    marginHorizontal: 14,
+    marginTop: 10
   },
 
   sectionHeading: {
     marginTop: 18,
-    marginHorizontal: 16,
+    marginHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -818,7 +815,7 @@ const styles = StyleSheet.create({
   tabsContainer: {
     flexDirection: 'row',
     marginTop: 11,
-    marginHorizontal: 14,
+    marginHorizontal: 16,
     backgroundColor: '#FFFFFF',
     borderRadius: 15,
     padding: 5,
@@ -877,6 +874,5 @@ const styles = StyleSheet.create({
 
   tabContent: {
     marginTop: 8,
-    marginHorizontal: 14,
   },
 });
