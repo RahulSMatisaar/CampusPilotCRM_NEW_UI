@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type {
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
@@ -45,6 +45,8 @@ export default function WhatsAppSendScreen({
   route,
 }: Props) {
   const { leadId } = route.params;
+
+  const insets = useSafeAreaInsets();
 
   const [templates, setTemplates] = useState<
     WhatsAppTemplate[]
@@ -238,7 +240,10 @@ export default function WhatsAppSendScreen({
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 28 + insets.bottom },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
 

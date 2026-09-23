@@ -111,6 +111,6 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     paddingLeft: 11,
     borderLeftWidth: 3,
-    borderLeftColor: '#128C7E',
+    borderLeftColor: '#596AF0',
   },
 });

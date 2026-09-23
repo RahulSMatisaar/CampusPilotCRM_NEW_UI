@@ -122,19 +122,17 @@ export default function AcademicDetailsTab({
   return (
     <View style={styles.container}>
 
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionIcon}>
-          <Text style={styles.sectionIconText}>%</Text>
-        </View>
-        <View style={styles.sectionHeaderText}>
-          <Text style={styles.sectionTitle}>
-            Academic Performance
-          </Text>
-          <Text style={styles.sectionSubtitle}>
-            Enter the student's academic scores
-          </Text>
-        </View>
+      {/* ACADEMIC PERFORMANCE */}
+
+      <View style={styles.sectionTitleBar}>
+        <Text style={styles.sectionTitleText}>
+          Academic Performance
+        </Text>
       </View>
+
+      <Text style={styles.sectionSubtitle}>
+        Enter the student's academic scores
+      </Text>
 
       <View style={styles.sectionCard}>
         <NumberField
@@ -203,17 +201,17 @@ export default function AcademicDetailsTab({
         />
       </View>
 
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionIcon}>
-          <Text style={styles.sectionIconText}>↑</Text>
-        </View>
-        <View style={styles.sectionHeaderText}>
-          <Text style={styles.sectionTitle}>Entrance Details</Text>
-          <Text style={styles.sectionSubtitle}>
-            Diploma and entrance examination information
-          </Text>
-        </View>
+      {/* ENTRANCE DETAILS */}
+
+      <View style={styles.sectionTitleBar}>
+        <Text style={styles.sectionTitleText}>
+          Entrance Details
+        </Text>
       </View>
+
+      <Text style={styles.sectionSubtitle}>
+        Diploma and entrance examination information
+      </Text>
 
       <View style={styles.sectionCard}>
         <LeadDropdown
@@ -236,17 +234,17 @@ export default function AcademicDetailsTab({
         />
       </View>
 
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionIcon}>
-          <Text style={styles.sectionIconText}>i</Text>
-        </View>
-        <View style={styles.sectionHeaderText}>
-          <Text style={styles.sectionTitle}>Previous Education</Text>
-          <Text style={styles.sectionSubtitle}>
-            Previous institute and additional comments
-          </Text>
-        </View>
+      {/* PREVIOUS EDUCATION */}
+
+      <View style={styles.sectionTitleBar}>
+        <Text style={styles.sectionTitleText}>
+          Previous Education
+        </Text>
       </View>
+
+      <Text style={styles.sectionSubtitle}>
+        Previous institute and additional comments
+      </Text>
 
       <View style={styles.sectionCard}>
         <TextField
@@ -278,6 +276,10 @@ export default function AcademicDetailsTab({
   );
 }
 
+/* =========================================================
+   NUMBER FIELD — with local text state so "." works
+========================================================= */
+
 interface NumberFieldProps {
   label: string;
   value: number | null;
@@ -295,44 +297,93 @@ function NumberField({
   error,
   mode = 'score',
 }: NumberFieldProps) {
+  const [localText, setLocalText] = React.useState<string>(
+    value === 0 || value === null || value === undefined
+      ? ''
+      : String(value),
+  );
+
+  React.useEffect(() => {
+    const parentStr =
+      value === 0 || value === null || value === undefined
+        ? ''
+        : String(value);
+
+    const localParsed = localText === '' ? 0 : Number(localText);
+
+    if (
+      (Number.isFinite(localParsed) ? localParsed : 0) !==
+      (value ?? 0)
+    ) {
+      setLocalText(parentStr);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  const sanitize = (raw: string): string => {
+    let s = raw.replace(/[^0-9.]/g, '');
+
+    if (mode === 'score') {
+      return s.replace(/\./g, '').slice(0, 3);
+    }
+
+    const parts = s.split('.');
+    if (parts.length > 2) {
+      s = parts[0] + '.' + parts.slice(1).join('');
+    }
+
+    const [intPart, decPart] = s.split('.');
+    const cappedInt = (intPart || '').slice(0, 3);
+    const cappedDec =
+      decPart !== undefined ? decPart.slice(0, 2) : undefined;
+
+    return cappedDec !== undefined
+      ? `${cappedInt}.${cappedDec}`
+      : cappedInt;
+  };
+
+  const handleChange = (text: string) => {
+    const cleaned = sanitize(text);
+    setLocalText(cleaned);
+
+    if (cleaned === '' || cleaned === '.') {
+      onChange(0);
+      return;
+    }
+
+    if (cleaned.endsWith('.')) {
+      return;
+    }
+
+    const parsed = Number(cleaned);
+    onChange(Number.isFinite(parsed) ? parsed : 0);
+  };
+
+  const handleBlur = () => {
+    if (localText.endsWith('.')) {
+      const trimmed = localText.slice(0, -1);
+      setLocalText(trimmed);
+      const parsed = trimmed === '' ? 0 : Number(trimmed);
+      onChange(Number.isFinite(parsed) ? parsed : 0);
+    }
+    if (onBlur) onBlur();
+  };
+
   return (
     <TextField
       label={label}
-      value={value === 0 || value === null ? '' : String(value)}
-      onChange={(text: string) => {
-        if (text.trim() === '') {
-          onChange(0);
-          return;
-        }
-
-        let cleaned = text.replace(/[^0-9.]/g, '');
-
-        if (mode === 'score') {
-          cleaned = cleaned.replace(/\./g, '').slice(0, 3);
-        } else {
-          const parts = cleaned.split('.');
-          if (parts.length > 2) {
-            cleaned = parts[0] + '.' + parts.slice(1).join('');
-          }
-          const [intPart, decPart] = cleaned.split('.');
-          const cappedInt = (intPart || '').slice(0, 3);
-          const cappedDec =
-            decPart !== undefined ? decPart.slice(0, 2) : undefined;
-          cleaned =
-            cappedDec !== undefined
-              ? `${cappedInt}.${cappedDec}`
-              : cappedInt;
-        }
-
-        const parsed = Number(cleaned);
-        onChange(Number.isFinite(parsed) ? parsed : 0);
-      }}
-      onBlur={onBlur}
+      value={localText}
+      onChange={handleChange}
+      onBlur={handleBlur}
       error={error}
       keyboardType="decimal-pad"
     />
   );
 }
+
+/* =========================================================
+   TEXT FIELD
+========================================================= */
 
 interface TextFieldProps {
   label: string;
@@ -394,49 +445,36 @@ function TextField({
   );
 }
 
+/* =========================================================
+   STYLES
+========================================================= */
+
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 2,
+    paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 35,
   },
 
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 10,
-    paddingHorizontal: 2,
+  sectionTitleBar: {
+    marginTop: 14,
+    paddingLeft: 11,
+    borderLeftWidth: 3,
+    borderLeftColor: '#596AF0',
   },
 
-  sectionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: '#EEF0FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-
-  sectionIconText: {
-    color: '#596AF0',
-    fontSize: 16,
+  sectionTitleText: {
+    fontSize: 17,
     fontWeight: '800',
-  },
-
-  sectionHeaderText: { flex: 1 },
-
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#252A3A',
+    color: '#172126',
   },
 
   sectionSubtitle: {
-    marginTop: 2,
-    fontSize: 9.5,
+    marginTop: 4,
+    marginBottom: 14,
+    fontSize: 10,
     color: '#858A98',
+    paddingLeft: 14,
   },
 
   sectionCard: {

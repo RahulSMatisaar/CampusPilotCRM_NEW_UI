@@ -15,6 +15,8 @@ import {
   useRoute,
 } from '@react-navigation/native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import EditLeadHeader from '../components/EditLeadHeader';
@@ -103,10 +105,6 @@ const emptyForm: LeadFormState = {
   submittedDocumentTypeIds: [],
 };
 
-/* =========================================================
-   VALIDATION HELPERS
-========================================================= */
-
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^[6-9]\d{9}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -173,13 +171,10 @@ const isDocumentsStepValid = (form: LeadFormState): boolean => {
   );
 };
 
-/* =========================================================
-   SCREEN
-========================================================= */
-
 export default function EditLeadScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
 
   const leadId = route.params?.leadId;
 
@@ -261,8 +256,6 @@ export default function EditLeadScreen() {
       submittedDocumentTypeIds: ids,
     }));
   };
-
-  /* ---- step validity ---- */
 
   const currentStepValid = (() => {
     if (activeTab === 'student') return isStudentStepValid(form);
@@ -391,10 +384,6 @@ export default function EditLeadScreen() {
     }
   };
 
-  /* =========================
-     LOADING UI
-  ========================= */
-
   if (loading) {
     return (
       <View style={styles.loader}>
@@ -468,7 +457,12 @@ export default function EditLeadScreen() {
         )}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: Math.max(insets.bottom, 14) },
+        ]}
+      >
         <TouchableOpacity
           style={[
             styles.saveButton,
@@ -503,10 +497,6 @@ export default function EditLeadScreen() {
     </View>
   );
 }
-
-/* =========================================================
-   MAP API RESPONSE → FORM
-========================================================= */
 
 function mapApiLeadToForm(lead: any): LeadFormState {
   const preference = lead?.preferences?.[0];
@@ -650,7 +640,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingTop: 11,
-    paddingBottom: 14,
     borderTopWidth: 1,
     borderTopColor: '#E3E8E5',
     shadowColor: '#000000',

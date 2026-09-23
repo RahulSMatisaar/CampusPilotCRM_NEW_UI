@@ -11,6 +11,8 @@ import {
 
 import { useNavigation, useRoute } from '@react-navigation/native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import EditLeadHeader from '../components/EditLeadHeader';
 import EditLeadTabs from '../components/EditLeadTabs';
 import StudentDetailsTab from '../components/StudentDetailsTab';
@@ -90,10 +92,6 @@ const initialForm: LeadFormState = {
   submittedDocumentTypeIds: [],
 };
 
-/* =========================================================
-   VALIDATION HELPERS
-========================================================= */
-
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^[6-9]\d{9}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -109,18 +107,15 @@ const isStudentStepValid = (form: LeadFormState): boolean => {
   const email = (form.email || '').trim();
   if (email && !EMAIL_REGEX.test(email)) return false;
 
-  // Parent mobile is optional, but if given must be 10 digits starting 6-9
   const parent = (form.parentMobile || '').trim();
   if (parent && !MOBILE_REGEX.test(parent)) return false;
 
-  // Required dropdown selections
   if (!form.gender) return false;
   if (!form.casteId) return false;
   if (!form.stateId) return false;
   if (!form.districtId) return false;
   if (!form.talukaId) return false;
 
-  // Preferred course
   const courseId = form.preferences?.[0]?.courseId ?? 0;
   if (!courseId) return false;
 
@@ -128,7 +123,7 @@ const isStudentStepValid = (form: LeadFormState): boolean => {
 };
 
 const isValidPercent = (v: number | null | undefined): boolean => {
-  if (v === null || v === undefined || v === 0) return true; // blank = OK
+  if (v === null || v === undefined || v === 0) return true;
   return v >= 0 && v <= 100;
 };
 
@@ -151,7 +146,6 @@ const isAcademicStepValid = (form: LeadFormState): boolean => {
   if (!isValidScore(a.jeeScore)) return false;
   if (!isValidScore(a.cetPcmScore)) return false;
 
-  // If entrance exam selected, percentile must be provided
   if (a.entranceExamId && !a.entranceExamPercentile) return false;
 
   return true;
@@ -164,13 +158,10 @@ const isDocumentsStepValid = (form: LeadFormState): boolean => {
   );
 };
 
-/* =========================================================
-   SCREEN
-========================================================= */
-
 export default function AddLeadScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
 
   const [activeTab, setActiveTab] = useState('student');
 
@@ -236,8 +227,6 @@ export default function AddLeadScreen() {
     }));
   };
 
-  /* ---- step validity ---- */
-
   const currentStepValid = (() => {
     if (activeTab === 'student') return isStudentStepValid(form);
     if (activeTab === 'academic') return isAcademicStepValid(form);
@@ -262,7 +251,6 @@ export default function AddLeadScreen() {
   };
 
   const handleCreateLead = async () => {
-    // Final safety: validate all steps before submit
     if (!isStudentStepValid(form)) {
       Alert.alert('Validation', 'Please complete student details.');
       setActiveTab('student');
@@ -431,7 +419,12 @@ export default function AddLeadScreen() {
         </ScrollView>
       )}
 
-      <View style={styles.footer}>
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: Math.max(insets.bottom, 12) },
+        ]}
+      >
         <TouchableOpacity
           style={[
             styles.saveButton,
@@ -542,7 +535,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 12,
     borderTopWidth: 1,
     borderTopColor: '#E9ECEE',
   },

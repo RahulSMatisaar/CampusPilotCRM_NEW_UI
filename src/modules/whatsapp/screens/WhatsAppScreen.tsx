@@ -4,6 +4,7 @@ import React, {
   useState,
 } from 'react';
 
+
 import {
   View,
   FlatList,
@@ -13,7 +14,7 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WhatsAppHeader from '../components/WhatsAppHeader';
 import ConversationCard from '../components/ConversationCard';
 import LeadSearchBar from '../../leads/components/LeadSearchBar';
@@ -43,6 +44,8 @@ export default function WhatsAppScreen({
 
   const [pageSize] =
     useState(50);
+  
+  const insets = useSafeAreaInsets();
 
   const listRef =
     useRef<FlatList<Lead>>(null);
@@ -138,7 +141,10 @@ export default function WhatsAppScreen({
               />
             )}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+                styles.listContent,
+                { paddingBottom: 40 + insets.bottom },
+              ]}
             ListEmptyComponent={
               <View style={styles.center}>
                 <Text style={styles.emptyText}>

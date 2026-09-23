@@ -18,7 +18,7 @@ import {
 } from '@react-navigation/native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CallRecordings from '../components/CallRecordings';
 import LeadSummaryCard from '../components/LeadSummaryCard';
 import LeadActionBar from '../components/LeadActionBar';
@@ -35,6 +35,8 @@ export default function LeadDetailsScreen() {
 
   const route =
     useRoute<any>();
+
+  const insets = useSafeAreaInsets();
 
   const [lead, setLead] =
     useState<any>(null);
@@ -230,9 +232,10 @@ export default function LeadDetailsScreen() {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={
-        styles.contentContainer
-      }
+      contentContainerStyle={[
+        styles.contentContainer,
+        { paddingBottom: 40 + insets.bottom },
+      ]}
       showsVerticalScrollIndicator={
         false
       }
