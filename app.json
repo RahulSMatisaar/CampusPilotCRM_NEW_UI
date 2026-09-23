@@ -2,11 +2,10 @@
   "expo": {
     "name": "CampusPilotCRM",
     "slug": "CampusPilotCRM",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/appicon.png",
-    "userInterfaceStyle": "light",
-    "jsEngine": "hermes",
+    "userInterfaceStyle": "light", 
     "ios": {
       "supportsTablet": true,
       "bitcode": false
@@ -44,12 +43,16 @@
           "microphonePermission": "CampusPilot CRM requires microphone access for VoIP calls."
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "expo-font",
+      "expo-asset"
     ],
     "extra": {
       "eas": {
-        "projectId": "f2e8407b-a094-4964-a88e-57168d651aac"
+        "projectId": "89b3887f-9210-4ea0-8b3e-973414463fc7"
       }
-    }
+    },
+  
+    "owner": "rahul_surya"
   }
 }

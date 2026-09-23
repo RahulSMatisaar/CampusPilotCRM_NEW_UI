@@ -195,64 +195,69 @@ fun openDialer(
             )
         }
     }
-    @ReactMethod
+    
 @ReactMethod
 fun getRecentAudioRecordings(
     afterTimeMillis: Double,
     promise: Promise,
 ) {
     try {
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.DATE_MODIFIED,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.MIME_TYPE,
-            MediaStore.Audio.Media.SIZE,
-            MediaStore.Audio.Media.DATA,
-        )
 
-        /*
-         * Some OEM recorders can update DATE_ADDED and
-         * DATE_MODIFIED differently.
-         *
-         * Therefore accept a recording when either
-         * timestamp is newer than afterTimeMillis.
-         */
         val afterSeconds =
             (afterTimeMillis / 1000.0)
                 .toLong()
 
-        val selection =
+        val recordings =
+            Arguments.createArray()
+
+        val seenIds =
+            mutableSetOf<String>()
+
+        val resolver =
+            reactContext.contentResolver
+
+        /*
+         * ============================================================
+         * 1. Query MediaStore.Audio
+         * ============================================================
+         *
+         * This is the normal audio collection.
+         */
+        val audioProjection =
+            arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.DISPLAY_NAME,
+                MediaStore.Audio.Media.DATE_ADDED,
+                MediaStore.Audio.Media.DATE_MODIFIED,
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.MIME_TYPE,
+                MediaStore.Audio.Media.SIZE,
+                MediaStore.Audio.Media.DATA,
+            )
+
+        val audioSelection =
             "(" +
                 "${MediaStore.Audio.Media.DATE_MODIFIED} >= ? " +
                 "OR " +
                 "${MediaStore.Audio.Media.DATE_ADDED} >= ?" +
             ")"
 
-        val selectionArgs =
+        val audioSelectionArgs =
             arrayOf(
                 afterSeconds.toString(),
                 afterSeconds.toString(),
             )
 
-        val sortOrder =
+        val audioSortOrder =
             "${MediaStore.Audio.Media.DATE_MODIFIED} DESC"
-
-        val recordings =
-            Arguments.createArray()
-
-        val resolver =
-            reactContext.contentResolver
 
         resolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            selection,
-            selectionArgs,
-            sortOrder,
-        )?.use { cursor: Cursor ->
+            audioProjection,
+            audioSelection,
+            audioSelectionArgs,
+            audioSortOrder,
+        )?.use { cursor ->
 
             val idIndex =
                 cursor.getColumnIndex(
@@ -297,11 +302,21 @@ fun getRecentAudioRecordings(
             while (cursor.moveToNext()) {
 
                 val id =
-                    if (idIndex >= 0) {
+                    if (idIndex >= 0)
                         cursor.getLong(idIndex)
-                    } else {
+                    else
                         -1L
-                    }
+
+                if (id < 0L) {
+                    continue
+                }
+
+                val idString =
+                    id.toString()
+
+                if (!seenIds.add(idString)) {
+                    continue
+                }
 
                 val displayName =
                     if (
@@ -314,25 +329,22 @@ fun getRecentAudioRecordings(
                     }
 
                 val dateAdded =
-                    if (addedIndex >= 0) {
+                    if (addedIndex >= 0)
                         cursor.getLong(addedIndex)
-                    } else {
+                    else
                         0L
-                    }
 
                 val dateModified =
-                    if (modifiedIndex >= 0) {
+                    if (modifiedIndex >= 0)
                         cursor.getLong(modifiedIndex)
-                    } else {
+                    else
                         0L
-                    }
 
                 val duration =
-                    if (durationIndex >= 0) {
+                    if (durationIndex >= 0)
                         cursor.getLong(durationIndex)
-                    } else {
+                    else
                         0L
-                    }
 
                 val mimeType =
                     if (
@@ -345,20 +357,11 @@ fun getRecentAudioRecordings(
                     }
 
                 val size =
-                    if (sizeIndex >= 0) {
+                    if (sizeIndex >= 0)
                         cursor.getLong(sizeIndex)
-                    } else {
+                    else
                         0L
-                    }
 
-                /*
-                 * IMPORTANT:
-                 *
-                 * Do not assume any OEM recording folder.
-                 *
-                 * Android/MediaStore gives us the actual
-                 * physical location dynamically when available.
-                 */
                 val filePath =
                     if (
                         dataIndex >= 0 &&
@@ -369,29 +372,16 @@ fun getRecentAudioRecordings(
                         null
                     }
 
-                /*
-                 * Build the MediaStore URI dynamically
-                 * from the MediaStore ID.
-                 */
                 val contentUri =
-                    if (id >= 0L) {
-                        MediaStore.Audio.Media
-                            .EXTERNAL_CONTENT_URI
-                            .buildUpon()
-                            .appendPath(
-                                id.toString(),
-                            )
-                            .build()
-                            .toString()
-                    } else {
-                        null
-                    }
+                    MediaStore.Audio.Media
+                        .EXTERNAL_CONTENT_URI
+                        .buildUpon()
+                        .appendPath(idString)
+                        .build()
+                        .toString()
 
                 /*
-                 * Return only valid audio records.
-                 *
-                 * This prevents unrelated MediaStore entries
-                 * from entering the recording detector.
+                 * Only audio records.
                  */
                 if (
                     mimeType != null &&
@@ -407,7 +397,7 @@ fun getRecentAudioRecordings(
 
                         putString(
                             "id",
-                            id.toString(),
+                            idString,
                         )
 
                         displayName?.let {
@@ -451,19 +441,255 @@ fun getRecentAudioRecordings(
                             )
                         }
 
-                        contentUri?.let {
-                            putString(
-                                "contentUri",
-                                it,
-                            )
-                        }
+                        putString(
+                            "contentUri",
+                            contentUri,
+                        )
                     }
 
                 recordings.pushMap(item)
             }
         }
 
-        promise.resolve(recordings)
+        /*
+         * ============================================================
+         * 2. Query MediaStore.Files
+         * ============================================================
+         *
+         * Some OEM recorders may appear in the general MediaStore
+         * files collection even when the Audio collection does not
+         * return them as expected.
+         *
+         * IMPORTANT:
+         * No OEM directory is hard-coded here.
+         */
+        val filesProjection =
+            arrayOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+                MediaStore.Files.FileColumns.DATE_ADDED,
+                MediaStore.Files.FileColumns.DATE_MODIFIED,
+                MediaStore.Files.FileColumns.MEDIA_TYPE,
+                MediaStore.Files.FileColumns.MIME_TYPE,
+                MediaStore.Files.FileColumns.SIZE,
+                MediaStore.Files.FileColumns.DATA,
+            )
+
+        val filesSelection =
+            "(" +
+                "${MediaStore.Files.FileColumns.DATE_MODIFIED} >= ? " +
+                "OR " +
+                "${MediaStore.Files.FileColumns.DATE_ADDED} >= ?" +
+            ") AND " +
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ?"
+
+        val filesSelectionArgs =
+            arrayOf(
+                afterSeconds.toString(),
+                afterSeconds.toString(),
+                MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
+                    .toString(),
+            )
+
+        val filesSortOrder =
+            "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+
+        resolver.query(
+            MediaStore.Files.getContentUri(
+                "external",
+            ),
+            filesProjection,
+            filesSelection,
+            filesSelectionArgs,
+            filesSortOrder,
+        )?.use { cursor ->
+
+            val idIndex =
+                cursor.getColumnIndex(
+                    MediaStore.Files.FileColumns._ID,
+                )
+
+            val nameIndex =
+                cursor.getColumnIndex(
+                    MediaStore.Files.FileColumns.DISPLAY_NAME,
+                )
+
+            val addedIndex =
+                cursor.getColumnIndex(
+                    MediaStore.Files.FileColumns.DATE_ADDED,
+                )
+
+            val modifiedIndex =
+                cursor.getColumnIndex(
+                    MediaStore.Files.FileColumns.DATE_MODIFIED,
+                )
+
+            val mimeIndex =
+                cursor.getColumnIndex(
+                    MediaStore.Files.FileColumns.MIME_TYPE,
+                )
+
+            val sizeIndex =
+                cursor.getColumnIndex(
+                    MediaStore.Files.FileColumns.SIZE,
+                )
+
+            val dataIndex =
+                cursor.getColumnIndex(
+                    MediaStore.Files.FileColumns.DATA,
+                )
+
+            while (cursor.moveToNext()) {
+
+                val id =
+                    if (idIndex >= 0)
+                        cursor.getLong(idIndex)
+                    else
+                        -1L
+
+                if (id < 0L) {
+                    continue
+                }
+
+                val idString =
+                    id.toString()
+
+                /*
+                 * Already returned by MediaStore.Audio.
+                 */
+                if (!seenIds.add(idString)) {
+                    continue
+                }
+
+                val displayName =
+                    if (
+                        nameIndex >= 0 &&
+                        !cursor.isNull(nameIndex)
+                    ) {
+                        cursor.getString(nameIndex)
+                    } else {
+                        null
+                    }
+
+                val dateAdded =
+                    if (addedIndex >= 0)
+                        cursor.getLong(addedIndex)
+                    else
+                        0L
+
+                val dateModified =
+                    if (modifiedIndex >= 0)
+                        cursor.getLong(modifiedIndex)
+                    else
+                        0L
+
+                val mimeType =
+                    if (
+                        mimeIndex >= 0 &&
+                        !cursor.isNull(mimeIndex)
+                    ) {
+                        cursor.getString(mimeIndex)
+                    } else {
+                        null
+                    }
+
+                val size =
+                    if (sizeIndex >= 0)
+                        cursor.getLong(sizeIndex)
+                    else
+                        0L
+
+                val filePath =
+                    if (
+                        dataIndex >= 0 &&
+                        !cursor.isNull(dataIndex)
+                    ) {
+                        cursor.getString(dataIndex)
+                    } else {
+                        null
+                    }
+
+                /*
+                 * Files collection URI.
+                 *
+                 * This is generated dynamically from the ID.
+                 */
+                val contentUri =
+                    MediaStore.Files
+                        .getContentUri(
+                            "external",
+                        )
+                        .buildUpon()
+                        .appendPath(idString)
+                        .build()
+                        .toString()
+
+                val item =
+                    Arguments.createMap().apply {
+
+                        putString(
+                            "id",
+                            idString,
+                        )
+
+                        displayName?.let {
+                            putString(
+                                "displayName",
+                                it,
+                            )
+                        }
+
+                        putDouble(
+                            "dateAdded",
+                            dateAdded.toDouble(),
+                        )
+
+                        putDouble(
+                            "dateModified",
+                            dateModified.toDouble(),
+                        )
+
+                        /*
+                         * Files collection may not provide
+                         * Audio.Media.DURATION in this projection.
+                         */
+                        putDouble(
+                            "duration",
+                            0.0,
+                        )
+
+                        mimeType?.let {
+                            putString(
+                                "mimeType",
+                                it,
+                            )
+                        }
+
+                        putDouble(
+                            "size",
+                            size.toDouble(),
+                        )
+
+                        filePath?.let {
+                            putString(
+                                "filePath",
+                                it,
+                            )
+                        }
+
+                        putString(
+                            "contentUri",
+                            contentUri,
+                        )
+                    }
+
+                recordings.pushMap(item)
+            }
+        }
+
+        promise.resolve(
+            recordings,
+        )
 
     } catch (error: Exception) {
 
