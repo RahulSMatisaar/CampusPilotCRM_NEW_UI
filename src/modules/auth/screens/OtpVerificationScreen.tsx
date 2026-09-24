@@ -244,7 +244,7 @@ const styles =
       marginTop: 6,
       marginBottom: 20,
       textAlign: 'center',
-      color: '#596AF0',
+      color: '#FF8A3D',
       fontWeight: '700',
     },
 
@@ -262,14 +262,14 @@ const styles =
 
     resend: {
       textAlign: 'center',
-      color: '#596AF0',
+      color: '#FF8A3D',
       fontWeight: '700',
       marginBottom: 24,
     },
 
     button: {
       height: 52,
-      backgroundColor: '#596AF0',
+      backgroundColor: '#FF8A3D',
       borderRadius: 12,
       justifyContent: 'center',
       alignItems: 'center',
@@ -284,7 +284,7 @@ const styles =
     back: {
       marginTop: 24,
       textAlign: 'center',
-      color: '#596AF0',
+      color: '#FF8A3D',
       fontWeight: '600',
     },
   });

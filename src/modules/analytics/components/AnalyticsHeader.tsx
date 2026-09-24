@@ -1,69 +1,26 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-} from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-
-export default function AnalyticsHeader({
-  navigation,
-}: any) {
+export default function AnalyticsHeader() {
   return (
     <View style={styles.container}>
-      <View style={styles.leftSection}>
-        <TouchableOpacity
-          onPress={() => navigation.openDrawer()}
-        >
-          <MaterialIcons
-            name="menu"
-            size={24}
-            color="#1F2937"
-          />
-        </TouchableOpacity>
-
-        <Text style={styles.title}>
-          Analytics
-        </Text>
-      </View>
-
-      <View style={styles.actions}>
-        <TouchableOpacity>
-          <MaterialIcons
-            name="tune"
-            size={24}
-            color="#1F2937"
-          />
-        </TouchableOpacity>
-      </View>
+      <Text style={styles.title}>Analytics</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    height: 60,
+    height: 56,
     backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5E7EB',
   },
-
-  leftSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  actions: {
-    flexDirection: 'row',
-  },
-
   title: {
     fontSize: 18,
     fontWeight: '700',
-    marginLeft: 12,
+    color: '#20232B',
   },
 });

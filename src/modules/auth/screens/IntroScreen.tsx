@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   },
 
   button: {
-    backgroundColor: '#596AF0',
+    backgroundColor: '#FF8A3D',
     marginHorizontal: 24,
     marginBottom: 40,
     height: 52,

@@ -118,7 +118,7 @@ dispatch(
           : 'checkbox-blank-outline'
       }
       size={22}
-      color="#596AF0"
+      color="#FF8A3D"
     />
 
     <Text style={styles.rememberText}>
@@ -213,13 +213,13 @@ buttonDisabled: {
 
 forgotText: {
   fontSize: 14,
-  color: '#596AF0',
+  color: '#FF8A3D',
   fontWeight: '600',
   paddingVertical: 4,
 },
   button: {
     height: 52,
-    backgroundColor: '#596AF0',
+    backgroundColor: '#FF8A3D',
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',

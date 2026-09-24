@@ -1,42 +1,52 @@
 import React from 'react';
-import {
-  View,
-  FlatList,
-  StyleSheet,
-} from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import ActivityHeader from '../components/ActivityHeader';
-import ActivityFilterTabs from '../components/ActivityFilterTabs';
 import ActivityCard from '../components/ActivityCard';
-
+import FollowUpCalendar from '../components/FollowUpCalendar';
 import { activitiesMockData } from '../mock/activitiesMockData';
 
-export default function ActivitiesScreen({
-  navigation,
-}: any) {
+export default function ActivitiesScreen({ navigation }: any) {
   return (
-   
     <View style={styles.container}>
-      <ActivityHeader navigation={navigation} />
-
-     <View style={{ marginBottom: 8 }}>
-  <ActivityFilterTabs />
-</View>
+      <ActivityHeader />
 
       <FlatList
         data={activitiesMockData}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <ActivityCard activity={item} />
-        )}
+        keyExtractor={item => item.id}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <View>
+            <FollowUpCalendar />
+            <View style={styles.dateHeader}>
+              <Text style={styles.dateText}>
+                {new Date().toISOString().slice(0, 10)}
+              </Text>
+            </View>
+          </View>
+        }
+        renderItem={({ item }) => <ActivityCard activity={item} />}
+        contentContainerStyle={styles.listContent}
       />
     </View>
-    
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F5F6FA',
+  },
+  listContent: {
+    paddingBottom: 32,
+  },
+  dateHeader: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  dateText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#596172',
   },
 });

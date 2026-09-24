@@ -3,6 +3,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet } from 'react-native';
 
 import DashboardScreen from '../modules/dashboard/screens/DashboardScreen';
 import LeadsScreen from '../modules/leads/screens/LeadsScreen';
@@ -19,88 +20,54 @@ export default function BottomTabNavigator() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-
-        tabBarActiveTintColor: '#596AF0',
-        tabBarInactiveTintColor: '#9CA3AF',
-
-        tabBarStyle: {
-          height: 60 + insets.bottom,
-          paddingBottom: Math.max(insets.bottom, 8),
-          paddingTop: 8,
+        tabBarActiveTintColor: route.name === 'WhatsApp' ? '#25D366' : '#596AF0',
+        tabBarInactiveTintColor: '#8E939E',
+        tabBarLabelStyle: {
+          fontSize: 7.5,
+          fontWeight: '500',
+          marginTop: -2,
         },
-
+        tabBarStyle: {
+          height: 52 + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 5),
+          paddingTop: 4,
+          backgroundColor: '#FFFFFF',
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: '#E7E9EF',
+          elevation: 5,
+        },
         tabBarIcon: ({ color, size }) => {
-          // WhatsApp uses MaterialCommunityIcons
           if (route.name === 'WhatsApp') {
-            return (
-              <MaterialCommunityIcons
-                name="whatsapp"
-                size={size}
-                color={color}
-              />
-            );
+            return <MaterialCommunityIcons name="whatsapp" size={size - 1} color={color} />;
           }
 
-          // All other tabs use MaterialIcons
-          let iconName: React.ComponentProps<
-            typeof MaterialIcons
-          >['name'];
-
+          let iconName: React.ComponentProps<typeof MaterialIcons>['name'];
           switch (route.name) {
             case 'Dashboard':
               iconName = 'dashboard';
               break;
-
             case 'Leads':
               iconName = 'groups';
               break;
-
             case 'Activities':
               iconName = 'event-note';
               break;
-
             case 'Analytics':
               iconName = 'analytics';
               break;
-
             default:
               iconName = 'dashboard';
           }
 
-          return (
-            <MaterialIcons
-              name={iconName}
-              size={size}
-              color={color}
-            />
-          );
+          return <MaterialIcons name={iconName} size={size - 1} color={color} />;
         },
       })}
     >
-      <Tab.Screen
-        name="Dashboard"
-        component={DashboardScreen}
-      />
-
-      <Tab.Screen
-        name="Leads"
-        component={LeadsScreen}
-      />
-
-      <Tab.Screen
-        name="Activities"
-        component={ActivitiesScreen}
-      />
-
-      <Tab.Screen
-        name="WhatsApp"
-        component={WhatsAppScreen}
-      />
-
-      <Tab.Screen
-        name="Analytics"
-        component={AnalyticsScreen}
-      />
+      <Tab.Screen name="Dashboard" component={DashboardScreen} />
+      <Tab.Screen name="Leads" component={LeadsScreen} />
+      <Tab.Screen name="Activities" component={ActivitiesScreen} />
+      <Tab.Screen name="WhatsApp" component={WhatsAppScreen} />
+      <Tab.Screen name="Analytics" component={AnalyticsScreen} />
     </Tab.Navigator>
   );
 }
