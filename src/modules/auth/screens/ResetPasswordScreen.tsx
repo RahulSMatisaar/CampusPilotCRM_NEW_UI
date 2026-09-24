@@ -168,7 +168,7 @@ const styles =
       marginTop: 24,
       height: 52,
       backgroundColor:
-        '#FF8A3D',
+        '#596AF0',
       borderRadius: 12,
       justifyContent:
         'center',
@@ -184,7 +184,7 @@ const styles =
     back: {
       marginTop: 24,
       textAlign: 'center',
-      color: '#FF8A3D',
+      color: '#596AF0',
       fontWeight: '600',
     },
   });

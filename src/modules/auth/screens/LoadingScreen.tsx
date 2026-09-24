@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
 
   button: {
     height: 52,
-    backgroundColor: '#FF8A3D',
+    backgroundColor: '#596AF0',
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
@@ -135,6 +135,6 @@ const styles = StyleSheet.create({
   forgot: {
     textAlign: 'center',
     marginTop: 20,
-    color: '#FF8A3D',
+    color: '#596AF0',
   },
 });

@@ -31,6 +31,9 @@ export default function LoginInput({
           <TextInput
             mode="outlined"
             label={label}
+            outlineColor="#E5E7EB"
+            activeOutlineColor="#596AF0"
+            selectionColor="#596AF0"
             value={value}
             onChangeText={onChange}
             secureTextEntry={

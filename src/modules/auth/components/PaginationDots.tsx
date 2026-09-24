@@ -43,6 +43,6 @@ const styles = StyleSheet.create({
 
   activeDot: {
     width: 22,
-    backgroundColor: '#FF8A3D',
+    backgroundColor: '#596AF0',
   },
 });
