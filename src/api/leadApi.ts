@@ -450,3 +450,25 @@ export const getLeadTimeline = ({
       headers: getAuthHeaders(),
     },
   );
+
+  /* =========================================================
+   CHANGE LEAD STATUS
+========================================================= */
+
+export interface UpdateLeadStatusRequest {
+  leadId: string;
+  leadStatusId: number;
+  subStatusId: number;
+  changedBy: number;
+  nextActionAt: string; // ISO
+  remarks: string;
+}
+
+export const updateLeadStatus = (
+  payload: UpdateLeadStatusRequest,
+) =>
+  axios.put(
+    `${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`,
+    payload,
+    { headers: getAuthHeaders() },
+  );

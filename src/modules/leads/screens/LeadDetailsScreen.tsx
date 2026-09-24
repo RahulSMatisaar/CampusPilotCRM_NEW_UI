@@ -29,6 +29,7 @@ import LeadDetails from '../components/LeadDetails';
 import {
   getLeadById,
 } from '../../../api/leadApi';
+import { store } from '../../../store';
 
 export default function LeadDetailsScreen() {
   const navigation =
@@ -546,6 +547,11 @@ export default function LeadDetailsScreen() {
           'details' ? (
           <LeadDetails
             lead={lead}
+            authUserId={
+              store.getState().auth.user
+                ?.loginId
+            }
+            onStatusChanged={loadLead}
           />
         ) : activeTab ===
           'timeline' ? (
