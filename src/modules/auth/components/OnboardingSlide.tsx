@@ -1,4 +1,5 @@
 import React from 'react';
+
 import {
   View,
   Text,
@@ -6,37 +7,58 @@ import {
   Image,
 } from 'react-native';
 
+import {
+  SafeAreaView,
+} from 'react-native-safe-area-context';
+
+
 interface Props {
   title: string;
   description: string;
   image: any;
 }
 
+
 export default function OnboardingSlide({
   title,
   description,
   image,
 }: Props) {
+
   return (
-    <View style={styles.container}>
-      <Image
-        source={image}
-        style={styles.image}
-        resizeMode="contain"
-      />
+    <SafeAreaView
+      style={styles.safeArea}
+      edges={['top', 'bottom']}
+    >
+      <View style={styles.container}>
 
-      <Text style={styles.title}>
-        {title}
-      </Text>
+        <Image
+          source={image}
+          style={styles.image}
+          resizeMode="contain"
+        />
 
-      <Text style={styles.description}>
-        {description}
-      </Text>
-    </View>
+        <Text style={styles.title}>
+          {title}
+        </Text>
+
+        <Text style={styles.description}>
+          {description}
+        </Text>
+
+      </View>
+    </SafeAreaView>
   );
 }
 
+
 const styles = StyleSheet.create({
+
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+
   container: {
     flex: 1,
     justifyContent: 'center',
@@ -66,4 +88,5 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     paddingHorizontal: 8,
   },
+
 });
