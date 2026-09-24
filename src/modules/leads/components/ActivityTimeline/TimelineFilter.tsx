@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, {
+  useState,
+} from 'react';
+
 import {
   Modal,
-  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -10,7 +12,9 @@ import {
 
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
-type FilterType = 'email' | 'lead';
+type FilterType =
+  | 'email'
+  | 'lead';
 
 const ALL_FILTERS: FilterType[] = [
   'email',
@@ -18,17 +22,25 @@ const ALL_FILTERS: FilterType[] = [
 ];
 
 const TimelineFilter = () => {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] =
+    useState(false);
 
-  const [selectedFilters, setSelectedFilters] =
-    useState<FilterType[]>(ALL_FILTERS);
+  const [
+    selectedFilters,
+    setSelectedFilters,
+  ] =
+    useState<FilterType[]>(
+      ALL_FILTERS,
+    );
 
   const isAllSelected =
     selectedFilters.length ===
     ALL_FILTERS.length;
 
   const toggleAll = () => {
-    setSelectedFilters(ALL_FILTERS);
+    setSelectedFilters(
+      ALL_FILTERS,
+    );
   };
 
   const toggleFilter = (
@@ -36,10 +48,16 @@ const TimelineFilter = () => {
   ) => {
     let updated: FilterType[];
 
-    if (selectedFilters.includes(filter)) {
-      updated = selectedFilters.filter(
-        item => item !== filter,
-      );
+    if (
+      selectedFilters.includes(
+        filter,
+      )
+    ) {
+      updated =
+        selectedFilters.filter(
+          item =>
+            item !== filter,
+        );
     } else {
       updated = [
         ...selectedFilters,
@@ -47,12 +65,18 @@ const TimelineFilter = () => {
       ];
     }
 
-    if (updated.length === 0) {
-      setSelectedFilters(ALL_FILTERS);
+    if (
+      updated.length === 0
+    ) {
+      setSelectedFilters(
+        ALL_FILTERS,
+      );
       return;
     }
 
-    setSelectedFilters(updated);
+    setSelectedFilters(
+      updated,
+    );
   };
 
   const CheckRow = ({
@@ -75,11 +99,13 @@ const TimelineFilter = () => {
             ? 'checkbox-marked'
             : 'checkbox-blank-outline'
         }
-        size={28}
+        size={22}
         color="#596AF0"
       />
 
-      <Text style={styles.rowText}>
+      <Text
+        style={styles.rowText}
+      >
         {title}
       </Text>
     </TouchableOpacity>
@@ -89,15 +115,21 @@ const TimelineFilter = () => {
     <>
       <TouchableOpacity
         style={styles.container}
-        onPress={() => setVisible(true)}
+        onPress={() =>
+          setVisible(true)
+        }
+        activeOpacity={0.8}
       >
-        <Text style={styles.label}>
+        <Text
+          numberOfLines={1}
+          style={styles.label}
+        >
           Activity Filter
         </Text>
 
         <MaterialCommunityIcons
           name="chevron-down"
-          size={22}
+          size={17}
           color="#4B5563"
         />
       </TouchableOpacity>
@@ -107,10 +139,19 @@ const TimelineFilter = () => {
         animationType="slide"
         transparent
       >
-        <View style={styles.overlay}>
-          <View style={styles.sheet}>
-            <View style={styles.header}>
-              <Text style={styles.title}>
+        <View
+          style={styles.overlay}
+        >
+          <View
+            style={styles.sheet}
+          >
+
+            <View
+              style={styles.header}
+            >
+              <Text
+                style={styles.title}
+              >
                 Select Activity Filter
               </Text>
 
@@ -121,7 +162,7 @@ const TimelineFilter = () => {
               >
                 <MaterialCommunityIcons
                   name="close"
-                  size={30}
+                  size={24}
                   color="#111827"
                 />
               </TouchableOpacity>
@@ -129,8 +170,12 @@ const TimelineFilter = () => {
 
             <CheckRow
               title="All"
-              checked={isAllSelected}
-              onPress={toggleAll}
+              checked={
+                isAllSelected
+              }
+              onPress={
+                toggleAll
+              }
             />
 
             <CheckRow
@@ -139,7 +184,9 @@ const TimelineFilter = () => {
                 'email',
               )}
               onPress={() =>
-                toggleFilter('email')
+                toggleFilter(
+                  'email',
+                )
               }
             />
 
@@ -149,35 +196,51 @@ const TimelineFilter = () => {
                 'lead',
               )}
               onPress={() =>
-                toggleFilter('lead')
+                toggleFilter(
+                  'lead',
+                )
               }
             />
 
-            <View style={styles.footer}>
+            <View
+              style={styles.footer}
+            >
               <TouchableOpacity
                 onPress={() =>
                   setVisible(false)
                 }
               >
-                <Text style={styles.cancel}>
+                <Text
+                  style={
+                    styles.cancel
+                  }
+                >
                   Cancel
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.applyBtn}
+                style={
+                  styles.applyBtn
+                }
                 onPress={() => {
                   console.log(
                     selectedFilters,
                   );
+
                   setVisible(false);
                 }}
               >
-                <Text style={styles.applyText}>
+                <Text
+                  style={
+                    styles.applyText
+                  }
+                >
                   Apply
                 </Text>
               </TouchableOpacity>
             </View>
+
           </View>
         </View>
       </Modal>
@@ -188,88 +251,131 @@ const TimelineFilter = () => {
 export default TimelineFilter;
 
 const styles = StyleSheet.create({
+  /*
+   * The wrapper in ActivityTimeline
+   * controls the width.
+   *
+   * This button simply fills it.
+   */
   container: {
-    flex: 1,
+    width: '100%',
+    height: 38,
+
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
+
     backgroundColor: '#FFFFFF',
+
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginRight: 8,
+    borderRadius: 9,
+
+    paddingHorizontal: 10,
+
+    marginRight: 5,
   },
 
   label: {
-    fontSize: 15,
+    flex: 1,
+
+    fontSize: 10,
     fontWeight: '500',
+
     color: '#374151',
+
+    marginRight: 4,
   },
 
   overlay: {
     flex: 1,
+
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.35)',
+
+    backgroundColor:
+      'rgba(0,0,0,0.35)',
   },
 
   sheet: {
     backgroundColor: '#FFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+
     padding: 16,
   },
 
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+
+    justifyContent:
+      'space-between',
+
     alignItems: 'center',
-    marginBottom: 16,
+
+    marginBottom: 14,
   },
 
   title: {
-    fontSize: 15,
+    fontSize: 14,
+
     fontWeight: '700',
+
     color: '#111827',
   },
 
   row: {
     flexDirection: 'row',
+
     alignItems: 'center',
-    paddingVertical: 11,
+
+    paddingVertical: 9,
   },
 
   rowText: {
-    marginLeft: 10,
-    fontSize: 12,
+    marginLeft: 9,
+
+    fontSize: 11,
+
     fontWeight: '600',
+
     color: '#111827',
   },
 
   footer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+
+    justifyContent:
+      'space-between',
+
     alignItems: 'center',
-    marginTop: 20,
+
+    marginTop: 18,
   },
 
   cancel: {
-    fontSize: 12,
+    fontSize: 11,
+
     fontWeight: '600',
-    color: '#F97316',
+
+    color: '#596AF0',
   },
 
   applyBtn: {
     backgroundColor: '#596AF0',
-    borderRadius: 30,
-    paddingVertical: 9,
-    paddingHorizontal: 24,
+
+    borderRadius: 20,
+
+    paddingVertical: 8,
+    paddingHorizontal: 20,
   },
 
   applyText: {
     color: '#FFF',
-    fontSize: 12,
+
+    fontSize: 11,
+
     fontWeight: '700',
   },
 });

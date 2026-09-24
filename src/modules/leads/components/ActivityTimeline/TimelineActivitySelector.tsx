@@ -3,6 +3,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+
 import {
   View,
   Text,
@@ -12,7 +13,9 @@ import {
   Pressable,
   ScrollView,
 } from 'react-native';
+
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
 interface TimelineActivitySelectorProps {
   value: string[];
 
@@ -20,6 +23,7 @@ interface TimelineActivitySelectorProps {
     activities: string[],
   ) => void;
 }
+
 const ACTIVITY_OPTIONS = [
   'Lead Activity',
   'Counsellor Activity',
@@ -31,44 +35,57 @@ const TimelineActivitySelector = ({
   value,
   onChange,
 }: TimelineActivitySelectorProps) => {
- const selectedActivities = value;
+  const selectedActivities = value;
 
   const [tempSelection, setTempSelection] =
-    useState<string[]>(ACTIVITY_OPTIONS);
-useEffect(() => {
-  setTempSelection(value);
-}, [value]);
+    useState<string[]>(
+      ACTIVITY_OPTIONS,
+    );
+
+  useEffect(() => {
+    setTempSelection(value);
+  }, [value]);
 
   const [visible, setVisible] =
     useState(false);
 
   const visibleItems = useMemo(
-    () => selectedActivities.slice(0, 2),
+    () =>
+      selectedActivities.slice(
+        0,
+        2,
+      ),
     [selectedActivities],
   );
 
   const remaining =
-    selectedActivities.length - 2;
+    Math.max(
+      selectedActivities.length - 2,
+      0,
+    );
 
-const removeActivity = (
-  activity: string,
-) => {
-  onChange(
-    selectedActivities.filter(
-      item => item !== activity,
-    ),
-  );
-};
+  const removeActivity = (
+    activity: string,
+  ) => {
+    onChange(
+      selectedActivities.filter(
+        item => item !== activity,
+      ),
+    );
+  };
 
   const toggleActivity = (
     activity: string,
   ) => {
     if (
-      tempSelection.includes(activity)
+      tempSelection.includes(
+        activity,
+      )
     ) {
       setTempSelection(prev =>
         prev.filter(
-          item => item !== activity,
+          item =>
+            item !== activity,
         ),
       );
     } else {
@@ -79,51 +96,70 @@ const removeActivity = (
     }
   };
 
- const openBottomSheet = () => {
-  setTempSelection(value);
-  setVisible(true);
-};
+  const openBottomSheet = () => {
+    setTempSelection(value);
+    setVisible(true);
+  };
 
   const applySelection = () => {
-  onChange(tempSelection);
+    onChange(tempSelection);
 
-  setVisible(false);
-};
+    setVisible(false);
+  };
+
   return (
     <>
-      <View style={styles.container}>
+      <View
+        style={styles.container}
+      >
         <View
           style={styles.chipsContainer}
         >
-          {visibleItems.map(item => (
-            <View
-              key={item}
-              style={styles.chip}
-            >
-              <Text
-                numberOfLines={1}
-                style={styles.chipText}
+          {visibleItems.map(
+            item => (
+              <View
+                key={item}
+                style={styles.chip}
               >
-                {item}
-              </Text>
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  style={
+                    styles.chipText
+                  }
+                >
+                  {item}
+                </Text>
 
-              <TouchableOpacity
-                onPress={() =>
-                  removeActivity(item)
-                }
-              >
-                <MaterialIcons
-                  name="close"
-                  size={18}
-                  color="#9CA3AF"
-                />
-              </TouchableOpacity>
-            </View>
-          ))}
+                <TouchableOpacity
+                  onPress={() =>
+                    removeActivity(
+                      item,
+                    )
+                  }
+                  hitSlop={{
+                    top: 5,
+                    bottom: 5,
+                    left: 5,
+                    right: 5,
+                  }}
+                >
+                  <MaterialIcons
+                    name="close"
+                    size={14}
+                    color="#9CA3AF"
+                  />
+                </TouchableOpacity>
+              </View>
+            ),
+          )}
 
           {remaining > 0 && (
             <Text
-              style={styles.moreText}
+              numberOfLines={1}
+              style={
+                styles.moreText
+              }
             >
               +{remaining}
             </Text>
@@ -131,11 +167,22 @@ const removeActivity = (
         </View>
 
         <TouchableOpacity
-          onPress={openBottomSheet}
+          style={
+            styles.dropdownButton
+          }
+          onPress={
+            openBottomSheet
+          }
+          hitSlop={{
+            top: 5,
+            bottom: 5,
+            left: 5,
+            right: 5,
+          }}
         >
           <MaterialIcons
             name="keyboard-arrow-down"
-            size={26}
+            size={18}
             color="#666"
           />
         </TouchableOpacity>
@@ -167,18 +214,19 @@ const removeActivity = (
               Select Choose Option
             </Text>
 
-          <TouchableOpacity
-  onPress={() => {
-    setTempSelection(
-      selectedActivities,
-    );
+            <TouchableOpacity
+              onPress={() => {
+                setTempSelection(
+                  selectedActivities,
+                );
 
-    setVisible(false);
-  }}
->
+                setVisible(false);
+              }}
+            >
               <MaterialIcons
                 name="close"
-                size={28}
+                size={24}
+                color="#252A3A"
               />
             </TouchableOpacity>
           </View>
@@ -205,8 +253,8 @@ const removeActivity = (
                         ? 'check-box'
                         : 'check-box-outline-blank'
                     }
-                    size={26}
-                    color="#F57C20"
+                    size={22}
+                    color="#596AF0"
                   />
 
                   <Text
@@ -224,15 +272,15 @@ const removeActivity = (
           <View
             style={styles.footer}
           >
-           <TouchableOpacity
-  onPress={() => {
-    setTempSelection(
-      selectedActivities,
-    );
+            <TouchableOpacity
+              onPress={() => {
+                setTempSelection(
+                  selectedActivities,
+                );
 
-    setVisible(false);
-  }}
->
+                setVisible(false);
+              }}
+            >
               <Text
                 style={
                   styles.cancel
@@ -266,105 +314,131 @@ const removeActivity = (
 };
 
 export default TimelineActivitySelector;
+
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DDD',
-    borderRadius: 12,
-    padding: 10,
-    backgroundColor: '#FFF',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minHeight: 38,
   },
 
   chipsContainer: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
+    overflow: 'hidden',
   },
 
   chip: {
+    maxWidth: '43%',
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#DDD',
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginRight: 8,
-    backgroundColor: '#FFF',
+    borderColor: '#E1E3E8',
+    borderRadius: 14,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    marginRight: 5,
+    backgroundColor: '#FFFFFF',
   },
 
   chipText: {
-    fontSize: 10,
-    marginRight: 4,
+    flexShrink: 1,
+    fontSize: 8.5,
+    color: '#374151',
+    marginRight: 2,
   },
 
   moreText: {
+    flexShrink: 0,
     color: '#596AF0',
     fontWeight: '700',
-    fontSize: 11,
+    fontSize: 9,
+    marginLeft: 1,
+  },
+
+  dropdownButton: {
+    width: 22,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 3,
+    flexShrink: 0,
   },
 
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,.45)',
+    backgroundColor:
+      'rgba(0,0,0,.45)',
   },
 
   sheet: {
     backgroundColor: '#FFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
     padding: 16,
     maxHeight: '70%',
   },
 
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
     marginBottom: 14,
     alignItems: 'center',
   },
 
   headerTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
+    color: '#252A3A',
   },
 
   option: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 11,
+    paddingVertical: 9,
   },
 
   optionText: {
-    fontSize: 12,
-    marginLeft: 10,
+    fontSize: 11,
+    marginLeft: 9,
+    color: '#252A3A',
   },
 
   footer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
     marginTop: 18,
     alignItems: 'center',
   },
 
   cancel: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#596AF0',
     fontWeight: '600',
   },
 
   applyButton: {
-    backgroundColor: '#F57C20',
-    paddingHorizontal: 22,
-    paddingVertical: 9,
-    borderRadius: 25,
+    backgroundColor: '#596AF0',
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: 20,
   },
 
   applyText: {
     color: '#FFF',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
 });

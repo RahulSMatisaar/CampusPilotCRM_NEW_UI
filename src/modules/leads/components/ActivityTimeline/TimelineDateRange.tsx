@@ -1,4 +1,5 @@
 import React from 'react';
+
 import {
   StyleSheet,
   View,
@@ -6,7 +7,9 @@ import {
 
 import DateRangePicker from '../../../calendar/components/DateRangePicker';
 
-import { DateRange } from '../../../calendar/types/calendar.types';
+import {
+  DateRange,
+} from '../../../calendar/types/calendar.types';
 
 interface TimelineDateRangeProps {
   value: DateRange;
@@ -21,12 +24,19 @@ const TimelineDateRange = ({
   onChange,
 }: TimelineDateRangeProps) => {
   return (
-    <View style={styles.container}>
-      <View style={styles.pickerContainer}>
+    <View
+      style={styles.container}
+    >
+      <View
+        style={
+          styles.pickerContainer
+        }
+      >
         <DateRangePicker
           value={value}
           placeholder="Select date range"
           onChange={onChange}
+          compact
         />
       </View>
     </View>
@@ -37,14 +47,14 @@ export default TimelineDateRange;
 
 const styles = StyleSheet.create({
   container: {
-    marginHorizontal: 16,
-    marginTop: 16,
+    marginHorizontal: 12,
+    marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
   },
 
   icon: {
-    marginRight: 10,
+    marginRight: 8,
   },
 
   pickerContainer: {

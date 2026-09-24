@@ -18,6 +18,7 @@ import {
   DateRange,
   DateRangePickerProps,
 } from '../types/calendar.types';
+
 import { useDateRange } from '../hooks/useDateRange';
 import { formatDate } from '../utils/formatDate';
 
@@ -27,52 +28,59 @@ const DateRangePicker = ({
   events = [],
   disabled = false,
   onChange,
-}: DateRangePickerProps) => {
-  const [visible, setVisible] = useState(false);
+  compact = false,
+}: DateRangePickerProps & {
+  compact?: boolean;
+}) => {
+  const [visible, setVisible] =
+    useState(false);
 
-const [selectedRangeId, setSelectedRangeId] =
-  useState('today');
+  const [selectedRangeId, setSelectedRangeId] =
+    useState('today');
 
-const [draftRange, setDraftRange] =
-  useState<DateRange>(value ?? {});
+  const [draftRange, setDraftRange] =
+    useState<DateRange>(
+      value ?? {},
+    );
 
-const [draftDate, setDraftDate] =
-  useState<Date | null>(
-    value?.startDate ?? null,
-  );
-
+  const [draftDate, setDraftDate] =
+    useState<Date | null>(
+      value?.startDate ?? null,
+    );
 
   const {
-  currentMonth,
-  selectedDate,
-  selectDate,
-  applyQuickRange,
-  goToPreviousMonth,
-  goToNextMonth,
-  goToToday,
-} = useDateRange({
-  selectedDate: draftDate,
-  selectedRange: draftRange,
-  onSelectedDateChange: setDraftDate,
-  onSelectedRangeChange: setDraftRange,
-});
+    currentMonth,
+    selectedDate,
+    selectDate,
+    applyQuickRange,
+    goToPreviousMonth,
+    goToNextMonth,
+    goToToday,
+  } = useDateRange({
+    selectedDate: draftDate,
+    selectedRange: draftRange,
+    onSelectedDateChange: setDraftDate,
+    onSelectedRangeChange: setDraftRange,
+  });
 
-useEffect(() => {
-  setDraftRange(value ?? {});
-  setDraftDate(value?.startDate ?? null);
-}, [value]);
+  useEffect(() => {
+    setDraftRange(value ?? {});
+    setDraftDate(
+      value?.startDate ?? null,
+    );
+  }, [value]);
 
- const handleApply = () => {
-  if (draftRange) {
-    onChange(draftRange);
-  }
+  const handleApply = () => {
+    if (draftRange) {
+      onChange(draftRange);
+    }
 
-  setVisible(false);
-};
+    setVisible(false);
+  };
 
   const displayValue =
-  value?.startDate &&
-  value?.endDate
+    value?.startDate &&
+    value?.endDate
       ? `${formatDate(
           value.startDate,
         )} - ${formatDate(
@@ -86,18 +94,28 @@ useEffect(() => {
         disabled={disabled}
         style={[
           styles.input,
+          compact &&
+            styles.compactInput,
           disabled &&
             styles.disabledInput,
         ]}
         onPress={() => {
-  setDraftRange(value ?? {});
-setDraftDate(value?.startDate ?? null);
-  setVisible(true);
-}}
+          setDraftRange(
+            value ?? {},
+          );
+
+          setDraftDate(
+            value?.startDate ?? null,
+          );
+
+          setVisible(true);
+        }}
       >
         <Text
           style={[
             styles.text,
+            compact &&
+              styles.compactText,
             disabled &&
               styles.disabledText,
           ]}
@@ -108,7 +126,11 @@ setDraftDate(value?.startDate ?? null);
 
         <MaterialIcons
           name="date-range"
-          size={22}
+          size={
+            compact
+              ? 16
+              : 22
+          }
           color="#6B7280"
         />
       </Pressable>
@@ -117,30 +139,46 @@ setDraftDate(value?.startDate ?? null);
         visible={visible}
         currentMonth={currentMonth}
         selectedDate={selectedDate}
-selectedRange={draftRange}
-        selectedRangeId={selectedRangeId}
+        selectedRange={draftRange}
+        selectedRangeId={
+          selectedRangeId
+        }
         events={events}
-onClose={() => {
- setDraftRange(value ?? {});
-setDraftDate(value?.startDate ?? null);
+        onClose={() => {
+          setDraftRange(
+            value ?? {},
+          );
 
-  setVisible(false);
-}}
+          setDraftDate(
+            value?.startDate ?? null,
+          );
+
+          setVisible(false);
+        }}
         onApply={handleApply}
-onSelectDate={selectDate}   
-onSelectRange={(id, range) => {
-  setSelectedRangeId(id);
-  applyQuickRange(range);
-}}
-        onPreviousMonth={goToPreviousMonth}
-        onNextMonth={goToNextMonth}
+        onSelectDate={selectDate}
+        onSelectRange={(
+          id,
+          range,
+        ) => {
+          setSelectedRangeId(id);
+          applyQuickRange(range);
+        }}
+        onPreviousMonth={
+          goToPreviousMonth
+        }
+        onNextMonth={
+          goToNextMonth
+        }
         onToday={goToToday}
       />
     </>
   );
 };
 
-export default memo(DateRangePicker);
+export default memo(
+  DateRangePicker,
+);
 
 const styles = StyleSheet.create({
   input: {
@@ -151,8 +189,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
     alignItems: 'center',
+  },
+
+  /*
+   * Compact version is used
+   * only by the Timeline.
+   *
+   * The normal DateRangePicker
+   * remains unchanged.
+   */
+  compactInput: {
+    height: 38,
+    paddingHorizontal: 10,
+    borderRadius: 9,
   },
 
   disabledInput: {
@@ -165,6 +217,12 @@ const styles = StyleSheet.create({
     color: '#111827',
     fontWeight: '500',
     marginRight: 8,
+  },
+
+  compactText: {
+    fontSize: 10,
+    fontWeight: '500',
+    marginRight: 6,
   },
 
   disabledText: {

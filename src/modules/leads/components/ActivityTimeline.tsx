@@ -125,6 +125,7 @@ export default function ActivityTimeline({
 
       {/* ACTIVITY SELECTOR */}
       <View style={styles.filterCard}>
+
         <TimelineActivitySelector
           value={selectedActivities}
           onChange={setSelectedActivities}
@@ -138,12 +139,28 @@ export default function ActivityTimeline({
         />
 
         <View style={styles.filterRow}>
-          <TimelineFilter />
 
-          <TimelineSort
-            value={sortOrder}
-            onChange={setSortOrder}
-          />
+          {/* EQUAL WIDTH WRAPPER */}
+          <View
+            style={
+              styles.filterButtonWrapper
+            }
+          >
+            <TimelineFilter />
+          </View>
+
+          {/* EQUAL WIDTH WRAPPER */}
+          <View
+            style={
+              styles.filterButtonWrapper
+            }
+          >
+            <TimelineSort
+              value={sortOrder}
+              onChange={setSortOrder}
+            />
+          </View>
+
         </View>
       </View>
 
@@ -262,10 +279,19 @@ const styles = StyleSheet.create({
     marginVertical: 9,
   },
 
+  /*
+   * Both buttons now receive
+   * exactly the same amount of space.
+   */
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 10,
+  },
+
+  filterButtonWrapper: {
+    flex: 1,
+    minWidth: 0,
   },
 
   timelineArea: {
