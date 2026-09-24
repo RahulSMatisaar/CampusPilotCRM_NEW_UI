@@ -1,25 +1,45 @@
 import React from 'react';
+
 import {
   View,
   Text,
   StyleSheet,
 } from 'react-native';
 
+import {
+  SafeAreaView,
+} from 'react-native-safe-area-context';
+
+
 export default function SettingsScreen() {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>
-        Server Configuration
-      </Text>
+    <SafeAreaView
+      style={styles.safeArea}
+      edges={['top', 'bottom']}
+    >
+      <View style={styles.container}>
 
-      <Text>
-        Settings Screen
-      </Text>
-    </View>
+        <Text style={styles.title}>
+          Server Configuration
+        </Text>
+
+        <Text>
+          Settings Screen
+        </Text>
+
+      </View>
+    </SafeAreaView>
   );
 }
 
+
 const styles = StyleSheet.create({
+
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+
   container: {
     flex: 1,
     padding: 24,
@@ -31,4 +51,5 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 20,
   },
+
 });
