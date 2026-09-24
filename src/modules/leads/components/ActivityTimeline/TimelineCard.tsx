@@ -32,7 +32,7 @@ const TimelineCard = ({
     <View style={styles.infoRow}>
       <MaterialCommunityIcons
         name="file-document-outline"
-        size={16}
+        size={13}
         color="#9CA3AF"
       />
 
@@ -44,7 +44,7 @@ const TimelineCard = ({
     <View style={styles.infoRow}>
       <MaterialCommunityIcons
         name="account"
-        size={16}
+        size={13}
         color="#9CA3AF"
       />
 
@@ -60,7 +60,7 @@ export default TimelineCard;
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 28,
+    marginBottom: 16,
   },  
 header: {
   flexDirection: 'row',
@@ -71,32 +71,32 @@ header: {
 infoRow: {
   flexDirection: 'row',
   alignItems: 'center',
-  marginTop: 10,
+  marginTop: 6,
 },
 
 title: {
   flex: 1,
-  fontSize: 16,
+  fontSize: 12.5,
   fontWeight: '700',
   color: '#374151',
 },
 
 time: {
   marginLeft: 12,
-  fontSize: 14,
-  color: '#6B7280',
+  fontSize: 10,
+  color: '#8A91A2',
 },
 
 description: {
-  marginLeft: 8,
+  marginLeft: 6,
   flex: 1,
-  fontSize: 15,
-  color: '#6B7280',
+  fontSize: 10.5,
+  color: '#737B8C',
 },
 
 user: {
-  marginLeft: 8,
-  fontSize: 15,
-  color: '#6B7280',
+  marginLeft: 6,
+  fontSize: 10.5,
+  color: '#737B8C',
 },
 });

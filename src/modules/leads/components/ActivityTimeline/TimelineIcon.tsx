@@ -12,7 +12,7 @@ interface TimelineIconProps {
 
 const TimelineIcon = ({
   icon = 'history',
-  color = '#F97316',
+  color = '#596AF0',
 }: TimelineIconProps) => {
   return (
     <View style={styles.container}>
@@ -24,7 +24,7 @@ const TimelineIcon = ({
       >
         <MaterialCommunityIcons
           name={icon}
-          size={18}
+          size={14}
           color="#FFFFFF"
         />
       </View>
@@ -36,14 +36,14 @@ export default TimelineIcon;
 
 const styles = StyleSheet.create({
   container: {
-    width: 44,
+    width: 38,
     alignItems: 'center',
   },
 
   iconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 2,

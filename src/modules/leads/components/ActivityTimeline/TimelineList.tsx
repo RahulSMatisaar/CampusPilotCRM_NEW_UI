@@ -107,23 +107,23 @@ export default TimelineList;
 
 const styles = StyleSheet.create({
   contentContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 24,
+    paddingHorizontal: 4,
+    paddingTop: 8,
+    paddingBottom: 12,
   },
   dateHeader: {
-  marginBottom: 14,
+  marginBottom: 8,
 },
 
 dateBar: {
   backgroundColor: '#EEF2F7',
   borderRadius: 8,
-  paddingVertical: 8,
-  paddingHorizontal: 14,
+  paddingVertical: 6,
+  paddingHorizontal: 10,
 },
 
 dateText: {
-  fontSize: 16,
+  fontSize: 11,
   fontWeight: '700',
   color: '#374151',
 },
@@ -134,7 +134,7 @@ dateText: {
   },
 
   leftSection: {
-    width: 50,
+    width: 38,
     alignItems: 'center',
   },
 

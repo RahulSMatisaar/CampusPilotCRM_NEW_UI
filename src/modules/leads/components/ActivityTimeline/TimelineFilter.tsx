@@ -76,7 +76,7 @@ const TimelineFilter = () => {
             : 'checkbox-blank-outline'
         }
         size={28}
-        color="#F97316"
+        color="#596AF0"
       />
 
       <Text style={styles.rowText}>
@@ -218,18 +218,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    padding: 24,
+    padding: 16,
   },
 
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 16,
   },
 
   title: {
-    fontSize: 24,
+    fontSize: 15,
     fontWeight: '700',
     color: '#111827',
   },
@@ -237,12 +237,12 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 18,
+    paddingVertical: 11,
   },
 
   rowText: {
-    marginLeft: 18,
-    fontSize: 18,
+    marginLeft: 10,
+    fontSize: 12,
     fontWeight: '600',
     color: '#111827',
   },
@@ -251,25 +251,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 32,
+    marginTop: 20,
   },
 
   cancel: {
-    fontSize: 20,
+    fontSize: 12,
     fontWeight: '600',
     color: '#F97316',
   },
 
   applyBtn: {
-    backgroundColor: '#F97316',
+    backgroundColor: '#596AF0',
     borderRadius: 30,
-    paddingVertical: 14,
-    paddingHorizontal: 60,
+    paddingVertical: 9,
+    paddingHorizontal: 24,
   },
 
   applyText: {
     color: '#FFF',
-    fontSize: 18,
+    fontSize: 12,
     fontWeight: '700',
   },
 });

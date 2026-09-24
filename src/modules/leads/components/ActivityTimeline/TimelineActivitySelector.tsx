@@ -301,9 +301,9 @@ const styles = StyleSheet.create({
   },
 
   moreText: {
-    color: '#F57C20',
+    color: '#596AF0',
     fontWeight: '700',
-    fontSize: 17,
+    fontSize: 11,
   },
 
   overlay: {
@@ -315,56 +315,56 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    padding: 20,
+    padding: 16,
     maxHeight: '70%',
   },
 
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 20,
+    marginBottom: 14,
     alignItems: 'center',
   },
 
   headerTitle: {
-    fontSize: 28,
+    fontSize: 15,
     fontWeight: '700',
   },
 
   option: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 18,
+    paddingVertical: 11,
   },
 
   optionText: {
-    fontSize: 18,
-    marginLeft: 14,
+    fontSize: 12,
+    marginLeft: 10,
   },
 
   footer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 25,
+    marginTop: 18,
     alignItems: 'center',
   },
 
   cancel: {
-    fontSize: 20,
-    color: '#F57C20',
+    fontSize: 12,
+    color: '#596AF0',
     fontWeight: '600',
   },
 
   applyButton: {
     backgroundColor: '#F57C20',
-    paddingHorizontal: 36,
-    paddingVertical: 12,
+    paddingHorizontal: 22,
+    paddingVertical: 9,
     borderRadius: 25,
   },
 
   applyText: {
     color: '#FFF',
-    fontSize: 18,
+    fontSize: 12,
     fontWeight: '700',
   },
 });

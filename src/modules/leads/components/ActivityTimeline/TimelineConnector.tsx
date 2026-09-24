@@ -31,20 +31,20 @@ export default TimelineConnector;
 
 const styles = StyleSheet.create({
   container: {
-    width: 44,
+    width: 38,
     alignItems: 'center',
     paddingVertical: 4,
   },
 
   dot: {
     width: 2,
-    height: 6,
+    height: 5,
     borderRadius: 1,
-    backgroundColor: '#D1D5DB',
-    marginVertical: 2,
+    backgroundColor: '#D8DDF4',
+    marginVertical: 1.5,
   },
 
   spacer: {
-    width: 44,
+    width: 38,
   },
 });

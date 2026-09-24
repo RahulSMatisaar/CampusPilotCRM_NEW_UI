@@ -107,7 +107,7 @@ export default function ActivityTimeline({
         <View style={styles.headerIcon}>
           <MaterialIcons
             name="timeline"
-            size={19}
+            size={16}
             color="#596AF0"
           />
         </View>
@@ -191,9 +191,9 @@ const styles = StyleSheet.create({
 
     backgroundColor: '#FFFFFF',
 
-    borderRadius: 17,
+    borderRadius: 15,
 
-    padding: 14,
+    padding: 12,
 
     borderWidth: 1,
     borderColor: '#E8EAF1',
@@ -215,16 +215,16 @@ const styles = StyleSheet.create({
   },
 
   headerIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
 
     backgroundColor: '#EEF0FF',
 
     alignItems: 'center',
     justifyContent: 'center',
 
-    marginRight: 10,
+    marginRight: 8,
   },
 
   headerText: {
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: '#292E3E',
   },
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   },
 
   emptyTitle: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: '#454B5B',
   },
