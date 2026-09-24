@@ -13,20 +13,27 @@ export interface CallSyncRecord {
 
   phoneNumber: string;
 
-  callType: 'incoming' | 'outgoing';
+  callType:
+    | 'incoming'
+    | 'outgoing';
 
   callStartedAt: string;
 
   callEndedAt?: string;
 
   durationSeconds?: number;
+
   recordingDurationSeconds?: number;
 
-  recordingPath?: string;
+  status: CallSyncStatus;
 
   recordingId?: string;
 
-  status: CallSyncStatus;
+  recordingName?: string;
+
+  recordingMimeType?: string;
+
+  recordingPath?: string;
 
   errorMessage?: string;
 

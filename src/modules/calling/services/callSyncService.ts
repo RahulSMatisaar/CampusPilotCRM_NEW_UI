@@ -343,7 +343,7 @@ class CallSyncService {
     this.notify();
   }
 
-  async syncRecord(
+    async syncRecord(
     id: number,
   ): Promise<void> {
     const existing =
@@ -401,13 +401,15 @@ class CallSyncService {
             existing.recordingPath,
 
           name:
+            existing.recordingName ??
             existing.recordingPath
               .split('/')
               .pop() ??
-            `call-${existing.id}.mp3`,
+            `call-${existing.id}`,
 
           type:
-            'audio/mpeg',
+            existing.recordingMimeType ??
+            'application/octet-stream',
         },
       });
 

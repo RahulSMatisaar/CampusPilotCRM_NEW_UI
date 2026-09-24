@@ -149,11 +149,17 @@ class RecordingDetector {
             recording =>
               recording.id !== match.id,
           );
-       callSyncService.updateStatus(
+    callSyncService.updateStatus(
   pendingCall.id,
   'pending',
   {
     recordingId: match.id,
+
+    recordingName:
+      match.displayName,
+
+    recordingMimeType:
+      match.mimeType,
 
     recordingPath:
       match.contentUri ??
