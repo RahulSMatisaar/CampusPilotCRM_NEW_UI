@@ -264,6 +264,11 @@ export default function LeadDetails({
     try {
       setSaving(true);
 
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      const nextActionAt = tomorrow.toISOString();
+
       const payload = {
         leadId: lead.id,
         leadStatusId:
@@ -271,8 +276,7 @@ export default function LeadDetails({
         subStatusId:
           Number(selectedSubStatusId),
         changedBy: Number(authUserId),
-        nextActionAt:
-          new Date().toISOString(),
+        nextActionAt,
         remarks: lead?.remarks ?? '',
       };
 
