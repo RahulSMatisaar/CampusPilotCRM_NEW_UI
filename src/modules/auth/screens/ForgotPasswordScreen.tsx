@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   button: {
     marginTop: 24,
     height: 52,
-    backgroundColor: '#FF8A3D',
+    backgroundColor: '#596AF0',
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   back: {
     marginTop: 24,
     textAlign: 'center',
-    color: '#FF8A3D',
+    color: '#596AF0',
     fontSize: 15,
     fontWeight: '600',
   },
