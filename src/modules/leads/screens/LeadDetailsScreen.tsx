@@ -19,6 +19,7 @@ import {
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import CallRecordings from '../components/CallRecordings';
 import LeadSummaryCard from '../components/LeadSummaryCard';
 import LeadActionBar from '../components/LeadActionBar';
@@ -231,13 +232,13 @@ export default function LeadDetailsScreen() {
 
   return (
     <ScrollView
-  style={styles.container}
-  contentContainerStyle={[
-    styles.contentContainer,
-    { paddingBottom: 40 + insets.bottom },
-  ]}
-  showsVerticalScrollIndicator={false}
->
+      style={styles.container}
+      contentContainerStyle={[
+        styles.contentContainer,
+        { paddingBottom: 40 + insets.bottom },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
 
       {/* HEADER */}
       <View style={styles.header}>
@@ -362,7 +363,7 @@ export default function LeadDetailsScreen() {
         >
           <MaterialIcons
             name="description"
-            size={15}
+            size={14}
             color="#596AF0"
           />
         </View>
@@ -776,36 +777,40 @@ const styles = StyleSheet.create({
   ========================= */
 
   section: {
-    marginTop: 10
+    marginTop: 10,
   },
 
+  /*
+   * UI/UX ONLY:
+   * Compact Lead Information heading
+   */
   sectionHeading: {
-    marginTop: 18,
+    marginTop: 14,
     marginHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
   },
 
   sectionHeadingIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     backgroundColor: '#EEF0FF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 9,
+    marginRight: 8,
   },
 
   sectionHeadingTitle: {
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#252A3A',
   },
 
   sectionHeadingSubtitle: {
-    fontSize: 9.5,
+    fontSize: 8.5,
     color: '#858A98',
-    marginTop: 2,
+    marginTop: 1,
   },
 
   /* =========================
