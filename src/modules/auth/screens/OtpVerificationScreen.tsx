@@ -2,10 +2,12 @@ import React, {
   useEffect,
   useState,
 } from 'react';
+
 import {
   verifyOtpApi,
   forgotPasswordApi,
 } from '../../../api/authApi';
+
 import {
   View,
   Text,
@@ -18,19 +20,25 @@ import {
   useForm,
 } from 'react-hook-form';
 
-import { zodResolver } from '@hookform/resolvers/zod';
+import {
+  zodResolver,
+} from '@hookform/resolvers/zod';
 
 import OTPInput from '../components/OTPInput';
+
+import AuthKeyboardView from '../components/AuthKeyboardView';
 
 import {
   otpSchema,
   OtpSchemaType,
 } from '../validation/otpSchema';
 
+
 export default function OtpVerificationScreen({
   navigation,
   route,
 }: any) {
+
   const email =
     route.params?.email ?? '';
 
@@ -40,6 +48,7 @@ export default function OtpVerificationScreen({
   const [loading, setLoading] =
     useState(false);
 
+
   const {
     control,
     handleSubmit,
@@ -48,78 +57,112 @@ export default function OtpVerificationScreen({
     resolver: zodResolver(
       otpSchema,
     ),
+
     defaultValues: {
       otp: '',
     },
   });
 
+
   useEffect(() => {
+
     if (seconds === 0) {
       return;
     }
 
-    const timer = setInterval(() => {
-      setSeconds(previous =>
-        previous - 1,
-      );
-    }, 1000);
+    const timer =
+      setInterval(() => {
+
+        setSeconds(previous =>
+          previous - 1,
+        );
+
+      }, 1000);
 
     return () =>
       clearInterval(timer);
+
   }, [seconds]);
 
+
   const onVerify = async (
-  data: OtpSchemaType,
-) => {
-  try {
-    setLoading(true);
+    data: OtpSchemaType,
+  ) => {
 
-    const response = await verifyOtpApi({
-      Username: email,
-      otp: data.otp,
-    });
+    try {
 
-    console.log(
-      'OTP Verification',
-      response.data,
-    );
+      setLoading(true);
 
-    if (response.data?.success) {
-      navigation.replace(
-        'ResetPassword',
-        {
-          email,
-        },
+      const response =
+        await verifyOtpApi({
+          Username: email,
+          otp: data.otp,
+        });
+
+      console.log(
+        'OTP Verification',
+        response.data,
       );
+
+      if (
+        response.data?.success
+      ) {
+
+        navigation.replace(
+          'ResetPassword',
+          {
+            email,
+          },
+        );
+      }
+
+    } catch (error: any) {
+
+      console.log(
+        'OTP Verification Error',
+        error.response?.data ||
+          error.message,
+      );
+
+    } finally {
+
+      setLoading(false);
     }
-  } catch (error: any) {
-    console.log(
-      'OTP Verification Error',
-      error.response?.data ||
-        error.message,
-    );
-  } finally {
-    setLoading(false);
-  }
-};
+  };
+
 
   return (
-    <View style={styles.container}>
+    <AuthKeyboardView>
+
+      {/* LOGO */}
+
       <Text style={styles.logo}>
         CampusPilot CRM
       </Text>
+
+
+      {/* TITLE */}
 
       <Text style={styles.title}>
         OTP Verification
       </Text>
 
+
+      {/* SUBTITLE */}
+
       <Text style={styles.subtitle}>
         Enter the verification code sent to
       </Text>
 
+
+      {/* EMAIL */}
+
       <Text style={styles.email}>
         {email}
       </Text>
+
+
+      {/* OTP INPUT */}
 
       <Controller
         control={control}
@@ -137,50 +180,70 @@ export default function OtpVerificationScreen({
         )}
       />
 
+
+      {/* OTP ERROR */}
+
       {errors.otp && (
         <Text style={styles.error}>
           {errors.otp.message}
         </Text>
       )}
 
+
+      {/* TIMER / RESEND */}
+
       {seconds > 0 ? (
+
         <Text style={styles.timer}>
           Resend OTP in 00:
           {seconds
             .toString()
             .padStart(2, '0')}
         </Text>
+
       ) : (
-      <TouchableOpacity
-  onPress={async () => {
-    try {
-      const response =
-        await forgotPasswordApi({
-  Username: email,
-});
 
-      console.log(
-        'Resend OTP',
-        response.data,
-      );
+        <TouchableOpacity
+          onPress={async () => {
 
-      setSeconds(30);
-    } catch (error: any) {
-      console.log(
-        'Resend OTP Error',
-        error.response?.data ||
-          error.message,
-      );
-    }
-  }}
->
+            try {
+
+              const response =
+                await forgotPasswordApi({
+                  Username: email,
+                });
+
+              console.log(
+                'Resend OTP',
+                response.data,
+              );
+
+              setSeconds(30);
+
+            } catch (error: any) {
+
+              console.log(
+                'Resend OTP Error',
+                error.response?.data ||
+                  error.message,
+              );
+            }
+
+          }}
+        >
+
           <Text
             style={styles.resend}
           >
             Resend OTP
           </Text>
+
         </TouchableOpacity>
+
       )}
+
+
+      {/* VERIFY BUTTON */}
 
       <TouchableOpacity
         style={styles.button}
@@ -189,6 +252,7 @@ export default function OtpVerificationScreen({
           onVerify,
         )}
       >
+
         <Text
           style={styles.buttonText}
         >
@@ -196,36 +260,40 @@ export default function OtpVerificationScreen({
             ? 'Verifying...'
             : 'Verify OTP'}
         </Text>
+
       </TouchableOpacity>
+
+
+      {/* BACK */}
 
       <TouchableOpacity
         onPress={() =>
           navigation.goBack()
         }
       >
+
         <Text style={styles.back}>
           Back
         </Text>
+
       </TouchableOpacity>
-    </View>
+
+    </AuthKeyboardView>
   );
 }
 
+
 const styles =
   StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: '#FFFFFF',
-      padding: 24,
-      justifyContent: 'center',
-    },
 
     logo: {
+      marginTop: 60,
       fontSize: 30,
       fontWeight: '700',
       textAlign: 'center',
       marginBottom: 12,
     },
+
 
     title: {
       fontSize: 28,
@@ -234,11 +302,13 @@ const styles =
       color: '#111827',
     },
 
+
     subtitle: {
       marginTop: 10,
       textAlign: 'center',
       color: '#6B7280',
     },
+
 
     email: {
       marginTop: 6,
@@ -248,11 +318,13 @@ const styles =
       fontWeight: '700',
     },
 
+
     error: {
       color: '#DC2626',
       textAlign: 'center',
       marginBottom: 12,
     },
+
 
     timer: {
       textAlign: 'center',
@@ -260,12 +332,14 @@ const styles =
       marginBottom: 24,
     },
 
+
     resend: {
       textAlign: 'center',
       color: '#596AF0',
       fontWeight: '700',
       marginBottom: 24,
     },
+
 
     button: {
       height: 52,
@@ -275,11 +349,13 @@ const styles =
       alignItems: 'center',
     },
 
+
     buttonText: {
       color: '#FFFFFF',
       fontSize: 16,
       fontWeight: '700',
     },
+
 
     back: {
       marginTop: 24,
@@ -287,4 +363,5 @@ const styles =
       color: '#596AF0',
       fontWeight: '600',
     },
+
   });

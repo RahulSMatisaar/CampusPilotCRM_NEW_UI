@@ -11,23 +11,35 @@ import {
   useForm,
 } from 'react-hook-form';
 
-import { zodResolver } from '@hookform/resolvers/zod';
+import {
+  zodResolver,
+} from '@hookform/resolvers/zod';
 
 import LoginInput from '../components/LoginInput';
-import { resetPasswordApi } from '../../../api/authApi';
+
+import {
+  resetPasswordApi,
+} from '../../../api/authApi';
+
 import {
   resetPasswordSchema,
   ResetPasswordSchemaType,
 } from '../validation/resetPasswordSchema';
 
+import AuthKeyboardView from '../components/AuthKeyboardView';
+
+
 export default function ResetPasswordScreen({
   navigation,
   route,
 }: any) {
+
   const email =
     route.params?.email ?? '';
+
   const [loading, setLoading] =
     React.useState(false);
+
 
   const {
     control,
@@ -40,53 +52,73 @@ export default function ResetPasswordScreen({
         ),
     });
 
-const onSubmit = async (
-  data: ResetPasswordSchemaType,
-) => {
-  try {
-    setLoading(true);
 
-    const response =
-      await resetPasswordApi({
-        Username: email,
-        newPassword:
-          data.password,
-        confirmPassword:
-          data.confirmPassword,
-      });
+  const onSubmit = async (
+    data: ResetPasswordSchemaType,
+  ) => {
 
-    console.log(
-      'Reset Password',
-      response.data,
-    );
+    try {
 
-    navigation.popToTop();
-  } catch (error: any) {
-    console.log(
-      'Reset Password Error',
-      error.response?.data ||
-        error.message,
-    );
-  } finally {
-    setLoading(false);
-  }
-};
+      setLoading(true);
+
+      const response =
+        await resetPasswordApi({
+          Username: email,
+          newPassword:
+            data.password,
+          confirmPassword:
+            data.confirmPassword,
+        });
+
+      console.log(
+        'Reset Password',
+        response.data,
+      );
+
+      navigation.popToTop();
+
+    } catch (error: any) {
+
+      console.log(
+        'Reset Password Error',
+        error.response?.data ||
+          error.message,
+      );
+
+    } finally {
+
+      setLoading(false);
+    }
+  };
+
 
   return (
-    <View style={styles.container}>
+    <AuthKeyboardView>
+
+      {/* LOGO */}
+
       <Text style={styles.logo}>
         CampusPilot CRM
       </Text>
 
+
+      {/* TITLE */}
+
       <Text style={styles.title}>
         Create New Password
       </Text>
+
+
+      {/* SUBTITLE */}
 
       <Text style={styles.subtitle}>
         Your new password must be
         different from the previous
         one.
       </Text>
+
+
+      {/* NEW PASSWORD */}
 
       <LoginInput
         control={control}
@@ -95,12 +127,18 @@ const onSubmit = async (
         secureTextEntry
       />
 
+
+      {/* CONFIRM PASSWORD */}
+
       <LoginInput
         control={control}
         name="confirmPassword"
         label="Confirm Password"
         secureTextEntry
       />
+
+
+      {/* RESET PASSWORD BUTTON */}
 
       <TouchableOpacity
         style={styles.button}
@@ -109,6 +147,7 @@ const onSubmit = async (
           onSubmit,
         )}
       >
+
         <Text
           style={styles.buttonText}
         >
@@ -116,38 +155,48 @@ const onSubmit = async (
             ? 'Updating...'
             : 'Reset Password'}
         </Text>
+
       </TouchableOpacity>
+
+
+      {/* BACK */}
 
       <TouchableOpacity
         onPress={() =>
           navigation.goBack()
         }
       >
+
         <Text style={styles.back}>
           Back
         </Text>
+
       </TouchableOpacity>
-    </View>
+
+    </AuthKeyboardView>
   );
 }
 
+
 const styles =
   StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor:
-        '#FFFFFF',
-      padding: 24,
-      justifyContent:
-        'center',
-    },
+
+    /*
+     * LOGO
+     */
 
     logo: {
+      marginTop: 60,
       fontSize: 30,
       fontWeight: '700',
       textAlign: 'center',
       marginBottom: 12,
     },
+
+
+    /*
+     * TITLE
+     */
 
     title: {
       fontSize: 28,
@@ -155,6 +204,11 @@ const styles =
       textAlign: 'center',
       color: '#111827',
     },
+
+
+    /*
+     * SUBTITLE
+     */
 
     subtitle: {
       marginTop: 10,
@@ -164,16 +218,24 @@ const styles =
       lineHeight: 22,
     },
 
+
+    /*
+     * RESET PASSWORD BUTTON
+     */
+
     button: {
       marginTop: 24,
       height: 52,
-      backgroundColor:
-        '#596AF0',
+      backgroundColor: '#596AF0',
       borderRadius: 12,
-      justifyContent:
-        'center',
+      justifyContent: 'center',
       alignItems: 'center',
     },
+
+
+    /*
+     * BUTTON TEXT
+     */
 
     buttonText: {
       color: '#FFFFFF',
@@ -181,10 +243,16 @@ const styles =
       fontWeight: '700',
     },
 
+
+    /*
+     * BACK BUTTON
+     */
+
     back: {
       marginTop: 24,
       textAlign: 'center',
       color: '#596AF0',
       fontWeight: '600',
     },
+
   });

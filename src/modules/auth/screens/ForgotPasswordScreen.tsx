@@ -1,4 +1,5 @@
 import React from 'react';
+
 import {
   View,
   Text,
@@ -7,22 +8,36 @@ import {
 } from 'react-native';
 
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+
+import {
+  zodResolver,
+} from '@hookform/resolvers/zod';
 
 import LoginInput from '../components/LoginInput';
-import { forgotPasswordApi } from '../../../api/authApi';
+
+import AuthKeyboardView from '../components/AuthKeyboardView';
+
+import {
+  forgotPasswordApi,
+} from '../../../api/authApi';
+
 import {
   forgotPasswordSchema,
   ForgotPasswordSchemaType,
 } from '../validation/forgotPasswordSchema';
 
+
 export default function ForgotPasswordScreen({
   navigation,
 }: any) {
+
   const [loading, setLoading] =
     React.useState(false);
-const [apiError, setApiError] =
-  React.useState('');
+
+  const [apiError, setApiError] =
+    React.useState('');
+
+
   const {
     control,
     handleSubmit,
@@ -33,69 +48,98 @@ const [apiError, setApiError] =
       ),
     });
 
+
   const onSubmit = async (
-  data: ForgotPasswordSchemaType,
-) => {
-  try {
-  setLoading(true);
-  setApiError('');
+    data: ForgotPasswordSchemaType,
+  ) => {
 
-    const response =
- await forgotPasswordApi({
-  Username: data.email,
-});
+    try {
 
-    console.log(
-      'Forgot Password',
-      response.data.message,
-    );
+      setLoading(true);
 
-    navigation.navigate(
-      'OtpVerification',
-      {
-        email: data.email,
-      },
-    );
-  } catch (error: any) {
-    const message =
-  error.response?.data?.message ||
-  'Something went wrong';
+      setApiError('');
 
-setApiError(message);
+      const response =
+        await forgotPasswordApi({
+          Username: data.email,
+        });
 
-console.log(
-  'Forgot Password Error',
-  message,
-);
-  } finally {
-    setLoading(false);
-  }
-};
+      console.log(
+        'Forgot Password',
+        response.data.message,
+      );
+
+      navigation.navigate(
+        'OtpVerification',
+        {
+          email: data.email,
+        },
+      );
+
+    } catch (error: any) {
+
+      const message =
+        error.response?.data?.message ||
+        'Something went wrong';
+
+      setApiError(message);
+
+      console.log(
+        'Forgot Password Error',
+        message,
+      );
+
+    } finally {
+
+      setLoading(false);
+    }
+  };
+
 
   return (
-    <View style={styles.container}>
+    <AuthKeyboardView>
+
+      {/* LOGO */}
+
       <Text style={styles.logo}>
         CampusPilot CRM
       </Text>
+
+
+      {/* TITLE */}
 
       <Text style={styles.title}>
         Password Recovery
       </Text>
 
+
+      {/* SUBTITLE */}
+
       <Text style={styles.subtitle}>
         Enter your registered email
       </Text>
+
+
+      {/* EMAIL */}
 
       <LoginInput
         control={control}
         name="email"
         label="Email"
       />
+
+
+      {/* API ERROR */}
+
       {apiError ? (
-  <Text style={styles.apiError}>
-    {apiError}
-  </Text>
-) : null}
+        <Text style={styles.apiError}>
+          {apiError}
+        </Text>
+      ) : null}
+
+
+      {/* SUBMIT */}
+
       <TouchableOpacity
         style={styles.button}
         disabled={loading}
@@ -103,40 +147,45 @@ console.log(
           onSubmit,
         )}
       >
+
         <Text style={styles.buttonText}>
           {loading
             ? 'Submitting...'
             : 'Submit'}
         </Text>
+
       </TouchableOpacity>
+
+
+      {/* BACK TO LOGIN */}
 
       <TouchableOpacity
         onPress={() =>
           navigation.goBack()
         }
       >
+
         <Text style={styles.back}>
           Back to Login
         </Text>
+
       </TouchableOpacity>
-    </View>
+
+    </AuthKeyboardView>
   );
 }
 
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    padding: 24,
-    justifyContent: 'center',
-  },
 
   logo: {
+    marginTop: 60,
     fontSize: 30,
     fontWeight: '700',
     textAlign: 'center',
     marginBottom: 12,
   },
+
 
   title: {
     fontSize: 28,
@@ -145,12 +194,14 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
 
+
   subtitle: {
     textAlign: 'center',
     color: '#6B7280',
     marginTop: 8,
     marginBottom: 40,
   },
+
 
   button: {
     marginTop: 24,
@@ -161,11 +212,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
+
   buttonText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },
+
 
   back: {
     marginTop: 24,
@@ -174,11 +227,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
+
+
   apiError: {
-  color: '#DC2626',
-  fontSize: 14,
-  marginTop: -12,
-  marginBottom: 12,
-  marginLeft: 4,
-},
+    color: '#DC2626',
+    fontSize: 14,
+    marginTop: -12,
+    marginBottom: 12,
+    marginLeft: 4,
+  },
+
 });
