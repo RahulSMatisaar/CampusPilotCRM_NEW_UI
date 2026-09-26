@@ -484,6 +484,7 @@ export default function EditLeadScreen() {
             form={form}
             dropdowns={dropdowns}
             updateDocuments={updateDocuments}
+            updateForm={updateForm}
           />
         )}
       </ScrollView>

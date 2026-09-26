@@ -52,6 +52,7 @@ export const LEAD_DROPDOWN_KEYS = [
   'EscalationCall',
   'DiplomaStream',
   'EntranceExam',
+  'UniqueSource',
   'DocumentSubmitted',
 ];
 

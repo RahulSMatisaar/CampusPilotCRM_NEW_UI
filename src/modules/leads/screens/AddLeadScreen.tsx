@@ -445,6 +445,7 @@ export default function AddLeadScreen() {
               form={form}
               dropdowns={dropdowns}
               updateDocuments={updateDocuments}
+              updateForm={updateForm}
             />
           )}
         </ScrollView>
