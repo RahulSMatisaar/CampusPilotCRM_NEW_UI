@@ -26,6 +26,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <!-- Storage / recordings -->
     <uses-permission
@@ -101,11 +103,24 @@
 
         </service>
 
+        <!-- Phone State Receiver for incoming/outgoing call overlay -->
+        <receiver
+            android:name=".dialer.PhoneStateReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+
         <!-- CampusPilotCRM Display-over-other-apps Overlay -->
         <service
             android:name=".overlay.CampusPilotOverlayService"
             android:exported="false"
-            android:foregroundServiceType="phoneCall"/>
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Call overlay for displaying lead details and quick lead capture over phone dialer" />
+        </service>
 
         <!-- Expo Audio Controls -->
         <service

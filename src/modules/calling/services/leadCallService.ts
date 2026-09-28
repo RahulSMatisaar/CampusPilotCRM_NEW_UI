@@ -62,6 +62,17 @@ const callStartedAt =
 
     try {
       /*
+       * Trigger the floating overlay over the OEM dialer with
+       * the lead's pre-matched details.
+       */
+      void dialerService.showOverlay(
+        lead.studentMobile,
+        'outgoing',
+        lead.studentName,
+        lead.id,
+      );
+
+      /*
        * Open the native Android dialer using
        * DialerModule.ACTION_DIAL.
        *

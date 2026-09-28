@@ -472,3 +472,50 @@ export const updateLeadStatus = (
     payload,
     { headers: getAuthHeaders() },
   );
+
+/* =========================================================
+   QUICK LEAD
+========================================================= */
+
+export interface QuickLeadPayload {
+  studentName: string;
+  studentMobile: string;
+  email: string;
+}
+
+export const quickLeadApi = (payload: QuickLeadPayload) =>
+  axios.post(
+    API_ENDPOINTS.LEADS.QUICK_LEAD,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+
+/* =========================================================
+   SEARCH LEAD BY PHONE
+========================================================= */
+
+export const searchLeadByPhone = async (phoneNumber: string) => {
+  const cleanNumber = phoneNumber.replace(/\D/g, '');
+  if (!cleanNumber) return null;
+
+  try {
+    const response = await getAssignedLeads({
+      search: cleanNumber,
+      pageNumber: 1,
+      pageSize: 5,
+    });
+
+    const leads = response.data?.data?.data ?? response.data?.data ?? [];
+    if (Array.isArray(leads) && leads.length > 0) {
+      const match = leads.find((l: any) => {
+        const leadMobile = (l.studentMobile || '').replace(/\D/g, '');
+        return leadMobile.endsWith(cleanNumber) || cleanNumber.endsWith(leadMobile);
+      });
+      return match || leads[0];
+    }
+    return null;
+  } catch (error) {
+    console.warn('[searchLeadByPhone] error:', error);
+    return null;
+  }
+};

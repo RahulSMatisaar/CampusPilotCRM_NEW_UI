@@ -26,6 +26,7 @@ RESET_PASSWORD:
     UPDATE: `${ENV.LEAD_API_URL}/Leads/UpdateLead`,
     DELETE: `${ENV.LEAD_API_URL}/Leads/DeleteLead`,
     GET_TIMELINE: `${ENV.LEAD_API_URL}/Leads/GetTimeline/GetTimeline`,
+    QUICK_LEAD: `${ENV.LEAD_API_URL}/Leads/QuickLead`,
   },
   CALL_DETAILS: {
   CREATE:
