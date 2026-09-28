@@ -11,6 +11,8 @@ import AddLeadScreen from '../modules/leads/screens/AddLeadScreen';
 import LeadFilterScreen from '../modules/leads/screens/LeadFilterScreen';
 import CalendarScreen from '../modules/calendar/screens/CalendarScreen';
 import WhatsAppSendScreen from '../modules/whatsapp/screens/WhatsAppSendScreen';
+import EmailScreen from '../modules/email/screens/EmailScreen';
+import EmailPreviewScreen from '../modules/email/screens/EmailPreviewScreen';
 
 export type AppStackParamList = {
   Main: undefined;
@@ -24,6 +26,19 @@ export type AppStackParamList = {
 
   WhatsAppSend: {
     leadId: string;
+  };
+
+  Email: {
+    leadId: string;
+    leadEmail?: string;
+    leadName?: string;
+  };
+
+  EmailPreview: {
+    leadId: string;
+    leadEmail?: string;
+    templateId: string;
+    templateName: string;
   };
 };
 
@@ -106,6 +121,16 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="WhatsAppSend"
         component={WhatsAppSendScreen}
+      />
+
+      <Stack.Screen
+        name="Email"
+        component={EmailScreen}
+      />
+
+      <Stack.Screen
+        name="EmailPreview"
+        component={EmailPreviewScreen}
       />
     </Stack.Navigator>
   );
