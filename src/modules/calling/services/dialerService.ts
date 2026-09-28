@@ -382,6 +382,50 @@ class DialerService {
     }
   }
 
+  async getDeviceManufacturer(): Promise<string> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return '';
+    }
+    try {
+      return await DialerModule.getDeviceManufacturer();
+    } catch {
+      return '';
+    }
+  }
+
+  async isIgnoringBatteryOptimizations(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return true;
+    }
+    try {
+      return await DialerModule.isIgnoringBatteryOptimizations();
+    } catch {
+      return false;
+    }
+  }
+
+  async requestIgnoreBatteryOptimizations(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.requestIgnoreBatteryOptimizations();
+    } catch {
+      return false;
+    }
+  }
+
+  async openOemPermissionSettings(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.openOemPermissionSettings();
+    } catch {
+      return false;
+    }
+  }
+
   async showOverlay(
     phone: string,
     callType: string,

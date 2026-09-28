@@ -5,6 +5,7 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
 import android.telecom.TelecomManager
 import android.net.Uri
 import android.database.Cursor
@@ -1168,6 +1169,90 @@ fun getRecentAudioRecordings(
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("OPEN_APP_DETAILS_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun getDeviceManufacturer(promise: Promise) {
+        promise.resolve(Build.MANUFACTURER.lowercase())
+    }
+
+    @ReactMethod
+    fun isIgnoringBatteryOptimizations(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val powerManager = reactContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+                promise.resolve(powerManager.isIgnoringBatteryOptimizations(reactContext.packageName))
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun requestIgnoreBatteryOptimizations(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:${reactContext.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                reactContext.startActivity(intent)
+                promise.resolve(true)
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.reject("IGNORE_BATTERY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun openOemPermissionSettings(promise: Promise) {
+        val manufacturer = Build.MANUFACTURER.lowercase()
+        try {
+            val intent = when {
+                manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || manufacturer.contains("poco") -> {
+                    Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                        setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                        putExtra("extra_pkgname", reactContext.packageName)
+                    }
+                }
+                manufacturer.contains("oppo") || manufacturer.contains("realme") -> {
+                    Intent().apply {
+                        setClassName("com.coloros.safecenter", "com.coloros.safecenter.permission.PermissionManagerActivity")
+                    }
+                }
+                manufacturer.contains("vivo") || manufacturer.contains("iqoo") -> {
+                    Intent().apply {
+                        setClassName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity")
+                        putExtra("packagename", reactContext.packageName)
+                    }
+                }
+                manufacturer.contains("huawei") || manufacturer.contains("honor") -> {
+                    Intent().apply {
+                        setClassName("com.huawei.systemmanager", "com.huawei.permissionmanager.ui.MainActivity")
+                    }
+                }
+                else -> {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${reactContext.packageName}"))
+                }
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            reactContext.startActivity(intent)
+            promise.resolve(true)
+        } catch (_: Exception) {
+            try {
+                val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${reactContext.packageName}")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                reactContext.startActivity(fallbackIntent)
+                promise.resolve(true)
+            } catch (fallbackError: Exception) {
+                promise.reject("OEM_SETTINGS_ERROR", fallbackError.message, fallbackError)
+            }
         }
     }
 
