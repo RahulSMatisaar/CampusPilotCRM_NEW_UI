@@ -46,18 +46,6 @@ export default function LeadListHeader({
           </Text>
         </View>
       </View>
-
-      {/* EXISTING FILTER BUTTON */}
-      <TouchableOpacity
-        style={styles.filterButton}
-        activeOpacity={0.8}
-      >
-        <MaterialIcons
-          name="tune"
-          size={19}
-          color="#596AF0"
-        />
-      </TouchableOpacity>
     </View>
   );
 }
@@ -107,20 +95,5 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     color: '#7B8190',
     marginTop: 2,
-  },
-
-  filterButton: {
-    width: 35,
-    height: 35,
-
-    borderRadius: 10,
-
-    backgroundColor: '#FFFFFF',
-
-    justifyContent: 'center',
-    alignItems: 'center',
-
-    borderWidth: 1,
-    borderColor: '#E6E8EF',
   },
 });

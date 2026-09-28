@@ -11,6 +11,7 @@ import { ENV } from '../../config/env';
 
 const getAuthHeaders = () => {
   const token = store.getState().auth.accessToken;
+
   return {
     Authorization: `Bearer ${token}`,
   };
@@ -32,7 +33,8 @@ export interface DropdownProvider {
   data?: DropdownOption[] | null;
 }
 
-export type DropdownResponse = Record<string, DropdownProvider>;
+export type DropdownResponse =
+  Record<string, DropdownProvider>;
 
 /* =========================================================
    LEAD FORM DROPDOWN KEYS
@@ -54,13 +56,17 @@ export const LEAD_DROPDOWN_KEYS = [
   'EntranceExam',
   'UniqueSource',
   'DocumentSubmitted',
+  'Source',
+  'CommunicationType'
 ];
 
 /* =========================================================
    NORMALIZER
 ========================================================= */
 
-export const normalizeDropdown = (raw: any): DropdownOption[] => {
+export const normalizeDropdown = (
+  raw: any,
+): DropdownOption[] => {
   if (!raw) return [];
 
   let items: any[] = [];
@@ -76,60 +82,114 @@ export const normalizeDropdown = (raw: any): DropdownOption[] => {
   } else if (Array.isArray(raw?.items)) {
     items = raw.items;
   } else if (typeof raw === 'object') {
-    items = Object.entries(raw).map(([k, v]) => ({
-      id: k,
-      name: String(v),
-    }));
+    items = Object.entries(raw).map(
+      ([k, v]) => ({
+        id: k,
+        name: String(v),
+      }),
+    );
   }
 
   return items
     .filter(Boolean)
-    .map((item, idx): DropdownOption => {
-      if (typeof item === 'string' || typeof item === 'number') {
-        return { id: String(item), name: String(item) };
-      }
+    .map(
+      (item, idx): DropdownOption => {
+        if (
+          typeof item === 'string' ||
+          typeof item === 'number'
+        ) {
+          return {
+            id: String(item),
+            name: String(item),
+          };
+        }
 
-      const id =
-        item?.id ??
-        item?.subStatusId ??
-        item?.statusId ??
-        item?.leadStatusMasterId ??
-        item?.courseId ??
-        item?.programId ??
-        item?.districtId ??
-        item?.talukaId ??
-        item?.cityId ??
-        item?.stateId ??
-        item?.casteId ??
-        item?.shiftId ??
-        item?.channelId ??
-        item?.sourceId ??
-        item?.value ??
-        item?.key ??
-        idx + 1;
+        const id =
+          item?.id ??
+          item?.Id ??
+          item?.subStatusId ??
+          item?.SubStatusId ??
+          item?.statusId ??
+          item?.StatusId ??
+          item?.leadStatusMasterId ??
+          item?.LeadStatusMasterId ??
+          item?.courseId ??
+          item?.CourseId ??
+          item?.programId ??
+          item?.ProgramId ??
+          item?.districtId ??
+          item?.DistrictId ??
+          item?.talukaId ??
+          item?.TalukaId ??
+          item?.cityId ??
+          item?.CityId ??
+          item?.stateId ??
+          item?.StateId ??
+          item?.casteId ??
+          item?.CasteId ??
+          item?.shiftId ??
+          item?.ShiftId ??
+          item?.channelId ??
+          item?.ChannelId ??
+          item?.sourceId ??
+          item?.SourceId ??
+          item?.uniqueSourceId ??
+          item?.UniqueSourceId ??
+          item?.communicationTypeId ??
+          item?.CommunicationTypeId ??
+          item?.value ??
+          item?.Value ??
+          item?.key ??
+          item?.Key ??
+          idx + 1;
 
-      const name =
-        item?.name ||
-        item?.subStatusName ||
-        item?.statusName ||
-        item?.leadStatusName ||
-        item?.courseName ||
-        item?.programName ||
-        item?.districtName ||
-        item?.talukaName ||
-        item?.cityName ||
-        item?.stateName ||
-        item?.casteName ||
-        item?.shiftName ||
-        item?.channelName ||
-        item?.sourceName ||
-        item?.label ||
-        item?.text ||
-        item?.title ||
-        String(id);
+        const name =
+          item?.name ??
+          item?.Name ??
+          item?.subStatusName ??
+          item?.SubStatusName ??
+          item?.statusName ??
+          item?.StatusName ??
+          item?.leadStatusName ??
+          item?.LeadStatusName ??
+          item?.courseName ??
+          item?.CourseName ??
+          item?.programName ??
+          item?.ProgramName ??
+          item?.districtName ??
+          item?.DistrictName ??
+          item?.talukaName ??
+          item?.TalukaName ??
+          item?.cityName ??
+          item?.CityName ??
+          item?.stateName ??
+          item?.StateName ??
+          item?.casteName ??
+          item?.CasteName ??
+          item?.shiftName ??
+          item?.ShiftName ??
+          item?.channelName ??
+          item?.ChannelName ??
+          item?.sourceName ??
+          item?.SourceName ??
+          item?.uniqueSourceName ??
+          item?.UniqueSourceName ??
+          item?.communicationTypeName ??
+          item?.CommunicationTypeName ??
+          item?.label ??
+          item?.Label ??
+          item?.text ??
+          item?.Text ??
+          item?.title ??
+          item?.Title ??
+          String(id);
 
-      return { id, name: String(name) };
-    });
+        return {
+          id,
+          name: String(name),
+        };
+      },
+    );
 };
 
 /* =========================================================
@@ -148,16 +208,23 @@ export const getLeadDropdowns =
       },
     );
 
-    const raw = response.data?.data ?? response.data ?? {};
+    const raw =
+      response.data?.data ??
+      response.data ??
+      {};
 
     const normalized: DropdownResponse = {};
 
     Object.keys(raw).forEach((key) => {
       const provider = raw[key];
+
       normalized[key] = {
-        success: provider?.success ?? true,
-        error: provider?.error ?? null,
-        data: normalizeDropdown(provider),
+        success:
+          provider?.success ?? true,
+        error:
+          provider?.error ?? null,
+        data:
+          normalizeDropdown(provider),
       };
     });
 
@@ -168,63 +235,90 @@ export const getLeadDropdowns =
    CASCADING LOOKUP
 ========================================================= */
 
-export const getLookupDropdown = async (
-  type: string,
-  parentId: number | string,
-): Promise<DropdownOption[]> => {
-  if (
-    parentId === null ||
-    parentId === undefined ||
-    parentId === 0 ||
-    parentId === '0' ||
-    parentId === ''
-  ) {
-    return [];
-  }
+export const getLookupDropdown =
+  async (
+    type: string,
+    parentId: number | string,
+  ): Promise<DropdownOption[]> => {
+    if (
+      parentId === null ||
+      parentId === undefined ||
+      parentId === 0 ||
+      parentId === '0' ||
+      parentId === ''
+    ) {
+      return [];
+    }
 
-  try {
-    const response = await axios.get<any>(
-      `${ENV.LEAD_API_URL}/Dropdown/lookup/${type}`,
-      {
-        params: { parentId },
-        headers: getAuthHeaders(),
-      },
-    );
+    try {
+      const response =
+        await axios.get<any>(
+          `${ENV.LEAD_API_URL}/Dropdown/lookup/${type}`,
+          {
+            params: {
+              parentId,
+            },
+            headers: getAuthHeaders(),
+          },
+        );
 
-    const raw = response.data?.data ?? response.data ?? [];
-    return normalizeDropdown(raw);
-  } catch (err) {
-    console.error(`[getLookupDropdown] ${type} failed`, err);
-    return [];
-  }
-};
+      const raw =
+        response.data?.data ??
+        response.data ??
+        [];
+
+      return normalizeDropdown(raw);
+    } catch (err) {
+      console.error(
+        `[getLookupDropdown] ${type} failed`,
+        err,
+      );
+
+      return [];
+    }
+  };
 
 /* =========================================================
    SUBSTATUS
 ========================================================= */
 
-export const getSubStatusesForStatus = async (
-  statusId: number | string,
-): Promise<DropdownOption[]> => {
-  if (!statusId || statusId === 0 || statusId === '0') {
-    return [];
-  }
+export const getSubStatusesForStatus =
+  async (
+    statusId: number | string,
+  ): Promise<DropdownOption[]> => {
+    if (
+      !statusId ||
+      statusId === 0 ||
+      statusId === '0'
+    ) {
+      return [];
+    }
 
-  try {
-    const response = await axios.get<any>(
-      `${ENV.LEAD_API_URL}/Dropdown/lookup/SubStatus`,
-      {
-        params: { parentId: statusId },
-        headers: getAuthHeaders(),
-      },
-    );
+    try {
+      const response =
+        await axios.get<any>(
+          `${ENV.LEAD_API_URL}/Dropdown/lookup/SubStatus`,
+          {
+            params: {
+              parentId: statusId,
+            },
+            headers: getAuthHeaders(),
+          },
+        );
 
-    return normalizeDropdown(response.data?.data ?? response.data);
-  } catch (err) {
-    console.error('[getSubStatusesForStatus] failed', err);
-    return [];
-  }
-};
+      return normalizeDropdown(
+        response.data?.data ??
+          response.data,
+      );
+    } catch (err) {
+      console.error(
+        '[getSubStatusesForStatus] failed',
+        err,
+      );
+
+      return [];
+    }
+  };
 
 /* =========================================================
    FORM PAYLOAD TYPES
@@ -296,7 +390,7 @@ export interface LeadBasicPayload {
 }
 
 /* =========================================================
-   CREATE PAYLOAD — FLAT (matches backend CreateLeadRequest)
+   CREATE PAYLOAD
 ========================================================= */
 
 export interface CreateLeadPayload {
@@ -319,7 +413,7 @@ export interface CreateLeadPayload {
 }
 
 /* =========================================================
-   UPDATE PAYLOAD — WRAPPED IN leadBasic
+   UPDATE PAYLOAD
 ========================================================= */
 
 export interface UpdateLeadPayload {
@@ -332,49 +426,78 @@ export interface UpdateLeadPayload {
 }
 
 /* =========================================================
-   CREATE LEAD — FLAT body, no dto, preferenceId null
+   CREATE LEAD
 ========================================================= */
 
-export const createLead = (payload: CreateLeadPayload) => {
-  const cleanedPreferences = Array.isArray(payload.preferences)
-    ? payload.preferences.map((p) => ({
-        preferenceId: null,
-        courseId: p.courseId,
-        programIds: p.programIds ?? [],
-        shiftId: p.shiftId || null,
-        admissionTypeId: p.admissionTypeId || null,
-        admissionCategoryId: p.admissionCategoryId || null,
-        escalationCallId: p.escalationCallId || null,
-      }))
-    : [];
+export const createLead = (
+  payload: CreateLeadPayload,
+) => {
+  const cleanedPreferences =
+    Array.isArray(payload.preferences)
+      ? payload.preferences.map((p) => ({
+          preferenceId: null,
+          courseId: p.courseId,
+          programIds:
+            p.programIds ?? [],
+          shiftId:
+            p.shiftId || null,
+          admissionTypeId:
+            p.admissionTypeId || null,
+          admissionCategoryId:
+            p.admissionCategoryId || null,
+          escalationCallId:
+            p.escalationCallId || null,
+        }))
+      : [];
 
   const body = {
-    studentName: payload.studentName,
-    studentMobile: payload.studentMobile,
-    parentMobile: payload.parentMobile,
+    studentName:
+      payload.studentName,
+    studentMobile:
+      payload.studentMobile,
+    parentMobile:
+      payload.parentMobile,
     email: payload.email,
     stateId: payload.stateId,
     cityId: payload.cityId,
-    districtId: payload.districtId,
-    talukaId: payload.talukaId,
+    districtId:
+      payload.districtId,
+    talukaId:
+      payload.talukaId,
     casteId: payload.casteId,
     gender: payload.gender,
     remarks: payload.remarks,
+
     academic: {
       ...payload.academic,
-      diplomaStreamId: payload.academic.diplomaStreamId || null,
-      entranceExamId: payload.academic.entranceExamId || null,
+      diplomaStreamId:
+        payload.academic
+          .diplomaStreamId || null,
+      entranceExamId:
+        payload.academic
+          .entranceExamId || null,
     },
-    preferences: cleanedPreferences,
-    leadJourney: payload.leadJourney,
-    leadDocuments: payload.leadDocuments,
-    submittedDocumentTypeIds: payload.submittedDocumentTypeIds,
+
+    preferences:
+      cleanedPreferences,
+
+    leadJourney:
+      payload.leadJourney,
+
+    leadDocuments:
+      payload.leadDocuments,
+
+    submittedDocumentTypeIds:
+      payload.submittedDocumentTypeIds,
   };
 
   return axios.post(
     `${ENV.LEAD_API_URL}/Leads/Create`,
     body,
-    { headers: getAuthHeaders() },
+    {
+      headers:
+        getAuthHeaders(),
+    },
   );
 };
 
@@ -389,7 +512,10 @@ export const updateLead = (
   return axios.put(
     `${ENV.LEAD_API_URL}/Leads/UpdateLead/${leadId}`,
     payload,
-    { headers: getAuthHeaders() },
+    {
+      headers:
+        getAuthHeaders(),
+    },
   );
 };
 
@@ -404,18 +530,28 @@ export interface GetLeadsParams {
   status?: string;
 }
 
-export const getAssignedLeads = (params: GetLeadsParams) =>
-  axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, {
-    params,
-    headers: getAuthHeaders(),
-  });
+export const getAssignedLeads = (
+  params: GetLeadsParams,
+) =>
+  axios.get(
+    API_ENDPOINTS.LEADS.GET_ASSIGNED,
+    {
+      params,
+      headers:
+        getAuthHeaders(),
+    },
+  );
 
 export const getAssignedLeadsCount = (
   params: GetLeadsParams = {},
 ) =>
   axios.get(
     `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`,
-    { params, headers: getAuthHeaders() },
+    {
+      params,
+      headers:
+        getAuthHeaders(),
+    },
   );
 
 export const getLeadStatusCounts = (
@@ -423,13 +559,23 @@ export const getLeadStatusCounts = (
 ) =>
   axios.get(
     `${ENV.LEAD_API_URL}/Leads/GetLeadStatusCounts/status-counts`,
-    { params, headers: getAuthHeaders() },
+    {
+      params,
+      headers:
+        getAuthHeaders(),
+    },
   );
 
-export const getLeadById = (leadId: string) =>
-  axios.get(`${API_ENDPOINTS.LEADS.GET_BY_ID}/${leadId}`, {
-    headers: getAuthHeaders(),
-  });
+export const getLeadById = (
+  leadId: string,
+) =>
+  axios.get(
+    `${API_ENDPOINTS.LEADS.GET_BY_ID}/${leadId}`,
+    {
+      headers:
+        getAuthHeaders(),
+    },
+  );
 
 export interface GetTimelineParams {
   leadId: string;
@@ -447,12 +593,17 @@ export const getLeadTimeline = ({
   axios.get(
     `${API_ENDPOINTS.LEADS.GET_TIMELINE}/${leadId}`,
     {
-      params: { startDate, endDate, activityTypes },
-      headers: getAuthHeaders(),
+      params: {
+        startDate,
+        endDate,
+        activityTypes,
+      },
+      headers:
+        getAuthHeaders(),
     },
   );
 
-  /* =========================================================
+/* =========================================================
    CHANGE LEAD STATUS
 ========================================================= */
 
@@ -461,7 +612,7 @@ export interface UpdateLeadStatusRequest {
   leadStatusId: number;
   subStatusId: number;
   changedBy: number;
-  nextActionAt: string; // ISO
+  nextActionAt: string;
   remarks: string;
 }
 
@@ -471,5 +622,317 @@ export const updateLeadStatus = (
   axios.put(
     `${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`,
     payload,
-    { headers: getAuthHeaders() },
+    {
+      headers:
+        getAuthHeaders(),
+    },
+  );
+
+/* =========================================================
+   LEAD FILTER
+========================================================= */
+
+export interface LeadFilterParams {
+  Search?: string;
+
+  IsPrimaryEmailPresent?: boolean;
+  IsPrimaryMobilePresent?: boolean;
+  IsAlternateEmailPresent?: boolean;
+  IsAlternateMobilePresent?: boolean;
+  IsFatherEmailPresent?: boolean;
+  IsMotherEmailPresent?: boolean;
+  IsMotherMobilePresent?: boolean;
+
+  CommunicationTypeId?: number;
+  ChannelId?: number;
+  SourceId?: number;
+  UniqueSourceId?: number;
+
+  CampaignName?: string;
+
+  StatusId?: number;
+  SubStatusId?: number;
+  LeadOwnerId?: number;
+
+  IsTouched?: boolean;
+  IsUntouched?: boolean;
+
+  IsVerified?: boolean;
+  VerificationDoneViaId?: number;
+
+  FromCreationDate?: string;
+  ToCreationDate?: string;
+
+  FromModificationDate?: string;
+  ToModificationDate?: string;
+
+  FromNextActionDate?: string;
+  ToNextActionDate?: string;
+
+  FromReferredUpdateDate?: string;
+  ToReferredUpdateDate?: string;
+
+  FromAutomatedUpdateDate?: string;
+  ToAutomatedUpdateDate?: string;
+
+  LeadAgeFrom?: number;
+  LeadAgeTo?: number;
+
+  LeadScoreFrom?: number;
+  LeadScoreTo?: number;
+
+  FromNumber?: number;
+  ToNumber?: number;
+
+  PreferredCourseId?: number;
+  ProgramId?: number;
+  ShiftId?: number;
+
+  PageNumber?: number;
+  PageSize?: number;
+}
+
+/* =========================================================
+   GET FILTERED LEADS
+========================================================= */
+
+export const getFilteredLeads = (
+  params: LeadFilterParams,
+) =>
+  axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetLeads/filter`,
+    {
+      params,
+      headers:
+        getAuthHeaders(),
+    },
+  );
+
+/* =========================================================
+   SAVED FILTER TYPES
+========================================================= */
+
+export interface SavedLeadFilter {
+  pageNumber?: number;
+  pageSize?: number;
+
+  status?: string;
+  search?: string;
+
+  sortBy?: string;
+  sortOrder?: string;
+
+  date?: string | null;
+
+  statusId?: number | null;
+  statusIds?: number[];
+
+  isTouched?: boolean | null;
+  untouchFilterId?: number | null;
+
+  counselorIds?: number[];
+  assignedTo?: number | null;
+
+  subStatusId?: number | null;
+  subStatusIds?: number[];
+
+  channelId?: number | null;
+  channelIds?: number[];
+
+  preferredCourseId?: number | null;
+  preferredCourseIds?: number[];
+
+  preferredCourseOperator?: string;
+
+  programId?: number | null;
+  programIds?: number[];
+
+  programOperator?: string;
+
+  escalationCallId?: number | null;
+  escalationCallIds?: number[] | null;
+
+  uniqueSourceId?: number | null;
+  uniqueSourceIds?: number[];
+
+  sourceIds?: number[];
+
+  selectIds?: number[] | null;
+
+  campaignName?: string;
+  campaignNameOperator?: string;
+
+  isPrimaryEmailPresent?: boolean | null;
+  isPrimaryMobilePresent?: boolean | null;
+  isParentMobilePresent?: boolean | null;
+  isAlternateEmailPresent?: boolean | null;
+  isAlternateMobilePresent?: boolean | null;
+  isFatherEmailPresent?: boolean | null;
+  isMotherEmailPresent?: boolean | null;
+  isMotherMobilePresent?: boolean | null;
+
+  selectResponses?: number[] | null;
+
+  communicationTypes?: number[];
+
+  verificationStatus?: number | null;
+  verificationDoneVia?: number | null;
+
+  fromNumber?: number | null;
+  toNumber?: number | null;
+
+  reEnquiredFrom?: number | null;
+  reEnquiredTo?: number | null;
+
+  leadAgeFrom?: number | null;
+  leadAgeTo?: number | null;
+
+  leadScoreFrom?: number | null;
+  leadScoreTo?: number | null;
+
+  selectedDateFilter?: string | null;
+
+  startDate?: string | null;
+  endDate?: string | null;
+
+  fromCreationDate?: string | null;
+  toCreationDate?: string | null;
+
+  fromModificationDate?: string | null;
+  toModificationDate?: string | null;
+
+  fromReferredToUpdateDate?: string | null;
+  toReferredToUpdateDate?: string | null;
+
+  fromAutomatedUpdateDate?: string | null;
+  toAutomatedUpdateDate?: string | null;
+
+  fromNextActionDate?: string | null;
+  toNextActionDate?: string | null;
+
+  reEnquiredFromDate?: string | null;
+  reEnquiredToDate?: string | null;
+
+  isDashboard?: boolean;
+
+  assignmentStatus?: string | null;
+}
+
+export interface CreateSavedFilterRequest {
+  filterName: string;
+  visibleUserIds: number[];
+  filter: SavedLeadFilter;
+}
+
+export interface SavedFilterListItem {
+  id: string;
+  filterName: string;
+  visibleUsers: string[];
+  createdBy: string;
+  createdById: string;
+  createdAt: string;
+}
+
+export interface SavedFilterDetails {
+  id: string;
+  filterName: string;
+  visibleUserIds: number[];
+  filter: SavedLeadFilter;
+}
+
+export interface SavedFilterResponse<T> {
+  success: boolean;
+  message?: string;
+  data: T;
+  errors?: string[] | null;
+}
+
+/* =========================================================
+   CREATE SAVED FILTER
+========================================================= */
+
+export const createSavedFilter = (
+  payload: CreateSavedFilterRequest,
+) =>
+  axios.post<
+    SavedFilterResponse<{
+      id: string;
+    }>
+  >(
+    `${ENV.LEAD_API_URL}/Leads/CreateSavedFilter/saved-filters`,
+    payload,
+    {
+      headers:
+        getAuthHeaders(),
+    },
+  );
+
+/* =========================================================
+   GET SAVED FILTERS
+========================================================= */
+
+export const getSavedFilters = () =>
+  axios.get<
+    SavedFilterResponse<
+      SavedFilterListItem[]
+    >
+  >(
+    `${ENV.LEAD_API_URL}/Leads/GetSavedFilters/saved-filters`,
+    {
+      headers:
+        getAuthHeaders(),
+    },
+  );
+
+/* =========================================================
+   GET SAVED FILTER BY ID
+========================================================= */
+
+export const getSavedFilterById = (
+  id: string,
+) =>
+  axios.get<
+    SavedFilterResponse<SavedFilterDetails>
+  >(
+    `${ENV.LEAD_API_URL}/Leads/GetSavedFilterById/saved-filters/${id}`,
+    {
+      headers:
+        getAuthHeaders(),
+    },
+  );
+
+/* =========================================================
+   UPDATE SAVED FILTER
+========================================================= */
+
+export const updateSavedFilter = (
+  id: string,
+  payload: CreateSavedFilterRequest,
+) =>
+  axios.put<
+    SavedFilterResponse<any>
+  >(
+    `${ENV.LEAD_API_URL}/Leads/UpdateSavedFilter/saved-filters/${id}`,
+    payload,
+    {
+      headers:
+        getAuthHeaders(),
+    },
+  );
+
+/* =========================================================
+   DELETE SAVED FILTER
+========================================================= */
+
+export const deleteSavedFilter = (
+  id: string,
+) =>
+  axios.delete<
+    SavedFilterResponse<any>
+  >(
+    `${ENV.LEAD_API_URL}/Leads/DeleteSavedFilter/saved-filters/${id}`,
+    {
+      headers:
+        getAuthHeaders(),
+    },
   );
