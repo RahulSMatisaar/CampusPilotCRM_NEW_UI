@@ -59,10 +59,10 @@ export default function DialerGateScreen() {
     'checking',
   );
 
-  const [
-    currentDialerName,
-    setCurrentDialerName,
-  ] = useState<string>('');
+const [
+  isGoogleDialer,
+  setIsGoogleDialer,
+] = useState<boolean>(false);
 
   const [
     errorMessage,
@@ -134,74 +134,52 @@ export default function DialerGateScreen() {
    */
 
   const runCheck =
-    useCallback(
-      async () => {
-        setStep(
-          'checking',
+  useCallback(
+    async () => {
+      setStep('checking');
+      setErrorMessage(null);
+
+      try {
+        const defaultPackage =
+          await dialerService.getDefaultDialerPackage();
+
+        const isGoogleDefault =
+          defaultPackage != null &&
+          GOOGLE_DIALER_PACKAGES.includes(
+            defaultPackage,
+          );
+
+        console.log(
+          isGoogleDefault
+            ? '[DialerGate] Google Phone detected.'
+            : '[DialerGate] OEM/non-Google phone app detected.',
         );
+
+        setIsGoogleDialer(
+          isGoogleDefault,
+        );
+
+        // Both Google Phone and OEM dialers are allowed.
+        // Do not automatically switch or block the user.
+        setStep('needsSwitch');
+
+      } catch (error) {
+        console.warn(
+          '[DialerGate] Failed to detect phone app:',
+          error,
+        );
+
+        setIsGoogleDialer(false);
 
         setErrorMessage(
-          null,
+          'Unable to detect the current phone app. You can still continue.',
         );
 
-        try {
-          const defaultPackage =
-            await dialerService
-              .getDefaultDialerPackage();
-
-          const isGoogleDefault =
-            defaultPackage != null &&
-            GOOGLE_DIALER_PACKAGES.includes(
-              defaultPackage,
-            );
-
-          /*
-           * If a non-Google dialer is already the default,
-           * continue directly as before.
-           */
-          if (
-            !isGoogleDefault &&
-            defaultPackage
-          ) {
-            await proceedToApp();
-            return;
-          }
-
-          const name =
-            await dialerService
-              .getDefaultDialerName();
-
-          setCurrentDialerName(
-            name,
-          );
-
-          const hasAlternative =
-            await dialerService
-              .hasNonGoogleDialer();
-
-          setStep(
-            hasAlternative
-              ? 'needsSwitch'
-              : 'needsInstall',
-          );
-
-        } catch (error) {
-          console.warn(
-            '[DialerGate] Dialer check failed:',
-            error,
-          );
-
-          setErrorMessage(
-            'Something went wrong while checking your phone app.',
-          );
-
-          setStep(
-            'needsInstall',
-          );
-        }
-      },
-      [proceedToApp],
-    );
+        setStep('needsSwitch');
+      }
+    },
+    [],
+  );
 
   /*
    * ============================================================
@@ -483,15 +461,15 @@ export default function DialerGateScreen() {
           with your current dialer.
         </Text>
 
-        <Text
-          style={
-            styles.recommendation
-          }
-        >
-          For call recording and the complete
-          calling experience, we recommend
-          changing your default phone app.
-        </Text>
+     <Text
+  style={
+    styles.recommendation
+  }
+>
+  {isGoogleDialer
+    ? 'Google Phone may not provide call recordings. CampusPilotCRM will still monitor calls and sync call logs.'
+    : 'CampusPilotCRM will check your current phone app for an available call recording after each call.'}
+</Text>
 
         {/* =====================================================
             ERROR

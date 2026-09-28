@@ -1,7 +1,8 @@
+
 import React from 'react';
 import {
   View,
- StyleSheet,
+  StyleSheet,
 } from 'react-native';
 
 import CallHeader from './CallHeader';
@@ -66,21 +67,10 @@ export default function CallDialog({
 
 const styles = StyleSheet.create({
   container: {
-    width: '80%',
-  maxWidth: 420,
-  maxHeight: '70%',
+    width: '100%',
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     overflow: 'hidden',
-
-    elevation: 8,
-
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
   },
 });
+
