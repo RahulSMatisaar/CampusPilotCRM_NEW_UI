@@ -1,5 +1,6 @@
 import React, {
   useEffect,
+  useMemo,
   useState,
 } from 'react';
 
@@ -25,11 +26,9 @@ import TimelineActivitySelector
 import TimelineDateRange
   from './ActivityTimeline/TimelineDateRange';
 
-import TimelineFilter
-  from './ActivityTimeline/TimelineFilter';
-
-import TimelineSort
-  from './ActivityTimeline/TimelineSort';
+import TimelineFilter, {
+  TimelineFilterValue,
+} from './ActivityTimeline/TimelineFilter';
 
 import TimelineList
   from './ActivityTimeline/TimelineList';
@@ -58,10 +57,13 @@ export default function ActivityTimeline({
     setSelectedDateRange,
   ] = useState<DateRange>({});
 
-  const [sortOrder, setSortOrder] =
-    useState<'Newest' | 'Oldest'>(
-      'Newest',
-    );
+  const [
+    filterValue,
+    setFilterValue,
+  ] = useState<TimelineFilterValue>({
+    category: 'All',
+    sort: 'Newest',
+  });
 
   const [timeline, setTimeline] =
     useState<TimelineItem[]>([]);
@@ -82,22 +84,70 @@ export default function ActivityTimeline({
           leadId,
         });
 
-      console.log(
-        'TIMELINE',
-        JSON.stringify(
-          response.data,
-          null,
-          2,
-        ),
-      );
-
       setTimeline(
-        response.data,
+        response.data ?? [],
       );
     } catch (error) {
       console.log(error);
     }
   };
+
+  /*
+   * Apply category filter + sort
+   * entirely on the client.
+   */
+  const visibleTimeline =
+    useMemo(() => {
+      let list = [...timeline];
+
+      // CATEGORY FILTER
+      if (
+        filterValue.category ===
+        'Communication'
+      ) {
+        list = list.filter(
+          item =>
+            item.activityType ===
+            'Communication',
+        );
+      } else if (
+        filterValue.category ===
+        'Status'
+      ) {
+        list = list.filter(
+          item =>
+            item.activityType ===
+            'Status',
+        );
+      } else if (
+        filterValue.category ===
+        'System'
+      ) {
+        list = list.filter(
+          item =>
+            item.activityType ===
+            'System',
+        );
+      }
+
+      // SORT
+      list.sort((a, b) => {
+        const aTime = new Date(
+          a.activityDate,
+        ).getTime();
+
+        const bTime = new Date(
+          b.activityDate,
+        ).getTime();
+
+        return filterValue.sort ===
+          'Newest'
+          ? bTime - aTime
+          : aTime - bTime;
+      });
+
+      return list;
+    }, [timeline, filterValue]);
 
   return (
     <View style={styles.container}>
@@ -123,9 +173,9 @@ export default function ActivityTimeline({
         </View>
       </View>
 
-      {/* ACTIVITY SELECTOR */}
+            {/* ACTIVITY SELECTOR + DATE RANGE — temporarily hidden */}
+      {/*
       <View style={styles.filterCard}>
-
         <TimelineActivitySelector
           value={selectedActivities}
           onChange={setSelectedActivities}
@@ -137,39 +187,19 @@ export default function ActivityTimeline({
           value={selectedDateRange}
           onChange={setSelectedDateRange}
         />
-
-        <View style={styles.filterRow}>
-
-          {/* EQUAL WIDTH WRAPPER */}
-          <View
-            style={
-              styles.filterButtonWrapper
-            }
-          >
-            <TimelineFilter />
-          </View>
-
-          {/* EQUAL WIDTH WRAPPER */}
-          <View
-            style={
-              styles.filterButtonWrapper
-            }
-          >
-            <TimelineSort
-              value={sortOrder}
-              onChange={setSortOrder}
-            />
-          </View>
-
-        </View>
+      </View>
+      {/* FILTER + SORT DROPDOWN */}
+      <View style={styles.filterDropdown}>
+        <TimelineFilter
+          value={filterValue}
+          onChange={setFilterValue}
+        />
       </View>
 
-      {/* TIMELINE */}
+      {/* TIMELINE LIST */}
       <View style={styles.timelineArea}>
-
-        {timeline.length === 0 ? (
+        {visibleTimeline.length === 0 ? (
           <View style={styles.emptyState}>
-
             <View style={styles.emptyIcon}>
               <MaterialIcons
                 name="timeline"
@@ -182,18 +212,21 @@ export default function ActivityTimeline({
               No activities found
             </Text>
 
-            <Text style={styles.emptyDescription}>
-              There are no activities available
-              for this lead yet.
+            <Text
+              style={
+                styles.emptyDescription
+              }
+            >
+              There are no activities
+              matching this filter for this
+              lead yet.
             </Text>
-
           </View>
         ) : (
           <TimelineList
-            data={timeline}
+            data={visibleTimeline}
           />
         )}
-
       </View>
 
     </View>
@@ -279,19 +312,8 @@ const styles = StyleSheet.create({
     marginVertical: 9,
   },
 
-  /*
-   * Both buttons now receive
-   * exactly the same amount of space.
-   */
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  filterDropdown: {
     marginTop: 10,
-  },
-
-  filterButtonWrapper: {
-    flex: 1,
-    minWidth: 0,
   },
 
   timelineArea: {

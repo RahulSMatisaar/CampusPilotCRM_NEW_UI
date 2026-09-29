@@ -1,9 +1,10 @@
 import React, {
+  useEffect,
+  useRef,
   useState,
 } from 'react';
 
 import {
-  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -12,370 +13,321 @@ import {
 
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
-type FilterType =
-  | 'email'
-  | 'lead';
+export type TimelineCategory =
+  | 'All'
+  | 'Communication'
+  | 'Status'
+  | 'System';
 
-const ALL_FILTERS: FilterType[] = [
-  'email',
-  'lead',
+export type TimelineSortOrder =
+  | 'Newest'
+  | 'Oldest';
+
+export interface TimelineFilterValue {
+  category: TimelineCategory;
+  sort: TimelineSortOrder;
+}
+
+interface TimelineFilterProps {
+  value: TimelineFilterValue;
+  onChange: (value: TimelineFilterValue) => void;
+}
+
+const CATEGORY_OPTIONS: TimelineCategory[] = [
+  'All',
+  'Communication',
+  'Status',
+  'System',
 ];
 
-const TimelineFilter = () => {
-  const [visible, setVisible] =
-    useState(false);
+const SORT_OPTIONS: TimelineSortOrder[] = [
+  'Newest',
+  'Oldest',
+];
 
-  const [
-    selectedFilters,
-    setSelectedFilters,
-  ] =
-    useState<FilterType[]>(
-      ALL_FILTERS,
-    );
+const TimelineFilter = ({
+  value,
+  onChange,
+}: TimelineFilterProps) => {
+  const [open, setOpen] = useState(false);
 
-  const isAllSelected =
-    selectedFilters.length ===
-    ALL_FILTERS.length;
+  const wrapperRef =
+    useRef<View | null>(null);
 
-  const toggleAll = () => {
-    setSelectedFilters(
-      ALL_FILTERS,
-    );
-  };
+  /*
+   * Close the panel on unmount / value swap
+   */
+  useEffect(() => {
+    setOpen(false);
+  }, []);
 
-  const toggleFilter = (
-    filter: FilterType,
+  const sortLabel =
+    value.sort === 'Newest'
+      ? 'Newest First'
+      : 'Oldest First';
+
+  const categoryLabel =
+    value.category === 'All'
+      ? 'All'
+      : value.category;
+
+  const handleCategory = (
+    category: TimelineCategory,
   ) => {
-    let updated: FilterType[];
-
-    if (
-      selectedFilters.includes(
-        filter,
-      )
-    ) {
-      updated =
-        selectedFilters.filter(
-          item =>
-            item !== filter,
-        );
-    } else {
-      updated = [
-        ...selectedFilters,
-        filter,
-      ];
-    }
-
-    if (
-      updated.length === 0
-    ) {
-      setSelectedFilters(
-        ALL_FILTERS,
-      );
-      return;
-    }
-
-    setSelectedFilters(
-      updated,
-    );
+    onChange({ ...value, category });
   };
 
-  const CheckRow = ({
-    title,
-    checked,
-    onPress,
-  }: {
-    title: string;
-    checked: boolean;
-    onPress: () => void;
-  }) => (
-    <TouchableOpacity
-      style={styles.row}
-      onPress={onPress}
-      activeOpacity={0.8}
-    >
-      <MaterialCommunityIcons
-        name={
-          checked
-            ? 'checkbox-marked'
-            : 'checkbox-blank-outline'
-        }
-        size={22}
-        color="#596AF0"
-      />
-
-      <Text
-        style={styles.rowText}
-      >
-        {title}
-      </Text>
-    </TouchableOpacity>
-  );
+  const handleSort = (
+    sort: TimelineSortOrder,
+  ) => {
+    onChange({ ...value, sort });
+  };
 
   return (
-    <>
+    <View
+      ref={wrapperRef}
+      style={styles.wrapper}
+    >
+      {/* BUTTON */}
       <TouchableOpacity
-        style={styles.container}
+        style={styles.button}
         onPress={() =>
-          setVisible(true)
+          setOpen(prev => !prev)
         }
-        activeOpacity={0.8}
+        activeOpacity={0.85}
       >
+        <MaterialCommunityIcons
+          name="filter-variant"
+          size={15}
+          color="#596AF0"
+        />
+
         <Text
+          style={styles.buttonText}
           numberOfLines={1}
-          style={styles.label}
         >
-          Activity Filter
+          {`Filter: ${categoryLabel}  ·  ${sortLabel}`}
         </Text>
 
         <MaterialCommunityIcons
-          name="chevron-down"
+          name={
+            open
+              ? 'chevron-up'
+              : 'chevron-down'
+          }
           size={17}
           color="#4B5563"
         />
       </TouchableOpacity>
 
-      <Modal
-        visible={visible}
-        animationType="slide"
-        transparent
-      >
-        <View
-          style={styles.overlay}
-        >
-          <View
-            style={styles.sheet}
-          >
+      {/* DROPDOWN PANEL */}
+      {open && (
+        <View style={styles.panel}>
+          {/* CATEGORY */}
+          <Text style={styles.sectionLabel}>
+            CATEGORY
+          </Text>
 
-            <View
-              style={styles.header}
-            >
-              <Text
-                style={styles.title}
-              >
-                Select Activity Filter
-              </Text>
+          <View style={styles.chipRow}>
+            {CATEGORY_OPTIONS.map(
+              option => {
+                const selected =
+                  value.category ===
+                  option;
 
-              <TouchableOpacity
-                onPress={() =>
-                  setVisible(false)
-                }
-              >
-                <MaterialCommunityIcons
-                  name="close"
-                  size={24}
-                  color="#111827"
-                />
-              </TouchableOpacity>
-            </View>
+                return (
+                  <TouchableOpacity
+                    key={option}
+                    style={[
+                      styles.chip,
+                      selected &&
+                        styles.chipSelected,
+                    ]}
+                    onPress={() =>
+                      handleCategory(
+                        option,
+                      )
+                    }
+                    activeOpacity={0.85}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        selected &&
+                          styles.chipTextSelected,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {option}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              },
+            )}
+          </View>
 
-            <CheckRow
-              title="All"
-              checked={
-                isAllSelected
-              }
-              onPress={
-                toggleAll
-              }
-            />
+          {/* DIVIDER */}
+          <View style={styles.divider} />
 
-            <CheckRow
-              title="Email"
-              checked={selectedFilters.includes(
-                'email',
-              )}
-              onPress={() =>
-                toggleFilter(
-                  'email',
-                )
-              }
-            />
+          {/* SORT */}
+          <Text style={styles.sectionLabel}>
+            SORT BY
+          </Text>
 
-            <CheckRow
-              title="Lead"
-              checked={selectedFilters.includes(
-                'lead',
-              )}
-              onPress={() =>
-                toggleFilter(
-                  'lead',
-                )
-              }
-            />
+          <View style={styles.chipRow}>
+            {SORT_OPTIONS.map(
+              option => {
+                const selected =
+                  value.sort === option;
 
-            <View
-              style={styles.footer}
-            >
-              <TouchableOpacity
-                onPress={() =>
-                  setVisible(false)
-                }
-              >
-                <Text
-                  style={
-                    styles.cancel
-                  }
-                >
-                  Cancel
-                </Text>
-              </TouchableOpacity>
+                const label =
+                  option === 'Newest'
+                    ? 'Latest to Oldest'
+                    : 'Oldest to Latest';
 
-              <TouchableOpacity
-                style={
-                  styles.applyBtn
-                }
-                onPress={() => {
-                  console.log(
-                    selectedFilters,
-                  );
-
-                  setVisible(false);
-                }}
-              >
-                <Text
-                  style={
-                    styles.applyText
-                  }
-                >
-                  Apply
-                </Text>
-              </TouchableOpacity>
-            </View>
-
+                return (
+                  <TouchableOpacity
+                    key={option}
+                    style={[
+                      styles.chip,
+                      selected &&
+                        styles.chipSelected,
+                    ]}
+                    onPress={() =>
+                      handleSort(option)
+                    }
+                    activeOpacity={0.85}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        selected &&
+                          styles.chipTextSelected,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              },
+            )}
           </View>
         </View>
-      </Modal>
-    </>
+      )}
+    </View>
   );
 };
 
 export default TimelineFilter;
 
 const styles = StyleSheet.create({
-  /*
-   * The wrapper in ActivityTimeline
-   * controls the width.
-   *
-   * This button simply fills it.
-   */
-  container: {
+  wrapper: {
+    width: '100%',
+  },
+
+  button: {
     width: '100%',
     height: 38,
 
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent:
-      'space-between',
+
+    backgroundColor: '#FFFFFF',
+
+    borderWidth: 1,
+    borderColor: '#E8EAF1',
+    borderRadius: 9,
+
+    paddingHorizontal: 10,
+  },
+
+  buttonText: {
+    flex: 1,
+
+    marginHorizontal: 6,
+
+    fontSize: 10.5,
+    fontWeight: '600',
+
+    color: '#374151',
+  },
+
+  panel: {
+    marginTop: 6,
+
+    backgroundColor: '#FFFFFF',
+
+    borderRadius: 12,
+
+    borderWidth: 1,
+    borderColor: '#E8EAF1',
+
+    padding: 10,
+
+    shadowColor: '#000000',
+    shadowOffset: {
+      width: 0,
+      height: 3,
+    },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+
+  sectionLabel: {
+    fontSize: 9,
+
+    fontWeight: '700',
+
+    color: '#9298A7',
+
+    letterSpacing: 0.5,
+
+    marginBottom: 6,
+  },
+
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+
+    gap: 6,
+  },
+
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+
+    borderRadius: 8,
 
     backgroundColor: '#FFFFFF',
 
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    borderRadius: 9,
-
-    paddingHorizontal: 10,
-
-    marginRight: 5,
   },
 
-  label: {
-    flex: 1,
+  chipSelected: {
+    backgroundColor: '#596AF0',
+    borderColor: '#596AF0',
+  },
 
+  chipText: {
     fontSize: 10,
-    fontWeight: '500',
+
+    fontWeight: '600',
 
     color: '#374151',
-
-    marginRight: 4,
   },
 
-  overlay: {
-    flex: 1,
-
-    justifyContent: 'flex-end',
-
-    backgroundColor:
-      'rgba(0,0,0,0.35)',
+  chipTextSelected: {
+    color: '#FFFFFF',
   },
 
-  sheet: {
-    backgroundColor: '#FFF',
+  divider: {
+    height: 1,
 
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    backgroundColor: '#ECEEF2',
 
-    padding: 16,
-  },
-
-  header: {
-    flexDirection: 'row',
-
-    justifyContent:
-      'space-between',
-
-    alignItems: 'center',
-
-    marginBottom: 14,
-  },
-
-  title: {
-    fontSize: 14,
-
-    fontWeight: '700',
-
-    color: '#111827',
-  },
-
-  row: {
-    flexDirection: 'row',
-
-    alignItems: 'center',
-
-    paddingVertical: 9,
-  },
-
-  rowText: {
-    marginLeft: 9,
-
-    fontSize: 11,
-
-    fontWeight: '600',
-
-    color: '#111827',
-  },
-
-  footer: {
-    flexDirection: 'row',
-
-    justifyContent:
-      'space-between',
-
-    alignItems: 'center',
-
-    marginTop: 18,
-  },
-
-  cancel: {
-    fontSize: 11,
-
-    fontWeight: '600',
-
-    color: '#596AF0',
-  },
-
-  applyBtn: {
-    backgroundColor: '#596AF0',
-
-    borderRadius: 20,
-
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-  },
-
-  applyText: {
-    color: '#FFF',
-
-    fontSize: 11,
-
-    fontWeight: '700',
+    marginVertical: 10,
   },
 });
