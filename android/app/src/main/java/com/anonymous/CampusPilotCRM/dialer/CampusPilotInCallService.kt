@@ -179,6 +179,11 @@ class CampusPilotInCallService : InCallService() {
                     "CALL ACTIVE",
                 )
 
+                CampusPilotOverlayService.updateCallState(
+                    applicationContext,
+                    "ongoing",
+                )
+
                 if (!recordingStartedForCall) {
 
                     val phone =

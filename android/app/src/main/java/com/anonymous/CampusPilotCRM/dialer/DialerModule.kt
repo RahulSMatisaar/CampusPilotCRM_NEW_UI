@@ -151,6 +151,8 @@ fun openDialer(
             return
         }
 
+        CampusPilotOverlayService.setLastKnownNumber(cleanedNumber)
+
         val intent =
             Intent(
                 Intent.ACTION_DIAL,
@@ -1265,6 +1267,9 @@ fun getRecentAudioRecordings(
         promise: Promise
     ) {
         try {
+            if (phone.isNotBlank()) {
+                CampusPilotOverlayService.setLastKnownNumber(phone)
+            }
             CampusPilotOverlayService.show(
                 context = reactContext,
                 phone = phone,
