@@ -270,8 +270,43 @@ export default function EditLeadScreen() {
   const isLastStep = activeTab === 'documents';
 
   const canPress = isLastStep
-    ? allPreviousStepsValid && isDocumentsStepValid(form)
+    ? allPreviousStepsValid
     : currentStepValid;
+
+  /* ---- locked tabs (step-by-step gating) ---- */
+
+  const [unlockedTabs, setUnlockedTabs] = useState<Set<string>>(
+    () => new Set(['student']),
+  );
+
+  useEffect(() => {
+    if (isStudentStepValid(form)) {
+      setUnlockedTabs((prev) => {
+        if (prev.has('academic')) return prev;
+        const next = new Set(prev);
+        next.add('academic');
+        return next;
+      });
+    }
+  }, [form]);
+
+  useEffect(() => {
+    if (
+      isStudentStepValid(form) &&
+      isAcademicStepValid(form)
+    ) {
+      setUnlockedTabs((prev) => {
+        if (prev.has('documents')) return prev;
+        const next = new Set(prev);
+        next.add('documents');
+        return next;
+      });
+    }
+  }, [form]);
+
+  const lockedTabs = TAB_ORDER.filter(
+    (t) => !unlockedTabs.has(t),
+  );
 
   const handleContinue = () => {
     const idx = TAB_ORDER.indexOf(activeTab);
@@ -294,11 +329,6 @@ export default function EditLeadScreen() {
     if (!isAcademicStepValid(form)) {
       Alert.alert('Validation', 'Please check academic details.');
       setActiveTab('academic');
-      return;
-    }
-    if (!isDocumentsStepValid(form)) {
-      Alert.alert('Validation', 'Please select at least one document.');
-      setActiveTab('documents');
       return;
     }
 
@@ -421,6 +451,7 @@ export default function EditLeadScreen() {
         <EditLeadTabs
           activeTab={activeTab}
           onChange={setActiveTab}
+          lockedTabs={lockedTabs}
         />
       </View>
 
@@ -453,6 +484,7 @@ export default function EditLeadScreen() {
             form={form}
             dropdowns={dropdowns}
             updateDocuments={updateDocuments}
+            updateForm={updateForm}
           />
         )}
       </ScrollView>

@@ -51,9 +51,11 @@ export default function LeadActionBar({
         style={styles.action}
         activeOpacity={0.75}
         onPress={() =>
-          Linking.openURL(
-            `mailto:${lead.email}`,
-          )
+          navigation.navigate('Email', {
+            leadId: lead.id,
+            leadEmail: lead.email,
+            leadName: lead.studentName,
+          })
         }
       >
         <View style={[styles.iconCircle, styles.emailIcon]}>

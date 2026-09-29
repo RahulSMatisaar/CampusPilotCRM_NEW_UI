@@ -36,6 +36,7 @@ import LeadPagination from '../components/LeadPagination';
 
 export default function LeadsScreen({
   navigation,
+  route,
 }: any) {
   const insets = useSafeAreaInsets();
 
@@ -57,6 +58,9 @@ export default function LeadsScreen({
   const [search, setSearch] =
     useState('');
 
+  const [appliedFilters, setAppliedFilters] =
+    useState<any>(null);
+
   // Page size is fixed at 50.
   const [pageSize] =
     useState(50);
@@ -77,19 +81,43 @@ export default function LeadsScreen({
     useRef<FlatList<Lead>>(null);
 
   /*
+   * Pick up filters that the LeadFilterScreen
+   * sends back when the user taps Apply.
+   */
+  useEffect(() => {
+    const incoming = route?.params?.filters;
+
+    if (!incoming) return;
+
+    console.log(
+      'Received filters:',
+      incoming,
+    );
+
+    setAppliedFilters(incoming);
+    setPage(1);
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
+  }, [route?.params?.filters]);
+
+  /*
    * Load leads whenever:
    * - page changes
    * - selected status changes
+   * - applied filters change
    */
   useEffect(() => {
     loadLeads();
-  }, [page, selectedStatus]);
+  }, [page, selectedStatus, appliedFilters]);
 
   const loadLeads = async () => {
     try {
       setLoading(true);
 
-      const params = {
+      const params: any = {
         pageNumber: page,
         pageSize,
         search:
@@ -99,6 +127,14 @@ export default function LeadsScreen({
             ? undefined
             : selectedStatus,
       };
+
+      /*
+       * Merge in any filters that came from
+       * the Lead Filter screen.
+       */
+      if (appliedFilters) {
+        Object.assign(params, appliedFilters);
+      }
 
       const response =
         await getAssignedLeads(params);
@@ -304,6 +340,15 @@ export default function LeadsScreen({
       );
     };
 
+  /*
+   * Open the full-screen LeadFilterScreen.
+   */
+  const handleOpenFilters = () => {
+    navigation.navigate(
+      'LeadFilterScreen',
+    );
+  };
+
   return (
     <View
       style={styles.container}
@@ -320,19 +365,46 @@ export default function LeadsScreen({
         style={styles.headerDivider}
       />
 
-      {/* SEARCH + STATUS */}
+      {/* SEARCH + FILTER + STATUS */}
       <View
         style={styles.controlsSection}
       >
-        <LeadSearchBar
-          value={search}
-          onChangeText={
-            setSearch
-          }
-          onSearch={
-            handleSearch
-          }
-        />
+        <View
+          style={styles.searchRow}
+        >
+          <View
+            style={
+              styles.searchContainer
+            }
+          >
+            <LeadSearchBar
+              value={search}
+              onChangeText={
+                setSearch
+              }
+              onSearch={
+                handleSearch
+              }
+            />
+          </View>
+
+          {/* FILTER BUTTON */}
+          <TouchableOpacity
+            style={
+              styles.filterButton
+            }
+            activeOpacity={0.8}
+            onPress={
+              handleOpenFilters
+            }
+          >
+            <MaterialIcons
+              name="filter-list"
+              size={22}
+              color="#596AF0"
+            />
+          </TouchableOpacity>
+        </View>
 
         <LeadStatusTabs
           statusCounts={
@@ -414,7 +486,9 @@ export default function LeadsScreen({
         style={[
           styles.fab,
           {
-            bottom: 82 + insets.bottom,
+            bottom:
+              82 +
+              insets.bottom,
           },
         ]}
         activeOpacity={0.85}
@@ -456,10 +530,49 @@ const styles = StyleSheet.create({
       '#F4F5FA',
   },
 
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+
+  searchContainer: {
+    flex: 1,
+  },
+
+  filterButton: {
+    width: 46,
+    height: 46,
+    marginLeft: 8,
+    borderRadius: 12,
+
+    backgroundColor:
+      '#FFFFFF',
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    borderWidth: 1,
+    borderColor:
+      '#E1E3EA',
+
+    elevation: 2,
+
+    shadowColor:
+      '#000000',
+
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+
+    shadowOpacity: 0.08,
+
+    shadowRadius: 2,
+  },
+
   listContent: {
     paddingTop: 2,
-    // paddingBottom is set dynamically in JSX
-    // to include insets.bottom.
   },
 
   fab: {
