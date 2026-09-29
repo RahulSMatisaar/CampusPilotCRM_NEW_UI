@@ -105,12 +105,33 @@
 
         </service>
 
+        <!-- CampusPilotCRM Call Screening Service for modern Android phone number detection -->
+        <service
+            android:name=".dialer.CampusPilotCallScreeningService"
+            android:permission="android.permission.BIND_SCREENING_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <!-- CampusPilotCRM Call Redirection Service for outgoing call detection -->
+        <service
+            android:name=".dialer.CampusPilotCallRedirectionService"
+            android:permission="android.permission.BIND_CALL_REDIRECTION_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telecom.CallRedirectionService" />
+            </intent-filter>
+        </service>
+
         <!-- Phone State Receiver for incoming/outgoing call overlay -->
         <receiver
             android:name=".dialer.PhoneStateReceiver"
             android:exported="true">
-            <intent-filter>
+            <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.PHONE_STATE" />
+                <action android:name="android.intent.action.NEW_OUTGOING_CALL" />
             </intent-filter>
         </receiver>
 

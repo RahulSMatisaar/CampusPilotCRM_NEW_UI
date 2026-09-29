@@ -14,6 +14,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.Manifest
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -161,6 +162,7 @@ class CampusPilotOverlayService : Service() {
                     Manifest.permission.READ_CALL_LOG,
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
+                Log.w(TAG, "READ_CALL_LOG permission not granted")
                 return null
             }
             return try {
@@ -169,34 +171,58 @@ class CampusPilotOverlayService : Service() {
                     CallLog.Calls.DATE,
                     CallLog.Calls.TYPE,
                 )
-                val minDate = System.currentTimeMillis() - 30_000L
-                val selection = "${CallLog.Calls.TYPE} = ? AND ${CallLog.Calls.DATE} >= ?"
-                val selectionArgs = arrayOf(
-                    CallLog.Calls.OUTGOING_TYPE.toString(),
-                    minDate.toString(),
-                )
-                val sortOrder = "${CallLog.Calls.DATE} DESC LIMIT 1"
+                // Android CallLogProvider throws IllegalArgumentException if "LIMIT" is in sortOrder.
+                // Standard sortOrder without LIMIT must be used.
+                val sortOrder = "${CallLog.Calls.DATE} DESC"
+
+                val uriToQuery = try {
+                    CallLog.Calls.CONTENT_URI.buildUpon()
+                        .appendQueryParameter(CallLog.Calls.LIMIT_PARAM_KEY, "15")
+                        .build()
+                } catch (_: Exception) {
+                    CallLog.Calls.CONTENT_URI
+                }
 
                 context.contentResolver.query(
-                    CallLog.Calls.CONTENT_URI,
+                    uriToQuery,
                     projection,
-                    selection,
-                    selectionArgs,
+                    null,
+                    null,
                     sortOrder,
                 )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
+                    var count = 0
+                    var fallbackNum: String? = null
+                    while (cursor.moveToNext() && count < 15) {
+                        count++
                         val numberIndex = cursor.getColumnIndex(CallLog.Calls.NUMBER)
-                        if (numberIndex >= 0) {
+                        val dateIndex = cursor.getColumnIndex(CallLog.Calls.DATE)
+                        val typeIndex = cursor.getColumnIndex(CallLog.Calls.TYPE)
+                        if (numberIndex >= 0 && dateIndex >= 0) {
                             val num = cursor.getString(numberIndex)
-                            if (!num.isNullOrBlank()) {
-                                Log.i(TAG, "Found outgoing number in CallLog: $num")
-                                num
-                            } else null
-                        } else null
-                    } else null
+                            val callDate = cursor.getLong(dateIndex)
+                            val callType = if (typeIndex >= 0) cursor.getInt(typeIndex) else -1
+                            val diff = Math.abs(System.currentTimeMillis() - callDate)
+
+                            // Prefer outgoing calls within the last 30 minutes
+                            if (!num.isNullOrBlank() && callType == CallLog.Calls.OUTGOING_TYPE && diff < 1_800_000L) {
+                                Log.i(TAG, "Found recent outgoing call in CallLog: $num (diff=${diff}ms)")
+                                return num
+                            }
+
+                            // Capture top entry if it occurred within the last 5 minutes as a fallback
+                            if (fallbackNum == null && !num.isNullOrBlank() && diff < 300_000L) {
+                                fallbackNum = num
+                            }
+                        }
+                    }
+                    if (!fallbackNum.isNullOrBlank()) {
+                        Log.i(TAG, "Using fallback recent call in CallLog: $fallbackNum")
+                        return fallbackNum
+                    }
+                    null
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to query CallLog: ${e.message}")
+                Log.e(TAG, "Failed to query CallLog: ${e.message}", e)
                 null
             }
         }
@@ -211,60 +237,90 @@ class CampusPilotOverlayService : Service() {
     private var matchedLeadId: String? = null
     private var matchedLeadName: String? = null
 
-    private var callStartTime: Long = 0L
-    private var durationSeconds: Long = 0L
-
     private var currentNameDraft: String = ""
     private var currentEmailDraft: String = ""
-    private var currentPhoneDraft: String = ""
 
-    private val durationRunnable = object : Runnable {
-        override fun run() {
-            if (currentCallState == "ongoing") {
-                if (callStartTime == 0L) {
-                    callStartTime = System.currentTimeMillis()
+    private var callLogObserver: ContentObserver? = null
+
+    private fun registerCallLogObserver() {
+        if (callLogObserver != null) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return
+
+        try {
+            val observer = object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    super.onChange(selfChange, uri)
+                    if (currentPhone.isBlank()) {
+                        backgroundExecutor.execute {
+                            val num = queryLatestOutgoingCallLog(applicationContext)
+                            if (!num.isNullOrBlank()) {
+                                mainHandler.post {
+                                    if (currentPhone.isBlank()) {
+                                        Log.i(TAG, "ContentObserver detected outgoing number: $num")
+                                        currentPhone = num
+                                        setLastKnownNumber(num)
+                                        updateOverlayUI()
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                durationSeconds = (System.currentTimeMillis() - callStartTime) / 1000L
-                updateStatusBadge()
-                mainHandler.postDelayed(this, 1000L)
             }
+            contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
+            callLogObserver = observer
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register CallLog ContentObserver: ${e.message}")
         }
     }
 
-    private val dialingTransitionRunnable = Runnable {
-        if (currentCallState == "dialing") {
-            setCallStateOngoing()
+    private fun unregisterCallLogObserver() {
+        callLogObserver?.let {
+            try {
+                contentResolver.unregisterContentObserver(it)
+            } catch (_: Exception) {}
         }
-    }
-
-    private fun scheduleDialingToOngoingTransition() {
-        mainHandler.removeCallbacks(dialingTransitionRunnable)
-        mainHandler.postDelayed(dialingTransitionRunnable, 5000L)
+        callLogObserver = null
     }
 
     private fun setCallStateOngoing() {
-        mainHandler.removeCallbacks(dialingTransitionRunnable)
         currentCallState = "ongoing"
-        if (callStartTime == 0L) {
-            callStartTime = System.currentTimeMillis()
-        }
-        mainHandler.removeCallbacks(durationRunnable)
-        mainHandler.post(durationRunnable)
         updateStatusBadge()
     }
 
     private fun setCallStateEnded() {
-        mainHandler.removeCallbacks(dialingTransitionRunnable)
-        mainHandler.removeCallbacks(durationRunnable)
         currentCallState = "ended"
         updateStatusBadge()
+
+        if (currentPhone.isBlank()) {
+            val delays = longArrayOf(0L, 250L, 600L, 1200L, 2500L, 4500L)
+            for (delay in delays) {
+                mainHandler.postDelayed({
+                    if (currentPhone.isBlank()) {
+                        backgroundExecutor.execute {
+                            val num = queryLatestOutgoingCallLog(applicationContext)
+                            if (!num.isNullOrBlank()) {
+                                mainHandler.post {
+                                    if (currentPhone.isBlank()) {
+                                        Log.i(TAG, "setCallStateEnded resolved outgoing number from CallLog: $num (delay=${delay}ms)")
+                                        currentPhone = num
+                                        setLastKnownNumber(num)
+                                        updateOverlayUI()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }, delay)
+            }
+        }
     }
 
     private fun startOutgoingNumberDetection() {
-        val delays = longArrayOf(300L, 800L, 1500L, 3000L, 5000L)
+        val delays = longArrayOf(200L, 500L, 1000L, 2000L, 3500L, 6000L)
         for (delay in delays) {
             mainHandler.postDelayed({
-                if (currentPhone.isBlank() && currentCallState != "ended") {
+                if (currentPhone.isBlank()) {
                     backgroundExecutor.execute {
                         val num = queryLatestOutgoingCallLog(applicationContext)
                         if (!num.isNullOrBlank()) {
@@ -291,6 +347,7 @@ class CampusPilotOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        registerCallLogObserver()
         startForeground(NOTIFICATION_ID, buildForegroundNotification())
     }
 
@@ -318,7 +375,6 @@ class CampusPilotOverlayService : Service() {
                 if (callType.lowercase() == "outgoing") {
                     if (currentCallState != "ongoing") {
                         currentCallState = "dialing"
-                        scheduleDialingToOngoingTransition()
                     }
                 } else {
                     currentCallState = "ringing"
@@ -538,30 +594,12 @@ class CampusPilotOverlayService : Service() {
         val typeLabel = if (currentCallType.equals("outgoing", ignoreCase = true)) "Outgoing" else "Incoming"
         val stateLabel = when (currentCallState.lowercase()) {
             "ringing" -> "Ringing..."
-            "dialing" -> "Dialing..."
-            "ongoing" -> {
-                val formatted = formatDuration(durationSeconds)
-                if (durationSeconds > 0) "Call Active ($formatted)" else "Call Active"
-            }
-            "ended" -> {
-                val formatted = formatDuration(durationSeconds)
-                if (durationSeconds > 0) "Call Ended ($formatted)" else "Call Ended"
-            }
+            "dialing", "calling" -> "Calling..."
+            "ongoing" -> "Call Active"
+            "ended" -> "Call Ended"
             else -> "Call"
         }
         return "$typeLabel • $stateLabel"
-    }
-
-    private fun formatDuration(totalSeconds: Long): String {
-        val mins = totalSeconds / 60
-        val secs = totalSeconds % 60
-        return if (mins >= 60) {
-            val hrs = mins / 60
-            val remMins = mins % 60
-            String.format(Locale.US, "%02d:%02d:%02d", hrs, remMins, secs)
-        } else {
-            String.format(Locale.US, "%02d:%02d", mins, secs)
-        }
     }
 
     private fun updateOverlayUI() {
@@ -608,7 +646,6 @@ class CampusPilotOverlayService : Service() {
                 when (child.hint?.toString()) {
                     "Lead Name *" -> currentNameDraft = child.text.toString()
                     "Email Address" -> currentEmailDraft = child.text.toString()
-                    "Phone Number *" -> currentPhoneDraft = child.text.toString()
                 }
             }
         }
@@ -725,46 +762,16 @@ class CampusPilotOverlayService : Service() {
         }
         container.addView(promptText)
 
-        // Phone Display or Input
-        var phoneInput: EditText? = null
-        if (detectedPhone.isNotBlank()) {
-            val phoneDisplay = TextView(this).apply {
-                text = "Phone: $detectedPhone"
-                textSize = 14f
-                setTextColor(Color.parseColor("#475569"))
-                setPadding(0, dpToPx(2), 0, dpToPx(10))
-            }
-            container.addView(phoneDisplay)
-        } else {
-            val phonePrompt = TextView(this).apply {
-                text = "Phone: Not detected"
-                textSize = 13f
-                setTextColor(Color.parseColor("#EF4444"))
-                setPadding(0, dpToPx(2), 0, dpToPx(4))
-            }
-            container.addView(phonePrompt)
-
-            phoneInput = EditText(this).apply {
-                hint = "Phone Number *"
-                textSize = 14f
-                setTextColor(Color.parseColor("#0F172A"))
-                setHintTextColor(Color.parseColor("#94A3B8"))
-                background = createInputDrawable()
-                setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
-                inputType = InputType.TYPE_CLASS_PHONE
-                if (currentPhoneDraft.isNotBlank()) {
-                    setText(currentPhoneDraft)
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = dpToPx(8)
-                }
-                setupFocusListener(this)
-            }
-            container.addView(phoneInput)
+        // Phone Display (Text only, NO extra input field)
+        val phoneToDisplay = detectedPhone.ifBlank { currentPhone }
+        val phoneDisplay = TextView(this).apply {
+            text = if (phoneToDisplay.isNotBlank()) "Phone: $phoneToDisplay" else "Phone: Detecting..."
+            textSize = 14f
+            typeface = if (phoneToDisplay.isNotBlank()) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            setTextColor(if (phoneToDisplay.isNotBlank()) Color.parseColor("#334155") else Color.parseColor("#64748B"))
+            setPadding(0, dpToPx(2), 0, dpToPx(10))
         }
+        container.addView(phoneDisplay)
 
         // Lead Name Input
         val nameInput = EditText(this).apply {
@@ -823,15 +830,10 @@ class CampusPilotOverlayService : Service() {
         val quickSaveBtn = createActionButton("Quick Save", "#FF8A3D", "#FFFFFF") {
             val name = nameInput.text.toString().trim()
             val email = emailInput.text.toString().trim()
-            val enteredPhone = if (detectedPhone.isNotBlank()) {
-                detectedPhone
-            } else {
-                val typed = phoneInput?.text?.toString()?.trim().orEmpty()
-                if (typed.isNotBlank()) typed else currentPhone
-            }
+            val phone = detectedPhone.ifBlank { currentPhone.ifBlank { getBestOutgoingNumber(this) } }
 
-            if (enteredPhone.isBlank()) {
-                Toast.makeText(this, "Please enter a phone number", Toast.LENGTH_SHORT).show()
+            if (phone.isBlank()) {
+                Toast.makeText(this, "Detecting phone number... please wait a moment.", Toast.LENGTH_SHORT).show()
                 return@createActionButton
             }
 
@@ -842,14 +844,14 @@ class CampusPilotOverlayService : Service() {
 
             loadingProgressBar?.visibility = View.VISIBLE
             backgroundExecutor.execute {
-                val success = executeQuickSave(name, enteredPhone, email)
+                val success = executeQuickSave(name, phone, email)
                 mainHandler.post {
                     loadingProgressBar?.visibility = View.GONE
                     if (success) {
                         Toast.makeText(this, "Lead saved successfully!", Toast.LENGTH_SHORT).show()
                         matchedLeadName = name
-                        currentPhone = enteredPhone
-                        renderMatchedLeadView(container, name, enteredPhone, "")
+                        currentPhone = phone
+                        renderMatchedLeadView(container, name, phone, "")
                     } else {
                         Toast.makeText(this, "Quick Save failed. Please try again.", Toast.LENGTH_SHORT).show()
                     }
@@ -865,16 +867,11 @@ class CampusPilotOverlayService : Service() {
         val addLeadBtn = createActionButton("Add Lead", "#596AF0", "#FFFFFF") {
             val name = nameInput.text.toString().trim()
             val email = emailInput.text.toString().trim()
-            val enteredPhone = if (detectedPhone.isNotBlank()) {
-                detectedPhone
-            } else {
-                val typed = phoneInput?.text?.toString()?.trim().orEmpty()
-                if (typed.isNotBlank()) typed else currentPhone
-            }
+            val phone = detectedPhone.ifBlank { currentPhone.ifBlank { getBestOutgoingNumber(this) } }
 
             launchMainActivity(
                 route = "AddLead",
-                phone = enteredPhone,
+                phone = phone,
                 name = name,
                 email = email,
             )
@@ -1092,8 +1089,7 @@ class CampusPilotOverlayService : Service() {
     }
 
     private fun removeOverlayView() {
-        mainHandler.removeCallbacks(dialingTransitionRunnable)
-        mainHandler.removeCallbacks(durationRunnable)
+        unregisterCallLogObserver()
         val view = overlayView
         if (view != null) {
             try {
@@ -1149,8 +1145,7 @@ class CampusPilotOverlayService : Service() {
     }
 
     override fun onDestroy() {
-        mainHandler.removeCallbacks(dialingTransitionRunnable)
-        mainHandler.removeCallbacks(durationRunnable)
+        unregisterCallLogObserver()
         removeOverlayView()
         super.onDestroy()
     }

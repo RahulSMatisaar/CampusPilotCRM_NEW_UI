@@ -37,6 +37,11 @@ class PhoneStateReceiver : BroadcastReceiver() {
                 lastOutgoingNumber = outgoingNumber
                 lastOutgoingTimestamp = System.currentTimeMillis()
                 CampusPilotOverlayService.setLastKnownNumber(outgoingNumber)
+                CampusPilotOverlayService.show(
+                    context = context,
+                    phone = outgoingNumber,
+                    callType = "outgoing",
+                )
             }
             return
         }
@@ -47,6 +52,8 @@ class PhoneStateReceiver : BroadcastReceiver() {
 
         val stateStr = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
         val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+            ?: intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)
+            ?: intent.getStringExtra("android.intent.extra.PHONE_NUMBER")
 
         Log.i(TAG, "PhoneStateChanged: state=$stateStr, incomingNumber=$incomingNumber, lastState=$lastState")
 
