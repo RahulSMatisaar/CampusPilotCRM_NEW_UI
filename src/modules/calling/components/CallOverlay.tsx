@@ -35,15 +35,15 @@ interface Props {
 const { width, height } = Dimensions.get('window');
 
 const COLORS = {
-  primary: '#2563EB',
-  primaryDark: '#1D4ED8',
-  navy: '#0F172A',
-  background: '#F8FAFC',
+  primary: '#596AF0',
+  primaryDark: '#4454D6',
+  navy: '#252A3A',
+  background: '#F7F8FA',
   white: '#FFFFFF',
-  border: '#E2E8F0',
-  text: '#0F172A',
-  textSecondary: '#64748B',
-  overlay: 'rgba(15, 23, 42, 0.52)',
+  border: '#E8EAF1',
+  text: '#252A3A',
+  textSecondary: '#858A98',
+  overlay: 'rgba(20, 24, 40, 0.45)',
 };
 
 export default function CallOverlay({
@@ -180,21 +180,21 @@ const styles = StyleSheet.create({
 
   card: {
     backgroundColor: COLORS.white,
-    borderRadius: 24,
+    borderRadius: 16,
 
     overflow: 'hidden',
 
     borderWidth: 1,
     borderColor: COLORS.border,
 
-    elevation: 12,
+    elevation: 3,
 
     shadowColor: COLORS.navy,
-    shadowOpacity: 0.22,
-    shadowRadius: 20,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
     shadowOffset: {
       width: 0,
-      height: 8,
+      height: 4,
     },
   },
 
@@ -210,6 +210,6 @@ const styles = StyleSheet.create({
     width: 42,
     height: 4,
     borderRadius: 4,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: '#D1D5DB',
   },
 });

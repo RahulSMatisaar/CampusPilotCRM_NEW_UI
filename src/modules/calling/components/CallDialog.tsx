@@ -1,4 +1,3 @@
-
 import React from 'react';
 import {
   View,
@@ -69,8 +68,7 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 24,
+    borderRadius: 16,
     overflow: 'hidden',
   },
 });
-

@@ -28,8 +28,8 @@ export default function CallerInfo({
               ? 'call-received'
               : 'call-made'
           }
-          size={18}
-          color="#22C55E"
+          size={14}
+          color="#596AF0"
         />
 
         <Text style={styles.callType}>
@@ -46,8 +46,8 @@ export default function CallerInfo({
       <View style={styles.row}>
         <MaterialIcons
           name="schedule"
-          size={16}
-          color="#64748B"
+          size={13}
+          color="#858A98"
         />
 
         <Text style={styles.duration}>
@@ -62,9 +62,10 @@ export default function CallerInfo({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    paddingVertical: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: '#EEF0F2',
   },
 
   row: {
@@ -73,22 +74,24 @@ const styles = StyleSheet.create({
   },
 
   callType: {
-    marginLeft: 6,
-    fontSize: 14,
-    color: '#22C55E',
-    fontWeight: '600',
+    marginLeft: 5,
+    fontSize: 10.5,
+    color: '#596AF0',
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
 
   phone: {
-    marginVertical: 12,
-    fontSize: 22,
+    marginVertical: 10,
+    fontSize: 18,
     fontWeight: '700',
-    color: '#111827',
+    color: '#252A3A',
   },
 
   duration: {
-    marginLeft: 6,
-    fontSize: 13,
-    color: '#64748B',
+    marginLeft: 5,
+    fontSize: 11,
+    color: '#858A98',
+    fontWeight: '600',
   },
 });
