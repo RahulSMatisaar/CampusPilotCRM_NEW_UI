@@ -8,6 +8,7 @@ import CallHeader from './CallHeader';
 import CallerInfo from './CallerInfo';
 import QuickLeadForm from './QuickLeadForm';
 import CallActionButtons from './CallActionButtons';
+import ExistingLeadActions from './ExistingLeadActions';
 
 import {
   CallLead,
@@ -25,6 +26,11 @@ interface Props {
   onQuickSave: () => void;
 
   onCompleteDetails: () => void;
+
+  onEditLead: () => void;
+  onViewLead: () => void;
+  onActivity: () => void;
+  onWhatsApp: () => void;
 }
 
 export default function CallDialog({
@@ -34,6 +40,10 @@ export default function CallDialog({
   onLeadChange,
   onQuickSave,
   onCompleteDetails,
+  onEditLead,
+  onViewLead,
+  onActivity,
+  onWhatsApp,
 }: Props) {
   return (
     <View style={styles.container}>
@@ -49,16 +59,28 @@ export default function CallDialog({
         callType={call.callType}
       />
 
-      <QuickLeadForm
-        lead={lead}
-        onChange={onLeadChange}
-      />
+      {lead.exists ? (
+        <ExistingLeadActions
+          lead={lead}
+          onEdit={onEditLead}
+          onDetails={onViewLead}
+          onActivity={onActivity}
+          onWhatsApp={onWhatsApp}
+        />
+      ) : (
+        <>
+          <QuickLeadForm
+            lead={lead}
+            onChange={onLeadChange}
+          />
 
-      <CallActionButtons
-        onCancel={onClose}
-        onQuickSave={onQuickSave}
-        onCompleteDetails={onCompleteDetails}
-      />
+          <CallActionButtons
+            onCancel={onClose}
+            onQuickSave={onQuickSave}
+            onCompleteDetails={onCompleteDetails}
+          />
+        </>
+      )}
 
     </View>
   );

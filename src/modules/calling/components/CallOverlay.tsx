@@ -1,3 +1,4 @@
+
 import React, { useEffect } from 'react';
 import {
   Dimensions,
@@ -5,6 +6,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -55,6 +57,9 @@ export default function CallOverlay({
   onQuickSave,
   onCompleteDetails,
 }: Props) {
+  console.log('=== CallOverlay RENDER ===', visible, lead?.exists);
+  const navigation = useNavigation<any>();
+
   const CARD_WIDTH = Math.min(width - 32, 390);
   const CARD_HEIGHT = Math.min(height - 80, 720);
 
@@ -129,6 +134,46 @@ export default function CallOverlay({
       offsetY.value = translateY.value;
     });
 
+  /* =========================================================
+     NAVIGATION HANDLERS
+     — called by the four icons in ExistingLeadActions
+  ========================================================= */
+
+  const handleEditLead = () => {
+    onClose();
+
+    navigation.navigate('EditLead', {
+      leadId: lead.id,
+    });
+  };
+
+  const handleViewLead = () => {
+    onClose();
+
+    navigation.navigate('LeadDetails', {
+      leadId: lead.id,
+    });
+  };
+
+  const handleActivity = () => {
+    onClose();
+
+    navigation.navigate('Main', {
+      screen: 'Home',
+      params: {
+        screen: 'Activities',
+      },
+    });
+  };
+
+  const handleWhatsApp = () => {
+    onClose();
+
+    navigation.navigate('WhatsAppSend', {
+      leadId: lead.id,
+    });
+  };
+
   return (
     <Modal
       visible={visible}
@@ -160,6 +205,10 @@ export default function CallOverlay({
               onLeadChange={onLeadChange}
               onQuickSave={onQuickSave}
               onCompleteDetails={onCompleteDetails}
+              onEditLead={handleEditLead}
+              onViewLead={handleViewLead}
+              onActivity={handleActivity}
+              onWhatsApp={handleWhatsApp}
             />
           </Animated.View>
         </GestureDetector>

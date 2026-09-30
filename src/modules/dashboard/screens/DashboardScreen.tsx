@@ -20,6 +20,7 @@ import { quickLeadApi } from '../../../api/leadApi';
 import {
   mockCallInfo,
   mockNewLead,
+  mockExistingLead,
 } from '../../calling/mock/callMockData';
 
 export default function DashboardScreen({
@@ -28,12 +29,12 @@ export default function DashboardScreen({
   const [
     isCallOverlayVisible,
     setIsCallOverlayVisible,
-  ] = useState(false);
+  ] = useState(true);
 
   const [callData] = useState(mockCallInfo);
 
   const [leadData, setLeadData] =
-    useState(mockNewLead);
+  useState(mockExistingLead);
 
   const [selectedPeriod, setSelectedPeriod] =
     useState('Week');
@@ -371,8 +372,8 @@ export default function DashboardScreen({
         call={callData}
         lead={leadData}
         onClose={() =>
-          setIsCallOverlayVisible(false)
-        }
+  setIsCallOverlayVisible(false)
+}
         onLeadChange={setLeadData}
         onQuickSave={async () => {
           try {
