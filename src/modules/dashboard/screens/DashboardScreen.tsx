@@ -29,7 +29,7 @@ export default function DashboardScreen({
   const [
     isCallOverlayVisible,
     setIsCallOverlayVisible,
-  ] = useState(true);
+  ] = useState(false);
 
   const [callData] = useState(mockCallInfo);
 

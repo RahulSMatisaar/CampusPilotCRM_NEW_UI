@@ -20,30 +20,45 @@ function PhoneCallMonitor() {
       console.log('[PhoneCallMonitor] Handling overlay action:', event);
 
       switch (event.action) {
-        case 'AddLead':
-          navigate('AddLead', {
-            phone: event.phone || '',
-            name: event.name || '',
-            email: event.email || '',
-          });
-          break;
+  case 'AddLead':
+    navigate('AddLead', {
+      phone: event.phone || '',
+      name: event.name || '',
+      email: event.email || '',
+    });
+    break;
 
-        case 'LeadDetails':
-          navigate('LeadDetails', {
-            leadId: event.leadId || '',
-            initialTab: event.initialTab || 'details',
-          });
-          break;
+  case 'LeadDetails':
+    navigate('LeadDetails', {
+      leadId: event.leadId || '',
+      initialTab: event.initialTab || 'details',
+    });
+    break;
 
-        case 'EditLead':
-          navigate('EditLead', {
-            leadId: event.leadId || '',
-          });
-          break;
+  case 'EditLead':
+    navigate('EditLead', {
+      leadId: event.leadId || '',
+    });
+    break;
 
-        default:
-          break;
-      }
+  case 'Activities':
+    navigate('Main', {
+      screen: 'Home',
+      params: {
+        screen: 'Activities',
+      },
+    });
+    break;
+
+  case 'WhatsAppSend':
+    navigate('WhatsAppSend', {
+      leadId: event.leadId || '',
+    });
+    break;
+
+  default:
+    break;
+}
     };
 
     const initialize = async () => {

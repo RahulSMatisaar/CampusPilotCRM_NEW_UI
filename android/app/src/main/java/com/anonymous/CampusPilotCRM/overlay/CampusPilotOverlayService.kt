@@ -33,6 +33,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -51,8 +52,10 @@ import java.util.concurrent.Executors
  * Native Android Floating Call Overlay Service.
  *
  * Renders on top of the OEM/default phone dialer during incoming/outgoing calls:
- * - State 1: Lead exists -> Displays Lead Name, Phone, Edit, Details, Add Activity, WhatsApp buttons.
- * - State 2: Lead does not exist -> Displays detected Phone, Lead Name input, Email input, Quick Save, Add Lead buttons.
+ * - State 1: Lead exists -> Displays Lead Name, Phone, Email, Status, and 4 icon buttons
+ *            (Edit, Details, Activity, WhatsApp).
+ * - State 2: Lead does not exist -> Displays detected Phone, Lead Name input, Email input,
+ *            Quick Save, Add Lead buttons.
  * - Quick Save: Calls POST /api/Leads/QuickLead with studentName, studentMobile, email.
  * - Add Lead: Opens CampusPilotCRM directly on AddLeadScreen with pre-filled phone number.
  * - Remains visible during and after call disconnect until explicitly closed by the user via (X) button.
@@ -171,8 +174,6 @@ class CampusPilotOverlayService : Service() {
                     CallLog.Calls.DATE,
                     CallLog.Calls.TYPE,
                 )
-                // Android CallLogProvider throws IllegalArgumentException if "LIMIT" is in sortOrder.
-                // Standard sortOrder without LIMIT must be used.
                 val sortOrder = "${CallLog.Calls.DATE} DESC"
 
                 val uriToQuery = try {
@@ -203,13 +204,11 @@ class CampusPilotOverlayService : Service() {
                             val callType = if (typeIndex >= 0) cursor.getInt(typeIndex) else -1
                             val diff = Math.abs(System.currentTimeMillis() - callDate)
 
-                            // Prefer outgoing calls within the last 30 minutes
                             if (!num.isNullOrBlank() && callType == CallLog.Calls.OUTGOING_TYPE && diff < 1_800_000L) {
                                 Log.i(TAG, "Found recent outgoing call in CallLog: $num (diff=${diff}ms)")
                                 return num
                             }
 
-                            // Capture top entry if it occurred within the last 5 minutes as a fallback
                             if (fallbackNum == null && !num.isNullOrBlank() && diff < 300_000L) {
                                 fallbackNum = num
                             }
@@ -236,6 +235,8 @@ class CampusPilotOverlayService : Service() {
     private var currentCallState = "ringing"
     private var matchedLeadId: String? = null
     private var matchedLeadName: String? = null
+    private var matchedLeadEmail: String? = null
+    private var matchedLeadStatus: String? = null
 
     private var currentNameDraft: String = ""
     private var currentEmailDraft: String = ""
@@ -471,7 +472,6 @@ class CampusPilotOverlayService : Service() {
             setPadding(dpToPx(16), dpToPx(14), dpToPx(16), dpToPx(16))
         }
 
-        // Header: Drag handle, CRM Title, Call Status Badge, Close (X) Button
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -493,7 +493,7 @@ class CampusPilotOverlayService : Service() {
         val badge = TextView(this).apply {
             text = getCallBadgeText()
             textSize = 11f
-            setTextColor(Color.parseColor("#64748B"))
+            setTextColor(Color.parseColor("#858A98"))
             setPadding(0, dpToPx(2), 0, 0)
         }
         statusBadge = badge
@@ -501,12 +501,11 @@ class CampusPilotOverlayService : Service() {
         titleLayout.addView(appTitle)
         titleLayout.addView(badge)
 
-        // Close (X) button
         val closeButton = TextView(this).apply {
             text = "✕"
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#858A98"))
             setPadding(dpToPx(10), dpToPx(4), dpToPx(8), dpToPx(8))
             setOnClickListener {
                 removeOverlayView()
@@ -517,21 +516,18 @@ class CampusPilotOverlayService : Service() {
         header.addView(titleLayout)
         header.addView(closeButton)
 
-        // Draggable touch listener on header
         setupDragListener(header)
 
         root.addView(header)
 
-        // Divider
         val divider = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1)).apply {
                 bottomMargin = dpToPx(12)
             }
-            setBackgroundColor(Color.parseColor("#F1F5F9"))
+            setBackgroundColor(Color.parseColor("#EEF0F2"))
         }
         root.addView(divider)
 
-        // Loading indicator
         val progress = ProgressBar(this).apply {
             isIndeterminate = true
             visibility = View.GONE
@@ -543,7 +539,6 @@ class CampusPilotOverlayService : Service() {
         loadingProgressBar = progress
         root.addView(progress)
 
-        // Dynamic content container (switches between Matched Lead and New Lead Form)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -605,24 +600,20 @@ class CampusPilotOverlayService : Service() {
     private fun updateOverlayUI() {
         val container = contentContainer ?: return
 
-        // Capture any drafts if New Lead form was currently showing
         saveDraftsFromContainer(container)
 
         container.removeAllViews()
 
-        // If we already have a matched lead name
         if (!matchedLeadName.isNullOrBlank()) {
             renderMatchedLeadView(container, matchedLeadName!!, currentPhone, matchedLeadId.orEmpty())
             return
         }
 
-        // Check if phone number is blank
         if (currentPhone.isBlank()) {
             renderNewLeadForm(container, "")
             return
         }
 
-        // Fetch lead by phone from backend API
         loadingProgressBar?.visibility = View.VISIBLE
         backgroundExecutor.execute {
             val lead = queryLeadByPhone(currentPhone)
@@ -631,6 +622,8 @@ class CampusPilotOverlayService : Service() {
                 if (lead != null) {
                     matchedLeadName = lead.name
                     matchedLeadId = lead.id
+                    matchedLeadEmail = lead.email
+                    matchedLeadStatus = lead.status
                     renderMatchedLeadView(container, lead.name, lead.phone, lead.id)
                 } else {
                     renderNewLeadForm(container, currentPhone)
@@ -660,34 +653,80 @@ class CampusPilotOverlayService : Service() {
         phone: String,
         leadId: String,
     ) {
-        // Lead Name (large bold)
         val nameView = TextView(this).apply {
             text = leadName
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F172A"))
+            setTextColor(Color.parseColor("#252A3A"))
         }
 
-        // Phone Number
         val phoneView = TextView(this).apply {
             text = phone.ifBlank { "No number" }
             textSize = 14f
-            setTextColor(Color.parseColor("#64748B"))
-            setPadding(0, dpToPx(2), 0, dpToPx(14))
+            setTextColor(Color.parseColor("#858A98"))
+            setPadding(0, dpToPx(2), 0, dpToPx(10))
         }
 
         container.addView(nameView)
         container.addView(phoneView)
 
-        // Action Buttons Row 1: Edit & Details
-        val row1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dpToPx(8)
+        // Email Row
+        val emailLabel = TextView(this).apply {
+            text = "EMAIL"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#9298A7"))
+            setPadding(0, dpToPx(4), 0, 0)
+        }
+        val emailValue = TextView(this).apply {
+            text = matchedLeadEmail?.ifBlank { "-" } ?: "-"
+            textSize = 13f
+            setTextColor(Color.parseColor("#252A3A"))
+            setPadding(0, dpToPx(2), 0, dpToPx(6))
+        }
+        container.addView(emailLabel)
+        container.addView(emailValue)
+
+        // Status Row
+        val statusLabel = TextView(this).apply {
+            text = "STATUS"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#9298A7"))
+            setPadding(0, dpToPx(2), 0, 0)
+        }
+        val statusValue = TextView(this).apply {
+            text = matchedLeadStatus?.ifBlank { "-" } ?: "-"
+            textSize = 13f
+            setTextColor(Color.parseColor("#252A3A"))
+            setPadding(0, dpToPx(2), 0, dpToPx(12))
+        }
+        container.addView(statusLabel)
+        container.addView(statusValue)
+
+        val iconsDivider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1)).apply {
+                bottomMargin = dpToPx(10)
             }
+            setBackgroundColor(Color.parseColor("#EEF0F2"))
+        }
+        container.addView(iconsDivider)
+
+        val iconsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+            background = createIconsRowDrawable()
+            setPadding(dpToPx(4), dpToPx(4), dpToPx(4), dpToPx(4))
         }
 
-        val editBtn = createActionButton("Edit", "#F1F5F9", "#334155") {
+        val editIcon = createIconButton(
+            android.R.drawable.ic_menu_edit,
+            "#F1F5F9",
+            "#596AF0",
+        ) {
             launchMainActivity(
                 route = "EditLead",
                 leadId = leadId,
@@ -696,12 +735,16 @@ class CampusPilotOverlayService : Service() {
             removeOverlayView()
             stopSelf()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dpToPx(42), 1.0f).apply {
-                marginEnd = dpToPx(8)
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(44), 1.0f).apply {
+                marginEnd = dpToPx(4)
             }
         }
 
-        val detailsBtn = createActionButton("Lead Details", "#596AF0", "#FFFFFF") {
+        val detailsIcon = createIconButton(
+            android.R.drawable.ic_menu_view,
+            "#F1F5F9",
+            "#596AF0",
+        ) {
             launchMainActivity(
                 route = "LeadDetails",
                 leadId = leadId,
@@ -710,75 +753,80 @@ class CampusPilotOverlayService : Service() {
             removeOverlayView()
             stopSelf()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dpToPx(42), 1.0f)
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(44), 1.0f).apply {
+                marginEnd = dpToPx(4)
+            }
         }
 
-        row1.addView(editBtn)
-        row1.addView(detailsBtn)
-        container.addView(row1)
-
-        // Action Buttons Row 2: Add Activity & WhatsApp
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        }
-
-        val activityBtn = createActionButton("Add Activity", "#EEF2FF", "#4F46E5") {
+        val activityIcon = createIconButton(
+            android.R.drawable.ic_menu_agenda,
+            "#F1F5F9",
+            "#596AF0",
+        ) {
             launchMainActivity(
-                route = "LeadDetails",
+                route = "Activities",
                 leadId = leadId,
                 phone = phone,
-                initialTab = "timeline",
             )
             removeOverlayView()
             stopSelf()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dpToPx(42), 1.0f).apply {
-                marginEnd = dpToPx(8)
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(44), 1.0f).apply {
+                marginEnd = dpToPx(4)
             }
         }
 
-        val whatsappBtn = createActionButton("WhatsApp", "#22C55E", "#FFFFFF") {
-            openWhatsApp(phone)
+        val whatsappIcon = createIconButton(
+            android.R.drawable.stat_notify_chat,
+            "#E9F8F1",
+            "#25D366",
+        ) {
+            launchMainActivity(
+                route = "WhatsAppSend",
+                leadId = leadId,
+                phone = phone,
+            )
+            removeOverlayView()
+            stopSelf()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dpToPx(42), 1.0f)
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(44), 1.0f)
         }
 
-        row2.addView(activityBtn)
-        row2.addView(whatsappBtn)
-        container.addView(row2)
+        iconsRow.addView(editIcon)
+        iconsRow.addView(detailsIcon)
+        iconsRow.addView(activityIcon)
+        iconsRow.addView(whatsappIcon)
+
+        container.addView(iconsRow)
     }
 
     // =========================================================================
     // STATE 2: NEW LEAD FORM VIEW
     // =========================================================================
     private fun renderNewLeadForm(container: LinearLayout, detectedPhone: String) {
-        // Title: New Caller
         val promptText = TextView(this).apply {
             text = "New Caller"
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F172A"))
+            setTextColor(Color.parseColor("#252A3A"))
         }
         container.addView(promptText)
 
-        // Phone Display (Text only, NO extra input field)
         val phoneToDisplay = detectedPhone.ifBlank { currentPhone }
         val phoneDisplay = TextView(this).apply {
             text = if (phoneToDisplay.isNotBlank()) "Phone: $phoneToDisplay" else "Phone: Detecting..."
             textSize = 14f
             typeface = if (phoneToDisplay.isNotBlank()) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            setTextColor(if (phoneToDisplay.isNotBlank()) Color.parseColor("#334155") else Color.parseColor("#64748B"))
+            setTextColor(if (phoneToDisplay.isNotBlank()) Color.parseColor("#374151") else Color.parseColor("#858A98"))
             setPadding(0, dpToPx(2), 0, dpToPx(10))
         }
         container.addView(phoneDisplay)
 
-        // Lead Name Input
         val nameInput = EditText(this).apply {
             hint = "Lead Name *"
             textSize = 14f
-            setTextColor(Color.parseColor("#0F172A"))
-            setHintTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#252A3A"))
+            setHintTextColor(Color.parseColor("#A0A9AE"))
             background = createInputDrawable()
             setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
@@ -795,12 +843,11 @@ class CampusPilotOverlayService : Service() {
         }
         container.addView(nameInput)
 
-        // Email Input
         val emailInput = EditText(this).apply {
             hint = "Email Address"
             textSize = 14f
-            setTextColor(Color.parseColor("#0F172A"))
-            setHintTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#252A3A"))
+            setHintTextColor(Color.parseColor("#A0A9AE"))
             background = createInputDrawable()
             setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
@@ -817,7 +864,6 @@ class CampusPilotOverlayService : Service() {
         }
         container.addView(emailInput)
 
-        // Buttons: Quick Save & Add Lead
         val buttonsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -826,8 +872,7 @@ class CampusPilotOverlayService : Service() {
             )
         }
 
-        // Quick Save Button
-        val quickSaveBtn = createActionButton("Quick Save", "#FF8A3D", "#FFFFFF") {
+        val quickSaveBtn = createActionButton("Quick Save", "#FFFFFF", "#252A3A") {
             val name = nameInput.text.toString().trim()
             val email = emailInput.text.toString().trim()
             val phone = detectedPhone.ifBlank { currentPhone.ifBlank { getBestOutgoingNumber(this) } }
@@ -863,7 +908,6 @@ class CampusPilotOverlayService : Service() {
             }
         }
 
-        // Add Lead Button (navigates directly to AddLeadScreen in app)
         val addLeadBtn = createActionButton("Add Lead", "#596AF0", "#FFFFFF") {
             val name = nameInput.text.toString().trim()
             val email = emailInput.text.toString().trim()
@@ -944,7 +988,13 @@ class CampusPilotOverlayService : Service() {
     // =========================================================================
     // API CALLS (LEAD MATCHING & QUICK SAVE)
     // =========================================================================
-    private data class LeadResult(val id: String, val name: String, val phone: String)
+    private data class LeadResult(
+        val id: String,
+        val name: String,
+        val phone: String,
+        val email: String,
+        val status: String,
+    )
 
     private fun queryLeadByPhone(phoneNumber: String): LeadResult? {
         val cleanNumber = phoneNumber.replace(Regex("[^0-9]"), "")
@@ -954,11 +1004,15 @@ class CampusPilotOverlayService : Service() {
         val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
         val baseUrl = prefs.getString(PREF_API_URL, DEFAULT_API_URL).orEmpty().trimEnd('/')
 
-        val urlString = "$baseUrl/Leads/GetLeadsAssignedToUser?search=$cleanNumber&pageNumber=1&pageSize=5"
-        var conn: HttpURLConnection? = null
+        // STEP 1 — find the lead's ID by phone from the list endpoint
+        var matchedId: String? = null
+        var matchedName = ""
+        var matchedPhone = ""
+
         try {
-            val url = URL(urlString)
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            val listUrl = "$baseUrl/Leads/GetLeadsAssignedToUser?search=$cleanNumber&pageNumber=1&pageSize=5"
+            val url = URL(listUrl)
+            val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 5000
                 readTimeout = 5000
@@ -968,8 +1022,7 @@ class CampusPilotOverlayService : Service() {
             }
 
             if (conn.responseCode in 200..299) {
-                val reader = BufferedReader(InputStreamReader(conn.inputStream))
-                val responseStr = reader.use { it.readText() }
+                val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
                 val root = JSONObject(responseStr)
                 val dataObj = root.optJSONObject("data")
                 val items: JSONArray? = dataObj?.optJSONArray("data")
@@ -981,22 +1034,71 @@ class CampusPilotOverlayService : Service() {
                         val item = items.getJSONObject(i)
                         val studentMobile = item.optString("studentMobile", "")
                         val cleanMobile = studentMobile.replace(Regex("[^0-9]"), "")
-
-                        // Match if numbers match or last 10 digits match
                         if (cleanMobile.endsWith(cleanNumber) || cleanNumber.endsWith(cleanMobile)) {
-                            val id = item.optString("id", "")
-                            val studentName = item.optString("studentName", "Unknown Lead")
-                            return LeadResult(id = id, name = studentName, phone = studentMobile)
+                            matchedId = item.optString("id", "")
+                            matchedName = item.optString("studentName", "Unknown Lead")
+                            matchedPhone = studentMobile
+                            break
                         }
                     }
                 }
             }
+            conn.disconnect()
         } catch (e: Exception) {
-            Log.w(TAG, "Lead query failed: ${e.message}")
-        } finally {
-            conn?.disconnect()
+            Log.w(TAG, "Lead list query failed: ${e.message}")
         }
-        return null
+
+        if (matchedId.isNullOrBlank()) return null
+
+        // STEP 2 — fetch full lead details (GetLeadById) to get email + status
+        var email = ""
+        var status = ""
+
+        try {
+            val detailUrl = "$baseUrl/Leads/GetLeadById/$matchedId"
+            val url = URL(detailUrl)
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+                if (token.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+            }
+
+            if (conn.responseCode in 200..299) {
+                val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                val root = JSONObject(responseStr)
+                val data = root.optJSONObject("data") ?: root
+
+                email = data.optString("email", "")
+
+                // Status may live in different fields — try a few common shapes
+                status = data.optString("status", "")
+                if (status.isBlank()) {
+                    val journey = data.optJSONObject("leadJourney")
+                    status = journey?.optString("leadStatusName", "") ?: ""
+                }
+                if (status.isBlank()) {
+                    val journey = data.optJSONObject("leadJourney")
+                    status = journey?.optString("status", "") ?: ""
+                }
+                if (status.isBlank()) {
+                    status = data.optString("leadStatusName", "")
+                }
+            }
+            conn.disconnect()
+        } catch (e: Exception) {
+            Log.w(TAG, "Lead detail query failed: ${e.message}")
+        }
+
+        return LeadResult(
+            id = matchedId,
+            name = matchedName,
+            phone = matchedPhone,
+            email = email,
+            status = status,
+        )
     }
 
     private fun executeQuickSave(name: String, phone: String, email: String): Boolean {
@@ -1048,16 +1150,25 @@ class CampusPilotOverlayService : Service() {
             shape = GradientDrawable.RECTANGLE
             setColor(Color.WHITE)
             cornerRadius = dpToPx(16).toFloat()
-            setStroke(dpToPx(1), Color.parseColor("#E2E8F0"))
+            setStroke(dpToPx(1), Color.parseColor("#E8EAF1"))
         }
     }
 
     private fun createInputDrawable(): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            setColor(Color.parseColor("#F8FAFC"))
+            setColor(Color.parseColor("#F8FAFB"))
             cornerRadius = dpToPx(8).toFloat()
-            setStroke(dpToPx(1), Color.parseColor("#CBD5E1"))
+            setStroke(dpToPx(1), Color.parseColor("#E3E8EA"))
+        }
+    }
+
+    private fun createIconsRowDrawable(): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.parseColor("#F7F8FA"))
+            cornerRadius = dpToPx(12).toFloat()
+            setStroke(dpToPx(1), Color.parseColor("#E8EAF1"))
         }
     }
 
@@ -1071,8 +1182,8 @@ class CampusPilotOverlayService : Service() {
             shape = GradientDrawable.RECTANGLE
             setColor(Color.parseColor(bgColor))
             cornerRadius = dpToPx(8).toFloat()
-            if (bgColor == "#F1F5F9" || bgColor == "#EEF2FF") {
-                setStroke(dpToPx(1), Color.parseColor("#CBD5E1"))
+            if (bgColor == "#FFFFFF" || bgColor == "#F1F5F9" || bgColor == "#EEF2FF") {
+                setStroke(dpToPx(1), Color.parseColor("#E8EAF1"))
             }
         }
 
@@ -1084,6 +1195,28 @@ class CampusPilotOverlayService : Service() {
             background = drawable
             isAllCaps = false
             setPadding(dpToPx(8), 0, dpToPx(8), 0)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun createIconButton(
+        iconResId: Int,
+        bgColor: String,
+        tintColor: String,
+        onClick: () -> Unit,
+    ): ImageView {
+        val drawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.parseColor(bgColor))
+            cornerRadius = dpToPx(10).toFloat()
+        }
+
+        return ImageView(this).apply {
+            setImageResource(iconResId)
+            setColorFilter(Color.parseColor(tintColor))
+            background = drawable
+            setPadding(dpToPx(10), dpToPx(10), dpToPx(10), dpToPx(10))
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
             setOnClickListener { onClick() }
         }
     }
