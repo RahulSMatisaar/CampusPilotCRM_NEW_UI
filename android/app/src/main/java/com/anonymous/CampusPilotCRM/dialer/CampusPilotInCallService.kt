@@ -130,7 +130,10 @@ class CampusPilotInCallService : InCallService() {
             Call.STATE_DISCONNECTED,
         )
 
-        removeOverlay()
+        CampusPilotOverlayService.updateCallState(
+            applicationContext,
+            "ended",
+        )
 
         try {
 
@@ -317,10 +320,13 @@ class CampusPilotInCallService : InCallService() {
 
                 Log.i(
                     TAG,
-                    "Stopping overlay",
+                    "Call disconnected: updating overlay state to ended",
                 )
 
-                removeOverlay()
+                CampusPilotOverlayService.updateCallState(
+                    applicationContext,
+                    "ended",
+                )
             }
         }
     }

@@ -12,6 +12,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
 
 import { useNavigation } from '@react-navigation/native';
+import { leadCallService } from '../../calling/services/leadCallService';
 
 export default function LeadActionBar({
   lead,
@@ -77,11 +78,14 @@ export default function LeadActionBar({
       <TouchableOpacity
         style={styles.action}
         activeOpacity={0.75}
-        onPress={() =>
-          Linking.openURL(
-            `tel:${lead.studentMobile}`,
-          )
-        }
+        onPress={() => {
+          if (lead?.studentMobile) {
+            void leadCallService.startCall(lead).catch((error) => {
+              console.warn('[LeadActionBar] Failed to start call:', error);
+              Linking.openURL(`tel:${lead.studentMobile}`);
+            });
+          }
+        }}
       >
         <View style={[styles.iconCircle, styles.callIcon]}>
           <MaterialIcons
