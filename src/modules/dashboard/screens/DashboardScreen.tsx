@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -14,28 +13,9 @@ import DashboardHeader from '../components/DashboardHeader';
 import StatCard from '../components/StatCard';
 import QuickActionCard from '../components/QuickActionCard';
 
-import CallOverlay from '../../calling/components/CallOverlay';
-import { quickLeadApi } from '../../../api/leadApi';
-
-import {
-  mockCallInfo,
-  mockNewLead,
-  mockExistingLead,
-} from '../../calling/mock/callMockData';
-
 export default function DashboardScreen({
   navigation,
 }: any) {
-  const [
-    isCallOverlayVisible,
-    setIsCallOverlayVisible,
-  ] = useState(false);
-
-  const [callData] = useState(mockCallInfo);
-
-  const [leadData, setLeadData] =
-  useState(mockExistingLead);
-
   const [selectedPeriod, setSelectedPeriod] =
     useState('Week');
 
@@ -365,47 +345,6 @@ export default function DashboardScreen({
 
         <View style={styles.bottomSpace} />
       </ScrollView>
-
-      {/* EXISTING CALL FUNCTIONALITY */}
-      <CallOverlay
-        visible={isCallOverlayVisible}
-        call={callData}
-        lead={leadData}
-        onClose={() =>
-  setIsCallOverlayVisible(false)
-}
-        onLeadChange={setLeadData}
-        onQuickSave={async () => {
-          try {
-            if (!leadData.name?.trim()) {
-              Alert.alert('Validation', 'Please enter a lead name');
-              return;
-            }
-            await quickLeadApi({
-              studentName: leadData.name.trim(),
-              studentMobile: leadData.phone,
-              email: leadData.email.trim(),
-            });
-            Alert.alert('Success', 'Lead created successfully!');
-            setIsCallOverlayVisible(false);
-          } catch (err: any) {
-            console.error('[DashboardScreen] Quick Save error:', err);
-            Alert.alert(
-              'Error',
-              err?.response?.data?.message || 'Failed to save lead',
-            );
-          }
-        }}
-        onCompleteDetails={() => {
-          setIsCallOverlayVisible(false);
-
-          navigation.navigate('AddLead', {
-            phone: leadData.phone,
-            name: leadData.name,
-            email: leadData.email,
-          });
-        }}
-      />
     </View>
   );
 }
