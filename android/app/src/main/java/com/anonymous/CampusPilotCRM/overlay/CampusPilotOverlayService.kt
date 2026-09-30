@@ -355,7 +355,15 @@ class CampusPilotOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_SHOW -> {
-                var phone = intent.getStringExtra(EXTRA_PHONE).orEmpty()
+    val incomingPhone = intent.getStringExtra(EXTRA_PHONE).orEmpty()
+    if (incomingPhone.isNotBlank() && incomingPhone != currentPhone) {
+        matchedLeadName = null
+        matchedLeadId = null
+        matchedLeadEmail = null
+        matchedLeadStatus = null
+    }
+
+    var phone = intent.getStringExtra(EXTRA_PHONE).orEmpty()
                 val callType = intent.getStringExtra(EXTRA_CALL_TYPE).orEmpty()
                 val leadName = intent.getStringExtra(EXTRA_LEAD_NAME)
                 val leadId = intent.getStringExtra(EXTRA_LEAD_ID)
@@ -604,10 +612,14 @@ class CampusPilotOverlayService : Service() {
 
         container.removeAllViews()
 
-        if (!matchedLeadName.isNullOrBlank()) {
-            renderMatchedLeadView(container, matchedLeadName!!, currentPhone, matchedLeadId.orEmpty())
-            return
-        }
+        if (
+    !matchedLeadName.isNullOrBlank() &&
+    matchedLeadEmail != null &&
+    matchedLeadStatus != null
+) {
+    renderMatchedLeadView(container, matchedLeadName!!, currentPhone, matchedLeadId.orEmpty())
+    return
+}
 
         if (currentPhone.isBlank()) {
             renderNewLeadForm(container, "")
@@ -703,7 +715,6 @@ class CampusPilotOverlayService : Service() {
         }
         container.addView(statusLabel)
         container.addView(statusValue)
-
         val iconsDivider = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1)).apply {
                 bottomMargin = dpToPx(10)
