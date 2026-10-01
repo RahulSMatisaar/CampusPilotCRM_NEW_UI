@@ -8,6 +8,10 @@ import {
   dialerService,
 } from './dialerService';
 
+import {
+  getLocalDateTimeString,
+} from '../utils/callDateUtils';
+
 class LeadCallService {
   async startCall(
     lead: Lead,
@@ -29,22 +33,8 @@ class LeadCallService {
   Math.floor(
     Math.random() * 1000,
   );
-const now = new Date();
 
-const callStartedAt =
-  `${now.getFullYear()}-${String(
-    now.getMonth() + 1,
-  ).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}T${String(
-    now.getHours(),
-  ).padStart(2, '0')}:${String(
-    now.getMinutes(),
-  ).padStart(2, '0')}:${String(
-    now.getSeconds(),
-  ).padStart(2, '0')}.${String(
-    now.getMilliseconds(),
-  ).padStart(3, '0')}`;
+const callStartedAt = getLocalDateTimeString();
 
     /*
      * Create the local call record BEFORE
@@ -70,6 +60,8 @@ const callStartedAt =
         'outgoing',
         lead.studentName,
         lead.id,
+        lead.email,
+        lead.status,
       );
 
       /*

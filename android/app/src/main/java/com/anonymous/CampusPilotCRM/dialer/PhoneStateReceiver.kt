@@ -61,27 +61,22 @@ class PhoneStateReceiver : BroadcastReceiver() {
             TelephonyManager.EXTRA_STATE_RINGING -> {
                 // Incoming call is ringing
                 lastState = TelephonyManager.EXTRA_STATE_RINGING
-                if (!incomingNumber.isNullOrBlank()) {
-                    lastIncomingNumber = incomingNumber
-                    CampusPilotOverlayService.setLastKnownNumber(incomingNumber)
-                    CampusPilotOverlayService.show(
-                        context = context,
-                        phone = incomingNumber,
-                        callType = "incoming",
-                    )
-                }
+                lastIncomingNumber = incomingNumber
+                CampusPilotOverlayService.show(
+                    context = context,
+                    phone = incomingNumber.orEmpty(),
+                    callType = "incoming",
+                )
             }
 
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                 // Call was answered or outgoing call started
-                if (lastState == TelephonyManager.EXTRA_STATE_RINGING) {
+                if (lastState == TelephonyManager.EXTRA_STATE_RINGING || !lastIncomingNumber.isNullOrBlank()) {
                     // Incoming call was answered
                     CampusPilotOverlayService.updateCallState(context, "ongoing")
                 } else if (lastState == TelephonyManager.EXTRA_STATE_IDLE) {
                     // Outgoing call initiated from OEM dialer
-                    val phoneToUse = if (!incomingNumber.isNullOrBlank()) {
-                        incomingNumber
-                    } else if (!lastOutgoingNumber.isNullOrBlank() && (System.currentTimeMillis() - lastOutgoingTimestamp < 60000L)) {
+                    val phoneToUse = if (!lastOutgoingNumber.isNullOrBlank() && (System.currentTimeMillis() - lastOutgoingTimestamp < 60000L)) {
                         lastOutgoingNumber.orEmpty()
                     } else {
                         CampusPilotOverlayService.getBestOutgoingNumber(context)

@@ -965,18 +965,35 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
   const cleanNumber = phoneNumber.replace(/\D/g, '');
   if (!cleanNumber) return null;
 
+  const searchNumber =
+    cleanNumber.length >= 10 ? cleanNumber.slice(-10) : cleanNumber;
+
   try {
     const response = await getAssignedLeads({
-      search: cleanNumber,
+      search: searchNumber,
       pageNumber: 1,
-      pageSize: 5,
+      pageSize: 10,
     });
 
-    const leads = response.data?.data?.data ?? response.data?.data ?? [];
+    const leads =
+      response.data?.data?.data ??
+      response.data?.data?.items ??
+      response.data?.data ??
+      response.data?.items ??
+      [];
+
     if (Array.isArray(leads) && leads.length > 0) {
       const match = leads.find((l: any) => {
-        const leadMobile = (l.studentMobile || '').replace(/\D/g, '');
-        return leadMobile.endsWith(cleanNumber) || cleanNumber.endsWith(leadMobile);
+        const studentMobile = (l.studentMobile || '').replace(/\D/g, '');
+        const parentMobile = (l.parentMobile || '').replace(/\D/g, '');
+        return (
+          (studentMobile &&
+            (studentMobile.endsWith(searchNumber) ||
+              searchNumber.endsWith(studentMobile))) ||
+          (parentMobile &&
+            (parentMobile.endsWith(searchNumber) ||
+              searchNumber.endsWith(parentMobile)))
+        );
       });
       return match || leads[0];
     }

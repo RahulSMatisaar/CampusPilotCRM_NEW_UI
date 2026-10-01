@@ -431,6 +431,8 @@ class DialerService {
     callType: string,
     leadName?: string,
     leadId?: string,
+    leadEmail?: string,
+    leadStatus?: string,
   ): Promise<boolean> {
     if (!DialerModule || Platform.OS !== 'android') {
       return false;
@@ -441,9 +443,23 @@ class DialerService {
         callType,
         leadName || null,
         leadId || null,
+        leadEmail || null,
+        leadStatus || null,
       );
     } catch (error) {
       console.warn('[DialerService] Failed to show overlay:', error);
+      return false;
+    }
+  }
+
+  async updateCallState(callState: string): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.updateCallState(callState);
+    } catch (error) {
+      console.warn('[DialerService] Failed to update call state:', error);
       return false;
     }
   }
@@ -457,6 +473,17 @@ class DialerService {
     } catch (error) {
       console.warn('[DialerService] Failed to hide overlay:', error);
       return false;
+    }
+  }
+
+  async getLatestCallNumber(): Promise<string> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return '';
+    }
+    try {
+      return await DialerModule.getLatestCallNumber();
+    } catch {
+      return '';
     }
   }
 

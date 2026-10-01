@@ -13,6 +13,7 @@ import type {
 interface MediaStoreRecording {
   id: string;
   displayName?: string;
+  fileName?: string;
   dateAdded: number;
   dateModified: number;
   duration: number;
@@ -62,13 +63,23 @@ class RecordingDetector {
     }
   }
 
+  checkNow(): void {
+    if (!this.running) {
+      void this.start();
+    } else {
+      setTimeout(() => void this.check(), 500);
+      setTimeout(() => void this.check(), 2500);
+      setTimeout(() => void this.check(), 5000);
+    }
+  }
+
   private async check(): Promise<void> {
     if (!this.running || this.checking) {
       return;
     }
 
     this.checking = true;
-     callSyncService.expireWaitingCalls();
+    callSyncService.expireWaitingCalls();
 
     try {
       const pendingCalls =
@@ -85,7 +96,7 @@ class RecordingDetector {
       /*
        * Find the earliest completed call.
        * We use it as the starting point for
-       * one MediaStore query.
+       * one MediaStore query with a 2-minute buffer.
        */
       const earliestCallStart =
         Math.min(
@@ -101,7 +112,7 @@ class RecordingDetector {
         Math.max(
           0,
           earliestCallStart -
-          30 * 1000,
+          120 * 1000,
         );
 
       /*
@@ -149,28 +160,24 @@ class RecordingDetector {
             recording =>
               recording.id !== match.id,
           );
-    callSyncService.updateStatus(
-  pendingCall.id,
-  'pending',
-  {
-    recordingId: match.id,
+        const oemName =
+          match.fileName ||
+          match.displayName ||
+          (match.filePath ? match.filePath.split('/').pop() : undefined);
 
-    recordingName:
-      match.displayName,
-
-    recordingMimeType:
-      match.mimeType,
-
-    recordingPath:
-      match.contentUri ??
-      match.filePath,
-
-    recordingDurationSeconds:
-      Math.round(
-        match.duration / 1000,
-      ),
-  },
-);
+        callSyncService.updateStatus(
+          pendingCall.id,
+          'pending',
+          {
+            recordingId: match.id,
+            recordingName: oemName,
+            recordingMimeType: match.mimeType,
+            recordingPath: match.contentUri ?? match.filePath,
+            recordingDurationSeconds: Math.round(
+              match.duration / 1000,
+            ),
+          },
+        );
         void callSyncService.syncRecord(
   pendingCall.id,
 );
@@ -234,6 +241,14 @@ class RecordingDetector {
         call.phoneNumber,
       );
 
+    const searchDigits =
+      normalizedPhone.length >= 10
+        ? normalizedPhone.slice(-10)
+        : normalizedPhone;
+
+    const toMs = (val: number) =>
+      val > 10_000_000_000 ? val : val * 1000;
+
     const candidates =
       recordings.filter(
         recording => {
@@ -249,17 +264,11 @@ class RecordingDetector {
             return false;
           }
 
-          /*
-           * MediaStore timestamps are seconds,
-           * JavaScript timestamps are milliseconds.
-           */
           const modifiedAt =
-            recording.dateModified *
-            1000;
+            toMs(recording.dateModified);
 
           const addedAt =
-            recording.dateAdded *
-            1000;
+            toMs(recording.dateAdded);
 
           const recordingTime =
             Math.max(
@@ -268,23 +277,21 @@ class RecordingDetector {
             );
 
           /*
-           * Recording must not be too old
-           * relative to the call start.
+           * Recording must not be older than 2 minutes before call start.
            */
           if (
             recordingTime <
-            callStart - 60 * 1000
+            callStart - 120 * 1000
           ) {
             return false;
           }
 
           /*
-           * Allow the OEM recorder some time
-           * after the call ends to finish writing.
+           * Allow up to 10 minutes after call ends.
            */
           if (
             recordingTime >
-            callEnd + 5 * 60 * 1000
+            callEnd + 10 * 60 * 1000
           ) {
             return false;
           }
@@ -298,22 +305,36 @@ class RecordingDetector {
     }
 
     /*
-     * First choice:
-     * phone number contained in the recording filename.
-     *
-     * Your tested OEM recorder generates names like:
-     *
-     * Suryawanshi Rahul D(9623620618)_20260831152932.mp3
+     * Sort candidates by timestamp closest to callEnd.
      */
-    if (normalizedPhone) {
+    candidates.sort((a, b) => {
+      const timeA = Math.max(toMs(a.dateModified), toMs(a.dateAdded));
+      const timeB = Math.max(toMs(b.dateModified), toMs(b.dateAdded));
+      return Math.abs(timeA - callEnd) - Math.abs(timeB - callEnd);
+    });
+
+    /*
+     * First choice:
+     * phone number contained in the recording filename or path.
+     * Matches 10-digit suffix (e.g. 9623620618) as well as full number.
+     */
+    if (searchDigits) {
       const phoneMatch =
         candidates.find(
-          recording =>
-            this.normalizePhone(
-              recording.displayName,
-            ).includes(
-              normalizedPhone,
-            ),
+          recording => {
+            const combined = `${recording.displayName || ''} ${recording.fileName || ''} ${recording.filePath || ''}`;
+            if (combined.includes(searchDigits)) {
+              return true;
+            }
+            if (normalizedPhone && combined.includes(normalizedPhone)) {
+              return true;
+            }
+            const normalized = this.normalizePhone(combined);
+            return (
+              normalized.includes(searchDigits) ||
+              (normalizedPhone && normalized.includes(normalizedPhone))
+            );
+          },
         );
 
       if (phoneMatch) {
@@ -323,15 +344,12 @@ class RecordingDetector {
 
     /*
      * Second choice:
-     * duration similarity.
-     *
-     * This remains a fallback because the OEM
-     * recording duration may differ from the
-     * phone-state duration.
+     * duration similarity (within 15 seconds).
      */
-    if (expectedDuration > 0) {
+    if (expectedDuration > 3) {
       const durationMatch =
         candidates
+          .filter(c => c.duration > 0)
           .map(
             recording => ({
               recording,
@@ -351,9 +369,25 @@ class RecordingDetector {
 
       if (
         durationMatch &&
-        durationMatch.difference <= 10
+        durationMatch.difference <= 15
       ) {
         return durationMatch.recording;
+      }
+    }
+
+    /*
+     * Third choice:
+     * Single candidate within the call window, or candidate created within 60s of callEnd.
+     */
+    if (candidates.length === 1 && (candidates[0].duration > 0 || candidates[0].size > 0)) {
+      return candidates[0];
+    }
+
+    if (candidates.length > 0) {
+      const closest = candidates[0];
+      const closestTime = Math.max(toMs(closest.dateModified), toMs(closest.dateAdded));
+      if (Math.abs(closestTime - callEnd) <= 60 * 1000 && (closest.duration > 0 || closest.size > 0)) {
+        return closest;
       }
     }
 

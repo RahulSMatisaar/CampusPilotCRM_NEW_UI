@@ -76,6 +76,8 @@ class CampusPilotOverlayService : Service() {
         const val EXTRA_CALL_STATE = "callState"
         const val EXTRA_LEAD_NAME = "leadName"
         const val EXTRA_LEAD_ID = "leadId"
+        const val EXTRA_LEAD_EMAIL = "leadEmail"
+        const val EXTRA_LEAD_STATUS = "leadStatus"
 
         const val PREFS_NAME = "campuspilot_auth"
         const val PREF_ACCESS_TOKEN = "access_token"
@@ -92,6 +94,8 @@ class CampusPilotOverlayService : Service() {
             callType: String,
             leadName: String? = null,
             leadId: String? = null,
+            leadEmail: String? = null,
+            leadStatus: String? = null,
         ) {
             val intent = Intent(context, CampusPilotOverlayService::class.java).apply {
                 action = ACTION_SHOW
@@ -99,6 +103,8 @@ class CampusPilotOverlayService : Service() {
                 putExtra(EXTRA_CALL_TYPE, callType)
                 if (!leadName.isNullOrBlank()) putExtra(EXTRA_LEAD_NAME, leadName)
                 if (!leadId.isNullOrBlank()) putExtra(EXTRA_LEAD_ID, leadId)
+                if (!leadEmail.isNullOrBlank()) putExtra(EXTRA_LEAD_EMAIL, leadEmail)
+                if (!leadStatus.isNullOrBlank()) putExtra(EXTRA_LEAD_STATUS, leadStatus)
             }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -225,6 +231,73 @@ class CampusPilotOverlayService : Service() {
                 null
             }
         }
+
+        fun queryLatestIncomingCallLog(context: Context): String? {
+            if (ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.READ_CALL_LOG,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                Log.w(TAG, "READ_CALL_LOG permission not granted")
+                return null
+            }
+            return try {
+                val projection = arrayOf(
+                    CallLog.Calls.NUMBER,
+                    CallLog.Calls.DATE,
+                    CallLog.Calls.TYPE,
+                )
+                val sortOrder = "${CallLog.Calls.DATE} DESC"
+
+                val uriToQuery = try {
+                    CallLog.Calls.CONTENT_URI.buildUpon()
+                        .appendQueryParameter(CallLog.Calls.LIMIT_PARAM_KEY, "15")
+                        .build()
+                } catch (_: Exception) {
+                    CallLog.Calls.CONTENT_URI
+                }
+
+                context.contentResolver.query(
+                    uriToQuery,
+                    projection,
+                    null,
+                    null,
+                    sortOrder,
+                )?.use { cursor ->
+                    var count = 0
+                    var fallbackNum: String? = null
+                    while (cursor.moveToNext() && count < 15) {
+                        count++
+                        val numberIndex = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+                        val dateIndex = cursor.getColumnIndex(CallLog.Calls.DATE)
+                        val typeIndex = cursor.getColumnIndex(CallLog.Calls.TYPE)
+                        if (numberIndex >= 0 && dateIndex >= 0) {
+                            val num = cursor.getString(numberIndex)
+                            val callDate = cursor.getLong(dateIndex)
+                            val callType = if (typeIndex >= 0) cursor.getInt(typeIndex) else -1
+                            val diff = Math.abs(System.currentTimeMillis() - callDate)
+
+                            if (!num.isNullOrBlank() && (callType == CallLog.Calls.INCOMING_TYPE || callType == CallLog.Calls.MISSED_TYPE) && diff < 1_800_000L) {
+                                Log.i(TAG, "Found recent incoming/missed call in CallLog: $num (diff=${diff}ms)")
+                                return num
+                            }
+
+                            if (fallbackNum == null && !num.isNullOrBlank() && diff < 300_000L) {
+                                fallbackNum = num
+                            }
+                        }
+                    }
+                    if (!fallbackNum.isNullOrBlank()) {
+                        Log.i(TAG, "Using fallback incoming call in CallLog: $fallbackNum")
+                        return fallbackNum
+                    }
+                    null
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to query incoming CallLog: ${e.message}", e)
+                null
+            }
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -253,13 +326,19 @@ class CampusPilotOverlayService : Service() {
                     super.onChange(selfChange, uri)
                     if (currentPhone.isBlank()) {
                         backgroundExecutor.execute {
-                            val num = queryLatestOutgoingCallLog(applicationContext)
+                            val num = if (currentCallType.equals("incoming", ignoreCase = true)) {
+                                queryLatestIncomingCallLog(applicationContext)
+                            } else {
+                                queryLatestOutgoingCallLog(applicationContext)
+                            }
                             if (!num.isNullOrBlank()) {
                                 mainHandler.post {
                                     if (currentPhone.isBlank()) {
-                                        Log.i(TAG, "ContentObserver detected outgoing number: $num")
+                                        Log.i(TAG, "ContentObserver detected number: $num")
                                         currentPhone = num
-                                        setLastKnownNumber(num)
+                                        if (!currentCallType.equals("incoming", ignoreCase = true)) {
+                                            setLastKnownNumber(num)
+                                        }
                                         updateOverlayUI()
                                     }
                                 }
@@ -299,13 +378,19 @@ class CampusPilotOverlayService : Service() {
                 mainHandler.postDelayed({
                     if (currentPhone.isBlank()) {
                         backgroundExecutor.execute {
-                            val num = queryLatestOutgoingCallLog(applicationContext)
+                            val num = if (currentCallType.equals("incoming", ignoreCase = true)) {
+                                queryLatestIncomingCallLog(applicationContext)
+                            } else {
+                                queryLatestOutgoingCallLog(applicationContext)
+                            }
                             if (!num.isNullOrBlank()) {
                                 mainHandler.post {
                                     if (currentPhone.isBlank()) {
-                                        Log.i(TAG, "setCallStateEnded resolved outgoing number from CallLog: $num (delay=${delay}ms)")
+                                        Log.i(TAG, "setCallStateEnded resolved number from CallLog: $num (delay=${delay}ms)")
                                         currentPhone = num
-                                        setLastKnownNumber(num)
+                                        if (!currentCallType.equals("incoming", ignoreCase = true)) {
+                                            setLastKnownNumber(num)
+                                        }
                                         updateOverlayUI()
                                     }
                                 }
@@ -340,6 +425,28 @@ class CampusPilotOverlayService : Service() {
         }
     }
 
+    private fun startIncomingNumberDetection() {
+        val delays = longArrayOf(200L, 500L, 1000L, 2000L, 3500L, 6000L)
+        for (delay in delays) {
+            mainHandler.postDelayed({
+                if (currentPhone.isBlank()) {
+                    backgroundExecutor.execute {
+                        val num = queryLatestIncomingCallLog(applicationContext)
+                        if (!num.isNullOrBlank()) {
+                            mainHandler.post {
+                                if (currentPhone.isBlank()) {
+                                    Log.i(TAG, "startIncomingNumberDetection detected: $num")
+                                    currentPhone = num
+                                    updateOverlayUI()
+                                }
+                            }
+                        }
+                    }
+                }
+            }, delay)
+        }
+    }
+
     // UI elements
     private var statusBadge: TextView? = null
     private var contentContainer: LinearLayout? = null
@@ -355,47 +462,71 @@ class CampusPilotOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_SHOW -> {
-    val incomingPhone = intent.getStringExtra(EXTRA_PHONE).orEmpty()
-    if (incomingPhone.isNotBlank() && incomingPhone != currentPhone) {
-        matchedLeadName = null
-        matchedLeadId = null
-        matchedLeadEmail = null
-        matchedLeadStatus = null
-    }
-
-    var phone = intent.getStringExtra(EXTRA_PHONE).orEmpty()
+                val incomingPhone = intent.getStringExtra(EXTRA_PHONE).orEmpty()
                 val callType = intent.getStringExtra(EXTRA_CALL_TYPE).orEmpty()
                 val leadName = intent.getStringExtra(EXTRA_LEAD_NAME)
                 val leadId = intent.getStringExtra(EXTRA_LEAD_ID)
+                val leadEmail = intent.getStringExtra(EXTRA_LEAD_EMAIL)
+                val leadStatus = intent.getStringExtra(EXTRA_LEAD_STATUS)
 
+                val cleanIncoming = incomingPhone.replace(Regex("[^0-9]"), "")
+                val cleanCurrent = currentPhone.replace(Regex("[^0-9]"), "")
+                val isDifferentPhone = if (cleanIncoming.isNotBlank() && cleanCurrent.isNotBlank()) {
+                    val suffIncoming = if (cleanIncoming.length >= 10) cleanIncoming.takeLast(10) else cleanIncoming
+                    val suffCurrent = if (cleanCurrent.length >= 10) cleanCurrent.takeLast(10) else cleanCurrent
+                    suffIncoming != suffCurrent
+                } else {
+                    false
+                }
+
+                if (isDifferentPhone) {
+                    matchedLeadName = null
+                    matchedLeadId = null
+                    matchedLeadEmail = null
+                    matchedLeadStatus = null
+                }
+
+                var phone = incomingPhone
                 if (phone.isNotBlank()) {
-                    setLastKnownNumber(phone)
+                    if (!callType.equals("incoming", ignoreCase = true)) {
+                        setLastKnownNumber(phone)
+                    }
                 } else {
                     phone = if (currentPhone.isNotBlank()) {
                         currentPhone
-                    } else {
+                    } else if (callType.equals("outgoing", ignoreCase = true)) {
                         getBestOutgoingNumber(this)
+                    } else {
+                        ""
                     }
                 }
 
                 currentPhone = phone
                 currentCallType = callType
 
-                if (callType.lowercase() == "outgoing") {
+                if (callType.equals("outgoing", ignoreCase = true)) {
                     if (currentCallState != "ongoing") {
                         currentCallState = "dialing"
                     }
                 } else {
-                    currentCallState = "ringing"
+                    if (currentCallState != "ongoing" && currentCallState != "ended") {
+                        currentCallState = "ringing"
+                    }
                 }
 
                 if (!leadName.isNullOrBlank()) matchedLeadName = leadName
                 if (!leadId.isNullOrBlank()) matchedLeadId = leadId
+                if (!leadEmail.isNullOrBlank()) matchedLeadEmail = leadEmail
+                if (!leadStatus.isNullOrBlank()) matchedLeadStatus = leadStatus
 
                 displayOverlay()
 
-                if (currentPhone.isBlank() && callType.lowercase() == "outgoing") {
-                    startOutgoingNumberDetection()
+                if (currentPhone.isBlank()) {
+                    if (callType.equals("outgoing", ignoreCase = true)) {
+                        startOutgoingNumberDetection()
+                    } else if (callType.equals("incoming", ignoreCase = true)) {
+                        startIncomingNumberDetection()
+                    }
                 }
             }
 
@@ -433,6 +564,7 @@ class CampusPilotOverlayService : Service() {
         }
 
         if (overlayView != null) {
+            updateStatusBadge()
             updateOverlayUI()
             return
         }
@@ -612,14 +744,41 @@ class CampusPilotOverlayService : Service() {
 
         container.removeAllViews()
 
-        if (
-    !matchedLeadName.isNullOrBlank() &&
-    matchedLeadEmail != null &&
-    matchedLeadStatus != null
-) {
-    renderMatchedLeadView(container, matchedLeadName!!, currentPhone, matchedLeadId.orEmpty())
-    return
-}
+        if (!matchedLeadName.isNullOrBlank()) {
+            renderMatchedLeadView(container, matchedLeadName!!, currentPhone, matchedLeadId.orEmpty())
+
+            if (matchedLeadEmail.isNullOrBlank() || matchedLeadStatus.isNullOrBlank()) {
+                val idToFetch = matchedLeadId.orEmpty()
+                val phoneToFetch = currentPhone
+                backgroundExecutor.execute {
+                    val details = if (idToFetch.isNotBlank()) {
+                        fetchLeadDetailsById(idToFetch)
+                    } else if (phoneToFetch.isNotBlank()) {
+                        val r = queryLeadByPhone(phoneToFetch)
+                        if (r != null) Pair(r.email, r.status) else null
+                    } else null
+
+                    if (details != null) {
+                        mainHandler.post {
+                            var changed = false
+                            if (matchedLeadEmail.isNullOrBlank() && details.first.isNotBlank()) {
+                                matchedLeadEmail = details.first
+                                changed = true
+                            }
+                            if (matchedLeadStatus.isNullOrBlank() && details.second.isNotBlank()) {
+                                matchedLeadStatus = details.second
+                                changed = true
+                            }
+                            if (changed && contentContainer != null) {
+                                contentContainer?.removeAllViews()
+                                renderMatchedLeadView(contentContainer!!, matchedLeadName!!, currentPhone, matchedLeadId.orEmpty())
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
 
         if (currentPhone.isBlank()) {
             renderNewLeadForm(container, "")
@@ -886,7 +1045,7 @@ class CampusPilotOverlayService : Service() {
         val quickSaveBtn = createActionButton("Quick Save", "#FFFFFF", "#252A3A") {
             val name = nameInput.text.toString().trim()
             val email = emailInput.text.toString().trim()
-            val phone = detectedPhone.ifBlank { currentPhone.ifBlank { getBestOutgoingNumber(this) } }
+            val phone = detectedPhone.ifBlank { currentPhone.ifBlank { if (!currentCallType.equals("incoming", ignoreCase = true)) getBestOutgoingNumber(this) else "" } }
 
             if (phone.isBlank()) {
                 Toast.makeText(this, "Detecting phone number... please wait a moment.", Toast.LENGTH_SHORT).show()
@@ -922,7 +1081,7 @@ class CampusPilotOverlayService : Service() {
         val addLeadBtn = createActionButton("Add Lead", "#596AF0", "#FFFFFF") {
             val name = nameInput.text.toString().trim()
             val email = emailInput.text.toString().trim()
-            val phone = detectedPhone.ifBlank { currentPhone.ifBlank { getBestOutgoingNumber(this) } }
+            val phone = detectedPhone.ifBlank { currentPhone.ifBlank { if (!currentCallType.equals("incoming", ignoreCase = true)) getBestOutgoingNumber(this) else "" } }
 
             launchMainActivity(
                 route = "AddLead",
@@ -1007,9 +1166,57 @@ class CampusPilotOverlayService : Service() {
         val status: String,
     )
 
+    private fun fetchLeadDetailsById(leadId: String): Pair<String, String>? {
+        if (leadId.isBlank()) return null
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
+        val baseUrl = prefs.getString(PREF_API_URL, DEFAULT_API_URL).orEmpty().trimEnd('/')
+
+        try {
+            val detailUrl = "$baseUrl/Leads/GetLeadById/$leadId"
+            val url = URL(detailUrl)
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+                if (token.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+            }
+
+            if (conn.responseCode in 200..299) {
+                val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                val root = JSONObject(responseStr)
+                val data = root.optJSONObject("data") ?: root
+
+                val email = data.optString("email", "")
+                var status = data.optString("status", "")
+                if (status.isBlank()) {
+                    val journey = data.optJSONObject("leadJourney")
+                    status = journey?.optString("leadStatusName", "") ?: ""
+                }
+                if (status.isBlank()) {
+                    val journey = data.optJSONObject("leadJourney")
+                    status = journey?.optString("status", "") ?: ""
+                }
+                if (status.isBlank()) {
+                    status = data.optString("leadStatusName", "")
+                }
+                conn.disconnect()
+                return Pair(email, status)
+            }
+            conn.disconnect()
+        } catch (e: Exception) {
+            Log.w(TAG, "Lead detail query failed: ${e.message}")
+        }
+        return null
+    }
+
     private fun queryLeadByPhone(phoneNumber: String): LeadResult? {
         val cleanNumber = phoneNumber.replace(Regex("[^0-9]"), "")
         if (cleanNumber.isBlank()) return null
+
+        val searchNumber = if (cleanNumber.length >= 10) cleanNumber.takeLast(10) else cleanNumber
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
@@ -1019,9 +1226,11 @@ class CampusPilotOverlayService : Service() {
         var matchedId: String? = null
         var matchedName = ""
         var matchedPhone = ""
+        var email = ""
+        var status = ""
 
         try {
-            val listUrl = "$baseUrl/Leads/GetLeadsAssignedToUser?search=$cleanNumber&pageNumber=1&pageSize=5"
+            val listUrl = "$baseUrl/Leads/GetLeadsAssignedToUser?search=$searchNumber&pageNumber=1&pageSize=10"
             val url = URL(listUrl)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -1039,16 +1248,39 @@ class CampusPilotOverlayService : Service() {
                 val items: JSONArray? = dataObj?.optJSONArray("data")
                     ?: dataObj?.optJSONArray("items")
                     ?: root.optJSONArray("data")
+                    ?: root.optJSONArray("items")
 
                 if (items != null && items.length() > 0) {
                     for (i in 0 until items.length()) {
                         val item = items.getJSONObject(i)
                         val studentMobile = item.optString("studentMobile", "")
-                        val cleanMobile = studentMobile.replace(Regex("[^0-9]"), "")
-                        if (cleanMobile.endsWith(cleanNumber) || cleanNumber.endsWith(cleanMobile)) {
+                        val cleanStudentMobile = studentMobile.replace(Regex("[^0-9]"), "")
+                        val parentMobile = item.optString("parentMobile", "")
+                        val cleanParentMobile = parentMobile.replace(Regex("[^0-9]"), "")
+
+                        val matchStudent = cleanStudentMobile.isNotBlank() && (
+                            cleanStudentMobile.endsWith(searchNumber) || searchNumber.endsWith(cleanStudentMobile)
+                        )
+                        val matchParent = cleanParentMobile.isNotBlank() && (
+                            cleanParentMobile.endsWith(searchNumber) || searchNumber.endsWith(cleanParentMobile)
+                        )
+
+                        if (matchStudent || matchParent) {
                             matchedId = item.optString("id", "")
                             matchedName = item.optString("studentName", "Unknown Lead")
-                            matchedPhone = studentMobile
+                            matchedPhone = if (matchStudent) studentMobile else parentMobile
+                            val itemEmail = item.optString("email", "")
+                            if (itemEmail.isNotBlank()) {
+                                email = itemEmail
+                            }
+                            val itemStatus = item.optString("status", "").ifBlank {
+                                item.optString("leadStatusName", "").ifBlank {
+                                    item.optString("subStatus", "")
+                                }
+                            }
+                            if (itemStatus.isNotBlank()) {
+                                status = itemStatus
+                            }
                             break
                         }
                     }
@@ -1061,52 +1293,19 @@ class CampusPilotOverlayService : Service() {
 
         if (matchedId.isNullOrBlank()) return null
 
-        // STEP 2 — fetch full lead details (GetLeadById) to get email + status
-        var email = ""
-        var status = ""
-
-        try {
-            val detailUrl = "$baseUrl/Leads/GetLeadById/$matchedId"
-            val url = URL(detailUrl)
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5000
-                readTimeout = 5000
-                if (token.isNotBlank()) {
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
+        // STEP 2 — fetch full lead details (GetLeadById) if email or status is blank
+        if (email.isBlank() || status.isBlank()) {
+            val details = fetchLeadDetailsById(matchedId)
+            if (details != null) {
+                if (email.isBlank()) email = details.first
+                if (status.isBlank()) status = details.second
             }
-
-            if (conn.responseCode in 200..299) {
-                val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-                val root = JSONObject(responseStr)
-                val data = root.optJSONObject("data") ?: root
-
-                email = data.optString("email", "")
-
-                // Status may live in different fields — try a few common shapes
-                status = data.optString("status", "")
-                if (status.isBlank()) {
-                    val journey = data.optJSONObject("leadJourney")
-                    status = journey?.optString("leadStatusName", "") ?: ""
-                }
-                if (status.isBlank()) {
-                    val journey = data.optJSONObject("leadJourney")
-                    status = journey?.optString("status", "") ?: ""
-                }
-                if (status.isBlank()) {
-                    status = data.optString("leadStatusName", "")
-                }
-            }
-            conn.disconnect()
-        } catch (e: Exception) {
-            Log.w(TAG, "Lead detail query failed: ${e.message}")
         }
 
         return LeadResult(
             id = matchedId,
             name = matchedName,
-            phone = matchedPhone,
+            phone = matchedPhone.ifBlank { phoneNumber },
             email = email,
             status = status,
         )

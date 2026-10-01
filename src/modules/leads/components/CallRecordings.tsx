@@ -55,6 +55,112 @@ const getCallTypeFromMetadata = (
   }
 };
 
+const resolveCallType = (recording: any): CallType => {
+  const direct = recording?.callType ?? recording?.CallType;
+  if (typeof direct === 'string') {
+    const lower = direct.toLowerCase();
+    if (lower === 'incoming' || lower === 'outgoing') {
+      return lower;
+    }
+  }
+  const metadata = recording?.metadata ?? recording?.Metadata;
+  return getCallTypeFromMetadata(metadata);
+};
+
+const resolveRecordingFileName = (
+  recording: any,
+  index?: number,
+): string => {
+  if (!recording) {
+    return index !== undefined ? `Call Recording ${index + 1}` : 'Call Recording';
+  }
+
+  const clean = (val?: string | null): string => {
+    if (!val || typeof val !== 'string') return '';
+    let res = val.trim();
+    // Strip URL or directory path prefix if present
+    res = res.split('/').pop()?.split('\\').pop()?.split('?')[0] ?? res;
+    try {
+      res = decodeURIComponent(res);
+    } catch {
+      // ignore
+    }
+    return res.trim();
+  };
+
+  // 1. Direct name properties
+  const direct =
+    recording.fileName ??
+    recording.FileName ??
+    recording.recordingName ??
+    recording.RecordingName ??
+    recording.originalFileName ??
+    recording.OriginalFileName ??
+    recording.storedFileName ??
+    recording.StoredFileName ??
+    recording.name ??
+    recording.Name;
+
+  const directClean = clean(direct);
+  if (directClean) {
+    return directClean;
+  }
+
+  // 2. Metadata JSON property
+  const metadata = recording.metadata ?? recording.Metadata;
+  if (metadata) {
+    try {
+      const parsed =
+        typeof metadata === 'string'
+          ? JSON.parse(metadata)
+          : metadata;
+      const metaName =
+        parsed?.fileName ??
+        parsed?.recordingName ??
+        parsed?.originalFileName ??
+        parsed?.name;
+      const metaClean = clean(metaName);
+      if (metaClean) {
+        return metaClean;
+      }
+    } catch {
+      // ignore JSON parse error
+    }
+  }
+
+  // 3. Path or URL properties (filePath, recordingPath, recordingUrl, fileUrl, url)
+  const pathOrUrl =
+    recording.filePath ??
+    recording.FilePath ??
+    recording.recordingPath ??
+    recording.RecordingPath ??
+    recording.recordingUrl ??
+    recording.RecordingUrl ??
+    recording.fileUrl ??
+    recording.FileUrl ??
+    recording.url ??
+    recording.Url;
+
+  const pathClean = clean(pathOrUrl);
+  if (pathClean) {
+    return pathClean;
+  }
+
+  // 4. Fallback: Call ID or index
+  const callId =
+    recording.callId ??
+    recording.CallId ??
+    recording.id ??
+    recording.Id;
+  if (callId) {
+    return `Call-${callId}`;
+  }
+
+  return index !== undefined
+    ? `Call Recording ${index + 1}`
+    : 'Call Recording';
+};
+
 export default function CallRecordings({
   leadId,
 }: {
@@ -189,6 +295,13 @@ export default function CallRecordings({
   const handlePlay =
     async (recording: any) => {
       try {
+        const callId =
+          recording?.callId ??
+          recording?.CallId ??
+          recording?.id ??
+          recording?.Id ??
+          0;
+
         setCurrentRecording(
           recording,
         );
@@ -196,17 +309,22 @@ export default function CallRecordings({
         setPlayerVisible(true);
 
         setPlayingCallId(
-          recording.callId,
+          callId,
         );
+
+        const rawFileName =
+          resolveRecordingFileName(
+            recording,
+          );
 
         const fileName =
           decodeURIComponent(
-            recording.fileName,
+            rawFileName,
           );
 
         const fileUri =
           await downloadRecordingToCache(
-            recording.callId,
+            callId,
             fileName,
           );
 
@@ -326,10 +444,30 @@ export default function CallRecordings({
           </View>
         ) : (
           recordings.map(
-            recording => {
+            (recording, index) => {
+              const callId =
+                recording?.callId ??
+                recording?.CallId ??
+                recording?.id ??
+                recording?.Id;
+
+              const uniqueKey =
+                callId !== undefined && callId !== null
+                  ? `recording-${callId}-${index}`
+                  : `recording-${resolveRecordingFileName(recording, index)}-${index}`;
+
+              const isPlayingThis =
+                callId !== undefined &&
+                callId !== null &&
+                playingCallId === callId;
+
+              const metadata =
+                recording?.metadata ??
+                recording?.Metadata;
+
               const callType =
-                getCallTypeFromMetadata(
-                  recording.metadata,
+                resolveCallType(
+                  recording,
                 );
 
               const isIncoming =
@@ -374,9 +512,49 @@ export default function CallRecordings({
                 ? '#EEF0FF'
                 : '#F2F3F7';
 
+              const rawFileName =
+                resolveRecordingFileName(
+                  recording,
+                  index,
+                );
+
+              const dateString =
+                recording?.callDateTime ??
+                recording?.CallDateTime ??
+                recording?.callStartedAt ??
+                recording?.CallStartedAt ??
+                recording?.createdAt ??
+                recording?.CreatedAt;
+
+              const formattedDate = (() => {
+                if (!dateString) return '-';
+                try {
+                  const d = new Date(dateString);
+                  if (isNaN(d.getTime())) return String(dateString);
+                  return d.toLocaleString(
+                    undefined,
+                    {
+                      year: 'numeric',
+                      month: '2-digit',
+                      day: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    },
+                  );
+                } catch {
+                  return String(dateString);
+                }
+              })();
+
+              const durationSeconds =
+                recording?.duration ??
+                recording?.Duration ??
+                recording?.durationSeconds ??
+                0;
+
               return (
                 <View
-                  key={recording.callId}
+                  key={uniqueKey}
                   style={styles.recordingCard}
                 >
 
@@ -400,11 +578,9 @@ export default function CallRecordings({
                       <View style={styles.titleRow}>
                         <Text
                           style={styles.recordingFileName}
-                          numberOfLines={2}
+                          numberOfLines={3}
                         >
-                          {decodeURIComponent(
-                            recording.fileName,
-                          )}
+                          {rawFileName}
                         </Text>
 
                         {/* DIRECTION BADGE */}
@@ -426,18 +602,7 @@ export default function CallRecordings({
                       </View>
 
                       <Text style={styles.recordingDate}>
-                        {new Date(
-                          recording.callDateTime,
-                        ).toLocaleString(
-                          undefined,
-                          {
-                            year: 'numeric',
-                            month: '2-digit',
-                            day: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          },
-                        )}
+                        {formattedDate}
                       </Text>
                     </View>
 
@@ -450,7 +615,7 @@ export default function CallRecordings({
 
                       <Text style={styles.recordingDuration}>
                         {formatRecordingDuration(
-                          recording.duration,
+                          durationSeconds,
                         )}
                       </Text>
                     </View>
@@ -468,10 +633,7 @@ export default function CallRecordings({
                           recording,
                         )
                       }
-                      disabled={
-                        playingCallId ===
-                        recording.callId
-                      }
+                      disabled={isPlayingThis}
                     >
                       <MaterialIcons
                         name="play-arrow"
@@ -480,8 +642,7 @@ export default function CallRecordings({
                       />
 
                       <Text style={styles.playText}>
-                        {playingCallId ===
-                        recording.callId
+                        {isPlayingThis
                           ? 'Loading...'
                           : 'Play Recording'}
                       </Text>
@@ -554,7 +715,9 @@ export default function CallRecordings({
             >
               {currentRecording
                 ? decodeURIComponent(
-                    currentRecording.fileName,
+                    resolveRecordingFileName(
+                      currentRecording,
+                    ),
                   )
                 : 'Call Recording'}
             </Text>
