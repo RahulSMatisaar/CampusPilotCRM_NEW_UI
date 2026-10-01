@@ -28,6 +28,33 @@ import MaterialIcons
 import Slider
   from '@react-native-community/slider';
 
+/* =========================================================
+   CALL TYPE HELPER (reads callType from metadata JSON)
+========================================================= */
+type CallType = 'incoming' | 'outgoing' | 'unknown';
+
+const getCallTypeFromMetadata = (
+  metadata?: string | null,
+): CallType => {
+  if (!metadata) return 'unknown';
+
+  try {
+    const parsed = JSON.parse(metadata);
+    const type = parsed?.callType;
+
+    if (type === 'incoming' || type === 'outgoing') {
+      return type;
+    }
+    return 'unknown';
+  } catch {
+    console.log(
+      '[CallType] Failed to parse metadata =>',
+      metadata,
+    );
+    return 'unknown';
+  }
+};
+
 export default function CallRecordings({
   leadId,
 }: {
@@ -299,111 +326,184 @@ export default function CallRecordings({
           </View>
         ) : (
           recordings.map(
-            recording => (
-              <View
-                key={recording.callId}
-                style={styles.recordingCard}
-              >
+            recording => {
+              const callType =
+                getCallTypeFromMetadata(
+                  recording.metadata,
+                );
 
-                {/* RECORDING HEADER */}
-                <View style={styles.recordingHeader}>
+              const isIncoming =
+                callType === 'incoming';
 
-                  <View style={styles.callIcon}>
-                    <MaterialIcons
-                      name="call"
-                      size={19}
-                      color="#18A66A"
-                    />
-                  </View>
+              const isOutgoing =
+                callType === 'outgoing';
 
-                  <View style={styles.recordingTitleArea}>
-                    <Text
-                      style={styles.recordingFileName}
-                      numberOfLines={2}
+              const iconName = isIncoming
+                ? 'call-received'
+                : isOutgoing
+                ? 'call-made'
+                : 'call';
+
+              const iconColor = isIncoming
+                ? '#18A66A'
+                : isOutgoing
+                ? '#596AF0'
+                : '#9298A7';
+
+              const iconBg = isIncoming
+                ? '#E9F8F1'
+                : isOutgoing
+                ? '#EEF0FF'
+                : '#F2F3F7';
+
+              const labelText = isIncoming
+                ? 'Incoming'
+                : isOutgoing
+                ? 'Outgoing'
+                : 'Call';
+
+              const labelColor = isIncoming
+                ? '#18A66A'
+                : isOutgoing
+                ? '#596AF0'
+                : '#697080';
+
+              const labelBg = isIncoming
+                ? '#E9F8F1'
+                : isOutgoing
+                ? '#EEF0FF'
+                : '#F2F3F7';
+
+              return (
+                <View
+                  key={recording.callId}
+                  style={styles.recordingCard}
+                >
+
+                  {/* RECORDING HEADER */}
+                  <View style={styles.recordingHeader}>
+
+                    <View
+                      style={[
+                        styles.callIcon,
+                        { backgroundColor: iconBg },
+                      ]}
                     >
-                      {decodeURIComponent(
-                        recording.fileName,
-                      )}
-                    </Text>
+                      <MaterialIcons
+                        name={iconName}
+                        size={19}
+                        color={iconColor}
+                      />
+                    </View>
 
-                    <Text style={styles.recordingDate}>
-                      {new Date(
-                        recording.callDateTime,
-                      ).toLocaleString(
-                        undefined,
-                        {
-                          year: 'numeric',
-                          month: '2-digit',
-                          day: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        },
-                      )}
-                    </Text>
+                    <View style={styles.recordingTitleArea}>
+                      <View style={styles.titleRow}>
+                        <Text
+                          style={styles.recordingFileName}
+                          numberOfLines={2}
+                        >
+                          {decodeURIComponent(
+                            recording.fileName,
+                          )}
+                        </Text>
+
+                        {/* DIRECTION BADGE */}
+                        <View
+                          style={[
+                            styles.directionBadge,
+                            { backgroundColor: labelBg },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.directionBadgeText,
+                              { color: labelColor },
+                            ]}
+                          >
+                            {labelText}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Text style={styles.recordingDate}>
+                        {new Date(
+                          recording.callDateTime,
+                        ).toLocaleString(
+                          undefined,
+                          {
+                            year: 'numeric',
+                            month: '2-digit',
+                            day: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          },
+                        )}
+                      </Text>
+                    </View>
+
+                    <View style={styles.durationBadge}>
+                      <MaterialIcons
+                        name="schedule"
+                        size={12}
+                        color="#697080"
+                      />
+
+                      <Text style={styles.recordingDuration}>
+                        {formatRecordingDuration(
+                          recording.duration,
+                        )}
+                      </Text>
+                    </View>
+
                   </View>
 
-                  <View style={styles.durationBadge}>
-                    <MaterialIcons
-                      name="schedule"
-                      size={12}
-                      color="#697080"
-                    />
+                  {/* PLAY */}
+                  <View style={styles.recordingFooter}>
 
-                    <Text style={styles.recordingDuration}>
-                      {formatRecordingDuration(
-                        recording.duration,
-                      )}
-                    </Text>
+                    <TouchableOpacity
+                      style={styles.playButton}
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        handlePlay(
+                          recording,
+                        )
+                      }
+                      disabled={
+                        playingCallId ===
+                        recording.callId
+                      }
+                    >
+                      <MaterialIcons
+                        name="play-arrow"
+                        size={19}
+                        color="#FFFFFF"
+                      />
+
+                      <Text style={styles.playText}>
+                        {playingCallId ===
+                        recording.callId
+                          ? 'Loading...'
+                          : 'Play Recording'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <View style={styles.audioHint}>
+                      <MaterialIcons
+                        name="headset"
+                        size={14}
+                        color="#9298A7"
+                      />
+
+                      <Text style={styles.audioHintText}>
+                        Audio
+                      </Text>
+                    </View>
+
                   </View>
 
                 </View>
-
-                {/* PLAY */}
-                <View style={styles.recordingFooter}>
-
-                  <TouchableOpacity
-                    style={styles.playButton}
-                    activeOpacity={0.8}
-                    onPress={() =>
-                      handlePlay(
-                        recording,
-                      )
-                    }
-                    disabled={
-                      playingCallId ===
-                      recording.callId
-                    }
-                  >
-                    <MaterialIcons
-                      name="play-arrow"
-                      size={19}
-                      color="#FFFFFF"
-                    />
-
-                    <Text style={styles.playText}>
-                      {playingCallId ===
-                      recording.callId
-                        ? 'Loading...'
-                        : 'Play Recording'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <View style={styles.audioHint}>
-                    <MaterialIcons
-                      name="headset"
-                      size={14}
-                      color="#9298A7"
-                    />
-
-                    <Text style={styles.audioHintText}>
-                      Audio
-                    </Text>
-                  </View>
-
-                </View>
-
-              </View>
-            ),
+              );
+            },
           )
         )}
 
@@ -708,8 +808,6 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 11,
 
-    backgroundColor: '#E9F8F1',
-
     alignItems: 'center',
     justifyContent: 'center',
 
@@ -721,12 +819,37 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
 
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+  },
+
   recordingFileName: {
     fontSize: 11.5,
     lineHeight: 16,
 
     fontWeight: '700',
     color: '#3B4251',
+
+    flexShrink: 1,
+  },
+
+  directionBadge: {
+    marginLeft: 6,
+    marginTop: 1,
+
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+
+    borderRadius: 6,
+  },
+
+  directionBadgeText: {
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
   },
 
   recordingDate: {
