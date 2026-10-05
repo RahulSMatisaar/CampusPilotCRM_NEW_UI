@@ -447,12 +447,17 @@ class CallSyncService {
           'native-dialer',
 
         metadata: JSON.stringify({
+          callId: existing.id,
+          leadId: existing.leadId,
+          number: existing.phoneNumber,
           callType: existing.callType,
-          fileName: oemFileName,
-          recordingName: oemFileName,
+          duration:
+            existing.recordingDurationSeconds ??
+            existing.durationSeconds ??
+            0,
           callDateTime: localCallDateTime,
           callStartedAt: localCallStartedAt,
-          callEndedAt: localCallEndedAt,
+          callEndedAt: localCallEndedAt ?? null,
         }),
 
         fileName: existing.recordingPath ? oemFileName : undefined,

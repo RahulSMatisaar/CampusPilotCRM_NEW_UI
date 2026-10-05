@@ -292,6 +292,22 @@ export default function CallRecordings({
       return `${hours} hr ${remainingMinutes} min`;
     };
 
+  const formatTimeOnly = (isoString?: string): string => {
+    if (!isoString) return '';
+    try {
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return String(isoString);
+      return d.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      });
+    } catch {
+      return String(isoString);
+    }
+  };
+
   const handlePlay =
     async (recording: any) => {
       try {
@@ -461,14 +477,58 @@ export default function CallRecordings({
                 callId !== null &&
                 playingCallId === callId;
 
+              const rawRecordingFile =
+                recording?.fileName ??
+                recording?.FileName ??
+                recording?.recording ??
+                recording?.Recording ??
+                recording?.recordingName ??
+                recording?.RecordingName ??
+                recording?.downloadUrl ??
+                recording?.DownloadUrl;
+
+              const hasRecordingFile = Boolean(
+                rawRecordingFile &&
+                (typeof rawRecordingFile === 'object' ||
+                  (typeof rawRecordingFile === 'string' &&
+                    rawRecordingFile.trim().length > 0 &&
+                    rawRecordingFile.trim().toLowerCase() !== 'null'))
+              );
+
+              const rawContentType =
+                recording?.contentType ??
+                recording?.ContentType ??
+                recording?.recordingContentType ??
+                recording?.RecordingContentType;
+
+              const isContentTypeNull =
+                rawContentType === null ||
+                (typeof rawContentType === 'string' && rawContentType.trim().toLowerCase() === 'null');
+
+              // Only when recording is null/missing does it show call log only
+              const isCallLogOnly = !hasRecordingFile || isContentTypeNull;
+
               const metadata =
                 recording?.metadata ??
                 recording?.Metadata;
 
-              const callType =
-                resolveCallType(
-                  recording,
-                );
+              const metadataObj = (() => {
+                if (!metadata) return null;
+                if (typeof metadata === 'object') return metadata;
+                try {
+                  return JSON.parse(metadata);
+                } catch {
+                  return null;
+                }
+              })();
+
+              const callType = (() => {
+                const metaType = metadataObj?.callType;
+                if (metaType === 'incoming' || metaType === 'outgoing') {
+                  return metaType;
+                }
+                return resolveCallType(recording);
+              })();
 
               const isIncoming =
                 callType === 'incoming';
@@ -518,7 +578,19 @@ export default function CallRecordings({
                   index,
                 );
 
+              const phoneNumber =
+                metadataObj?.number ??
+                metadataObj?.phoneNumber ??
+                recording?.phoneNumber ??
+                recording?.number;
+
+              const displayTitle = isCallLogOnly
+                ? phoneNumber || (callId ? `Call #${callId}` : 'Call Log')
+                : rawFileName;
+
               const dateString =
+                metadataObj?.callDateTime ??
+                metadataObj?.callStartedAt ??
                 recording?.callDateTime ??
                 recording?.CallDateTime ??
                 recording?.callStartedAt ??
@@ -547,10 +619,14 @@ export default function CallRecordings({
               })();
 
               const durationSeconds =
+                metadataObj?.duration ??
                 recording?.duration ??
                 recording?.Duration ??
                 recording?.durationSeconds ??
                 0;
+
+              const callStartedAt = metadataObj?.callStartedAt;
+              const callEndedAt = metadataObj?.callEndedAt;
 
               return (
                 <View
@@ -580,7 +656,7 @@ export default function CallRecordings({
                           style={styles.recordingFileName}
                           numberOfLines={3}
                         >
-                          {rawFileName}
+                          {displayTitle}
                         </Text>
 
                         {/* DIRECTION BADGE */}
@@ -604,6 +680,24 @@ export default function CallRecordings({
                       <Text style={styles.recordingDate}>
                         {formattedDate}
                       </Text>
+
+                      {isCallLogOnly && (callStartedAt || callEndedAt) && (
+                        <View style={styles.callTimesRow}>
+                          {callStartedAt && (
+                            <Text style={styles.callTimeText}>
+                              Start: {formatTimeOnly(callStartedAt)}
+                            </Text>
+                          )}
+                          {callStartedAt && callEndedAt && (
+                            <Text style={styles.callTimeSeparator}>•</Text>
+                          )}
+                          {callEndedAt && (
+                            <Text style={styles.callTimeText}>
+                              End: {formatTimeOnly(callEndedAt)}
+                            </Text>
+                          )}
+                        </View>
+                      )}
                     </View>
 
                     <View style={styles.durationBadge}>
@@ -622,45 +716,61 @@ export default function CallRecordings({
 
                   </View>
 
-                  {/* PLAY */}
-                  <View style={styles.recordingFooter}>
-
-                    <TouchableOpacity
-                      style={styles.playButton}
-                      activeOpacity={0.8}
-                      onPress={() =>
-                        handlePlay(
-                          recording,
-                        )
-                      }
-                      disabled={isPlayingThis}
-                    >
-                      <MaterialIcons
-                        name="play-arrow"
-                        size={19}
-                        color="#FFFFFF"
-                      />
-
-                      <Text style={styles.playText}>
-                        {isPlayingThis
-                          ? 'Loading...'
-                          : 'Play Recording'}
-                      </Text>
-                    </TouchableOpacity>
-
-                    <View style={styles.audioHint}>
-                      <MaterialIcons
-                        name="headset"
-                        size={14}
-                        color="#9298A7"
-                      />
-
-                      <Text style={styles.audioHintText}>
-                        Audio
-                      </Text>
+                  {/* FOOTER: PLAY BUTTON OR CALL LOG NOTICE */}
+                  {isCallLogOnly ? (
+                    <View style={styles.callLogFooter}>
+                      <View style={styles.callLogNotice}>
+                        <MaterialIcons
+                          name="info-outline"
+                          size={15}
+                          color="#D97706"
+                          style={styles.callLogNoticeIcon}
+                        />
+                        <Text style={styles.callLogNoticeText}>
+                          May you use google dialer or recorging option not enabled.
+                        </Text>
+                      </View>
                     </View>
+                  ) : (
+                    <View style={styles.recordingFooter}>
 
-                  </View>
+                      <TouchableOpacity
+                        style={styles.playButton}
+                        activeOpacity={0.8}
+                        onPress={() =>
+                          handlePlay(
+                            recording,
+                          )
+                        }
+                        disabled={isPlayingThis}
+                      >
+                        <MaterialIcons
+                          name="play-arrow"
+                          size={19}
+                          color="#FFFFFF"
+                        />
+
+                        <Text style={styles.playText}>
+                          {isPlayingThis
+                            ? 'Loading...'
+                            : 'Play Recording'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      <View style={styles.audioHint}>
+                        <MaterialIcons
+                          name="headset"
+                          size={14}
+                          color="#9298A7"
+                        />
+
+                        <Text style={styles.audioHintText}>
+                          Audio
+                        </Text>
+                      </View>
+
+                    </View>
+                  )}
 
                 </View>
               );
@@ -1045,6 +1155,55 @@ const styles = StyleSheet.create({
     fontSize: 8.5,
     fontWeight: '600',
     color: '#697080',
+  },
+
+  callTimesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    marginTop: 4,
+  },
+
+  callTimeText: {
+    fontSize: 9.5,
+    color: '#697080',
+    fontWeight: '500',
+  },
+
+  callTimeSeparator: {
+    marginHorizontal: 5,
+    fontSize: 9.5,
+    color: '#9298A7',
+  },
+
+  callLogFooter: {
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#E7E9EE',
+  },
+
+  callLogNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+
+  callLogNoticeIcon: {
+    marginRight: 6,
+  },
+
+  callLogNoticeText: {
+    flex: 1,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: '#92400E',
+    fontWeight: '500',
   },
 
   recordingFooter: {
