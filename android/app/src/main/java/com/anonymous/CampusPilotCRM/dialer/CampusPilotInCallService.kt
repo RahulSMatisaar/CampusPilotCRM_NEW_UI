@@ -1,13 +1,21 @@
 package com.anonymous.CampusPilotCRM.dialer
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.telecom.Call
 import android.telecom.InCallService
 import android.util.Log
+
+import com.anonymous.CampusPilotCRM.overlay.CampusPilotOverlayService
 import com.anonymous.CampusPilotCRM.recording.RecordingController
+
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
+
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -16,6 +24,7 @@ import java.util.TimeZone
 class CampusPilotInCallService : InCallService() {
 
     companion object {
+
         private const val TAG =
             "CampusPilotInCallService"
     }
@@ -47,6 +56,7 @@ class CampusPilotInCallService : InCallService() {
         }
 
     override fun onCreate() {
+
         super.onCreate()
 
         Log.i(
@@ -73,10 +83,22 @@ class CampusPilotInCallService : InCallService() {
         callStartTimeIso =
             isoNow()
 
-        recordingStartedForCall = false
+        recordingStartedForCall =
+            false
 
         call.registerCallback(
             callCallback,
+        )
+
+        /*
+         * Start the CampusPilot overlay for the new call.
+         *
+         * This does not replace the React Native call-state
+         * event. Both systems continue independently.
+         */
+        handleOverlayForCall(
+            call,
+            call.state,
         )
 
         emitCallState(
@@ -85,11 +107,8 @@ class CampusPilotInCallService : InCallService() {
         )
 
         /*
-         * Important:
-         *
-         * If the callback is registered after the call
-         * is already ACTIVE, we must process the current
-         * state immediately.
+         * If the call is already ACTIVE when the callback
+         * is registered, process the current state immediately.
          */
         handleCallState(
             call,
@@ -111,10 +130,17 @@ class CampusPilotInCallService : InCallService() {
             Call.STATE_DISCONNECTED,
         )
 
+        CampusPilotOverlayService.updateCallState(
+            applicationContext,
+            "ended",
+        )
+
         try {
+
             call.unregisterCallback(
                 callCallback,
             )
+
         } catch (_: Exception) {
         }
 
@@ -124,7 +150,8 @@ class CampusPilotInCallService : InCallService() {
 
             callStartTimeIso = null
 
-            recordingStartedForCall = false
+            recordingStartedForCall =
+                false
         }
     }
 
@@ -138,6 +165,14 @@ class CampusPilotInCallService : InCallService() {
             "handleCallState state=$state",
         )
 
+        /*
+         * Overlay lifecycle
+         */
+        handleOverlayForCall(
+            call,
+            state,
+        )
+
         when (state) {
 
             Call.STATE_ACTIVE -> {
@@ -145,6 +180,11 @@ class CampusPilotInCallService : InCallService() {
                 Log.i(
                     TAG,
                     "CALL ACTIVE",
+                )
+
+                CampusPilotOverlayService.updateCallState(
+                    applicationContext,
+                    "ongoing",
                 )
 
                 if (!recordingStartedForCall) {
@@ -229,6 +269,235 @@ class CampusPilotInCallService : InCallService() {
             call,
             state,
         )
+    }
+
+    /**
+     * Controls the CampusPilot overlay according to the
+     * current Android Telecom call state.
+     */
+    private fun handleOverlayForCall(
+        call: Call,
+        state: Int,
+    ) {
+
+        val phone =
+            call.details
+                ?.handle
+                ?.schemeSpecificPart
+                .orEmpty()
+
+        val callType =
+            if (
+                call.details?.callDirection ==
+                Call.Details.DIRECTION_INCOMING
+            ) {
+                "incoming"
+            } else {
+                "outgoing"
+            }
+
+        when (state) {
+
+            Call.STATE_RINGING,
+            Call.STATE_DIALING,
+            Call.STATE_CONNECTING,
+            Call.STATE_ACTIVE,
+            Call.STATE_HOLDING -> {
+
+                Log.i(
+                    TAG,
+                    "Starting/updating overlay " +
+                        "state=$state phone=$phone type=$callType",
+                )
+
+                startOverlay(
+                    phone = phone,
+                    callType = callType,
+                )
+            }
+
+            Call.STATE_DISCONNECTED -> {
+
+                Log.i(
+                    TAG,
+                    "Call disconnected: updating overlay state to ended",
+                )
+
+                CampusPilotOverlayService.updateCallState(
+                    applicationContext,
+                    "ended",
+                )
+            }
+        }
+    }
+
+    /**
+     * Starts the real CampusPilot overlay service.
+     *
+     * If overlay permission has not been granted, Android's
+     * "Display over other apps" settings page is opened.
+     */
+    private fun startOverlay(
+        phone: String,
+        callType: String,
+    ) {
+
+        if (
+            Build.VERSION.SDK_INT >=
+            Build.VERSION_CODES.M
+        ) {
+
+            if (
+                !Settings.canDrawOverlays(
+                    applicationContext,
+                )
+            ) {
+
+                Log.w(
+                    TAG,
+                    "SYSTEM_ALERT_WINDOW permission not granted",
+                )
+
+                openOverlayPermissionSettings()
+
+                return
+            }
+        }
+
+        val intent =
+            Intent(
+                applicationContext,
+                CampusPilotOverlayService::class.java,
+            ).apply {
+
+                action =
+                    CampusPilotOverlayService.ACTION_SHOW
+
+                putExtra(
+                    CampusPilotOverlayService.EXTRA_PHONE,
+                    phone,
+                )
+
+                putExtra(
+                    CampusPilotOverlayService.EXTRA_CALL_TYPE,
+                    callType,
+                )
+            }
+
+        try {
+
+            if (
+                Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.O
+            ) {
+
+                applicationContext.startForegroundService(
+                    intent,
+                )
+
+            } else {
+
+                applicationContext.startService(
+                    intent,
+                )
+            }
+
+            Log.i(
+                TAG,
+                "Overlay service started",
+            )
+
+        } catch (e: Exception) {
+
+            Log.e(
+                TAG,
+                "Failed to start overlay service",
+                e,
+            )
+        }
+    }
+
+    /**
+     * Opens Android's real "Display over other apps"
+     * permission screen.
+     */
+    private fun openOverlayPermissionSettings() {
+
+        if (
+            Build.VERSION.SDK_INT <
+            Build.VERSION_CODES.M
+        ) {
+            return
+        }
+
+        try {
+
+            val intent =
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse(
+                        "package:$packageName",
+                    ),
+                ).apply {
+
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK,
+                    )
+                }
+
+            startActivity(
+                intent,
+            )
+
+            Log.i(
+                TAG,
+                "Opened Display over other apps settings",
+            )
+
+        } catch (e: Exception) {
+
+            Log.e(
+                TAG,
+                "Unable to open overlay settings",
+                e,
+            )
+        }
+    }
+
+    /**
+     * Stops and removes the CampusPilot overlay.
+     */
+    private fun removeOverlay() {
+
+        val intent =
+            Intent(
+                applicationContext,
+                CampusPilotOverlayService::class.java,
+            ).apply {
+
+                action =
+                    CampusPilotOverlayService.ACTION_HIDE
+            }
+
+        try {
+
+            applicationContext.startService(
+                intent,
+            )
+
+            Log.i(
+                TAG,
+                "Overlay stop requested",
+            )
+
+        } catch (e: Exception) {
+
+            Log.e(
+                TAG,
+                "Failed to stop overlay service",
+                e,
+            )
+        }
     }
 
     private fun emitCallState(

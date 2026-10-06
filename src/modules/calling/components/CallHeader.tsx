@@ -26,23 +26,21 @@ export default function CallHeader({
       <TouchableOpacity
         style={styles.closeButton}
         onPress={onClose}
+        activeOpacity={0.7}
+        hitSlop={8}
       >
         <MaterialIcons
           name="close"
-          size={22}
-          color="#64748B"
+          size={20}
+          color="#858A98"
         />
       </TouchableOpacity>
 
-      <CallerAvatar
-        name={name}
-      />
+      <CallerAvatar name={name} />
 
       <Text style={styles.title}>
-       New Caller
+        New Caller
       </Text>
-
-      
 
     </View>
   );
@@ -51,7 +49,7 @@ export default function CallHeader({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    paddingTop: 20,
+    paddingTop: 4,
     paddingHorizontal: 20,
     paddingBottom: 12,
     backgroundColor: '#FFFFFF',
@@ -59,17 +57,21 @@ const styles = StyleSheet.create({
 
   closeButton: {
     position: 'absolute',
-    top: 16,
-    right: 16,
+    top: 4,
+    right: 12,
     zIndex: 1,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#F3F4F7',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   title: {
-    marginTop: 14,
-    fontSize: 20,
+    marginTop: 12,
+    fontSize: 16,
     fontWeight: '700',
-    color: '#111827',
+    color: '#252A3A',
   },
-
- 
 });

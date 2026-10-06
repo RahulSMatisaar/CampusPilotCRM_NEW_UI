@@ -2,18 +2,23 @@ import React from 'react';
 import {
   createNativeStackNavigator,
 } from '@react-navigation/native-stack';
+import { useNavigation, useRoute } from '@react-navigation/native';
 
 import DrawerNavigator from './DrawerNavigator';
 import EditLeadScreen from '../modules/leads/screens/EditLeadScreen';
 import LeadDetailsScreen from '../modules/leads/screens/LeadDetailsScreen';
 import AddLeadScreen from '../modules/leads/screens/AddLeadScreen';
+import LeadFilterScreen from '../modules/leads/screens/LeadFilterScreen';
 import CalendarScreen from '../modules/calendar/screens/CalendarScreen';
-
 import WhatsAppSendScreen from '../modules/whatsapp/screens/WhatsAppSendScreen';
+import EmailScreen from '../modules/email/screens/EmailScreen';
+import EmailPreviewScreen from '../modules/email/screens/EmailPreviewScreen';
 
 export type AppStackParamList = {
   Main: undefined;
-
+  LeadFilterScreen: {
+    onApply?: (filters: any) => void;
+  } | undefined;
   LeadDetails: any;
   EditLead: any;
   AddLead: any;
@@ -22,10 +27,59 @@ export type AppStackParamList = {
   WhatsAppSend: {
     leadId: string;
   };
+
+  Email: {
+    leadId: string;
+    leadEmail?: string;
+    leadName?: string;
+  };
+
+  EmailPreview: {
+    leadId: string;
+    leadEmail?: string;
+    templateId: string;
+    templateName: string;
+  };
 };
 
 const Stack =
   createNativeStackNavigator<AppStackParamList>();
+
+/*
+ * Wrapper for LeadFilterScreen so it always receives
+ * the required `onBack` and `onApply` props.
+ */
+function LeadFilterScreenWrapper() {
+  const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+
+  const externalOnApply = route.params?.onApply;
+
+  const handleBack = () => {
+    navigation.goBack();
+  };
+
+  const handleApply = (filters: any) => {
+    if (typeof externalOnApply === 'function') {
+      externalOnApply(filters);
+    }
+
+    navigation.navigate('Main', {
+      screen: 'Home',
+      params: {
+        screen: 'Leads',
+        params: { filters },
+      },
+    });
+  };
+
+  return (
+    <LeadFilterScreen
+      onBack={handleBack}
+      onApply={handleApply}
+    />
+  );
+}
 
 export default function AppStackNavigator() {
   return (
@@ -42,6 +96,11 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="LeadDetails"
         component={LeadDetailsScreen}
+      />
+
+      <Stack.Screen
+        name="LeadFilterScreen"
+        component={LeadFilterScreenWrapper}
       />
 
       <Stack.Screen
@@ -62,6 +121,16 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="WhatsAppSend"
         component={WhatsAppSendScreen}
+      />
+
+      <Stack.Screen
+        name="Email"
+        component={EmailScreen}
+      />
+
+      <Stack.Screen
+        name="EmailPreview"
+        component={EmailPreviewScreen}
       />
     </Stack.Navigator>
   );

@@ -5,13 +5,16 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
 import android.telecom.TelecomManager
 import android.net.Uri
 import android.database.Cursor
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
+import com.anonymous.CampusPilotCRM.overlay.CampusPilotOverlayService
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -147,6 +150,8 @@ fun openDialer(
             )
             return
         }
+
+        CampusPilotOverlayService.setLastKnownNumber(cleanedNumber)
 
         val intent =
             Intent(
@@ -392,6 +397,22 @@ fun getRecentAudioRecordings(
                     continue
                 }
 
+                val fileNameFromPath = if (!filePath.isNullOrBlank()) {
+                    try {
+                        java.io.File(filePath).name
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else null
+
+                val oemFileName = when {
+                    !displayName.isNullOrBlank() && displayName.contains(".") -> displayName
+                    !fileNameFromPath.isNullOrBlank() && fileNameFromPath.contains(".") -> fileNameFromPath
+                    !displayName.isNullOrBlank() -> displayName
+                    !fileNameFromPath.isNullOrBlank() -> fileNameFromPath
+                    else -> null
+                }
+
                 val item =
                     Arguments.createMap().apply {
 
@@ -400,9 +421,13 @@ fun getRecentAudioRecordings(
                             idString,
                         )
 
-                        displayName?.let {
+                        oemFileName?.let {
                             putString(
                                 "displayName",
+                                it,
+                            )
+                            putString(
+                                "fileName",
                                 it,
                             )
                         }
@@ -624,6 +649,22 @@ fun getRecentAudioRecordings(
                         .build()
                         .toString()
 
+                val fileNameFromPath = if (!filePath.isNullOrBlank()) {
+                    try {
+                        java.io.File(filePath).name
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else null
+
+                val oemFileName = when {
+                    !displayName.isNullOrBlank() && displayName.contains(".") -> displayName
+                    !fileNameFromPath.isNullOrBlank() && fileNameFromPath.contains(".") -> fileNameFromPath
+                    !displayName.isNullOrBlank() -> displayName
+                    !fileNameFromPath.isNullOrBlank() -> fileNameFromPath
+                    else -> null
+                }
+
                 val item =
                     Arguments.createMap().apply {
 
@@ -632,9 +673,13 @@ fun getRecentAudioRecordings(
                             idString,
                         )
 
-                        displayName?.let {
+                        oemFileName?.let {
                             putString(
                                 "displayName",
+                                it,
+                            )
+                            putString(
+                                "fileName",
                                 it,
                             )
                         }
@@ -877,7 +922,19 @@ fun getRecentAudioRecordings(
     override fun onNewIntent(
         intent: Intent,
     ) {
-        // No-op.
+        val action = intent.getStringExtra("overlay_action")
+        if (!action.isNullOrBlank()) {
+            val map = Arguments.createMap().apply {
+                putString("action", action)
+                intent.getStringExtra("leadId")?.let { putString("leadId", it) }
+                intent.getStringExtra("phone")?.let { putString("phone", it) }
+                intent.getStringExtra("name")?.let { putString("name", it) }
+                intent.getStringExtra("email")?.let { putString("email", it) }
+                intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
+            }
+            intent.removeExtra("overlay_action")
+            emitEvent("overlay-navigate", map)
+        }
     }
 
     // ============================================================
@@ -1052,57 +1109,38 @@ fun getRecentAudioRecordings(
                 return
             }
 
-            val permissions =
-                arrayOf(
-                    android.Manifest.permission
-                        .RECORD_AUDIO,
+            val permissionsList = mutableListOf(
+                android.Manifest.permission.RECORD_AUDIO,
+                android.Manifest.permission.READ_PHONE_STATE,
+                android.Manifest.permission.READ_PHONE_NUMBERS,
+                android.Manifest.permission.CALL_PHONE,
+                android.Manifest.permission.ANSWER_PHONE_CALLS,
+                android.Manifest.permission.READ_CALL_LOG,
+                android.Manifest.permission.READ_MEDIA_AUDIO,
+            )
 
-                    android.Manifest.permission
-                        .READ_PHONE_STATE,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                permissionsList.add(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
 
-                    android.Manifest.permission
-                        .READ_PHONE_NUMBERS,
+            val permissions = permissionsList.toTypedArray()
 
-                    android.Manifest.permission
-                        .CALL_PHONE,
-
-                    android.Manifest.permission
-                        .ANSWER_PHONE_CALLS,
-
-                    android.Manifest.permission
-                        .READ_CALL_LOG,
-
-                    android.Manifest.permission
-                        .READ_MEDIA_AUDIO,
-                )
-
-            var allGranted =
-                true
+            var allGranted = true
 
             for (permission in permissions) {
-
                 if (
                     ContextCompat.checkSelfPermission(
                         reactContext,
                         permission,
-                    ) !=
-                    android.content.pm.PackageManager
-                        .PERMISSION_GRANTED
+                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
                 ) {
-
-                    allGranted =
-                        false
-
+                    allGranted = false
                     break
                 }
             }
 
             if (allGranted) {
-
-                promise.resolve(
-                    true,
-                )
-
+                promise.resolve(true)
                 return
             }
 
@@ -1112,17 +1150,254 @@ fun getRecentAudioRecordings(
                 REQUEST_CODE_SET_DEFAULT_DIALER + 1,
             )
 
-            promise.resolve(
-                true,
-            )
+            promise.resolve(true)
 
         } catch (error: Exception) {
-
             promise.reject(
                 "REQUEST_PERMISSIONS_ERROR",
                 error.message,
                 error,
             )
+        }
+    }
+
+    // ============================================================
+    // OVERLAY MANAGEMENT & PERMISSIONS
+    // ============================================================
+
+    @ReactMethod
+    fun canDrawOverlays(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                promise.resolve(Settings.canDrawOverlays(reactContext))
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.reject("CAN_DRAW_OVERLAYS_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun requestOverlayPermission(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${reactContext.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                reactContext.startActivity(intent)
+                promise.resolve(true)
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.reject("REQUEST_OVERLAY_PERMISSION_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun openAppDetailsSettings(promise: Promise) {
+        try {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${reactContext.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            reactContext.startActivity(intent)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("OPEN_APP_DETAILS_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun getDeviceManufacturer(promise: Promise) {
+        promise.resolve(Build.MANUFACTURER.lowercase())
+    }
+
+    @ReactMethod
+    fun isIgnoringBatteryOptimizations(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val powerManager = reactContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+                promise.resolve(powerManager.isIgnoringBatteryOptimizations(reactContext.packageName))
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun requestIgnoreBatteryOptimizations(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:${reactContext.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                reactContext.startActivity(intent)
+                promise.resolve(true)
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.reject("IGNORE_BATTERY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun openOemPermissionSettings(promise: Promise) {
+        val manufacturer = Build.MANUFACTURER.lowercase()
+        try {
+            val intent = when {
+                manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || manufacturer.contains("poco") -> {
+                    Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                        setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                        putExtra("extra_pkgname", reactContext.packageName)
+                    }
+                }
+                manufacturer.contains("oppo") || manufacturer.contains("realme") -> {
+                    Intent().apply {
+                        setClassName("com.coloros.safecenter", "com.coloros.safecenter.permission.PermissionManagerActivity")
+                    }
+                }
+                manufacturer.contains("vivo") || manufacturer.contains("iqoo") -> {
+                    Intent().apply {
+                        setClassName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity")
+                        putExtra("packagename", reactContext.packageName)
+                    }
+                }
+                manufacturer.contains("huawei") || manufacturer.contains("honor") -> {
+                    Intent().apply {
+                        setClassName("com.huawei.systemmanager", "com.huawei.permissionmanager.ui.MainActivity")
+                    }
+                }
+                else -> {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${reactContext.packageName}"))
+                }
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            reactContext.startActivity(intent)
+            promise.resolve(true)
+        } catch (_: Exception) {
+            try {
+                val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${reactContext.packageName}")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                reactContext.startActivity(fallbackIntent)
+                promise.resolve(true)
+            } catch (fallbackError: Exception) {
+                promise.reject("OEM_SETTINGS_ERROR", fallbackError.message, fallbackError)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun showOverlay(
+        phone: String,
+        callType: String,
+        leadName: String?,
+        leadId: String?,
+        leadEmail: String?,
+        leadStatus: String?,
+        promise: Promise
+    ) {
+        try {
+            if (phone.isNotBlank() && !callType.equals("incoming", ignoreCase = true)) {
+                CampusPilotOverlayService.setLastKnownNumber(phone)
+            }
+            CampusPilotOverlayService.show(
+                context = reactContext,
+                phone = phone,
+                callType = callType,
+                leadName = leadName,
+                leadId = leadId,
+                leadEmail = leadEmail,
+                leadStatus = leadStatus,
+            )
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("SHOW_OVERLAY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun updateCallState(callState: String, promise: Promise) {
+        try {
+            CampusPilotOverlayService.updateCallState(reactContext, callState)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("UPDATE_CALL_STATE_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun hideOverlay(promise: Promise) {
+        try {
+            CampusPilotOverlayService.hide(reactContext)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("HIDE_OVERLAY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun getLatestCallNumber(promise: Promise) {
+        try {
+            val incoming = CampusPilotOverlayService.queryLatestIncomingCallLog(reactContext)
+            val outgoing = CampusPilotOverlayService.queryLatestOutgoingCallLog(reactContext)
+            val best = incoming ?: outgoing ?: ""
+            promise.resolve(best)
+        } catch (e: Exception) {
+            promise.resolve("")
+        }
+    }
+
+    @ReactMethod
+    fun syncAuthCredentials(token: String, apiUrl: String, promise: Promise) {
+        try {
+            val prefs = reactContext.getSharedPreferences(
+                CampusPilotOverlayService.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            prefs.edit()
+                .putString(CampusPilotOverlayService.PREF_ACCESS_TOKEN, token)
+                .putString(CampusPilotOverlayService.PREF_API_URL, apiUrl)
+                .apply()
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("SYNC_AUTH_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun getPendingOverlayAction(promise: Promise) {
+        try {
+            val activity = reactContext.currentActivity
+            val intent = activity?.intent
+            val action = intent?.getStringExtra("overlay_action")
+            if (!action.isNullOrBlank()) {
+                val map = Arguments.createMap().apply {
+                    putString("action", action)
+                    intent.getStringExtra("leadId")?.let { putString("leadId", it) }
+                    intent.getStringExtra("phone")?.let { putString("phone", it) }
+                    intent.getStringExtra("name")?.let { putString("name", it) }
+                    intent.getStringExtra("email")?.let { putString("email", it) }
+                    intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
+                }
+                intent.removeExtra("overlay_action")
+                promise.resolve(map)
+            } else {
+                promise.resolve(null)
+            }
+        } catch (e: Exception) {
+            promise.reject("GET_OVERLAY_ACTION_ERROR", e.message, e)
         }
     }
 

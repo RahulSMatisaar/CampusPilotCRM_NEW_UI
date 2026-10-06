@@ -13,26 +13,9 @@ import DashboardHeader from '../components/DashboardHeader';
 import StatCard from '../components/StatCard';
 import QuickActionCard from '../components/QuickActionCard';
 
-import CallOverlay from '../../calling/components/CallOverlay';
-
-import {
-  mockCallInfo,
-  mockNewLead,
-} from '../../calling/mock/callMockData';
-
 export default function DashboardScreen({
   navigation,
 }: any) {
-  const [
-    isCallOverlayVisible,
-    setIsCallOverlayVisible,
-  ] = useState(false);
-
-  const [callData] = useState(mockCallInfo);
-
-  const [leadData, setLeadData] =
-    useState(mockNewLead);
-
   const [selectedPeriod, setSelectedPeriod] =
     useState('Week');
 
@@ -362,34 +345,6 @@ export default function DashboardScreen({
 
         <View style={styles.bottomSpace} />
       </ScrollView>
-
-      {/* EXISTING CALL FUNCTIONALITY */}
-      <CallOverlay
-        visible={isCallOverlayVisible}
-        call={callData}
-        lead={leadData}
-        onClose={() =>
-          setIsCallOverlayVisible(false)
-        }
-        onLeadChange={setLeadData}
-        onQuickSave={() => {
-          console.log(
-            'Quick Save',
-            leadData,
-          );
-
-          setIsCallOverlayVisible(false);
-        }}
-        onCompleteDetails={() => {
-          setIsCallOverlayVisible(false);
-
-          navigation.navigate('AddLead', {
-            phone: leadData.phone,
-            name: leadData.name,
-            email: leadData.email,
-          });
-        }}
-      />
     </View>
   );
 }
@@ -664,7 +619,8 @@ const styles = StyleSheet.create({
     fontSize: 9,
     color: '#343948',
     fontWeight: '500',
-  },
+  }, 
+  
 
   activitySubtitle: {
     fontSize: 8.5,

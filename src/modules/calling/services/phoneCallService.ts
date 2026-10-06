@@ -6,6 +6,14 @@ import {
 import {
   callSyncService,
 } from './callSyncService';
+import {
+  recordingDetector,
+} from './recordingDetector';
+import {
+  getLocalDateTimeString,
+} from '../utils/callDateUtils';
+import { searchLeadByPhone } from '../../../api/leadApi';
+
 type CallDirection =
   | 'incoming'
   | 'outgoing'
@@ -17,13 +25,6 @@ class PhoneCallService {
 
   private initialized = false;
 
-  /**
-   * This now represents whether a phone call is
-   * currently known to be in progress from the
-   * phone-state observer.
-   *
-   * It does NOT control recording.
-   */
   private activeCall = false;
 
   private currentPhone = '';
@@ -32,6 +33,18 @@ class PhoneCallService {
     'unknown';
 
   private lastState: PhoneState | null = null;
+
+  private currentCallId: number | null = null;
+
+  private currentLeadId: string | null = null;
+
+  private callStartedAt: string | null = null;
+
+  private callConnectedAt: string | null = null;
+
+  private isAnswered = false;
+
+  private leadLookupPromise: Promise<any> | null = null;
 
   async initialize(): Promise<void> {
     if (this.initialized) {
@@ -96,19 +109,93 @@ class PhoneCallService {
     }
   }
 
+  private async ensureLeadAndPendingCall(
+    phoneNumber: string,
+    callType: 'incoming' | 'outgoing',
+  ): Promise<any> {
+    let cleanPhone = phoneNumber?.trim() || '';
+    if (!cleanPhone) {
+      cleanPhone = (await dialerService.getLatestCallNumber()).trim();
+      if (cleanPhone) {
+        this.currentPhone = cleanPhone;
+      }
+    }
+
+    if (!cleanPhone) {
+      return null;
+    }
+
+    try {
+      const lead = await searchLeadByPhone(cleanPhone);
+      if (lead && lead.id) {
+        this.currentLeadId = lead.id;
+
+        // Check if an existing active record is already tracked (e.g., from leadCallService)
+        if (!this.currentCallId) {
+          const active = callSyncService.getActiveCall();
+          if (active && (active.leadId === lead.id || active.phoneNumber.includes(cleanPhone.slice(-10)))) {
+            this.currentCallId = active.id;
+          } else {
+            const callId =
+              Date.now() * 1000 +
+              Math.floor(Math.random() * 1000);
+            this.currentCallId = callId;
+
+            const startedAt =
+              this.callStartedAt || getLocalDateTimeString();
+
+            callSyncService.createPendingCall({
+              id: callId,
+              leadId: lead.id,
+              phoneNumber: cleanPhone,
+              callType,
+              callStartedAt: startedAt,
+            });
+
+            console.log(
+              '[PhoneCallService] Created pending call record:',
+              {
+                callId,
+                leadId: lead.id,
+                callType,
+                phone: cleanPhone,
+              },
+            );
+          }
+        }
+
+        void dialerService.showOverlay(
+          cleanPhone,
+          callType,
+          lead.studentName,
+          lead.id,
+          lead.email || undefined,
+          lead.status || undefined,
+        );
+        return lead;
+      } else {
+        void dialerService.showOverlay(
+          cleanPhone,
+          callType,
+        );
+        return null;
+      }
+    } catch (err) {
+      console.warn('[PhoneCallService] Lead lookup error:', err);
+      void dialerService.showOverlay(
+        cleanPhone,
+        callType,
+      );
+      return null;
+    }
+  }
+
   private async handleRinging(
     event: PhoneStateEvent,
   ): Promise<void> {
-    /*
-     * RINGING means an incoming cellular
-     * call is being presented.
-     *
-     * We only track the call here.
-     * Recording does NOT start here.
-     */
-
-    this.currentCallType =
-      'incoming';
+    this.currentCallType = 'incoming';
+    this.callStartedAt = getLocalDateTimeString();
+    this.activeCall = true;
 
     if (
       event.phoneNumber &&
@@ -118,37 +205,23 @@ class PhoneCallService {
         event.phoneNumber.trim();
     }
 
-    this.activeCall = true;
-
     console.log(
       '[PhoneCallService] Incoming call detected',
       {
-        phone:
-          this.currentPhone,
-        callType:
-          this.currentCallType,
+        phone: this.currentPhone,
+        callType: this.currentCallType,
       },
+    );
+
+    this.leadLookupPromise = this.ensureLeadAndPendingCall(
+      this.currentPhone,
+      'incoming',
     );
   }
 
   private async handleOffhook(
     event: PhoneStateEvent,
   ): Promise<void> {
-    /*
-     * OFFHOOK does NOT mean the remote party
-     * has answered.
-     *
-     * It can occur while an outgoing call is
-     * still dialing/connecting.
-     *
-     * Therefore this method ONLY updates
-     * phone-call state.
-     *
-     * Recording is started by the native
-     * CampusPilotInCallService when Android
-     * reports Call.STATE_ACTIVE.
-     */
-
     if (
       event.phoneNumber &&
       event.phoneNumber.trim()
@@ -166,109 +239,154 @@ class PhoneCallService {
     }
 
     this.activeCall = true;
+    this.isAnswered = true;
+    this.callConnectedAt = getLocalDateTimeString();
+
+    if (!this.callStartedAt) {
+      this.callStartedAt = this.callConnectedAt;
+    }
+
+    void dialerService.updateCallState('ongoing');
+
+    // Adopt existing active call if present (e.g. created by leadCallService.startCall)
+    if (!this.currentCallId) {
+      const existing = callSyncService.getActiveCall();
+      if (existing) {
+        this.currentCallId = existing.id;
+        this.currentLeadId = existing.leadId;
+        this.currentCallType = existing.callType;
+        if (!this.currentPhone) {
+          this.currentPhone = existing.phoneNumber;
+        }
+      }
+    }
+
+    // If still no pending record, ensure lead lookup and pending call creation
+    if (!this.currentCallId) {
+      this.leadLookupPromise = this.ensureLeadAndPendingCall(
+        this.currentPhone,
+        this.currentCallType,
+      );
+    }
 
     console.log(
       '[PhoneCallService] Call offhook',
       {
-        phone:
-          this.currentPhone,
-        callType:
-          this.currentCallType,
+        phone: this.currentPhone,
+        callType: this.currentCallType,
+        callId: this.currentCallId,
       },
     );
   }
 
-private async handleIdle(): Promise<void> {
-  /*
-   * IDLE means the phone-state observer
-   * has returned to the idle state.
-   *
-   * Recording lifecycle is NOT handled here.
-   *
-   * For our current OEM-dialer flow, we first
-   * complete the locally tracked call metadata.
-   *
-   * The recording itself will be matched in
-   * the next recording-detection step.
-   */
+  private async handleIdle(): Promise<void> {
+    console.log(
+      '[PhoneCallService] Call idle',
+      {
+        callId: this.currentCallId,
+        leadId: this.currentLeadId,
+        callType: this.currentCallType,
+        isAnswered: this.isAnswered,
+      },
+    );
 
-  console.log(
-    '[PhoneCallService] Call idle',
-  );
+    // 1. Await in-flight lead lookup if still resolving
+    if (this.leadLookupPromise) {
+      try {
+        await this.leadLookupPromise;
+      } catch (err) {
+        console.warn('[PhoneCallService] leadLookupPromise error:', err);
+      }
+    }
 
- const activeCall =
-  callSyncService.getActiveOutgoingCall();
+    // 2. If phone is missing, query CallLog for the latest number
+    if (!this.currentPhone) {
+      try {
+        const latestNum = await dialerService.getLatestCallNumber();
+        if (latestNum) {
+          this.currentPhone = latestNum.trim();
+        }
+      } catch (err) {
+        console.warn('[PhoneCallService] getLatestCallNumber error:', err);
+      }
+    }
 
-if (activeCall && this.activeCall) {
-    const callEndedAt =
-      new Date().toISOString();
+    // 3. If no pending record created yet, resolve lead now using latest phone
+    if (!this.currentCallId && this.currentPhone) {
+      try {
+        await this.ensureLeadAndPendingCall(
+          this.currentPhone,
+          this.currentCallType === 'unknown' ? 'incoming' : this.currentCallType,
+        );
+      } catch (err) {
+        console.warn('[PhoneCallService] ensureLeadAndPendingCall in idle error:', err);
+      }
+    }
 
-    const startedAt =
-      new Date(
-        activeCall.callStartedAt,
-      ).getTime();
+    // 4. Locate active call record to complete
+    const activeCall =
+      (this.currentCallId ? callSyncService.getRecord(this.currentCallId) : null) ??
+      callSyncService.getActiveCall();
 
-    const endedAt =
-      new Date(
+    if (activeCall) {
+      const callEndedAt = getLocalDateTimeString();
+      const startedAt = new Date(activeCall.callStartedAt).getTime();
+      const endedAt = new Date(callEndedAt).getTime();
+
+      let durationSeconds = 0;
+      if (this.isAnswered) {
+        const connectionTime = this.callConnectedAt
+          ? new Date(this.callConnectedAt).getTime()
+          : startedAt;
+        durationSeconds = Math.max(
+          0,
+          Math.round((endedAt - connectionTime) / 1000),
+        );
+      }
+
+      callSyncService.completeCall(
+        activeCall.id,
         callEndedAt,
-      ).getTime();
-
-    const durationSeconds =
-      Math.max(
-        0,
-        Math.round(
-          (endedAt - startedAt) /
-            1000,
-        ),
+        durationSeconds,
       );
 
-    callSyncService.completeCall(
-      activeCall.id,
-      callEndedAt,
-      durationSeconds,
-    );
+      console.log(
+        '[PhoneCallService] Call metadata completed',
+        {
+          callId: activeCall.id,
+          leadId: activeCall.leadId,
+          phone: activeCall.phoneNumber,
+          callType: activeCall.callType,
+          callStartedAt: activeCall.callStartedAt,
+          callEndedAt,
+          durationSeconds,
+          isAnswered: this.isAnswered,
+        },
+      );
 
-    console.log(
-      '[PhoneCallService] Call metadata completed',
-      {
-        callId:
-          activeCall.id,
+      // Trigger immediate checks for new recording
+      recordingDetector.checkNow();
+    } else {
+      console.log(
+        '[PhoneCallService] No pending call record found to complete',
+      );
+    }
 
-        leadId:
-          activeCall.leadId,
-
-        phone:
-          activeCall.phoneNumber,
-
-        callType:
-          activeCall.callType,
-
-        callStartedAt:
-          activeCall.callStartedAt,
-
-        callEndedAt,
-
-        durationSeconds,
-      },
-    );
-  } else {
-    console.log(
-      '[PhoneCallService] No pending outgoing call found',
-    );
+    void dialerService.updateCallState('ended');
+    this.resetCallState();
   }
-
-  this.resetCallState();
-}
 
   private resetCallState(): void {
     this.activeCall = false;
-
     this.currentPhone = '';
-
-    this.currentCallType =
-      'unknown';
-
+    this.currentCallType = 'unknown';
     this.lastState = null;
+    this.currentCallId = null;
+    this.currentLeadId = null;
+    this.callStartedAt = null;
+    this.callConnectedAt = null;
+    this.isAnswered = false;
+    this.leadLookupPromise = null;
   }
 
   isCallActive(): boolean {

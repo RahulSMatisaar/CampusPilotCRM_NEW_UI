@@ -26,17 +26,17 @@ export default function CallerAvatar({
 
 const styles = StyleSheet.create({
   container: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#FF8A3D',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#596AF0',
     justifyContent: 'center',
     alignItems: 'center',
     alignSelf: 'center',
   },
 
   initial: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '700',
     color: '#FFFFFF',
   },

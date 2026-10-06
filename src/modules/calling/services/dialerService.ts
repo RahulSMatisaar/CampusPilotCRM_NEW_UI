@@ -49,7 +49,7 @@ function getStoragePermission() {
 }
 
 function getDialerPermissions() {
-  return [
+  const perms = [
     PERMISSIONS.ANDROID.READ_PHONE_STATE,
     PERMISSIONS.ANDROID.READ_PHONE_NUMBERS,
     PERMISSIONS.ANDROID.CALL_PHONE,
@@ -57,6 +57,12 @@ function getDialerPermissions() {
     PERMISSIONS.ANDROID.READ_CALL_LOG,
     getStoragePermission(),
   ];
+
+  if (Platform.OS === 'android' && Platform.Version >= 33) {
+    perms.push('android.permission.POST_NOTIFICATIONS' as any);
+  }
+
+  return perms;
 }
 
 class DialerService {
@@ -333,6 +339,194 @@ class DialerService {
           callback(event);
         },
       );
+
+    return () => {
+      subscription.remove();
+    };
+  }
+
+  // ============================================================
+  // OVERLAY MANAGEMENT & PERMISSIONS
+  // ============================================================
+
+  async canDrawOverlays(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.canDrawOverlays();
+    } catch {
+      return false;
+    }
+  }
+
+  async requestOverlayPermission(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.requestOverlayPermission();
+    } catch {
+      return false;
+    }
+  }
+
+  async openAppDetailsSettings(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.openAppDetailsSettings();
+    } catch {
+      return false;
+    }
+  }
+
+  async getDeviceManufacturer(): Promise<string> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return '';
+    }
+    try {
+      return await DialerModule.getDeviceManufacturer();
+    } catch {
+      return '';
+    }
+  }
+
+  async isIgnoringBatteryOptimizations(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return true;
+    }
+    try {
+      return await DialerModule.isIgnoringBatteryOptimizations();
+    } catch {
+      return false;
+    }
+  }
+
+  async requestIgnoreBatteryOptimizations(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.requestIgnoreBatteryOptimizations();
+    } catch {
+      return false;
+    }
+  }
+
+  async openOemPermissionSettings(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.openOemPermissionSettings();
+    } catch {
+      return false;
+    }
+  }
+
+  async showOverlay(
+    phone: string,
+    callType: string,
+    leadName?: string,
+    leadId?: string,
+    leadEmail?: string,
+    leadStatus?: string,
+  ): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.showOverlay(
+        phone,
+        callType,
+        leadName || null,
+        leadId || null,
+        leadEmail || null,
+        leadStatus || null,
+      );
+    } catch (error) {
+      console.warn('[DialerService] Failed to show overlay:', error);
+      return false;
+    }
+  }
+
+  async updateCallState(callState: string): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.updateCallState(callState);
+    } catch (error) {
+      console.warn('[DialerService] Failed to update call state:', error);
+      return false;
+    }
+  }
+
+  async hideOverlay(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.hideOverlay();
+    } catch (error) {
+      console.warn('[DialerService] Failed to hide overlay:', error);
+      return false;
+    }
+  }
+
+  async getLatestCallNumber(): Promise<string> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return '';
+    }
+    try {
+      return await DialerModule.getLatestCallNumber();
+    } catch {
+      return '';
+    }
+  }
+
+  async syncAuthCredentials(
+    token: string,
+    apiUrl: string,
+  ): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.syncAuthCredentials(token, apiUrl);
+    } catch (error) {
+      console.warn('[DialerService] Failed to sync auth credentials:', error);
+      return false;
+    }
+  }
+
+  async getPendingOverlayAction(): Promise<any> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return null;
+    }
+    try {
+      return await DialerModule.getPendingOverlayAction();
+    } catch {
+      return null;
+    }
+  }
+
+  subscribeOverlayNavigate(
+    callback: (event: any) => void,
+  ): () => void {
+    if (!this.nativeEventEmitter) {
+      return () => {};
+    }
+
+    const subscription = this.nativeEventEmitter.addListener(
+      'overlay-navigate',
+      (event: any) => {
+        console.log('[OVERLAY NAVIGATE]', JSON.stringify(event));
+        callback(event);
+      },
+    );
 
     return () => {
       subscription.remove();

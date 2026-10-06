@@ -28,7 +28,6 @@ export default function QuickLeadForm({
   return (
     <View style={styles.container}>
 
-
       <LeadTextField
         label="Lead Name"
         value={lead.name}
@@ -54,7 +53,7 @@ export default function QuickLeadForm({
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 20,
-    paddingVertical: 12,
-     paddingBottom: 0,
+    paddingTop: 14,
+    paddingBottom: 4,
   },
 });
