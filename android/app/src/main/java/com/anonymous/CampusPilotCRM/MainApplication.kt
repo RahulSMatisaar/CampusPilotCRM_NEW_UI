@@ -22,9 +22,6 @@ class MainApplication : Application(), ReactApplication {
       packageList =
         PackageList(this).packages.apply {
           add(
-            com.anonymous.CampusPilotCRM.recording.CallRecordingPackage()
-          )
-          add(
             com.anonymous.CampusPilotCRM.dialer.DialerPackage()
           )
         }

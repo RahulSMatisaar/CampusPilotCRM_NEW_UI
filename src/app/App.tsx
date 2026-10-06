@@ -8,7 +8,6 @@ import { store } from '../store';
 import RootNavigator from '../navigation/RootNavigator';
 import { navigationRef, navigate } from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
-import { recordingEngine } from '../modules/calling/services/recordingEngine';
 import { recordingDetector } from '../modules/calling/services/recordingDetector';
 import { dialerService } from '../modules/calling/services/dialerService';
 import { ENV } from '../../config/env';
@@ -63,7 +62,6 @@ function PhoneCallMonitor() {
 
     const initialize = async () => {
       try {
-        await recordingEngine.initializeStorage();
         await phoneCallService.initialize();
         await recordingDetector.start();
 

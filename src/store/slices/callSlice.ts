@@ -6,12 +6,9 @@ import {
 import type {
   CallInfo,
   CallLead,
-  SipRegistrationStatus,
 } from '../../modules/calling/types/calling.types';
 
 interface CallState {
-  registrationStatus: SipRegistrationStatus;
-
   isOverlayVisible: boolean;
 
   call: CallInfo | null;
@@ -20,8 +17,6 @@ interface CallState {
 }
 
 const initialState: CallState = {
-  registrationStatus: 'unregistered',
-
   isOverlayVisible: false,
 
   call: null,
@@ -35,14 +30,6 @@ const callSlice = createSlice({
   initialState,
 
   reducers: {
-    setRegistrationStatus: (
-      state,
-      action: PayloadAction<SipRegistrationStatus>,
-    ) => {
-      state.registrationStatus =
-        action.payload;
-    },
-
     callStarted: (
       state,
       action: PayloadAction<{
@@ -104,7 +91,6 @@ const callSlice = createSlice({
 });
 
 export const {
-  setRegistrationStatus,
   callStarted,
   callUpdated,
   leadUpdated,
