@@ -727,7 +727,7 @@ export default function CallRecordings({
                           style={styles.callLogNoticeIcon}
                         />
                         <Text style={styles.callLogNoticeText}>
-                          May you use google dialer or recorging option not enabled.
+                          May be you have used  google Dialer or recording option was not enabled .
                         </Text>
                       </View>
                     </View>
