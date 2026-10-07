@@ -397,6 +397,22 @@ fun getRecentAudioRecordings(
                     continue
                 }
 
+                val fileNameFromPath = if (!filePath.isNullOrBlank()) {
+                    try {
+                        java.io.File(filePath).name
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else null
+
+                val oemFileName = when {
+                    !displayName.isNullOrBlank() && displayName.contains(".") -> displayName
+                    !fileNameFromPath.isNullOrBlank() && fileNameFromPath.contains(".") -> fileNameFromPath
+                    !displayName.isNullOrBlank() -> displayName
+                    !fileNameFromPath.isNullOrBlank() -> fileNameFromPath
+                    else -> null
+                }
+
                 val item =
                     Arguments.createMap().apply {
 
@@ -405,9 +421,13 @@ fun getRecentAudioRecordings(
                             idString,
                         )
 
-                        displayName?.let {
+                        oemFileName?.let {
                             putString(
                                 "displayName",
+                                it,
+                            )
+                            putString(
+                                "fileName",
                                 it,
                             )
                         }
@@ -629,6 +649,22 @@ fun getRecentAudioRecordings(
                         .build()
                         .toString()
 
+                val fileNameFromPath = if (!filePath.isNullOrBlank()) {
+                    try {
+                        java.io.File(filePath).name
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else null
+
+                val oemFileName = when {
+                    !displayName.isNullOrBlank() && displayName.contains(".") -> displayName
+                    !fileNameFromPath.isNullOrBlank() && fileNameFromPath.contains(".") -> fileNameFromPath
+                    !displayName.isNullOrBlank() -> displayName
+                    !fileNameFromPath.isNullOrBlank() -> fileNameFromPath
+                    else -> null
+                }
+
                 val item =
                     Arguments.createMap().apply {
 
@@ -637,9 +673,13 @@ fun getRecentAudioRecordings(
                             idString,
                         )
 
-                        displayName?.let {
+                        oemFileName?.let {
                             putString(
                                 "displayName",
+                                it,
+                            )
+                            putString(
+                                "fileName",
                                 it,
                             )
                         }
@@ -1264,10 +1304,12 @@ fun getRecentAudioRecordings(
         callType: String,
         leadName: String?,
         leadId: String?,
+        leadEmail: String?,
+        leadStatus: String?,
         promise: Promise
     ) {
         try {
-            if (phone.isNotBlank()) {
+            if (phone.isNotBlank() && !callType.equals("incoming", ignoreCase = true)) {
                 CampusPilotOverlayService.setLastKnownNumber(phone)
             }
             CampusPilotOverlayService.show(
@@ -1276,10 +1318,22 @@ fun getRecentAudioRecordings(
                 callType = callType,
                 leadName = leadName,
                 leadId = leadId,
+                leadEmail = leadEmail,
+                leadStatus = leadStatus,
             )
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("SHOW_OVERLAY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun updateCallState(callState: String, promise: Promise) {
+        try {
+            CampusPilotOverlayService.updateCallState(reactContext, callState)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("UPDATE_CALL_STATE_ERROR", e.message, e)
         }
     }
 
@@ -1290,6 +1344,18 @@ fun getRecentAudioRecordings(
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("HIDE_OVERLAY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun getLatestCallNumber(promise: Promise) {
+        try {
+            val incoming = CampusPilotOverlayService.queryLatestIncomingCallLog(reactContext)
+            val outgoing = CampusPilotOverlayService.queryLatestOutgoingCallLog(reactContext)
+            val best = incoming ?: outgoing ?: ""
+            promise.resolve(best)
+        } catch (e: Exception) {
+            promise.resolve("")
         }
     }
 

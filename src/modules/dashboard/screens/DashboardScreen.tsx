@@ -619,7 +619,8 @@ const styles = StyleSheet.create({
     fontSize: 9,
     color: '#343948',
     fontWeight: '500',
-  },
+  }, 
+  
 
   activitySubtitle: {
     fontSize: 8.5,

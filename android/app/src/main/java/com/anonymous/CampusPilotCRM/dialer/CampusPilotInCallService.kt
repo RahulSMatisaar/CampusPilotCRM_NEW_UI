@@ -9,7 +9,6 @@ import android.telecom.InCallService
 import android.util.Log
 
 import com.anonymous.CampusPilotCRM.overlay.CampusPilotOverlayService
-import com.anonymous.CampusPilotCRM.recording.RecordingController
 
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
@@ -32,8 +31,6 @@ class CampusPilotInCallService : InCallService() {
     private var activeCall: Call? = null
 
     private var callStartTimeIso: String? = null
-
-    private var recordingStartedForCall = false
 
     private val callCallback =
         object : Call.Callback() {
@@ -63,10 +60,6 @@ class CampusPilotInCallService : InCallService() {
             TAG,
             "InCallService onCreate",
         )
-
-        RecordingController.initialize(
-            applicationContext,
-        )
     }
 
     override fun onCallAdded(
@@ -82,9 +75,6 @@ class CampusPilotInCallService : InCallService() {
 
         callStartTimeIso =
             isoNow()
-
-        recordingStartedForCall =
-            false
 
         call.registerCallback(
             callCallback,
@@ -149,9 +139,6 @@ class CampusPilotInCallService : InCallService() {
             activeCall = null
 
             callStartTimeIso = null
-
-            recordingStartedForCall =
-                false
         }
     }
 
@@ -186,82 +173,14 @@ class CampusPilotInCallService : InCallService() {
                     applicationContext,
                     "ongoing",
                 )
-
-                if (!recordingStartedForCall) {
-
-                    val phone =
-                        call.details
-                            ?.handle
-                            ?.schemeSpecificPart
-                            .orEmpty()
-
-                    val callType =
-                        if (
-                            call.details?.callDirection ==
-                            Call.Details.DIRECTION_INCOMING
-                        ) {
-                            "incoming"
-                        } else {
-                            "outgoing"
-                        }
-
-                    Log.i(
-                        TAG,
-                        "Starting recording phone=$phone type=$callType",
-                    )
-
-                    val started =
-                        RecordingController.startRecording(
-                            context =
-                                applicationContext,
-                            phone = phone,
-                            callTypeValue =
-                                callType,
-                        )
-
-                    Log.i(
-                        TAG,
-                        "RecordingController.startRecording result=$started",
-                    )
-
-                    Log.i(
-                        TAG,
-                        "capturePath=" +
-                            RecordingController
-                                .currentCapturePath(),
-                    )
-
-                    recordingStartedForCall =
-                        started
-                }
             }
 
             Call.STATE_DISCONNECTED -> {
 
                 Log.i(
                     TAG,
-                    "CALL DISCONNECTED recordingStarted=$recordingStartedForCall " +
-                        "controllerRecording=" +
-                        RecordingController.isRecording(),
+                    "CALL DISCONNECTED",
                 )
-
-                if (
-                    recordingStartedForCall ||
-                    RecordingController.isRecording()
-                ) {
-
-                    RecordingController.stopIfRecording(
-                        applicationContext,
-                    )
-
-                    recordingStartedForCall =
-                        false
-
-                    Log.i(
-                        TAG,
-                        "Recording stop requested",
-                    )
-                }
             }
         }
 

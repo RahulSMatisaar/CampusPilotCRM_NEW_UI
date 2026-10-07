@@ -11,6 +11,10 @@ import {
   createCallDetails,
 } from '../../../api/callDetailsApi';
 
+import {
+  getLocalDateTimeString,
+} from '../utils/callDateUtils';
+
 type Listener = (
   records: CallSyncRecord[],
 ) => void;
@@ -99,6 +103,39 @@ class CallSyncService {
     this.notify();
 
     return record;
+  }
+
+  getActiveCall():
+    CallSyncRecord | null {
+    const records =
+      Array.from(
+        this.records.values(),
+      );
+
+    const active =
+      records
+        .filter(
+          record =>
+            !record.callEndedAt &&
+            (
+              record.status ===
+                'waiting-for-recording' ||
+              record.status ===
+                'pending'
+            ),
+        )
+        .sort(
+          (a, b) =>
+            b.callStartedAt.localeCompare(
+              a.callStartedAt,
+            ),
+        );
+
+    return active[0] ?? null;
+  }
+
+  getRecord(id: number): CallSyncRecord | undefined {
+    return this.records.get(id);
   }
 
   getActiveOutgoingCall():
@@ -214,24 +251,33 @@ class CallSyncService {
         continue;
       }
 
-      this.records.set(
-        record.id,
-        {
-          ...record,
-          status:'not-connected',
-          errorMessage:
-            record.callEndedAt
-              ? 'No recording was received within 30 seconds.'
-              : 'Call was not completed within 30 seconds.',
-          updatedAt:
-            new Date().toISOString(),
-        },
-      );
-
-      changed = true;
+      if (record.callEndedAt) {
+        this.records.set(
+          record.id,
+          {
+            ...record,
+            status: 'pending',
+            errorMessage: 'Recording not available; call log synced.',
+            updatedAt: new Date().toISOString(),
+          },
+        );
+        changed = true;
+        void this.syncRecord(record.id);
+      } else {
+        this.records.set(
+          record.id,
+          {
+            ...record,
+            status: 'not-connected',
+            errorMessage: 'Call was not completed within 30 seconds.',
+            updatedAt: new Date().toISOString(),
+          },
+        );
+        changed = true;
+      }
 
       console.log(
-        '[CallSyncService] Call expired',
+        '[CallSyncService] Call expired check',
         {
           callId:
             record.id,
@@ -239,8 +285,6 @@ class CallSyncService {
             record.leadId,
           hasCallEndedAt:
             !!record.callEndedAt,
-          status:
-            'not-connected',
         },
       );
     }
@@ -343,7 +387,7 @@ class CallSyncService {
     this.notify();
   }
 
-    async syncRecord(
+  async syncRecord(
     id: number,
   ): Promise<void> {
     const existing =
@@ -353,23 +397,25 @@ class CallSyncService {
       return;
     }
 
-    if (!existing.recordingPath) {
-      console.warn(
-        '[CallSyncService] Cannot sync: recording path is missing.',
-        {
-          callId: id,
-        },
-      );
-
-      return;
-    }
-
     this.updateStatus(
       id,
       'uploading',
     );
 
     try {
+      const oemFileName =
+        existing.recordingName ||
+        (existing.recordingPath && !existing.recordingPath.startsWith('content://')
+          ? existing.recordingPath.split('/').pop()
+          : undefined) ||
+        `call-${existing.id}.m4a`;
+
+      const localCallStartedAt = getLocalDateTimeString(existing.callStartedAt);
+      const localCallEndedAt = existing.callEndedAt
+        ? getLocalDateTimeString(existing.callEndedAt)
+        : undefined;
+      const localCallDateTime = localCallStartedAt;
+
       await createCallDetails({
         callId:
           existing.id,
@@ -381,36 +427,60 @@ class CallSyncService {
           existing.callType,
 
         callStatus:
-          'ended',
+          existing.callEndedAt ? 'ended' : 'not-connected',
 
         callStartedAt:
-          existing.callStartedAt,
+          localCallStartedAt,
 
         callEndedAt:
-          existing.callEndedAt,
+          localCallEndedAt,
+
+        callDateTime:
+          localCallDateTime,
 
         durationSeconds:
           existing.recordingDurationSeconds ??
-          existing.durationSeconds,
+          existing.durationSeconds ??
+          0,
 
         provider:
           'native-dialer',
 
-        recording: {
-          uri:
-            existing.recordingPath,
+        metadata: JSON.stringify({
+          callId: existing.id,
+          leadId: existing.leadId,
+          number: existing.phoneNumber,
+          callType: existing.callType,
+          duration:
+            existing.recordingDurationSeconds ??
+            existing.durationSeconds ??
+            0,
+          callDateTime: localCallDateTime,
+          callStartedAt: localCallStartedAt,
+          callEndedAt: localCallEndedAt ?? null,
+        }),
 
-          name:
-            existing.recordingName ??
-            existing.recordingPath
-              .split('/')
-              .pop() ??
-            `call-${existing.id}`,
+        fileName: existing.recordingPath ? oemFileName : undefined,
 
-          type:
-            existing.recordingMimeType ??
-            'application/octet-stream',
-        },
+        recording: existing.recordingPath
+          ? {
+              uri: existing.recordingPath,
+              name: oemFileName,
+              type:
+                existing.recordingMimeType ||
+                (oemFileName.endsWith('.mp3')
+                  ? 'audio/mpeg'
+                  : oemFileName.endsWith('.m4a')
+                  ? 'audio/mp4'
+                  : oemFileName.endsWith('.aac')
+                  ? 'audio/aac'
+                  : oemFileName.endsWith('.wav')
+                  ? 'audio/wav'
+                  : oemFileName.endsWith('.amr')
+                  ? 'audio/amr'
+                  : 'application/octet-stream'),
+            }
+          : undefined,
       });
 
       this.updateStatus(
@@ -426,13 +496,19 @@ class CallSyncService {
 
           leadId:
             existing.leadId,
+
+          callType:
+            existing.callType,
+
+          hasRecording:
+            !!existing.recordingPath,
         },
       );
     } catch (error) {
       const errorMessage =
         error instanceof Error
           ? error.message
-          : 'Failed to sync call recording.';
+          : 'Failed to sync call.';
 
       this.updateStatus(
         id,

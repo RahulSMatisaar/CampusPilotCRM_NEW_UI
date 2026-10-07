@@ -16,10 +16,12 @@ export interface CreateCallDetailsParams {
   callStatus: string;
   callStartedAt: string;
   callEndedAt?: string;
+  callDateTime?: string;
   durationSeconds?: number;
   provider?: string;
   failureReason?: string;
   metadata?: string;
+  fileName?: string;
   recording?: {
     uri: string;
     name: string;
@@ -54,14 +56,42 @@ export const createCallDetails =
       params.callStatus,
     );
 
+    const callDateTimeVal = params.callDateTime || params.callStartedAt;
+    if (callDateTimeVal) {
+      formData.append(
+        'CallDateTime',
+        callDateTimeVal,
+      );
+      formData.append(
+        'callDateTime',
+        callDateTimeVal,
+      );
+      formData.append(
+        'CallTime',
+        callDateTimeVal,
+      );
+      formData.append(
+        'callTime',
+        callDateTimeVal,
+      );
+    }
+
     formData.append(
       'callStartedAt',
+      params.callStartedAt,
+    );
+    formData.append(
+      'CallStartedAt',
       params.callStartedAt,
     );
 
     if (params.callEndedAt) {
       formData.append(
         'callEndedAt',
+        params.callEndedAt,
+      );
+      formData.append(
+        'CallEndedAt',
         params.callEndedAt,
       );
     }
@@ -96,6 +126,21 @@ export const createCallDetails =
       formData.append(
         'Metadata',
         params.metadata,
+      );
+    }
+
+    if (params.fileName) {
+      formData.append(
+        'FileName',
+        params.fileName,
+      );
+      formData.append(
+        'RecordingName',
+        params.fileName,
+      );
+      formData.append(
+        'OriginalFileName',
+        params.fileName,
       );
     }
 

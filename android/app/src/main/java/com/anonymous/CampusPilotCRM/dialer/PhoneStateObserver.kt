@@ -16,7 +16,6 @@ import java.util.concurrent.Executors
  *
  * This is intentionally independent from:
  * - CampusPilotInCallService
- * - RecordingController
  * - Redux
  *
  * Those will be connected in later steps.
