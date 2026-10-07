@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
 import {
-  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { showToast } from '../../../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -500,10 +500,10 @@ export default function LeadFilterScreen({
 
       setSaveModalVisible(false);
 
-      Alert.alert('Saved', 'Filter saved successfully.');
+      showToast('Filter saved successfully.');
     } catch (error) {
       console.error('Save filter failed', error);
-      Alert.alert('Save Filter', 'Unable to save filter.');
+      showToast('Unable to save filter.');
     } finally {
       setSaving(false);
     }
@@ -517,7 +517,7 @@ export default function LeadFilterScreen({
       setSavedModalVisible(true);
     } catch (error) {
       console.error('Load saved filters failed', error);
-      Alert.alert('Load Filter', 'Unable to load saved filters.');
+      showToast('Unable to load saved filters.');
     }
   };
 
@@ -597,7 +597,7 @@ export default function LeadFilterScreen({
       setSavedModalVisible(false);
     } catch (error) {
       console.error('Loading saved filter failed', error);
-      Alert.alert('Load Filter', 'Unable to load selected filter.');
+      showToast('Unable to load selected filter.');
     }
   };
 

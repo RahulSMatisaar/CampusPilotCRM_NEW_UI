@@ -6,7 +6,6 @@ import React, {
 
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +14,7 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { showToast } from '../../../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type {
   NativeStackScreenProps,
@@ -178,17 +178,11 @@ export default function WhatsAppSendScreen({
         );
       }
 
-      Alert.alert(
-        'WhatsApp Sent',
+      showToast(
         response.message ||
           'WhatsApp message dispatched successfully.',
-        [
-          {
-            text: 'OK',
-            onPress: () => navigation.goBack(),
-          },
-        ],
       );
+      setTimeout(() => navigation.goBack(), 2500);
     } catch (err: any) {
       console.error(
         '[WhatsAppSendScreen] Send failed:',
@@ -202,10 +196,7 @@ export default function WhatsAppSendScreen({
 
       setError(message);
 
-      Alert.alert(
-        'WhatsApp Failed',
-        message,
-      );
+      showToast(message);
     } finally {
       setSending(false);
     }

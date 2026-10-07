@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Text,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 
 import {
@@ -18,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { showToast } from '../../../components/Toast';
 
 import EditLeadHeader from '../components/EditLeadHeader';
 import EditLeadTabs from '../components/EditLeadTabs';
@@ -31,6 +31,7 @@ import {
   updateLead,
   DropdownResponse,
   UpdateLeadPayload,
+  normalizeDropdown,
 } from '../../../api/leadApi';
 
 import { LeadFormState } from '../types/leadForm';
@@ -109,43 +110,142 @@ const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^[6-9]\d{9}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const isStudentStepValid = (form: LeadFormState): boolean => {
+const getDropdownOptions = (
+  dropdowns: DropdownResponse,
+  key: string,
+): Array<{ id: number | string }> => {
+  try {
+    const provider = (dropdowns as any)?.[key];
+    if (!provider) return [];
+
+    const data = provider.data ?? normalizeDropdown(provider);
+    return Array.isArray(data)
+      ? (data as Array<{ id: number | string }>)
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const STATIC_DROPDOWN_KEYS = new Set([
+  'Caste',
+  'State',
+  'Course',
+  'Shift',
+  'Channel',
+  'LeadStatus',
+  'Users',
+  'Expertise',
+  'DocumentSubmitted',
+  'AdmissionCategory',
+  'AdmissionType',
+  'UniqueSource',
+  'DiplomaStream',
+  'EntranceExam',
+]);
+
+const isValidSelection = (
+  dropdowns: DropdownResponse,
+  key: string,
+  value: number | string | null | undefined,
+): boolean => {
+  const numericValue = Number(value ?? 0);
+  if (!numericValue || !Number.isFinite(numericValue)) return false;
+
+  if (!STATIC_DROPDOWN_KEYS.has(key)) {
+    // District, Taluka, City, Program, Source and Sub Status are loaded
+    // dynamically inside StudentDetailsTab. A positive numeric ID means the
+    // value was selected from one of those loaded lists.
+    return numericValue > 0;
+  }
+
+  const options = getDropdownOptions(dropdowns, key);
+  if (options.length === 0) return false;
+
+  return options.some((option) => Number(option.id) === numericValue);
+};
+
+const isValidOptionalSelection = (
+  dropdowns: DropdownResponse,
+  key: string,
+  value: number | string | null | undefined,
+): boolean => {
+  const numericValue = Number(value ?? 0);
+  if (!numericValue) return true;
+  return isValidSelection(dropdowns, key, numericValue);
+};
+
+const isStudentStepValid = (
+  form: LeadFormState,
+  dropdowns: DropdownResponse,
+): boolean => {
   const name = (form.studentName || '').trim();
-  if (!name) return false;
-  if (!NAME_REGEX.test(name)) return false;
+  if (!name || !NAME_REGEX.test(name)) return false;
 
   const mobile = (form.studentMobile || '').trim();
   if (!MOBILE_REGEX.test(mobile)) return false;
 
   const email = (form.email || '').trim();
-  if (email && !EMAIL_REGEX.test(email)) return false;
+  if (!email || !EMAIL_REGEX.test(email)) return false;
 
   const parent = (form.parentMobile || '').trim();
   if (parent && !MOBILE_REGEX.test(parent)) return false;
 
-  if (!form.gender) return false;
-  if (!form.casteId) return false;
-  if (!form.stateId) return false;
-  if (!form.districtId) return false;
-  if (!form.talukaId) return false;
+  if (!isValidSelection(dropdowns, 'Gender', form.gender)) return false;
+  if (!isValidSelection(dropdowns, 'Caste', form.casteId)) return false;
+  if (!isValidSelection(dropdowns, 'State', form.stateId)) return false;
+  if (!isValidSelection(dropdowns, 'District', form.districtId)) return false;
+  if (!isValidSelection(dropdowns, 'Taluka', form.talukaId)) return false;
+  if (!isValidSelection(dropdowns, 'City', form.cityId)) return false;
 
-  const courseId = form.preferences?.[0]?.courseId ?? 0;
-  if (!courseId) return false;
+  const preference = form.preferences?.[0];
+  const courseId = preference?.courseId ?? 0;
+  const programIds = preference?.programIds ?? [];
+  const shiftId = preference?.shiftId ?? 0;
+
+  if (!isValidSelection(dropdowns, 'Course', courseId)) return false;
+  if (
+    !Array.isArray(programIds) ||
+    programIds.length === 0 ||
+    programIds.some((id) => !isValidSelection(dropdowns, 'Program', id))
+  ) {
+    return false;
+  }
+  if (!isValidSelection(dropdowns, 'Shift', shiftId)) return false;
+
+  const journey = form.leadJourney;
+  if (!isValidSelection(dropdowns, 'Channel', journey.channelId)) return false;
+
+  if (
+    !Array.isArray(journey.sourceIds) ||
+    journey.sourceIds.length === 0 ||
+    journey.sourceIds.some((id) => !isValidSelection(dropdowns, 'Source', id))
+  ) {
+    return false;
+  }
+
+  if (!isValidSelection(dropdowns, 'Status', journey.leadStatusMasterId)) return false;
+  if (!isValidSelection(dropdowns, 'SubStatus', journey.subStatusId)) return false;
+  if (!isValidSelection(dropdowns, 'LeadOwner', journey.leadOwnerId)) return false;
+  if (!isValidSelection(dropdowns, 'EnquiredFor', journey.enquiredForId)) return false;
 
   return true;
 };
 
 const isValidPercent = (v: number | null | undefined): boolean => {
   if (v === null || v === undefined || v === 0) return true;
-  return v >= 0 && v <= 100;
+  return Number.isFinite(v) && v >= 0 && v <= 100;
 };
 
 const isValidScore = (v: number | null | undefined): boolean => {
   if (v === null || v === undefined || v === 0) return true;
-  return v >= 0;
+  return Number.isFinite(v) && v >= 0;
 };
 
-const isAcademicStepValid = (form: LeadFormState): boolean => {
+const isAcademicStepValid = (
+  form: LeadFormState,
+  dropdowns: DropdownResponse,
+): boolean => {
   const a = form.academic;
 
   if (!isValidPercent(a.tenthPercentage)) return false;
@@ -159,16 +259,45 @@ const isAcademicStepValid = (form: LeadFormState): boolean => {
   if (!isValidScore(a.jeeScore)) return false;
   if (!isValidScore(a.cetPcmScore)) return false;
 
+  if (!isValidOptionalSelection(dropdowns, 'DiplomaStream', a.diplomaStreamId)) return false;
+  if (!isValidOptionalSelection(dropdowns, 'EntranceExam', a.entranceExamId)) return false;
+
   if (a.entranceExamId && !a.entranceExamPercentile) return false;
 
   return true;
 };
 
-const isDocumentsStepValid = (form: LeadFormState): boolean => {
-  return (
-    Array.isArray(form.submittedDocumentTypeIds) &&
-    form.submittedDocumentTypeIds.length > 0
-  );
+const isDocumentsStepValid = (
+  form: LeadFormState,
+  dropdowns: DropdownResponse,
+): boolean => {
+  if (!Array.isArray(form.submittedDocumentTypeIds) || form.submittedDocumentTypeIds.length === 0) {
+    return false;
+  }
+
+  if (
+    form.submittedDocumentTypeIds.some(
+      (id) => !isValidSelection(dropdowns, 'DocumentSubmitted', id),
+    )
+  ) {
+    return false;
+  }
+
+  const preference = form.preferences?.[0];
+
+  if (!isValidSelection(dropdowns, 'AdmissionCategory', preference?.admissionCategoryId)) {
+    return false;
+  }
+
+  if (!isValidSelection(dropdowns, 'AdmissionType', preference?.admissionTypeId)) {
+    return false;
+  }
+
+  if (!isValidSelection(dropdowns, 'UniqueSource', form.leadJourney.uniqueSourceId)) {
+    return false;
+  }
+
+  return true;
 };
 
 export default function EditLeadScreen() {
@@ -215,9 +344,8 @@ export default function EditLeadScreen() {
         error?.response?.data || error,
       );
 
-      Alert.alert('Error', 'Unable to load lead details.', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      showToast('Unable to load lead details.');
+      setTimeout(() => navigation.goBack(), 2500);
     } finally {
       setLoading(false);
     }
@@ -258,57 +386,39 @@ export default function EditLeadScreen() {
   };
 
   const currentStepValid = (() => {
-    if (activeTab === 'student') return isStudentStepValid(form);
-    if (activeTab === 'academic') return isAcademicStepValid(form);
-    if (activeTab === 'documents') return isDocumentsStepValid(form);
+    if (activeTab === 'student') return isStudentStepValid(form, dropdowns);
+    if (activeTab === 'academic') return isAcademicStepValid(form, dropdowns);
+    if (activeTab === 'documents') return isDocumentsStepValid(form, dropdowns);
     return false;
   })();
 
-  const allPreviousStepsValid =
-    isStudentStepValid(form) && isAcademicStepValid(form);
+  const studentStepValid = isStudentStepValid(form, dropdowns);
+  const academicStepValid = isAcademicStepValid(form, dropdowns);
+  const documentsStepValid = isDocumentsStepValid(form, dropdowns);
 
   const isLastStep = activeTab === 'documents';
 
-  const canPress = isLastStep
-    ? allPreviousStepsValid
-    : currentStepValid;
+  const canPress = currentStepValid;
 
   /* ---- locked tabs (step-by-step gating) ---- */
 
-  const [unlockedTabs, setUnlockedTabs] = useState<Set<string>>(
-    () => new Set(['student']),
-  );
-
-  useEffect(() => {
-    if (isStudentStepValid(form)) {
-      setUnlockedTabs((prev) => {
-        if (prev.has('academic')) return prev;
-        const next = new Set(prev);
-        next.add('academic');
-        return next;
-      });
-    }
-  }, [form]);
-
-  useEffect(() => {
-    if (
-      isStudentStepValid(form) &&
-      isAcademicStepValid(form)
-    ) {
-      setUnlockedTabs((prev) => {
-        if (prev.has('documents')) return prev;
-        const next = new Set(prev);
-        next.add('documents');
-        return next;
-      });
-    }
-  }, [form]);
-
-  const lockedTabs = TAB_ORDER.filter(
-    (t) => !unlockedTabs.has(t),
-  );
+  const lockedTabs = [
+    ...(!studentStepValid ? ['academic', 'documents'] : []),
+    ...(studentStepValid && !academicStepValid ? ['documents'] : []),
+  ];
 
   const handleContinue = () => {
+    if (!currentStepValid) {
+      if (activeTab === 'student') {
+        showToast('Please complete all Student Details before continuing.');
+      } else if (activeTab === 'academic') {
+        showToast('Please complete all Academic Details before continuing.');
+      } else {
+        showToast('Please complete all Document Details before continuing.');
+      }
+      return;
+    }
+
     const idx = TAB_ORDER.indexOf(activeTab);
     if (idx < TAB_ORDER.length - 1) {
       setActiveTab(TAB_ORDER[idx + 1]);
@@ -317,18 +427,25 @@ export default function EditLeadScreen() {
 
   const handleUpdate = async () => {
     if (!leadId) {
-      Alert.alert('Error', 'Lead ID is missing.');
+      showToast('Lead ID is missing.');
       return;
     }
 
-    if (!isStudentStepValid(form)) {
-      Alert.alert('Validation', 'Please complete student details.');
+    if (!studentStepValid) {
+      showToast('Please complete all Student Details.');
       setActiveTab('student');
       return;
     }
-    if (!isAcademicStepValid(form)) {
-      Alert.alert('Validation', 'Please check academic details.');
+
+    if (!academicStepValid) {
+      showToast('Please complete all Academic Details.');
       setActiveTab('academic');
+      return;
+    }
+
+    if (!documentsStepValid) {
+      showToast('Please complete all Document Details.');
+      setActiveTab('documents');
       return;
     }
 
@@ -386,9 +503,8 @@ export default function EditLeadScreen() {
 
       await updateLead(String(leadId), payload);
 
-      Alert.alert('Success', 'Lead updated successfully.', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      showToast('Lead updated successfully.');
+      setTimeout(() => navigation.goBack(), 2500);
     } catch (error: any) {
       console.error(
         'Update lead error:',
@@ -400,7 +516,7 @@ export default function EditLeadScreen() {
         error?.response?.data?.error ||
         'Unable to update lead.';
 
-      Alert.alert('Update Lead Failed', message);
+      showToast(message);
     } finally {
       setSaving(false);
     }
