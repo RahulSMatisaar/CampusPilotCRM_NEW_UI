@@ -1,4 +1,4 @@
-package com.anonymous.CampusPilotCRM.dialer
+﻿package com.matisaar.campuspilotcrm.dialer
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule

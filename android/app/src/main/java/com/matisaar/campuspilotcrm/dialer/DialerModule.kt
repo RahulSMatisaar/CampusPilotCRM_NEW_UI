@@ -1,4 +1,4 @@
-package com.anonymous.CampusPilotCRM.dialer
+﻿package com.matisaar.campuspilotcrm.dialer
 
 import android.app.Activity
 import android.app.role.RoleManager
@@ -14,7 +14,7 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
-import com.anonymous.CampusPilotCRM.overlay.CampusPilotOverlayService
+import com.matisaar.campuspilotcrm.overlay.CampusPilotOverlayService
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
