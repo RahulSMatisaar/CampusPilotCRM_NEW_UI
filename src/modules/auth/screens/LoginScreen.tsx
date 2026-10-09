@@ -134,7 +134,7 @@ export default function LoginScreen({
       {/* LOGO / TITLE */}
 
       <Text style={styles.logo}>
-        CampusPilot CRM
+        LeadNest
       </Text>
 
 

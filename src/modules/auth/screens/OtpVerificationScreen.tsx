@@ -137,7 +137,7 @@ export default function OtpVerificationScreen({
       {/* LOGO */}
 
       <Text style={styles.logo}>
-        CampusPilot CRM
+        LeadNest
       </Text>
 
 

@@ -116,7 +116,7 @@ export default function LogoutSheet({
           </View>
 
           <Text style={styles.title}>
-            Logout from CampusPilot
+            Logout from LeadNest
           </Text>
 
           <Text style={styles.description}>

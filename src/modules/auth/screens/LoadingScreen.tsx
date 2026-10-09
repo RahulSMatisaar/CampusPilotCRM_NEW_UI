@@ -49,7 +49,7 @@ export default function LoginScreen({ navigation }: any) {
         >
           <View style={styles.container}>
             <Text style={styles.logo}>
-              CampusPilot CRM
+              LeadNest
             </Text>
 
             <Text style={styles.subtitle}>

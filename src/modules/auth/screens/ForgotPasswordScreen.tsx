@@ -102,7 +102,7 @@ export default function ForgotPasswordScreen({
       {/* LOGO */}
 
       <Text style={styles.logo}>
-        CampusPilot CRM
+        LeadNest
       </Text>
 
 
