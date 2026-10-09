@@ -1,4 +1,4 @@
-package com.anonymous.CampusPilotCRM.dialer
+﻿package com.matisaar.campuspilotcrm.dialer
 
 import android.content.Intent
 import android.net.Uri
@@ -8,7 +8,7 @@ import android.telecom.Call
 import android.telecom.InCallService
 import android.util.Log
 
-import com.anonymous.CampusPilotCRM.overlay.CampusPilotOverlayService
+import com.matisaar.campuspilotcrm.overlay.CampusPilotOverlayService
 
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments

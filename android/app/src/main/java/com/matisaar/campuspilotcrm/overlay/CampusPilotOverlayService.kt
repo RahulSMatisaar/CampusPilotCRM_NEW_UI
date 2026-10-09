@@ -1,4 +1,4 @@
-package com.anonymous.CampusPilotCRM.overlay
+﻿package com.matisaar.campuspilotcrm.overlay
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -38,7 +38,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import com.anonymous.CampusPilotCRM.MainActivity
+import com.matisaar.campuspilotcrm.MainActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -67,9 +67,9 @@ class CampusPilotOverlayService : Service() {
         private const val CHANNEL_ID = "campuspilot_overlay_channel"
         private const val NOTIFICATION_ID = 2025
 
-        const val ACTION_SHOW = "com.anonymous.CampusPilotCRM.SHOW_OVERLAY"
-        const val ACTION_HIDE = "com.anonymous.CampusPilotCRM.HIDE_OVERLAY"
-        const val ACTION_UPDATE_STATE = "com.anonymous.CampusPilotCRM.UPDATE_CALL_STATE"
+        const val ACTION_SHOW = "com.matisaar.campuspilotcrm.SHOW_OVERLAY"
+        const val ACTION_HIDE = "com.matisaar.campuspilotcrm.HIDE_OVERLAY"
+        const val ACTION_UPDATE_STATE = "com.matisaar.campuspilotcrm.UPDATE_CALL_STATE"
 
         const val EXTRA_PHONE = "phone"
         const val EXTRA_CALL_TYPE = "callType"

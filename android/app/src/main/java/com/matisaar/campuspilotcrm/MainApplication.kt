@@ -1,4 +1,4 @@
-package com.anonymous.CampusPilotCRM
+﻿package com.matisaar.campuspilotcrm
 
 import android.app.Application
 import android.content.res.Configuration
@@ -22,7 +22,7 @@ class MainApplication : Application(), ReactApplication {
       packageList =
         PackageList(this).packages.apply {
           add(
-            com.anonymous.CampusPilotCRM.dialer.DialerPackage()
+            com.matisaar.campuspilotcrm.dialer.DialerPackage()
           )
         }
     )
