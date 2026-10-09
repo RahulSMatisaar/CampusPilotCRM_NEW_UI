@@ -1,15 +1,17 @@
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
-import { Provider } from 'react-redux';
+import { Provider, useSelector } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { store } from '../store';
+import { store, type RootState } from '../store';
 import RootNavigator from '../navigation/RootNavigator';
 import { navigationRef, navigate } from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
 import { recordingDetector } from '../modules/calling/services/recordingDetector';
 import { dialerService } from '../modules/calling/services/dialerService';
+import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
+import { remoteCallService } from '../modules/calling/services/remoteCallService';
 import { ENV } from '../../config/env';
 
 function PhoneCallMonitor() {
@@ -53,6 +55,11 @@ function PhoneCallMonitor() {
     navigate('WhatsAppSend', {
       leadId: event.leadId || '',
     });
+    break;
+
+  case 'RemoteCall':
+    // "Tap to call" notification for a call requested from the web CRM.
+    void remoteCallService.handleNotificationTap(event);
     break;
 
   default:
@@ -114,11 +121,36 @@ function PhoneCallMonitor() {
   return null;
 }
 
+/** Keeps this phone available for Click-to-Call from the web CRM while the user is logged in. */
+function MobileCallingBridge() {
+  const isAuthenticated = useSelector(
+    (state: RootState) => state.auth.isAuthenticated,
+  );
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
+
+    void mobileCallingSession.start(
+      () => store.getState().auth.accessToken,
+    );
+
+    // An explicit logout unregisters first (DrawerNavigator); this only ends the local session.
+    return () => {
+      void mobileCallingSession.stop({ unregister: false });
+    };
+  }, [isAuthenticated]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <Provider store={store}>
         <PhoneCallMonitor />
+        <MobileCallingBridge />
 
         <NavigationContainer ref={navigationRef}>
           <View

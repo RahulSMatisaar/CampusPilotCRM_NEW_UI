@@ -45,7 +45,8 @@
       ],
       "expo-audio",
       "expo-font",
-      "expo-asset"
+      "expo-asset",
+      "./plugins/withOptionalFirebase"
     ],
     "extra": {
       "eas": {

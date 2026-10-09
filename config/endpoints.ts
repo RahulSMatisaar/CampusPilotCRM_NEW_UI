@@ -38,4 +38,18 @@ RESET_PASSWORD:
   DOWNLOAD_RECORDING:
     `${ENV.LEAD_API_URL}/CallDetails/DownloadRecording`,
 },
+  // Mobile call trigger (web CRM "Call" -> this app). Hosted by the Lead API.
+  MOBILE_DEVICES: {
+    REGISTER: `${ENV.LEAD_API_URL}/mobile-devices/register`,
+    UNREGISTER: `${ENV.LEAD_API_URL}/mobile-devices/unregister`,
+    HEARTBEAT: `${ENV.LEAD_API_URL}/mobile-devices/heartbeat`,
+  },
+  MOBILE_CALLS: {
+    ACK: (requestId: string) =>
+      `${ENV.LEAD_API_URL}/mobile-calls/${encodeURIComponent(requestId)}/ack`,
+  },
+  REALTIME: {
+    // SignalR hub on the Lead API host: <LEAD_API_URL without /api>/hubs/calling
+    CALLING_HUB: `${ENV.LEAD_API_URL.replace(/\/api\/?$/i, '')}/hubs/calling`,
+  },
 };
