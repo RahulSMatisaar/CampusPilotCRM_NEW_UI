@@ -1,4 +1,4 @@
-﻿package com.matisaar.campuspilotcrm.overlay
+package com.matisaar.campuspilotcrm.overlay
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -624,7 +624,7 @@ class CampusPilotOverlayService : Service() {
         }
 
         val appTitle = TextView(this).apply {
-            text = "CampusPilotCRM"
+            text = "LeadNest"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#596AF0"))
@@ -1449,10 +1449,10 @@ class CampusPilotOverlayService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "CampusPilot Call Overlay",
+                "LeadNest Call Overlay",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "CampusPilotCRM Call Overlay Service"
+                description = "LeadNest Call Overlay Service"
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
@@ -1475,7 +1475,7 @@ class CampusPilotOverlayService : Service() {
         }
 
         return builder
-            .setContentTitle("CampusPilotCRM")
+            .setContentTitle("LeadNest")
             .setContentText("Call overlay active")
             .setSmallIcon(android.R.drawable.ic_menu_call)
             .setContentIntent(pendingIntent)

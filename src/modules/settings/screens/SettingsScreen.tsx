@@ -48,7 +48,7 @@ export default function SettingsScreen() {
       <Text style={styles.heading}>Call Permissions</Text>
 
       <Text style={styles.explanation}>
-        CampusPilotCRM needs these permissions to track and record calls for
+        LeadNest needs these permissions to track and record calls for
         CRM purposes.
       </Text>
 

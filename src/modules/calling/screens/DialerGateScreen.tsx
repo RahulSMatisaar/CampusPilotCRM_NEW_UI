@@ -78,7 +78,7 @@ const [
 
   /*
    * ============================================================
-   * CONTINUE TO CAMPUSPILOT
+   * CONTINUE TO LEADNEST
    * Existing functionality preserved
    * ============================================================
    */
@@ -101,7 +101,7 @@ const [
           if (!canOverlay) {
             setIsOverlayMissing(true);
             setErrorMessage(
-              'Please grant "Display over other apps" permission so CampusPilotCRM can show caller ID over your phone dialer.',
+              'Please grant "Display over other apps" permission so LeadNest can show caller ID over your phone dialer.',
             );
             setStep(
               'needsSwitch',
@@ -281,7 +281,7 @@ const [
         >
           {step === 'checking'
             ? 'Checking your phone app...'
-            : 'Preparing CampusPilot...'}
+            : 'Preparing LeadNest...'}
         </Text>
       </View>
     );
@@ -461,7 +461,7 @@ const [
             styles.heading
           }
         >
-          Continue with CampusPilot
+          Continue with LeadNest
         </Text>
 
         {/* =====================================================
@@ -475,7 +475,7 @@ const [
         >
           
 
-          You can continue using CampusPilotCRM
+          You can continue using LeadNest
           with your current phone app.
         </Text>
 
@@ -494,8 +494,8 @@ const [
   }
 >
   {isGoogleDialer
-    ? 'Google Phone may not provide call recordings. CampusPilotCRM will still monitor calls and sync call logs.'
-    : 'CampusPilotCRM will check your current phone app for an available call recording after each call.'}
+    ? 'Google Phone may not provide call recordings. LeadNest will still monitor calls and sync call logs.'
+    : 'LeadNest will check your current phone app for an available call recording after each call.'}
 </Text>
 
         {/* =====================================================
@@ -604,7 +604,7 @@ const [
               styles.secondaryButtonText
             }
           >
-            Continue to CampusPilot
+            Continue to LeadNest
           </Text>
 
           <MaterialIcons
