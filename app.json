@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "CampusPilotCRM",
+    "name": "LeadNest",
     "slug": "CampusPilotCRM",
-    "version": "1.2.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/appicon.png",
     "userInterfaceStyle": "light",
@@ -13,7 +13,7 @@
     "android": {
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE"
+        "backgroundColor": "#0B0F6B"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.matisaar.campuspilotcrm",
@@ -40,7 +40,7 @@
         "@config-plugins/react-native-webrtc",
         {
           "cameraPermission": false,
-          "microphonePermission": "CampusPilot CRM requires microphone access for VoIP calls."
+          "microphonePermission": "LeadNest requires microphone access for VoIP calls."
         }
       ],
       "expo-audio",
