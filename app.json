@@ -6,6 +6,10 @@
     "orientation": "portrait",
     "icon": "./assets/appicon.png",
     "userInterfaceStyle": "light",
+    "notification": {
+      "icon": "./assets/appicon.png",
+      "color": "#023c69"
+    },
     "ios": {
       "supportsTablet": true,
       "bitcode": false

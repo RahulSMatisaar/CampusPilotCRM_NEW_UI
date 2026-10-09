@@ -1,4 +1,5 @@
 import {
+  FirebaseCrashlyticsTypes,
   getCrashlytics,
   log,
   recordError,
@@ -7,7 +8,14 @@ import {
   setUserId,
 } from '@react-native-firebase/crashlytics';
 
-const crashlytics = getCrashlytics();
+const getCrashlyticsInstance = (): FirebaseCrashlyticsTypes.Module | null => {
+  try {
+    return getCrashlytics();
+  } catch (error) {
+    console.warn('[Crashlytics] Not available or not initialized:', error);
+    return null;
+  }
+};
 
 /**
  * Crash reports are only sent from release builds so development
@@ -15,6 +23,8 @@ const crashlytics = getCrashlytics();
  */
 export const initCrashlytics = async () => {
   try {
+    const crashlytics = getCrashlyticsInstance();
+    if (!crashlytics) return;
     await setCrashlyticsCollectionEnabled(crashlytics, !__DEV__);
   } catch (error) {
     console.warn('[Crashlytics] Failed to initialize:', error);
@@ -29,6 +39,9 @@ export const setCrashlyticsUser = async (
   } | null,
 ) => {
   try {
+    const crashlytics = getCrashlyticsInstance();
+    if (!crashlytics) return;
+
     if (!user) {
       await setUserId(crashlytics, '');
       return;
@@ -45,18 +58,31 @@ export const setCrashlyticsUser = async (
 };
 
 export const logCrashlytics = (message: string) => {
-  log(crashlytics, message);
+  try {
+    const crashlytics = getCrashlyticsInstance();
+    if (!crashlytics) return;
+    log(crashlytics, message);
+  } catch (error) {
+    console.warn('[Crashlytics] Failed to log:', error);
+  }
 };
 
 /**
  * Report a caught (non-fatal) error to Crashlytics.
  */
 export const reportError = (error: unknown, context?: string) => {
-  const err = error instanceof Error ? error : new Error(String(error));
+  try {
+    const crashlytics = getCrashlyticsInstance();
+    if (!crashlytics) return;
 
-  if (context) {
-    log(crashlytics, context);
+    const err = error instanceof Error ? error : new Error(String(error));
+
+    if (context) {
+      log(crashlytics, context);
+    }
+
+    recordError(crashlytics, err);
+  } catch (error) {
+    console.warn('[Crashlytics] Failed to report error:', error);
   }
-
-  recordError(crashlytics, err);
 };

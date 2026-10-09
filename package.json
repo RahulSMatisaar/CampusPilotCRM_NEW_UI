@@ -6,6 +6,7 @@
     "@expo/vector-icons": "^15.0.2",
     "@hookform/resolvers": "^5.4.0",
     "@microsoft/signalr": "^10.0.0",
+    "@notifee/react-native": "^9.1.8",
     "@react-native-community/datetimepicker": "9.1.0",
     "@react-native-community/slider": "5.2.0",
     "@react-native-firebase/app": "^24.0.0",
