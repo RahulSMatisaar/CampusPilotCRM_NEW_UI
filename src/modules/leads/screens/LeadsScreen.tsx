@@ -21,6 +21,7 @@ import {
 import {
   getAssignedLeads,
   getAssignedLeadsCount,
+  getFilteredLeads,
   getLeadStatusCounts,
 } from '../../../api/leadApi';
 
@@ -116,32 +117,43 @@ export default function LeadsScreen({
     try {
       setLoading(true);
 
-      const params: any = {
-        pageNumber: page,
-        pageSize,
-        search: appliedSearch || undefined,
-        status:
-          selectedStatus === 'All'
-            ? undefined
-            : selectedStatus,
-      };
+      const hasSearch = appliedSearch.trim().length > 0;
 
-      if (appliedFilters) {
-        Object.assign(params, appliedFilters);
+      const hasFilters = Boolean(
+        appliedFilters &&
+          Object.keys(appliedFilters).filter(
+            k => k !== 'PageNumber' && k !== 'PageSize',
+          ).length > 0,
+      );
+
+      let response;
+
+      if (hasFilters) {
+        /* -------- Filter endpoint (PascalCase) -------- */
+        response = await getFilteredLeads({
+          ...appliedFilters,
+          PageNumber: page,
+          PageSize: pageSize,
+          Search: hasSearch ? appliedSearch.trim() : undefined,
+        });
+      } else {
+        /* -------- Default assigned list (search param merged in) -------- */
+        response = await getAssignedLeads({
+          pageNumber: page,
+          pageSize,
+          search: hasSearch ? appliedSearch.trim() : undefined,
+          status:
+            selectedStatus === 'All'
+              ? undefined
+              : selectedStatus,
+        });
       }
-
-      const response = await getAssignedLeads(params);
 
       const payload = response.data?.data ?? {};
       const leadData = payload.data ?? [];
 
       setLeads(leadData);
 
-      /*
-       * Try to read totals directly from the list response first.
-       * If missing, fall back to the count endpoint — but with
-       * the filters merged in so it doesn't count unfiltered.
-       */
       let currentTotalRecords = Number(
         payload.totalCount ??
         payload.totalRecords ??
@@ -151,7 +163,15 @@ export default function LeadsScreen({
 
       if (!currentTotalRecords) {
         try {
-          const countResponse = await getAssignedLeadsCount(params);
+          const countResponse = await getAssignedLeadsCount({
+            pageNumber: page,
+            pageSize,
+            search: hasSearch ? appliedSearch.trim() : undefined,
+            status:
+              selectedStatus === 'All'
+                ? undefined
+                : selectedStatus,
+          });
           const countData = countResponse.data?.data;
 
           currentTotalRecords = Number(
@@ -279,10 +299,6 @@ export default function LeadsScreen({
     });
   };
 
-  /*
-   * Smart check — ignore PageNumber / PageSize since
-   * buildFilterPayload always includes them.
-   */
   const hasActiveFilters = Boolean(
     appliedFilters &&
       Object.keys(appliedFilters).filter(
@@ -292,7 +308,6 @@ export default function LeadsScreen({
 
   return (
     <View style={styles.container}>
-      {/* HEADER */}
       <LeadListHeader
         navigation={navigation}
         totalRecords={allTotalRecords}
@@ -300,7 +315,6 @@ export default function LeadsScreen({
 
       <View style={styles.headerDivider} />
 
-      {/* SEARCH + FILTER + STATUS */}
       <View style={styles.controlsSection}>
         <View style={styles.searchRow}>
           <View style={styles.searchContainer}>
@@ -311,7 +325,6 @@ export default function LeadsScreen({
             />
           </View>
 
-          {/* FILTER BUTTON */}
           <TouchableOpacity
             style={[
               styles.filterButton,
@@ -333,7 +346,6 @@ export default function LeadsScreen({
           </TouchableOpacity>
         </View>
 
-        {/* ACTIVE FILTER CHIP */}
         {hasActiveFilters && (
           <View style={styles.activeFilterRow}>
             <TouchableOpacity
@@ -368,7 +380,6 @@ export default function LeadsScreen({
         />
       </View>
 
-      {/* LEADS */}
       <FlatList
         ref={listRef}
         data={leads}
@@ -416,7 +427,6 @@ export default function LeadsScreen({
         }
       />
 
-      {/* ADD LEAD FAB */}
       <TouchableOpacity
         style={[
           styles.fab,
@@ -522,8 +532,6 @@ const styles = StyleSheet.create({
   listContent: {
     paddingTop: 2,
   },
-
-  /* SIMPLE EMPTY STATE */
 
   simpleEmpty: {
     flex: 1,
