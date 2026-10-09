@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -17,6 +18,7 @@ export default function BottomTabNavigator() {
 
   return (
     <Tab.Navigator
+      initialRouteName="Leads"
       screenOptions={({ route }) => ({
         headerShown: false,
 
@@ -77,30 +79,36 @@ export default function BottomTabNavigator() {
         },
       })}
     >
+      {/*
       <Tab.Screen
         name="Dashboard"
         component={DashboardScreen}
       />
+      */}
 
       <Tab.Screen
         name="Leads"
         component={LeadsScreen}
       />
 
+      {/*
       <Tab.Screen
         name="Activities"
         component={ActivitiesScreen}
       />
+      */}
 
       <Tab.Screen
         name="WhatsApp"
         component={WhatsAppScreen}
       />
 
+      {/*
       <Tab.Screen
         name="Analytics"
         component={AnalyticsScreen}
       />
+      */}
     </Tab.Navigator>
   );
 }

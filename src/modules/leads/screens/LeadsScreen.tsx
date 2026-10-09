@@ -59,6 +59,14 @@ export default function LeadsScreen({
   const [search, setSearch] =
     useState('');
 
+  // Search is applied only when the user submits it.
+  const [appliedSearch, setAppliedSearch] =
+    useState('');
+
+  // Allows submitting the same search again to trigger a fresh request.
+  const [searchTrigger, setSearchTrigger] =
+    useState(0);
+
   const [appliedFilters, setAppliedFilters] =
     useState<any>(null);
 
@@ -102,7 +110,7 @@ export default function LeadsScreen({
 
   useEffect(() => {
     loadLeads();
-  }, [page, selectedStatus, appliedFilters]);
+  }, [page, selectedStatus, appliedFilters, appliedSearch, searchTrigger]);
 
   const loadLeads = async () => {
     try {
@@ -111,7 +119,7 @@ export default function LeadsScreen({
       const params: any = {
         pageNumber: page,
         pageSize,
-        search: search.trim() || undefined,
+        search: appliedSearch || undefined,
         status:
           selectedStatus === 'All'
             ? undefined
@@ -206,15 +214,17 @@ export default function LeadsScreen({
   };
 
   const handleSearch = () => {
+    setAppliedSearch(search.trim());
+    setSearchTrigger(current => current + 1);
+
     if (page !== 1) {
       setPage(1);
-      listRef.current?.scrollToOffset({
-        offset: 0,
-        animated: false,
-      });
-    } else {
-      loadLeads();
     }
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
   };
 
   const handlePreviousPage = () => {

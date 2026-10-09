@@ -39,6 +39,14 @@ export default function WhatsAppScreen({
   const [search, setSearch] =
     useState('');
 
+  // Search is applied only when the user submits it.
+  const [appliedSearch, setAppliedSearch] =
+    useState('');
+
+  // Allows submitting the same search again to trigger a fresh request.
+  const [searchTrigger, setSearchTrigger] =
+    useState(0);
+
   const [page, setPage] =
     useState(1);
 
@@ -52,7 +60,7 @@ export default function WhatsAppScreen({
 
   useEffect(() => {
     loadLeads();
-  }, [page]);
+  }, [page, appliedSearch, searchTrigger]);
 
   const loadLeads = async () => {
     try {
@@ -61,7 +69,7 @@ export default function WhatsAppScreen({
       const params = {
         pageNumber: page,
         pageSize,
-        search: search.trim() || undefined,
+        search: appliedSearch || undefined,
       };
 
       const response =
@@ -82,15 +90,17 @@ export default function WhatsAppScreen({
   };
 
   const handleSearch = () => {
+    setAppliedSearch(search.trim());
+    setSearchTrigger(current => current + 1);
+
     if (page !== 1) {
       setPage(1);
-      listRef.current?.scrollToOffset({
-        offset: 0,
-        animated: false,
-      });
-    } else {
-      loadLeads();
     }
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
   };
 
   const openSendScreen = (lead: Lead) => {
