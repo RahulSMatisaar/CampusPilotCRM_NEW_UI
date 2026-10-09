@@ -41,8 +41,9 @@ export default function LoginScreen({
   const [loginError, setLoginError] =
     React.useState('');
 
-  const [rememberMe, setRememberMe] =
-    React.useState(false);
+  // REMEMBER ME - DISABLED FOR NOW
+  // const [rememberMe, setRememberMe] =
+  //   React.useState(false);
 
   const dispatch =
     useDispatch<AppDispatch>();
@@ -173,10 +174,12 @@ export default function LoginScreen({
       ) : null}
 
 
-      {/* REMEMBER ME / FORGOT PASSWORD */}
+      {/* FORGOT PASSWORD */}
 
       <View style={styles.optionsRow}>
 
+        {/* REMEMBER ME - DISABLED FOR NOW */}
+        {/*
         <TouchableOpacity
           style={styles.rememberRow}
           onPress={() =>
@@ -201,7 +204,7 @@ export default function LoginScreen({
           </Text>
 
         </TouchableOpacity>
-
+        */}
 
         <TouchableOpacity
           onPress={() => {
@@ -295,12 +298,12 @@ const styles = StyleSheet.create({
 
 
   /*
-   * REMEMBER / FORGOT ROW
+   * FORGOT PASSWORD ROW
    */
 
   optionsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
     marginTop: 4,
     marginBottom: 18,
@@ -308,21 +311,21 @@ const styles = StyleSheet.create({
 
 
   /*
-   * REMEMBER ME
+   * REMEMBER ME - DISABLED FOR NOW
    */
 
-  rememberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
+  // rememberRow: {
+  //   flexDirection: 'row',
+  //   alignItems: 'center',
+  //   paddingVertical: 4,
+  // },
 
 
-  rememberText: {
-    marginLeft: 6,
-    fontSize: 14,
-    color: '#4B5563',
-  },
+  // rememberText: {
+  //   marginLeft: 6,
+  //   fontSize: 14,
+  //   color: '#4B5563',
+  // },
 
 
   /*

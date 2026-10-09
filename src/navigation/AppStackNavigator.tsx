@@ -16,9 +16,12 @@ import EmailPreviewScreen from '../modules/email/screens/EmailPreviewScreen';
 
 export type AppStackParamList = {
   Main: undefined;
+
   LeadFilterScreen: {
+    initialFilters?: any;
     onApply?: (filters: any) => void;
   } | undefined;
+
   LeadDetails: any;
   EditLead: any;
   AddLead: any;
@@ -54,6 +57,7 @@ function LeadFilterScreenWrapper() {
   const route = useRoute<any>();
 
   const externalOnApply = route.params?.onApply;
+  const initialFilters = route.params?.initialFilters;
 
   const handleBack = () => {
     navigation.goBack();
@@ -64,19 +68,18 @@ function LeadFilterScreenWrapper() {
       externalOnApply(filters);
     }
 
-    navigation.navigate('Main', {
-      screen: 'Home',
-      params: {
-        screen: 'Leads',
-        params: { filters },
-      },
-    });
+    /*
+     * Just go back to the previous screen (LeadsScreen).
+     * The parent already updated its state via externalOnApply.
+     */
+    navigation.goBack();
   };
 
   return (
     <LeadFilterScreen
       onBack={handleBack}
       onApply={handleApply}
+      initialFilters={initialFilters}
     />
   );
 }

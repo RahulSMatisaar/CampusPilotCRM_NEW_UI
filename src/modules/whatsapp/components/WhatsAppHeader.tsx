@@ -36,30 +36,6 @@ export default function WhatsAppHeader({
           </Text>
         </View>
       </View>
-
-      <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-        >
-          <MaterialIcons
-            name="search"
-            size={22}
-            color="#374151"
-          />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-        >
-          <MaterialIcons
-            name="tune"
-            size={22}
-            color="#374151"
-          />
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }
@@ -107,20 +83,5 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '500',
     color: '#8A93A1',
-  },
-
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-
-  actionButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#F5F6FA',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

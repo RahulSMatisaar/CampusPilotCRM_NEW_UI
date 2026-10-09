@@ -87,7 +87,7 @@ export default function LeadsScreen({
   useEffect(() => {
     const incoming = route?.params?.filters;
 
-    if (!incoming) return;
+    if (incoming === undefined) return;
 
     console.log('Received filters:', incoming);
 
@@ -124,23 +124,38 @@ export default function LeadsScreen({
 
       const response = await getAssignedLeads(params);
 
-      const leadData = response.data?.data?.data ?? [];
+      const payload = response.data?.data ?? {};
+      const leadData = payload.data ?? [];
 
       setLeads(leadData);
 
-      const countResponse = await getAssignedLeadsCount({
-        search: search.trim() || undefined,
-        status:
-          selectedStatus === 'All'
-            ? undefined
-            : selectedStatus,
-      });
-
-      const countData = countResponse.data?.data;
-
-      const currentTotalRecords = Number(
-        countData?.totalRecords ?? 0,
+      /*
+       * Try to read totals directly from the list response first.
+       * If missing, fall back to the count endpoint — but with
+       * the filters merged in so it doesn't count unfiltered.
+       */
+      let currentTotalRecords = Number(
+        payload.totalCount ??
+        payload.totalRecords ??
+        payload.total ??
+        0,
       );
+
+      if (!currentTotalRecords) {
+        try {
+          const countResponse = await getAssignedLeadsCount(params);
+          const countData = countResponse.data?.data;
+
+          currentTotalRecords = Number(
+            countData?.totalRecords ??
+            countData?.totalCount ??
+            countData?.total ??
+            leadData.length,
+          );
+        } catch {
+          currentTotalRecords = leadData.length;
+        }
+      }
 
       const currentTotalPages = Math.max(
         1,
@@ -227,7 +242,18 @@ export default function LeadsScreen({
   };
 
   const handleOpenFilters = () => {
-    navigation.navigate('LeadFilterScreen');
+    navigation.navigate('LeadFilterScreen', {
+      initialFilters: appliedFilters,
+      onApply: (filters: any) => {
+        setAppliedFilters(filters);
+        setPage(1);
+
+        listRef.current?.scrollToOffset({
+          offset: 0,
+          animated: false,
+        });
+      },
+    });
   };
 
   const handleClearFilters = () => {
@@ -243,12 +269,16 @@ export default function LeadsScreen({
     });
   };
 
-  const hasActiveFilters = Boolean(appliedFilters);
-
-  const isFilteredEmpty =
-    !loading &&
-    leads.length === 0 &&
-    (hasActiveFilters || search.trim().length > 0);
+  /*
+   * Smart check — ignore PageNumber / PageSize since
+   * buildFilterPayload always includes them.
+   */
+  const hasActiveFilters = Boolean(
+    appliedFilters &&
+      Object.keys(appliedFilters).filter(
+        k => k !== 'PageNumber' && k !== 'PageSize',
+      ).length > 0,
+  );
 
   return (
     <View style={styles.container}>
@@ -354,42 +384,11 @@ export default function LeadsScreen({
           },
         ]}
         ListEmptyComponent={
-          isFilteredEmpty ? (
-            <View style={styles.emptyStateWrap}>
-              <View style={styles.emptyStateCard}>
-                <View style={styles.emptyIconWrap}>
-                  <MaterialIcons
-                    name="search-off"
-                    size={30}
-                    color="#596AF0"
-                  />
-                </View>
-
-                <Text style={styles.emptyTitle}>
-                  No leads found
-                </Text>
-
-                <Text style={styles.emptyText}>
-                  No leads match the current filters. Try
-                  changing or clearing your filters.
-                </Text>
-
-                <TouchableOpacity
-                  style={styles.emptyButton}
-                  onPress={handleClearFilters}
-                  activeOpacity={0.85}
-                >
-                  <MaterialIcons
-                    name="refresh"
-                    size={16}
-                    color="#FFFFFF"
-                  />
-
-                  <Text style={styles.emptyButtonText}>
-                    Clear filters
-                  </Text>
-                </TouchableOpacity>
-              </View>
+          !loading ? (
+            <View style={styles.simpleEmpty}>
+              <Text style={styles.simpleEmptyText}>
+                No leads found
+              </Text>
             </View>
           ) : null
         }
@@ -514,71 +513,18 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
 
-  /* EMPTY STATE */
+  /* SIMPLE EMPTY STATE */
 
-  emptyStateWrap: {
+  simpleEmpty: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingTop: 40,
-    paddingBottom: 40,
+    paddingVertical: 60,
   },
 
-  emptyStateCard: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 26,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E8EAF1',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
-  },
-
-  emptyIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: '#EEF0FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#252A3A',
-  },
-
-  emptyText: {
-    marginTop: 7,
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#858A98',
-    textAlign: 'center',
-  },
-
-  emptyButton: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#596AF0',
-    borderRadius: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-  },
-
-  emptyButtonText: {
-    color: '#FFFFFF',
+  simpleEmptyText: {
     fontSize: 13,
-    fontWeight: '700',
+    color: '#858A98',
   },
 
   fab: {
