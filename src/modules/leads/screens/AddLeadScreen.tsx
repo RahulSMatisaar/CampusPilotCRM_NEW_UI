@@ -24,7 +24,6 @@ import {
   getLeadDropdowns,
   DropdownResponse,
   CreateLeadPayload,
-  normalizeDropdown,
 } from '../../../api/leadApi';
 
 import { LeadFormState } from '../types/leadForm';
@@ -97,124 +96,32 @@ const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^[6-9]\d{9}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const getDropdownOptions = (
-  dropdowns: DropdownResponse,
-  key: string,
-): Array<{ id: number | string }> => {
-  try {
-    const provider = (dropdowns as any)?.[key];
-    if (!provider) return [];
+/* =========================================================
+   VALIDATION — MATCHES WEB (only these are required)
+   Student:  name, mobile, email(if present), preferred course
+   Academic: percentages 0–100, scores 0–999
+   Documents: nothing required
+========================================================= */
 
-    const data = provider.data ?? normalizeDropdown(provider);
-    return Array.isArray(data)
-      ? (data as Array<{ id: number | string }>)
-      : [];
-  } catch {
-    return [];
-  }
-};
-
-const STATIC_DROPDOWN_KEYS = new Set([
-  'Caste',
-  'State',
-  'Course',
-  'Shift',
-  'Channel',
-  'LeadStatus',
-  'Users',
-  'Expertise',
-  'DocumentSubmitted',
-  'AdmissionCategory',
-  'AdmissionType',
-  'UniqueSource',
-  'DiplomaStream',
-  'EntranceExam',
-]);
-
-const isValidSelection = (
-  dropdowns: DropdownResponse,
-  key: string,
-  value: number | string | null | undefined,
-): boolean => {
-  const numericValue = Number(value ?? 0);
-  if (!numericValue || !Number.isFinite(numericValue)) return false;
-
-  if (!STATIC_DROPDOWN_KEYS.has(key)) {
-    // District, Taluka, City, Program, Source and Sub Status are loaded
-    // dynamically inside StudentDetailsTab. A positive numeric ID means the
-    // value was selected from one of those loaded lists.
-    return numericValue > 0;
-  }
-
-  const options = getDropdownOptions(dropdowns, key);
-  if (options.length === 0) return false;
-
-  return options.some((option) => Number(option.id) === numericValue);
-};
-
-const isValidOptionalSelection = (
-  dropdowns: DropdownResponse,
-  key: string,
-  value: number | string | null | undefined,
-): boolean => {
-  const numericValue = Number(value ?? 0);
-  if (!numericValue) return true;
-  return isValidSelection(dropdowns, key, numericValue);
-};
-
-const isStudentStepValid = (
-  form: LeadFormState,
-  dropdowns: DropdownResponse,
-): boolean => {
+const isStudentStepValid = (form: LeadFormState): boolean => {
   const name = (form.studentName || '').trim();
-  if (!name || !NAME_REGEX.test(name)) return false;
+  if (!name) return false;
+  if (name.length < 2) return false;
+  if (/^\d/.test(name)) return false;
+  if (/\d/.test(name)) return false;
+  if (!NAME_REGEX.test(name)) return false;
 
   const mobile = (form.studentMobile || '').trim();
   if (!MOBILE_REGEX.test(mobile)) return false;
 
   const email = (form.email || '').trim();
-  if (!email || !EMAIL_REGEX.test(email)) return false;
+  if (email && !EMAIL_REGEX.test(email)) return false;
 
   const parent = (form.parentMobile || '').trim();
   if (parent && !MOBILE_REGEX.test(parent)) return false;
 
-  if (!isValidSelection(dropdowns, 'Gender', form.gender)) return false;
-  if (!isValidSelection(dropdowns, 'Caste', form.casteId)) return false;
-  if (!isValidSelection(dropdowns, 'State', form.stateId)) return false;
-  if (!isValidSelection(dropdowns, 'District', form.districtId)) return false;
-  if (!isValidSelection(dropdowns, 'Taluka', form.talukaId)) return false;
-  if (!isValidSelection(dropdowns, 'City', form.cityId)) return false;
-
-  const preference = form.preferences?.[0];
-  const courseId = preference?.courseId ?? 0;
-  const programIds = preference?.programIds ?? [];
-  const shiftId = preference?.shiftId ?? 0;
-
-  if (!isValidSelection(dropdowns, 'Course', courseId)) return false;
-  if (
-    !Array.isArray(programIds) ||
-    programIds.length === 0 ||
-    programIds.some((id) => !isValidSelection(dropdowns, 'Program', id))
-  ) {
-    return false;
-  }
-  if (!isValidSelection(dropdowns, 'Shift', shiftId)) return false;
-
-  const journey = form.leadJourney;
-  if (!isValidSelection(dropdowns, 'Channel', journey.channelId)) return false;
-
-  if (
-    !Array.isArray(journey.sourceIds) ||
-    journey.sourceIds.length === 0 ||
-    journey.sourceIds.some((id) => !isValidSelection(dropdowns, 'Source', id))
-  ) {
-    return false;
-  }
-
-  if (!isValidSelection(dropdowns, 'Status', journey.leadStatusMasterId)) return false;
-  if (!isValidSelection(dropdowns, 'SubStatus', journey.subStatusId)) return false;
-  if (!isValidSelection(dropdowns, 'LeadOwner', journey.leadOwnerId)) return false;
-  if (!isValidSelection(dropdowns, 'EnquiredFor', journey.enquiredForId)) return false;
+  const courseId = form.preferences?.[0]?.courseId ?? 0;
+  if (!courseId) return false;
 
   return true;
 };
@@ -229,12 +136,8 @@ const isValidScore = (v: number | null | undefined): boolean => {
   return Number.isFinite(v) && v >= 0;
 };
 
-const isAcademicStepValid = (
-  form: LeadFormState,
-  dropdowns: DropdownResponse,
-): boolean => {
+const isAcademicStepValid = (form: LeadFormState): boolean => {
   const a = form.academic;
-
   if (!isValidPercent(a.tenthPercentage)) return false;
   if (!isValidPercent(a.twelthPercentage)) return false;
   if (!isValidPercent(a.diplomaPercentage)) return false;
@@ -246,46 +149,11 @@ const isAcademicStepValid = (
   if (!isValidScore(a.jeeScore)) return false;
   if (!isValidScore(a.cetPcmScore)) return false;
 
-  if (!isValidOptionalSelection(dropdowns, 'DiplomaStream', a.diplomaStreamId)) return false;
-  if (!isValidOptionalSelection(dropdowns, 'EntranceExam', a.entranceExamId)) return false;
-
-  if (a.entranceExamId && !a.entranceExamPercentile) return false;
-
   return true;
 };
 
-const isDocumentsStepValid = (
-  form: LeadFormState,
-  dropdowns: DropdownResponse,
-): boolean => {
-  if (!Array.isArray(form.submittedDocumentTypeIds) || form.submittedDocumentTypeIds.length === 0) {
-    return false;
-  }
-
-  if (
-    form.submittedDocumentTypeIds.some(
-      (id) => !isValidSelection(dropdowns, 'DocumentSubmitted', id),
-    )
-  ) {
-    return false;
-  }
-
-  const preference = form.preferences?.[0];
-
-  if (!isValidSelection(dropdowns, 'AdmissionCategory', preference?.admissionCategoryId)) {
-    return false;
-  }
-
-  if (!isValidSelection(dropdowns, 'AdmissionType', preference?.admissionTypeId)) {
-    return false;
-  }
-
-  if (!isValidSelection(dropdowns, 'UniqueSource', form.leadJourney.uniqueSourceId)) {
-    return false;
-  }
-
-  return true;
-};
+/* Documents step has nothing mandatory — matches web */
+const isDocumentsStepValid = (_form: LeadFormState): boolean => true;
 
 export default function AddLeadScreen() {
   const navigation = useNavigation<any>();
@@ -356,22 +224,19 @@ export default function AddLeadScreen() {
     }));
   };
 
+  const studentStepValid = isStudentStepValid(form);
+  const academicStepValid = isAcademicStepValid(form);
+  const documentsStepValid = isDocumentsStepValid(form);
+
   const currentStepValid = (() => {
-    if (activeTab === 'student') return isStudentStepValid(form, dropdowns);
-    if (activeTab === 'academic') return isAcademicStepValid(form, dropdowns);
-    if (activeTab === 'documents') return isDocumentsStepValid(form, dropdowns);
+    if (activeTab === 'student') return studentStepValid;
+    if (activeTab === 'academic') return academicStepValid;
+    if (activeTab === 'documents') return documentsStepValid;
     return false;
   })();
 
-  const studentStepValid = isStudentStepValid(form, dropdowns);
-  const academicStepValid = isAcademicStepValid(form, dropdowns);
-  const documentsStepValid = isDocumentsStepValid(form, dropdowns);
-
   const isLastStep = activeTab === 'documents';
-
   const canPress = currentStepValid;
-
-  /* ---- locked tabs (step-by-step gating) ---- */
 
   const lockedTabs = [
     ...(!studentStepValid ? ['academic', 'documents'] : []),
@@ -384,8 +249,6 @@ export default function AddLeadScreen() {
         showToast('Please complete all Student Details before continuing.');
       } else if (activeTab === 'academic') {
         showToast('Please complete all Academic Details before continuing.');
-      } else {
-        showToast('Please complete all Document Details before continuing.');
       }
       return;
     }
@@ -402,16 +265,9 @@ export default function AddLeadScreen() {
       setActiveTab('student');
       return;
     }
-
     if (!academicStepValid) {
       showToast('Please complete all Academic Details.');
       setActiveTab('academic');
-      return;
-    }
-
-    if (!documentsStepValid) {
-      showToast('Please complete all Document Details.');
-      setActiveTab('documents');
       return;
     }
 
@@ -451,12 +307,12 @@ export default function AddLeadScreen() {
         parentMobile: form.parentMobile.trim(),
         email: form.email.trim(),
 
-        stateId: form.stateId,
-        cityId: form.cityId,
-        districtId: form.districtId,
-        talukaId: form.talukaId,
-        casteId: form.casteId,
-        gender: form.gender,
+        stateId: form.stateId || (null as any),
+        cityId: form.cityId || (null as any),
+        districtId: form.districtId || (null as any),
+        talukaId: form.talukaId || (null as any),
+        casteId: form.casteId || (null as any),
+        gender: form.gender || (null as any),
         remarks: form.remarks.trim(),
 
         academic: cleanAcademic as any,
@@ -466,11 +322,13 @@ export default function AddLeadScreen() {
           ...form.leadJourney,
           channelId: form.leadJourney.channelId || null,
           sourceIds: form.leadJourney.sourceIds ?? [],
+          leadStatusMasterId: form.leadJourney.leadStatusMasterId || 0,
           subStatusId: form.leadJourney.subStatusId || 0,
+          leadOwnerId: form.leadJourney.leadOwnerId || 0,
           uniqueSourceId: form.leadJourney.uniqueSourceId || null,
           enquiredForId: form.leadJourney.enquiredForId || null,
           nextActionAt: null,
-        },
+        } as any,
 
         leadDocuments: form.leadDocuments,
         submittedDocumentTypeIds: form.submittedDocumentTypeIds,
@@ -481,7 +339,7 @@ export default function AddLeadScreen() {
       await createLead(payload);
 
       showToast('Lead created successfully.');
-      setTimeout(() => navigation.goBack(), 2500);
+      setTimeout(() => navigation.goBack(), 2000);
     } catch (error: any) {
       console.error('Create lead error:', error?.response?.data || error);
       const message =
@@ -618,10 +476,7 @@ export default function AddLeadScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F7F9FA',
-  },
+  container: { flex: 1, backgroundColor: '#F7F9FA' },
 
   tabWrapper: {
     backgroundColor: '#FFFFFF',
@@ -696,7 +551,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
-
     shadowColor: '#596AF0',
     shadowOpacity: 0.18,
     shadowRadius: 8,
@@ -704,9 +558,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
 
-  disabledButton: {
-    opacity: 0.5,
-  },
+  disabledButton: { opacity: 0.5 },
 
   plusCircle: {
     width: 36,
@@ -725,9 +577,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  saveTextContainer: {
-    alignItems: 'flex-start',
-  },
+  saveTextContainer: { alignItems: 'flex-start' },
 
   saveButtonText: {
     color: '#FFFFFF',
