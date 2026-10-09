@@ -31,6 +31,8 @@ class CallingHubClient {
 
   private stopped = true;
 
+  private options: CallingHubOptions | null = null;
+
   get isConnected(): boolean {
     return this.connection?.state === HubConnectionState.Connected;
   }
@@ -43,6 +45,7 @@ class CallingHubClient {
   async start(options: CallingHubOptions): Promise<void> {
     await this.stop();
     this.stopped = false;
+    this.options = options;
 
     const url =
       `${API_ENDPOINTS.REALTIME.CALLING_HUB}?clientType=mobile&deviceId=${encodeURIComponent(options.deviceId)}`;
@@ -81,14 +84,22 @@ class CallingHubClient {
     }, intervalMs);
   }
 
-  /** Reconnects after the OS suspended the app (call when it returns to the foreground). */
-  ensureConnected(): void {
-    if (
-      !this.stopped &&
-      this.connection?.state === HubConnectionState.Disconnected
-    ) {
-      void this.connect();
+  /**
+   * Call when the app returns to the foreground. Android pauses the app's timers while another screen (e.g. the
+   * call it just placed) is in front, so the connection usually dropped and the automatic retry is still waiting
+   * out its back-off. Start a fresh connection right away instead of waiting.
+   */
+  async reconnectNow(): Promise<void> {
+    if (this.stopped || !this.options) {
+      return;
     }
+
+    const state = this.connection?.state;
+    if (state === HubConnectionState.Connected || state === HubConnectionState.Connecting) {
+      return;
+    }
+
+    await this.start(this.options);
   }
 
   async stop(): Promise<void> {

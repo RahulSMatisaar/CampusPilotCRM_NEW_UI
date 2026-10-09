@@ -25,6 +25,9 @@ import {
 
 import type { DeviceRegistration } from '../types/remoteCall.types';
 
+/** How often a failed registration (API down or unreachable) is retried while logged in. */
+const ENSURE_RETRY_MS = 30000;
+
 /*
  * Makes this phone available for Click-to-Call from the web CRM while the user is logged in:
  *   login  -> register the device (with its FCM token) and connect to CallingHub
@@ -45,6 +48,8 @@ class MobileCallingSession {
   private appStateSubscription: NativeEventSubscription | null = null;
 
   private ensuring: Promise<void> | null = null;
+
+  private ensureRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
   async start(
     getAccessToken: () => string | null,
@@ -95,6 +100,10 @@ class MobileCallingSession {
     }
 
     this.active = false;
+    if (this.ensureRetryTimer) {
+      clearTimeout(this.ensureRetryTimer);
+      this.ensureRetryTimer = null;
+    }
     this.subscriptions.forEach(unsubscribe => unsubscribe());
     this.subscriptions = [];
     this.appStateSubscription?.remove();
@@ -158,9 +167,24 @@ class MobileCallingSession {
         },
       });
     } catch (error) {
-      // Retried on the next foreground.
-      console.warn('[MobileCalling] Device registration failed:', error);
+      // API down or unreachable: keep trying, so the phone becomes available as soon as it is back.
+      console.warn(
+        `[MobileCalling] Device registration failed; retrying in ${ENSURE_RETRY_MS / 1000}s:`,
+        error,
+      );
+      this.scheduleEnsureRetry();
     }
+  }
+
+  private scheduleEnsureRetry(): void {
+    if (this.ensureRetryTimer || !this.active) {
+      return;
+    }
+
+    this.ensureRetryTimer = setTimeout(() => {
+      this.ensureRetryTimer = null;
+      void this.ensure();
+    }, ENSURE_RETRY_MS);
   }
 
   private async onForeground(): Promise<void> {
@@ -179,7 +203,7 @@ class MobileCallingSession {
       }
     }
 
-    callingHubClient.ensureConnected();
+    await callingHubClient.reconnectNow();
     await this.ensure();
   }
 }
