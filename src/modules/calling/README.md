@@ -42,6 +42,7 @@ src/modules/calling/
    - `remoteCallService.ts`: handles each call request once (it can arrive over SignalR and FCM). It places the call through `leadCallService.startCall(lead, { direct: true })`, or shows a "Tap to call" notification when Android does not allow a background start, and reports progress to `/api/mobile-calls/{id}/ack`.
    - Native: `DialerModule.placeCall` (`ACTION_CALL` when `CALL_PHONE` is granted, otherwise `ACTION_DIAL`) and `showCallRequestNotification` (tap → `overlay_action = RemoteCall`).
    - Full design: `EduPlatformAPI/Docs/MobileCallTrigger/`.
+   - Native Kotlin (`DialerModule`, overlay, telecom services) lives in `native/android/` and is copied into the generated `android/` project on prebuild. See `native/README.md`.
 
 4. **In-Call Overlay**:
    - Displayed natively via Android `CampusPilotOverlayService.kt` (system alert window), enabling the overlay to float over any native phone dialer. Interactive button actions navigate to React Native screens (`AddLead`, `LeadDetails`, etc.) via `App.tsx`.
