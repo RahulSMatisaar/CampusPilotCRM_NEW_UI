@@ -4,7 +4,6 @@ import React, {
   useState,
 } from 'react';
 
-
 import {
   View,
   FlatList,
@@ -52,7 +51,7 @@ export default function WhatsAppScreen({
 
   const [pageSize] =
     useState(50);
-  
+
   const insets = useSafeAreaInsets();
 
   const listRef =
@@ -66,10 +65,12 @@ export default function WhatsAppScreen({
     try {
       setLoading(true);
 
+      const hasSearch = appliedSearch.trim().length > 0;
+
       const params = {
         pageNumber: page,
         pageSize,
-        search: appliedSearch || undefined,
+        search: hasSearch ? appliedSearch.trim() : undefined,
       };
 
       const response =

@@ -553,6 +553,37 @@ export const getAssignedLeadsCount = (
         getAuthHeaders(),
     },
   );
+/* =========================================================
+   SEARCH LEADS  (/api/Leads)
+   Backend scopes by JWT role automatically (Meilisearch).
+========================================================= */
+
+export interface SearchLeadsParams {
+  search?: string;
+  status?: string;
+  fromDate?: string;
+  toDate?: string;
+  courseId?: number;
+  programId?: number;
+  counsellorId?: number;
+  pageNumber?: number;
+  pageSize?: number;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}
+
+
+    export const searchLeads = (params: SearchLeadsParams) => {
+  const url = `${ENV.LEAD_API_URL}/Leads`;
+  console.log('SEARCH URL:', url);
+  console.log('SEARCH PARAMS:', params);
+
+  return axios.get(url, {
+    params,
+    headers: getAuthHeaders(),
+  });
+};
+  
 
 export const getLeadStatusCounts = (
   params: GetLeadsParams = {},
