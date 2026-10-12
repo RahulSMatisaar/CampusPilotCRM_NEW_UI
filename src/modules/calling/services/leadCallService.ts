@@ -12,9 +12,24 @@ import {
   getLocalDateTimeString,
 } from '../utils/callDateUtils';
 
+/** The lead fields a call needs (a full Lead also fits). */
+export type CallableLead =
+  Pick<Lead, 'id' | 'studentMobile'> &
+  Partial<Pick<Lead, 'studentName' | 'email' | 'status'>>;
+
+export interface StartCallOptions {
+  /**
+   * Place the call immediately (ACTION_CALL) instead of opening the dialer for the user to
+   * press call. Used for calls requested from the web CRM. Falls back to the dialer when
+   * the phone permission is missing.
+   */
+  direct?: boolean;
+}
+
 class LeadCallService {
   async startCall(
-    lead: Lead,
+    lead: CallableLead,
+    options: StartCallOptions = {},
   ): Promise<void> {
     if (!lead.id) {
       throw new Error(
@@ -66,16 +81,24 @@ const callStartedAt = getLocalDateTimeString();
 
       /*
        * Open the native Android dialer using
-       * DialerModule.ACTION_DIAL.
+       * DialerModule.ACTION_DIAL, or place the
+       * call straight away (ACTION_CALL) when
+       * options.direct is set.
        *
        * The phone number is passed explicitly,
        * so the dialer should open with the
        * number populated.
        */
       const opened =
-        await dialerService.openDialer(
-          lead.studentMobile,
-        );
+        options.direct
+          ? Boolean(
+              await dialerService.placeCall(
+                lead.studentMobile,
+              ),
+            )
+          : await dialerService.openDialer(
+              lead.studentMobile,
+            );
 
       if (!opened) {
         callSyncService.updateStatus(

@@ -231,6 +231,70 @@ class DialerService {
       return false;
     }
   }
+  // ============================================================
+  // REMOTE CALL (web CRM "Call" -> this phone)
+  // ============================================================
+
+  /**
+   * Places the call directly when CALL_PHONE is granted ("call"), otherwise opens the dialer
+   * with the number filled in ("dial"). Throws when the call screen could not be opened.
+   */
+  async placeCall(
+    phoneNumber: string,
+  ): Promise<'call' | 'dial'> {
+    if (!DialerModule) {
+      throw new Error('Calling is not supported on this device.');
+    }
+
+    return DialerModule.placeCall(
+      phoneNumber,
+    );
+  }
+
+  /** Heads-up "Tap to call" notification; tapping it emits overlay action "RemoteCall". */
+  async showCallRequestNotification(request: {
+    requestId: string;
+    phone: string;
+    leadName?: string;
+    leadId?: string;
+    ackToken?: string;
+    timeoutMs: number;
+  }): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+
+    try {
+      return await DialerModule.showCallRequestNotification(
+        request.requestId,
+        request.phone,
+        request.leadName || null,
+        request.leadId || null,
+        request.ackToken || null,
+        request.timeoutMs,
+      );
+    } catch (error) {
+      console.warn('[DialerService] Failed to show call request notification:', error);
+      return false;
+    }
+  }
+
+  async cancelCallRequestNotification(
+    requestId: string,
+  ): Promise<void> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return;
+    }
+
+    try {
+      await DialerModule.cancelCallRequestNotification(
+        requestId,
+      );
+    } catch {
+      // Already gone.
+    }
+  }
+
     async getRecentAudioRecordings(
   afterTimeMillis: number,
 ): Promise<

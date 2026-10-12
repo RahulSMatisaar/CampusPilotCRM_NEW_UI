@@ -35,5 +35,14 @@ src/modules/calling/
    - `callSyncService.ts`: Matches detected audio files to completed calls and uploads audio along with call metadata to `/api/call-details/save-with-audio`.
    - `callSyncStorage.ts`: Persists queue state to MMKV across app restarts.
 
-3. **In-Call Overlay**:
+3. **Remote Call (web CRM "Call" → this phone)**:
+   - `mobileCallingSession.ts`: while logged in, registers this installation (`deviceIdentity.ts`) with its FCM token at `/api/mobile-devices/register`, connects to CallingHub, and sends heartbeats. On logout it unregisters, so the web shows "mobile not available".
+   - `src/realtime/signalr.ts`: CallingHub client (`TriggerCall` event, `Heartbeat()`).
+   - `pushNotificationService.ts`: React Native Firebase messaging (token, foreground messages, and the background/headless handler registered in `index.ts`). Push is disabled cleanly when the build has no `google-services.json`.
+   - `remoteCallService.ts`: handles each call request once (it can arrive over SignalR and FCM). It places the call through `leadCallService.startCall(lead, { direct: true })`, or shows a "Tap to call" notification when Android does not allow a background start, and reports progress to `/api/mobile-calls/{id}/ack`.
+   - Native: `DialerModule.placeCall` (`ACTION_CALL` when `CALL_PHONE` is granted, otherwise `ACTION_DIAL`) and `showCallRequestNotification` (tap → `overlay_action = RemoteCall`).
+   - Full design: `EduPlatformAPI/Docs/MobileCallTrigger/`.
+   - Native Kotlin (`DialerModule`, overlay, telecom services) lives in `native/android/` and is copied into the generated `android/` project on prebuild. See `native/README.md`.
+
+4. **In-Call Overlay**:
    - Displayed natively via Android `CampusPilotOverlayService.kt` (system alert window), enabling the overlay to float over any native phone dialer. Interactive button actions navigate to React Native screens (`AddLead`, `LeadDetails`, etc.) via `App.tsx`.

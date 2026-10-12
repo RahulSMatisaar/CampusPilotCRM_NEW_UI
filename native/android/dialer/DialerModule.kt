@@ -1,9 +1,14 @@
 ﻿package com.matisaar.campuspilotcrm.dialer
 
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.telecom.TelecomManager
@@ -12,8 +17,11 @@ import android.database.Cursor
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
+import com.matisaar.campuspilotcrm.MainActivity
 import com.matisaar.campuspilotcrm.overlay.CampusPilotOverlayService
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
@@ -54,6 +62,12 @@ fun removeListeners(
 
         private const val EVENT_PHONE_STATE_CHANGED =
             "phone-state-changed"
+
+        private const val CALL_REQUEST_CHANNEL_ID =
+            "campuspilot_call_requests"
+
+        private const val REMOTE_CALL_ACTION =
+            "RemoteCall"
     }
 
     private var pendingPromise: Promise? =
@@ -179,6 +193,155 @@ fun openDialer(
         )
     }
 }
+
+    // ============================================================
+    // REMOTE CALL (web CRM "Call" -> this phone)
+    // ============================================================
+
+    /**
+     * Starts a call for a request from the web CRM. With CALL_PHONE granted the call is placed
+     * directly (ACTION_CALL; dual-SIM phones show their SIM picker), otherwise the dialer opens
+     * with the number filled in (ACTION_DIAL). Resolves "call" or "dial".
+     *
+     * From the background this needs the "Display over other apps" permission (Android's
+     * background-activity-start exemption); callers fall back to a notification otherwise.
+     */
+    @ReactMethod
+    fun placeCall(
+        phoneNumber: String,
+        promise: Promise,
+    ) {
+        try {
+            val cleanedNumber = cleanPhoneNumber(phoneNumber)
+
+            if (cleanedNumber.isBlank()) {
+                promise.reject("PLACE_CALL_INVALID_NUMBER", "Phone number is empty.")
+                return
+            }
+
+            CampusPilotOverlayService.setLastKnownNumber(cleanedNumber)
+
+            val canCallDirectly =
+                ContextCompat.checkSelfPermission(
+                    reactContext,
+                    Manifest.permission.CALL_PHONE,
+                ) == PackageManager.PERMISSION_GRANTED
+
+            val intent =
+                Intent(
+                    if (canCallDirectly) Intent.ACTION_CALL else Intent.ACTION_DIAL,
+                    Uri.parse("tel:$cleanedNumber"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+            reactContext.startActivity(intent)
+
+            promise.resolve(if (canCallDirectly) "call" else "dial")
+        } catch (error: Exception) {
+            promise.reject("PLACE_CALL_ERROR", error.message, error)
+        }
+    }
+
+    /**
+     * Heads-up "Tap to call" notification, used when a call request arrives while the app
+     * cannot start the call by itself. Tapping opens the app with overlay_action=RemoteCall,
+     * delivered to JS through onNewIntent / getPendingOverlayAction like the overlay actions.
+     */
+    @ReactMethod
+    fun showCallRequestNotification(
+        requestId: String,
+        phoneNumber: String,
+        leadName: String?,
+        leadId: String?,
+        ackToken: String?,
+        timeoutMs: Double,
+        promise: Promise,
+    ) {
+        try {
+            // Android 13+ drops notifications silently without POST_NOTIFICATIONS: report it as not shown.
+            if (!NotificationManagerCompat.from(reactContext).areNotificationsEnabled()) {
+                promise.resolve(false)
+                return
+            }
+
+            val manager =
+                reactContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        CALL_REQUEST_CHANNEL_ID,
+                        "Call requests",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply {
+                        description = "Calls started from the CampusPilot web CRM"
+                    },
+                )
+            }
+
+            val intent =
+                Intent(reactContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra("overlay_action", REMOTE_CALL_ACTION)
+                    putExtra("requestId", requestId)
+                    putExtra("phone", phoneNumber)
+                    if (!leadName.isNullOrBlank()) putExtra("name", leadName)
+                    if (!leadId.isNullOrBlank()) putExtra("leadId", leadId)
+                    if (!ackToken.isNullOrBlank()) putExtra("ackToken", ackToken)
+                }
+
+            val pendingIntent =
+                PendingIntent.getActivity(
+                    reactContext,
+                    requestId.hashCode(),
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+
+            val builder =
+                NotificationCompat.Builder(reactContext, CALL_REQUEST_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.sym_action_call)
+                    .setContentTitle(if (leadName.isNullOrBlank()) "Call request" else "Call $leadName")
+                    .setContentText("Tap to call $phoneNumber")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_CALL)
+                    .setAutoCancel(true)
+                    .setContentIntent(pendingIntent)
+                    .addAction(android.R.drawable.sym_action_call, "Call", pendingIntent)
+
+            if (timeoutMs > 0) {
+                // The request expires on the server too; don't leave a stale "Tap to call".
+                builder.setTimeoutAfter(timeoutMs.toLong())
+            }
+
+            manager.notify(requestId.hashCode(), builder.build())
+            promise.resolve(true)
+        } catch (error: Exception) {
+            promise.reject("CALL_REQUEST_NOTIFICATION_ERROR", error.message, error)
+        }
+    }
+
+    @ReactMethod
+    fun cancelCallRequestNotification(
+        requestId: String,
+        promise: Promise,
+    ) {
+        try {
+            val manager =
+                reactContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(requestId.hashCode())
+            promise.resolve(true)
+        } catch (error: Exception) {
+            promise.reject("CANCEL_CALL_REQUEST_NOTIFICATION_ERROR", error.message, error)
+        }
+    }
+
+    private fun cleanPhoneNumber(phoneNumber: String): String =
+        phoneNumber
+            .trim()
+            .replace(" ", "")
+            .replace("-", "")
+            .replace("(", "")
+            .replace(")", "")
 
     @ReactMethod
     fun stopPhoneStateObserver(
@@ -931,6 +1094,8 @@ fun getRecentAudioRecordings(
                 intent.getStringExtra("name")?.let { putString("name", it) }
                 intent.getStringExtra("email")?.let { putString("email", it) }
                 intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
+                intent.getStringExtra("requestId")?.let { putString("requestId", it) }
+                intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
             }
             intent.removeExtra("overlay_action")
             emitEvent("overlay-navigate", map)
@@ -1390,6 +1555,8 @@ fun getRecentAudioRecordings(
                     intent.getStringExtra("name")?.let { putString("name", it) }
                     intent.getStringExtra("email")?.let { putString("email", it) }
                     intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
+                intent.getStringExtra("requestId")?.let { putString("requestId", it) }
+                intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
                 }
                 intent.removeExtra("overlay_action")
                 promise.resolve(map)

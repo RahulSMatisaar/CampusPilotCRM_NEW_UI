@@ -30,6 +30,7 @@ import type {
 } from '../store';
 
 import { logoutApi } from '../api/authApi';
+import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
 
 import {
   logout,
@@ -69,6 +70,11 @@ function CustomDrawerContent(
     async () => {
 
       try {
+
+        // Stop routing web "Call" clicks to this phone (needs the still-valid token).
+        await mobileCallingSession.stop({
+          unregister: true,
+        });
 
         if (refreshToken) {
 
