@@ -476,6 +476,10 @@ export default function LeadFilterScreen({
       ChannelId: filters.channelId ?? undefined,
       LeadOwnerId: filters.leadOwnerId ?? undefined,
       PreferredCourseId: filters.preferredCourseId ?? undefined,
+      // Send the selected operator only when a preferred course is selected.
+      PreferredCourseOperator: filters.preferredCourseId
+        ? advanced.preferredCourseOperator
+        : undefined,
       ProgramId: filters.programId ?? undefined,
       ShiftId: filters.shiftId ?? undefined,
       SourceId: filters.sourceId ?? undefined,

@@ -775,6 +775,7 @@ export interface LeadFilterParams {
   ToNumber?: number;
 
   PreferredCourseId?: number;
+  PreferredCourseOperator?: string;
   ProgramId?: number;
   ShiftId?: number;
 
@@ -786,52 +787,79 @@ export interface LeadFilterParams {
    GET FILTERED LEADS
 ========================================================= */
 
-export const getFilteredLeads = async (
+const buildAssignedLeadFilterQuery = (
   params: LeadFilterParams,
-) => {
-  /*
-   * Besides the existing keys, also send the names the saved-filter
-   * model uses for owner (assignedTo) and source (sourceIds).
-   * Unknown query keys are ignored by the server, so this is safe.
-   */
-  const query: Record<string, any> = { ...params };
+): Record<string, any> => {
+  const loginId = store.getState().auth.user?.loginId;
 
-  if (params.LeadOwnerId !== undefined) {
+  if (loginId === undefined || loginId === null) {
+    throw new Error(
+      'Cannot apply lead filters because the authenticated user login ID is unavailable.',
+    );
+  }
+
+  const query: Record<string, any> = {
+    ...params,
+    UserId: loginId,
+    AssignmentStatus: 'Assigned',
+  };
+
+  // The assigned-leads API accepts both the singular and plural course
+  // parameter names. Keep them aligned for compatibility with the web CRM.
+  if (params.PreferredCourseId !== undefined && params.PreferredCourseId !== null) {
+    query.PreferredCourseIds = [params.PreferredCourseId];
+    query.PreferredCourseOperator =
+      params.PreferredCourseOperator ?? 'Equal To';
+  } else {
+    delete query.PreferredCourseIds;
+    delete query.PreferredCourseOperator;
+  }
+
+  if (params.LeadOwnerId !== undefined && params.LeadOwnerId !== null) {
     query.AssignedTo = params.LeadOwnerId;
   }
 
-  if (params.SourceId !== undefined) {
+  if (params.SourceId !== undefined && params.SourceId !== null) {
     query.SourceIds = [params.SourceId];
   }
 
-  const request = (url: string) =>
-    axios.get(url, {
-      params: query,
-      headers: getAuthHeaders(),
-      // arrays as ?SourceIds=1&SourceIds=2 (what ASP.NET binds)
-      paramsSerializer: { indexes: null },
-    });
+  // Avoid sending empty query values while retaining false and zero values.
+  Object.keys(query).forEach(key => {
+    if (query[key] === undefined || query[key] === null || query[key] === '') {
+      delete query[key];
+    }
+  });
 
-  console.log('[getFilteredLeads] params:', query);
-
-  try {
-    return await request(
-      `${ENV.LEAD_API_URL}/Leads/GetLeads/filter`,
-    );
-  } catch (error: any) {
-    // No server response (network problem): nothing to fall back to.
-    if (!error?.response) throw error;
-
-    console.warn(
-      '[getFilteredLeads] GetLeads/filter failed:',
-      error.response?.status,
-      error.response?.data?.message ?? '',
-      '-> retrying with the assigned-leads endpoint',
-    );
-
-    return await request(API_ENDPOINTS.LEADS.GET_ASSIGNED);
-  }
+  return query;
 };
+
+const requestAssignedLeadFilter = (
+  endpoint: string,
+  params: LeadFilterParams,
+) => {
+  const query = buildAssignedLeadFilterQuery(params);
+  console.log('[lead filter] endpoint:', endpoint);
+  console.log('[lead filter] params:', query);
+
+  return axios.get(endpoint, {
+    params: query,
+    headers: getAuthHeaders(),
+    // ASP.NET binds repeated array query parameters, e.g. PreferredCourseIds=4.
+    paramsSerializer: { indexes: null },
+  });
+};
+
+export const getFilteredLeads = (params: LeadFilterParams) =>
+  requestAssignedLeadFilter(
+    API_ENDPOINTS.LEADS.GET_ASSIGNED,
+    params,
+  );
+
+export const getFilteredLeadsCount = (params: LeadFilterParams) =>
+  requestAssignedLeadFilter(
+    `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`,
+    params,
+  );
 
 /* =========================================================
    SAVED FILTER TYPES

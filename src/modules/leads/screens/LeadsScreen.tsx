@@ -24,6 +24,7 @@ import {
   getAssignedLeads,
   getAssignedLeadsCount,
   getFilteredLeads,
+  getFilteredLeadsCount,
   getLeadStatusCounts,
 } from '../../../api/leadApi';
 
@@ -160,13 +161,31 @@ export default function LeadsScreen({
         0,
       );
 
-      if (!currentTotalRecords && hasFilters) {
-        // The count endpoint is not filter-aware, so don't use it here.
-        // A full page means there may be more; Next stays enabled.
-        currentTotalRecords =
-          (page - 1) * pageSize +
-          leadData.length +
-          (leadData.length === pageSize ? 1 : 0);
+      if (hasFilters) {
+        try {
+          const countResponse = await getFilteredLeadsCount({
+            ...appliedFilters,
+            PageNumber: page,
+            PageSize: pageSize,
+            Search: hasSearch ? appliedSearch.trim() : undefined,
+          });
+          const countData = countResponse.data?.data ?? {};
+
+          currentTotalRecords = Number(
+            countData.totalRecords ??
+            countData.totalCount ??
+            countData.total ??
+            countData.data?.totalRecords ??
+            leadData.length,
+          );
+        } catch (countError) {
+          // Preserve usable pagination if the count endpoint is temporarily unavailable.
+          currentTotalRecords =
+            (page - 1) * pageSize +
+            leadData.length +
+            (leadData.length === pageSize ? 1 : 0);
+          console.warn('[LeadsScreen] Filtered lead count failed:', countError);
+        }
       } else if (!currentTotalRecords) {
         try {
           const countResponse = await getAssignedLeadsCount({
