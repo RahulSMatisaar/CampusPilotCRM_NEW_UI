@@ -76,17 +76,10 @@ export default function LeadDetailsScreen() {
         ),
       );
 
-      const leadDetails = response.data?.data;
+      
+const leadDetails = response.data?.data;
+setLead(leadDetails);
 
-      setLead({
-        ...leadDetails,
-        // Keep the age from the assigned-leads response if the details
-        // endpoint does not include leadAgeInDays.
-        leadAgeInDays:
-          leadDetails?.leadAgeInDays ??
-          route.params?.leadAgeInDays ??
-          route.params?.lead?.leadAgeInDays,
-      });
     } catch (error) {
       console.log(
         'LOAD LEAD ERROR =>',
