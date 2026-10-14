@@ -573,13 +573,30 @@ export interface SearchLeadsParams {
 }
 
 
-    export const searchLeads = (params: SearchLeadsParams) => {
+export const searchLeads = (params: SearchLeadsParams) => {
+  const cleanParams: Record<string, any> = {};
+  if (params.search && params.search.trim()) {
+    cleanParams.search = params.search.trim();
+  }
+  if (params.status && params.status !== 'All') {
+    cleanParams.status = params.status;
+  }
+  if (params.pageNumber) cleanParams.pageNumber = params.pageNumber;
+  if (params.pageSize) cleanParams.pageSize = params.pageSize;
+  if (params.fromDate) cleanParams.fromDate = params.fromDate;
+  if (params.toDate) cleanParams.toDate = params.toDate;
+  if (params.courseId) cleanParams.courseId = params.courseId;
+  if (params.programId) cleanParams.programId = params.programId;
+  if (params.counsellorId) cleanParams.counsellorId = params.counsellorId;
+  if (params.sortBy) cleanParams.sortBy = params.sortBy;
+  if (params.sortOrder) cleanParams.sortOrder = params.sortOrder;
+
   const url = `${ENV.LEAD_API_URL}/Leads`;
   console.log('SEARCH URL:', url);
-  console.log('SEARCH PARAMS:', params);
+  console.log('SEARCH PARAMS:', cleanParams);
 
   return axios.get(url, {
-    params,
+    params: cleanParams,
     headers: getAuthHeaders(),
   });
 };
@@ -1000,11 +1017,20 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
     cleanNumber.length >= 10 ? cleanNumber.slice(-10) : cleanNumber;
 
   try {
-    const response = await getAssignedLeads({
-      search: searchNumber,
-      pageNumber: 1,
-      pageSize: 10,
-    });
+    let response;
+    try {
+      response = await searchLeads({
+        search: searchNumber,
+        pageNumber: 1,
+        pageSize: 10,
+      });
+    } catch {
+      response = await getAssignedLeads({
+        search: searchNumber,
+        pageNumber: 1,
+        pageSize: 10,
+      });
+    }
 
     const leads =
       response.data?.data?.data ??

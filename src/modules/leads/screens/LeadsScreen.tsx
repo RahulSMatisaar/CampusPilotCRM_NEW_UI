@@ -23,6 +23,7 @@ import {
   getAssignedLeadsCount,
   getFilteredLeads,
   getLeadStatusCounts,
+  searchLeads,
 } from '../../../api/leadApi';
 
 import {
@@ -136,12 +137,22 @@ export default function LeadsScreen({
           PageSize: pageSize,
           Search: hasSearch ? appliedSearch.trim() : undefined,
         });
+      } else if (hasSearch) {
+        /* -------- Meilisearch search endpoint (/api/Leads) -------- */
+        response = await searchLeads({
+          search: appliedSearch.trim(),
+          status:
+            selectedStatus === 'All'
+              ? undefined
+              : selectedStatus,
+          pageNumber: page,
+          pageSize,
+        });
       } else {
-        /* -------- Default assigned list (search param merged in) -------- */
+        /* -------- Default assigned list -------- */
         response = await getAssignedLeads({
           pageNumber: page,
           pageSize,
-          search: hasSearch ? appliedSearch.trim() : undefined,
           status:
             selectedStatus === 'All'
               ? undefined
@@ -149,24 +160,35 @@ export default function LeadsScreen({
         });
       }
 
-      const payload = response.data?.data ?? {};
-      const leadData = payload.data ?? [];
+      const rawData = response.data?.data ?? response.data;
+      const leadData: Lead[] = Array.isArray(rawData)
+        ? rawData
+        : (Array.isArray(rawData?.data)
+            ? rawData.data
+            : (Array.isArray(rawData?.items)
+                ? rawData.items
+                : (Array.isArray(response.data?.items)
+                    ? response.data.items
+                    : [])));
 
       setLeads(leadData);
 
       let currentTotalRecords = Number(
-        payload.totalCount ??
-        payload.totalRecords ??
-        payload.total ??
-        0,
+        (Array.isArray(rawData) ? rawData.length : (
+          rawData?.totalRecords ??
+          rawData?.totalCount ??
+          rawData?.total ??
+          response.data?.totalRecords ??
+          response.data?.totalCount ??
+          0
+        ))
       );
 
-      if (!currentTotalRecords) {
+      if (!currentTotalRecords && !hasSearch) {
         try {
           const countResponse = await getAssignedLeadsCount({
             pageNumber: page,
             pageSize,
-            search: hasSearch ? appliedSearch.trim() : undefined,
             status:
               selectedStatus === 'All'
                 ? undefined
@@ -183,6 +205,8 @@ export default function LeadsScreen({
         } catch {
           currentTotalRecords = leadData.length;
         }
+      } else if (!currentTotalRecords) {
+        currentTotalRecords = leadData.length;
       }
 
       const currentTotalPages = Math.max(
@@ -233,8 +257,9 @@ export default function LeadsScreen({
     });
   };
 
-  const handleSearch = () => {
-    setAppliedSearch(search.trim());
+  const handleSearch = (term?: string) => {
+    const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
+    setAppliedSearch(textToSearch);
     setSearchTrigger(current => current + 1);
 
     if (page !== 1) {
@@ -245,6 +270,28 @@ export default function LeadsScreen({
       offset: 0,
       animated: false,
     });
+  };
+
+  const handleClearSearch = () => {
+    setSearch('');
+    setAppliedSearch('');
+    setSearchTrigger(current => current + 1);
+
+    if (page !== 1) {
+      setPage(1);
+    }
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
+  };
+
+  const handleChangeSearch = (text: string) => {
+    setSearch(text);
+    if (text.trim() === '' && appliedSearch !== '') {
+      handleClearSearch();
+    }
   };
 
   const handlePreviousPage = () => {
@@ -320,8 +367,9 @@ export default function LeadsScreen({
           <View style={styles.searchContainer}>
             <LeadSearchBar
               value={search}
-              onChangeText={setSearch}
+              onChangeText={handleChangeSearch}
               onSearch={handleSearch}
+              onClear={handleClearSearch}
             />
           </View>
 
