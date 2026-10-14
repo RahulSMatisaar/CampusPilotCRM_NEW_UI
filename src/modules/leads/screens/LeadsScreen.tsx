@@ -439,6 +439,7 @@ export default function LeadsScreen({
             onPress={() =>
               navigation.navigate('LeadDetails', {
                 leadId: item.id,
+                leadAgeInDays: item.leadAgeInDays,
               })
             }
           />
