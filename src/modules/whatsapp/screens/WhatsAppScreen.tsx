@@ -23,6 +23,7 @@ import {
   getAssignedLeads,
   searchLeads,
 } from '../../../api/leadApi';
+import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../../../services/cache';
 
 import {
   Lead,
@@ -64,11 +65,23 @@ export default function WhatsAppScreen({
   const loadLeads = useCallback(async () => {
     const requestId = ++searchRequestIdRef.current;
 
-    try {
+    const hasSearch = appliedSearch.trim().length > 0;
+    const cacheKey = CACHE_KEYS.leadsList(
+      page,
+      'whatsapp',
+      hasSearch ? appliedSearch.trim() : '',
+    );
+
+    // 1. Instant hit: Show cached leads immediately if available
+    const cached = CacheManager.get<Lead[]>(cacheKey);
+    if (cached.data && Array.isArray(cached.data) && cached.data.length > 0) {
+      setLeads(cached.data);
+      setLoading(false);
+    } else {
       setLoading(true);
+    }
 
-      const hasSearch = appliedSearch.trim().length > 0;
-
+    try {
       let response;
       if (hasSearch) {
         response = await searchLeads({
@@ -98,6 +111,9 @@ export default function WhatsAppScreen({
               : [];
 
       setLeads(leadData);
+
+      // Cache fresh data for 3 minutes (SWR)
+      CacheManager.set(cacheKey, leadData, CACHE_TTL.LEADS_LIST);
     } catch (error: any) {
       console.log(
         'WhatsApp tab load error:',

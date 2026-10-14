@@ -31,6 +31,7 @@ import type {
 
 import { logoutApi } from '../api/authApi';
 import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
+import { CacheManager } from '../services/cache';
 
 import {
   logout,
@@ -92,6 +93,8 @@ function CustomDrawerContent(
         );
 
       } finally {
+
+        CacheManager.clearAll();
 
         setLogoutVisible(false);
 

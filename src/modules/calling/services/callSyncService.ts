@@ -15,6 +15,8 @@ import {
   getLocalDateTimeString,
 } from '../utils/callDateUtils';
 
+import { CacheManager } from '../../../services/cache';
+
 type Listener = (
   records: CallSyncRecord[],
 ) => void;
@@ -487,6 +489,10 @@ class CallSyncService {
         id,
         'synced',
       );
+
+      if (existing.leadId) {
+        CacheManager.invalidateTimeline(existing.leadId);
+      }
 
       console.log(
         '[CallSyncService] Call synced successfully',
