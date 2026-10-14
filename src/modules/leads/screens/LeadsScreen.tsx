@@ -26,6 +26,7 @@ import {
   getFilteredLeads,
   getFilteredLeadsCount,
   getLeadStatusCounts,
+  searchLeads,
 } from '../../../api/leadApi';
 
 import {
@@ -92,6 +93,7 @@ export default function LeadsScreen({
 
   const listRef =
     useRef<FlatList<Lead>>(null);
+  const searchRequestIdRef = useRef(0);
 
   /*
    * Pick up filters that the LeadFilterScreen
@@ -114,6 +116,7 @@ export default function LeadsScreen({
   }, [route?.params?.filters]);
 
   const loadLeads = useCallback(async () => {
+    const requestId = ++searchRequestIdRef.current;
     try {
       setLoading(true);
 
@@ -136,12 +139,22 @@ export default function LeadsScreen({
           PageSize: pageSize,
           Search: hasSearch ? appliedSearch.trim() : undefined,
         });
+      } else if (hasSearch) {
+        /* -------- Search endpoint -------- */
+        response = await searchLeads({
+          search: appliedSearch.trim(),
+          status:
+            selectedStatus === 'All'
+              ? undefined
+              : selectedStatus,
+          pageNumber: page,
+          pageSize,
+        });
       } else {
-        /* -------- Default assigned list (search param merged in) -------- */
+        /* -------- Default assigned list -------- */
         response = await getAssignedLeads({
           pageNumber: page,
           pageSize,
-          search: hasSearch ? appliedSearch.trim() : undefined,
           status:
             selectedStatus === 'All'
               ? undefined
@@ -149,16 +162,31 @@ export default function LeadsScreen({
         });
       }
 
-      const payload = response.data?.data ?? {};
-      const leadData = payload.data ?? [];
+      // Ignore stale responses if a newer request has already started.
+      if (requestId !== searchRequestIdRef.current) return;
+
+      const rawData = response.data?.data ?? response.data;
+      const leadData: Lead[] = Array.isArray(rawData)
+        ? rawData
+        : Array.isArray(rawData?.data)
+          ? rawData.data
+          : Array.isArray(rawData?.items)
+            ? rawData.items
+            : Array.isArray(response.data?.items)
+              ? response.data.items
+              : [];
 
       setLeads(leadData);
 
       let currentTotalRecords = Number(
-        payload.totalCount ??
-        payload.totalRecords ??
-        payload.total ??
-        0,
+        Array.isArray(rawData)
+          ? rawData.length
+          : rawData?.totalRecords ??
+            rawData?.totalCount ??
+            rawData?.total ??
+            response.data?.totalRecords ??
+            response.data?.totalCount ??
+            0,
       );
 
       if (hasFilters) {
@@ -179,19 +207,18 @@ export default function LeadsScreen({
             leadData.length,
           );
         } catch (countError) {
-          // Preserve usable pagination if the count endpoint is temporarily unavailable.
+          // Keep filtered pagination usable if the count request fails.
           currentTotalRecords =
             (page - 1) * pageSize +
             leadData.length +
             (leadData.length === pageSize ? 1 : 0);
           console.warn('[LeadsScreen] Filtered lead count failed:', countError);
         }
-      } else if (!currentTotalRecords) {
+      } else if (!currentTotalRecords && !hasSearch) {
         try {
           const countResponse = await getAssignedLeadsCount({
             pageNumber: page,
             pageSize,
-            search: hasSearch ? appliedSearch.trim() : undefined,
             status:
               selectedStatus === 'All'
                 ? undefined
@@ -208,7 +235,11 @@ export default function LeadsScreen({
         } catch {
           currentTotalRecords = leadData.length;
         }
+      } else if (!currentTotalRecords) {
+        currentTotalRecords = leadData.length;
       }
+
+      if (requestId !== searchRequestIdRef.current) return;
 
       const currentTotalPages = Math.max(
         1,
@@ -244,7 +275,9 @@ export default function LeadsScreen({
         );
       }
     } finally {
-      setLoading(false);
+      if (requestId === searchRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [appliedFilters, appliedSearch, page, pageSize, searchTrigger, selectedStatus]);
 

@@ -632,13 +632,25 @@ export interface SearchLeadsParams {
 }
 
 
-    export const searchLeads = (params: SearchLeadsParams) => {
-  const url = `${ENV.LEAD_API_URL}/Leads`;
+export const searchLeads = (params: SearchLeadsParams) => {
+  const cleanParams: Record<string, any> = {};
+  if (params.search && params.search.trim()) {
+    cleanParams.Search = params.search.trim();
+  }
+  if (params.status && params.status !== 'All') {
+    cleanParams.Status = params.status;
+  }
+  cleanParams.PageNumber = params.pageNumber ?? 1;
+  cleanParams.PageSize = params.pageSize ?? 50;
+  if (params.sortBy) cleanParams.SortBy = params.sortBy;
+  if (params.sortOrder) cleanParams.SortOrder = params.sortOrder;
+
+  const url = `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`;
   console.log('SEARCH URL:', url);
-  console.log('SEARCH PARAMS:', params);
+  console.log('SEARCH PARAMS:', cleanParams);
 
   return axios.get(url, {
-    params,
+    params: cleanParams,
     headers: getAuthHeaders(),
   });
 };
@@ -1125,11 +1137,20 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
     cleanNumber.length >= 10 ? cleanNumber.slice(-10) : cleanNumber;
 
   try {
-    const response = await getAssignedLeads({
-      search: searchNumber,
-      pageNumber: 1,
-      pageSize: 10,
-    });
+    let response;
+    try {
+      response = await searchLeads({
+        search: searchNumber,
+        pageNumber: 1,
+        pageSize: 10,
+      });
+    } catch {
+      response = await getAssignedLeads({
+        search: searchNumber,
+        pageNumber: 1,
+        pageSize: 10,
+      });
+    }
 
     const leads =
       response.data?.data?.data ??

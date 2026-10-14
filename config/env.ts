@@ -8,7 +8,7 @@ export const ENV = {
   //AUTH_API_URL: 'https://localhost:57472/api',
   //LEAD_API_URL: 'https://localhost:7279/api',
   
-  //production url:
-  //AUTH_API_URL: 'https://app-auth-dev-ci-01-dvabgagudyh5dubj.centralindia-01.azurewebsites.net/api',
-  //LEAD_API_URL: 'https://app-lead-dev-ci-01-hqf0c2dhargeekdp.centralindia-01.azurewebsites.net/api',
-};
+  // Production URLs:
+  // AUTH_API_URL: 'https://app-auth-dev-ci-01-dvabgagudyh5dubj.centralindia-01.azurewebsites.net/api',
+  // LEAD_API_URL: 'https://app-lead-dev-ci-01-hqf0c2dhargeekdp.centralindia-01.azurewebsites.net/api',
+}

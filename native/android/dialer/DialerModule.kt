@@ -1,4 +1,4 @@
-﻿package com.matisaar.campuspilotcrm.dialer
+package com.matisaar.campuspilotcrm.dialer
 
 import android.Manifest
 import android.app.Activity
@@ -1275,7 +1275,6 @@ fun getRecentAudioRecordings(
             }
 
             val permissionsList = mutableListOf(
-                android.Manifest.permission.RECORD_AUDIO,
                 android.Manifest.permission.READ_PHONE_STATE,
                 android.Manifest.permission.READ_PHONE_NUMBERS,
                 android.Manifest.permission.CALL_PHONE,

@@ -21,6 +21,7 @@ import LeadSearchBar from '../../leads/components/LeadSearchBar';
 
 import {
   getAssignedLeads,
+  searchLeads,
 } from '../../../api/leadApi';
 
 import {
@@ -57,24 +58,44 @@ export default function WhatsAppScreen({
 
   const listRef =
     useRef<FlatList<Lead>>(null);
+  const searchRequestIdRef = useRef(0);
+
 
   const loadLeads = useCallback(async () => {
+    const requestId = ++searchRequestIdRef.current;
+
     try {
       setLoading(true);
 
       const hasSearch = appliedSearch.trim().length > 0;
 
-      const params = {
-        pageNumber: page,
-        pageSize,
-        search: hasSearch ? appliedSearch.trim() : undefined,
-      };
+      let response;
+      if (hasSearch) {
+        response = await searchLeads({
+          search: appliedSearch.trim(),
+          pageNumber: page,
+          pageSize,
+        });
+      } else {
+        response = await getAssignedLeads({
+          pageNumber: page,
+          pageSize,
+        });
+      }
 
-      const response =
-        await getAssignedLeads(params);
+      // Ignore outdated responses from earlier requests.
+      if (requestId !== searchRequestIdRef.current) return;
 
-      const leadData =
-        response.data?.data?.data ?? [];
+      const rawData = response.data?.data ?? response.data;
+      const leadData: Lead[] = Array.isArray(rawData)
+        ? rawData
+        : Array.isArray(rawData?.data)
+          ? rawData.data
+          : Array.isArray(rawData?.items)
+            ? rawData.items
+            : Array.isArray(response.data?.items)
+              ? response.data.items
+              : [];
 
       setLeads(leadData);
     } catch (error: any) {
@@ -83,9 +104,12 @@ export default function WhatsAppScreen({
         error?.response?.data || error.message,
       );
     } finally {
-      setLoading(false);
+      if (requestId === searchRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [appliedSearch, page, pageSize]);
+
 
   useFocusEffect(
     useCallback(() => {
@@ -93,8 +117,9 @@ export default function WhatsAppScreen({
     }, [loadLeads, searchTrigger]),
   );
 
-  const handleSearch = () => {
-    setAppliedSearch(search.trim());
+  const handleSearch = (term?: string) => {
+    const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
+    setAppliedSearch(textToSearch);
     setSearchTrigger(current => current + 1);
 
     if (page !== 1) {
@@ -105,6 +130,28 @@ export default function WhatsAppScreen({
       offset: 0,
       animated: false,
     });
+  };
+
+  const handleClearSearch = () => {
+    setSearch('');
+    setAppliedSearch('');
+    setSearchTrigger(current => current + 1);
+
+    if (page !== 1) {
+      setPage(1);
+    }
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
+  };
+
+  const handleChangeSearch = (text: string) => {
+    setSearch(text);
+    if (text.trim() === '' && appliedSearch !== '') {
+      handleClearSearch();
+    }
   };
 
   const openSendScreen = (lead: Lead) => {
@@ -125,8 +172,9 @@ export default function WhatsAppScreen({
         <View style={styles.searchWrapper}>
           <LeadSearchBar
             value={search}
-            onChangeText={setSearch}
+            onChangeText={handleChangeSearch}
             onSearch={handleSearch}
+            onClear={handleClearSearch}
           />
         </View>
 
