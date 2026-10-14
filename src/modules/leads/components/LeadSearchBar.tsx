@@ -63,8 +63,8 @@ export default function LeadSearchBar({
       return;
     }
 
-    // Auto-search after delay for seamless Meilisearch querying
-    if (autoSearchDelay > 0 && text.trim().length >= 2) {
+    // Auto-search after delay as user types (no search button needed)
+    if (autoSearchDelay > 0 && text.trim().length >= 1) {
       debounceTimerRef.current = setTimeout(() => {
         onSearch(text.trim());
       }, autoSearchDelay);
@@ -122,32 +122,18 @@ export default function LeadSearchBar({
       />
 
       {value.length > 0 && (
-        <View style={styles.actionsContainer}>
-          <TouchableOpacity
-            activeOpacity={0.6}
-            onPress={handleClear}
-            style={styles.clearButton}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <MaterialIcons
-              name="close"
-              size={18}
-              color="#9A9EAB"
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleManualSearch}
-            style={styles.searchButton}
-          >
-            <MaterialIcons
-              name="arrow-forward"
-              size={16}
-              color="#FFFFFF"
-            />
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          activeOpacity={0.6}
+          onPress={handleClear}
+          style={styles.clearButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <MaterialIcons
+            name="close"
+            size={18}
+            color="#9A9EAB"
+          />
+        </TouchableOpacity>
       )}
     </View>
   );
@@ -194,27 +180,9 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
 
-  actionsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-
   clearButton: {
-    width: 26,
-    height: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  searchButton: {
-    width: 31,
-    height: 31,
-
-    borderRadius: 8,
-
-    backgroundColor: '#596AF0',
-
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },

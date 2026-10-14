@@ -57,12 +57,14 @@ export default function WhatsAppScreen({
 
   const listRef =
     useRef<FlatList<Lead>>(null);
+  const searchRequestIdRef = useRef(0);
 
   useEffect(() => {
     loadLeads();
   }, [page, appliedSearch, searchTrigger]);
 
   const loadLeads = async () => {
+    const requestId = ++searchRequestIdRef.current;
     try {
       setLoading(true);
 
@@ -81,6 +83,8 @@ export default function WhatsAppScreen({
           pageSize,
         });
       }
+
+      if (requestId !== searchRequestIdRef.current) return;
 
       const rawData = response.data?.data ?? response.data;
       const leadData: Lead[] = Array.isArray(rawData)

@@ -576,22 +576,17 @@ export interface SearchLeadsParams {
 export const searchLeads = (params: SearchLeadsParams) => {
   const cleanParams: Record<string, any> = {};
   if (params.search && params.search.trim()) {
-    cleanParams.search = params.search.trim();
+    cleanParams.Search = params.search.trim();
   }
   if (params.status && params.status !== 'All') {
-    cleanParams.status = params.status;
+    cleanParams.Status = params.status;
   }
-  if (params.pageNumber) cleanParams.pageNumber = params.pageNumber;
-  if (params.pageSize) cleanParams.pageSize = params.pageSize;
-  if (params.fromDate) cleanParams.fromDate = params.fromDate;
-  if (params.toDate) cleanParams.toDate = params.toDate;
-  if (params.courseId) cleanParams.courseId = params.courseId;
-  if (params.programId) cleanParams.programId = params.programId;
-  if (params.counsellorId) cleanParams.counsellorId = params.counsellorId;
-  if (params.sortBy) cleanParams.sortBy = params.sortBy;
-  if (params.sortOrder) cleanParams.sortOrder = params.sortOrder;
+  cleanParams.PageNumber = params.pageNumber ?? 1;
+  cleanParams.PageSize = params.pageSize ?? 50;
+  if (params.sortBy) cleanParams.SortBy = params.sortBy;
+  if (params.sortOrder) cleanParams.SortOrder = params.sortOrder;
 
-  const url = `${ENV.LEAD_API_URL}/Leads`;
+  const url = `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`;
   console.log('SEARCH URL:', url);
   console.log('SEARCH PARAMS:', cleanParams);
 

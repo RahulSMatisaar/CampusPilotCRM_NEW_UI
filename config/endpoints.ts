@@ -20,7 +20,7 @@ RESET_PASSWORD:
     `${ENV.AUTH_API_URL}/Auth/send-otp`,
 },
   LEADS: {
-    SEARCH: `${ENV.LEAD_API_URL}/Leads`,
+    SEARCH: `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`,
     GET_ASSIGNED: `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`,
     GET_BY_ID: `${ENV.LEAD_API_URL}/Leads/GetLeadById`,
     CREATE: `${ENV.LEAD_API_URL}/Leads/CreateLead`,

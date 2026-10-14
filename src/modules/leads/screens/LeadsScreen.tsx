@@ -89,6 +89,7 @@ export default function LeadsScreen({
 
   const listRef =
     useRef<FlatList<Lead>>(null);
+  const searchRequestIdRef = useRef(0);
 
   /*
    * Pick up filters that the LeadFilterScreen
@@ -115,6 +116,7 @@ export default function LeadsScreen({
   }, [page, selectedStatus, appliedFilters, appliedSearch, searchTrigger]);
 
   const loadLeads = async () => {
+    const requestId = ++searchRequestIdRef.current;
     try {
       setLoading(true);
 
@@ -138,7 +140,7 @@ export default function LeadsScreen({
           Search: hasSearch ? appliedSearch.trim() : undefined,
         });
       } else if (hasSearch) {
-        /* -------- Meilisearch search endpoint (/api/Leads) -------- */
+        /* -------- Search assigned list -------- */
         response = await searchLeads({
           search: appliedSearch.trim(),
           status:
@@ -159,6 +161,9 @@ export default function LeadsScreen({
               : selectedStatus,
         });
       }
+
+      // If a newer search was launched while waiting for network, discard stale response
+      if (requestId !== searchRequestIdRef.current) return;
 
       const rawData = response.data?.data ?? response.data;
       const leadData: Lead[] = Array.isArray(rawData)
