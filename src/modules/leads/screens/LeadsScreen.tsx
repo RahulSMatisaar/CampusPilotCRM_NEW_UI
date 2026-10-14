@@ -1,4 +1,5 @@
 import React, {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useFocusEffect } from '@react-navigation/native';
 
 import {
   useSafeAreaInsets,
@@ -30,6 +32,7 @@ import {
   LeadStatusCount,
 } from '../types/lead.types';
 
+import { showToast } from '../../../components/Toast';
 import LeadListHeader from '../components/LeadListHeader';
 import LeadStatusTabs from '../components/LeadStatusTabs';
 import LeadCard from '../components/LeadCard';
@@ -109,11 +112,7 @@ export default function LeadsScreen({
     });
   }, [route?.params?.filters]);
 
-  useEffect(() => {
-    loadLeads();
-  }, [page, selectedStatus, appliedFilters, appliedSearch, searchTrigger]);
-
-  const loadLeads = async () => {
+  const loadLeads = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -161,7 +160,14 @@ export default function LeadsScreen({
         0,
       );
 
-      if (!currentTotalRecords) {
+      if (!currentTotalRecords && hasFilters) {
+        // The count endpoint is not filter-aware, so don't use it here.
+        // A full page means there may be more; Next stays enabled.
+        currentTotalRecords =
+          (page - 1) * pageSize +
+          leadData.length +
+          (leadData.length === pageSize ? 1 : 0);
+      } else if (!currentTotalRecords) {
         try {
           const countResponse = await getAssignedLeadsCount({
             pageNumber: page,
@@ -202,10 +208,32 @@ export default function LeadsScreen({
       console.log('STATUS:', error.response?.status);
       console.log('DATA:', error.response?.data);
       console.log('CODE:', error.code);
+
+      const hadFilters = Boolean(
+        appliedFilters &&
+          Object.keys(appliedFilters).filter(
+            k => k !== 'PageNumber' && k !== 'PageSize',
+          ).length > 0,
+      );
+
+      if (hadFilters) {
+        const status = error.response?.status;
+        showToast(
+          status
+            ? `Could not apply filters (error ${status}).`
+            : 'Could not apply filters. Check your connection.',
+        );
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [appliedFilters, appliedSearch, page, pageSize, searchTrigger, selectedStatus]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadLeads();
+    }, [loadLeads]),
+  );
 
   const loadStatusCounts = async () => {
     try {

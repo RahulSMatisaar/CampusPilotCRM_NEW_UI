@@ -22,7 +22,7 @@ RESET_PASSWORD:
   LEADS: {
     GET_ASSIGNED: `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`,
     GET_BY_ID: `${ENV.LEAD_API_URL}/Leads/GetLeadById`,
-    CREATE: `${ENV.LEAD_API_URL}/Leads/CreateLead`,
+    CREATE: `${ENV.LEAD_API_URL}/Leads/Create`,
     UPDATE: `${ENV.LEAD_API_URL}/Leads/UpdateLead`,
     DELETE: `${ENV.LEAD_API_URL}/Leads/DeleteLead`,
     GET_TIMELINE: `${ENV.LEAD_API_URL}/Leads/GetTimeline/GetTimeline`,

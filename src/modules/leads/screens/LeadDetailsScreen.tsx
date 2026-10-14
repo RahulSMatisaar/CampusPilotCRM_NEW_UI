@@ -1,5 +1,5 @@
 import React, {
-  useEffect,
+  useCallback,
   useState,
 } from 'react';
 
@@ -15,6 +15,7 @@ import {
 import {
   useRoute,
   useNavigation,
+  useFocusEffect,
 } from '@react-navigation/native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -53,15 +54,11 @@ export default function LeadDetailsScreen() {
       'recordings'
     >('details');
 
-  useEffect(() => {
-    loadLead();
-  }, []);
-
   /*
    * EXISTING REAL API
    * Nothing changed here.
    */
-  const loadLead = async () => {
+  const loadLead = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -90,7 +87,13 @@ export default function LeadDetailsScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [route.params.leadId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadLead();
+    }, [loadLead]),
+  );
 
   /*
    * Existing safe back navigation.

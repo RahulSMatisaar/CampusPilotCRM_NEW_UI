@@ -57,7 +57,7 @@ export const LEAD_DROPDOWN_KEYS = [
   'UniqueSource',
   'DocumentSubmitted',
   'Source',
-  'CommunicationType'
+  'CommunicationType',
 ];
 
 /* =========================================================
@@ -127,6 +127,8 @@ export const normalizeDropdown = (
           item?.StateId ??
           item?.casteId ??
           item?.CasteId ??
+          item?.genderId ??
+          item?.GenderId ??
           item?.shiftId ??
           item?.ShiftId ??
           item?.channelId ??
@@ -166,6 +168,8 @@ export const normalizeDropdown = (
           item?.StateName ??
           item?.casteName ??
           item?.CasteName ??
+          item?.genderName ??
+          item?.GenderName ??
           item?.shiftName ??
           item?.ShiftName ??
           item?.channelName ??
@@ -196,17 +200,70 @@ export const normalizeDropdown = (
    GET MULTIPLE DROPDOWNS
 ========================================================= */
 
+/*
+ * Gender is loaded with its OWN request so that, if the backend
+ * does not support the key (or errors), the other dropdowns in the
+ * combined call below are not affected. Never throws.
+ */
+const getGenderDropdown =
+  async (): Promise<DropdownProvider> => {
+    try {
+      const response = await axios.get<any>(
+        `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
+        {
+          params: { keys: 'Gender' },
+          headers: getAuthHeaders(),
+        },
+      );
+
+      const raw =
+        response.data?.data ??
+        response.data ??
+        {};
+
+      const provider = raw?.Gender ?? raw?.gender;
+      const list = Array.isArray(provider)
+        ? provider
+        : provider?.data;
+
+      // Only accept a real array. Anything else means "no gender data".
+      if (!Array.isArray(list)) {
+        console.warn(
+          '[getGenderDropdown] No gender list returned',
+          provider?.error ?? '',
+        );
+        return { success: false, error: provider?.error ?? null, data: [] };
+      }
+
+      return {
+        success: provider?.success ?? true,
+        error: provider?.error ?? null,
+        data: normalizeDropdown(list),
+      };
+    } catch (err: any) {
+      console.warn(
+        '[getGenderDropdown] failed:',
+        err?.response?.status,
+        err?.response?.data?.message ?? err?.message,
+      );
+      return { success: false, error: 'Gender request failed', data: [] };
+    }
+  };
+
 export const getLeadDropdowns =
   async (): Promise<DropdownResponse> => {
-    const response = await axios.get<any>(
-      `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
-      {
-        params: {
-          keys: LEAD_DROPDOWN_KEYS.join(','),
+    const [response, genderProvider] = await Promise.all([
+      axios.get<any>(
+        `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
+        {
+          params: {
+            keys: LEAD_DROPDOWN_KEYS.join(','),
+          },
+          headers: getAuthHeaders(),
         },
-        headers: getAuthHeaders(),
-      },
-    );
+      ),
+      getGenderDropdown(),
+    ]);
 
     const raw =
       response.data?.data ??
@@ -227,6 +284,8 @@ export const getLeadDropdowns =
           normalizeDropdown(provider),
       };
     });
+
+    normalized.Gender = genderProvider;
 
     return normalized;
   };
@@ -492,7 +551,7 @@ export const createLead = (
   };
 
   return axios.post(
-    `${ENV.LEAD_API_URL}/Leads/Create`,
+    API_ENDPOINTS.LEADS.CREATE,
     body,
     {
       headers:
@@ -727,17 +786,52 @@ export interface LeadFilterParams {
    GET FILTERED LEADS
 ========================================================= */
 
-export const getFilteredLeads = (
+export const getFilteredLeads = async (
   params: LeadFilterParams,
-) =>
-  axios.get(
-    `${ENV.LEAD_API_URL}/Leads/GetLeads/filter`,
-    {
-      params,
-      headers:
-        getAuthHeaders(),
-    },
-  );
+) => {
+  /*
+   * Besides the existing keys, also send the names the saved-filter
+   * model uses for owner (assignedTo) and source (sourceIds).
+   * Unknown query keys are ignored by the server, so this is safe.
+   */
+  const query: Record<string, any> = { ...params };
+
+  if (params.LeadOwnerId !== undefined) {
+    query.AssignedTo = params.LeadOwnerId;
+  }
+
+  if (params.SourceId !== undefined) {
+    query.SourceIds = [params.SourceId];
+  }
+
+  const request = (url: string) =>
+    axios.get(url, {
+      params: query,
+      headers: getAuthHeaders(),
+      // arrays as ?SourceIds=1&SourceIds=2 (what ASP.NET binds)
+      paramsSerializer: { indexes: null },
+    });
+
+  console.log('[getFilteredLeads] params:', query);
+
+  try {
+    return await request(
+      `${ENV.LEAD_API_URL}/Leads/GetLeads/filter`,
+    );
+  } catch (error: any) {
+    // No server response (network problem): nothing to fall back to.
+    if (!error?.response) throw error;
+
+    console.warn(
+      '[getFilteredLeads] GetLeads/filter failed:',
+      error.response?.status,
+      error.response?.data?.message ?? '',
+      '-> retrying with the assigned-leads endpoint',
+    );
+
+    return await request(API_ENDPOINTS.LEADS.GET_ASSIGNED);
+  }
+};
 
 /* =========================================================
    SAVED FILTER TYPES
@@ -777,6 +871,9 @@ export interface SavedLeadFilter {
 
   programId?: number | null;
   programIds?: number[];
+
+  shiftId?: number | null;
+  ShiftId?: number | null;
 
   programOperator?: string;
 

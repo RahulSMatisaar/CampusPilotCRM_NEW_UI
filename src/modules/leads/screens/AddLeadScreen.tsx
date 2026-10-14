@@ -98,7 +98,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /* =========================================================
    VALIDATION — MATCHES WEB (only these are required)
-   Student:  name, mobile, email(if present), preferred course
+   Student:  name, mobile, email, preferred course
    Academic: percentages 0–100, scores 0–999
    Documents: nothing required
 ========================================================= */
@@ -115,7 +115,7 @@ const isStudentStepValid = (form: LeadFormState): boolean => {
   if (!MOBILE_REGEX.test(mobile)) return false;
 
   const email = (form.email || '').trim();
-  if (email && !EMAIL_REGEX.test(email)) return false;
+  if (!EMAIL_REGEX.test(email)) return false;
 
   const parent = (form.parentMobile || '').trim();
   if (parent && !MOBILE_REGEX.test(parent)) return false;
@@ -333,8 +333,6 @@ export default function AddLeadScreen() {
         leadDocuments: form.leadDocuments,
         submittedDocumentTypeIds: form.submittedDocumentTypeIds,
       };
-
-      console.log('CREATE LEAD PAYLOAD:', JSON.stringify(payload, null, 2));
 
       await createLead(payload);
 

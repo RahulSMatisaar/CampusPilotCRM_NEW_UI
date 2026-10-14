@@ -189,9 +189,11 @@ const mapIncomingToState = (
     filters: {
       statusId: incoming.StatusId ?? null,
       subStatusId: incoming.SubStatusId ?? null,
+      channelId: incoming.ChannelId ?? incoming.channelId ?? null,
       leadOwnerId: incoming.LeadOwnerId ?? null,
       preferredCourseId: incoming.PreferredCourseId ?? null,
       programId: incoming.ProgramId ?? null,
+      shiftId: incoming.ShiftId ?? incoming.shiftId ?? null,
       sourceId: incoming.SourceId ?? null,
       leadAgeFrom: incoming.LeadAgeFrom ?? null,
       leadAgeTo: incoming.LeadAgeTo ?? null,
@@ -252,6 +254,9 @@ export default function LeadFilterScreen({
   const [programOptions, setProgramOptions] =
     useState<Option[]>([]);
 
+  const [sourceOptions, setSourceOptions] =
+    useState<Option[]>([]);
+
   const [subStatuses, setSubStatuses] =
     useState<Option[]>([]);
 
@@ -291,6 +296,26 @@ export default function LeadFilterScreen({
   useEffect(() => {
     loadDropdowns();
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!filters.channelId) {
+      setSourceOptions(dropdowns['Source'] ?? []);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    getLookupDropdown('Source', filters.channelId)
+      .then(options => {
+        if (!cancelled) setSourceOptions(options);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dropdowns, filters.channelId]);
 
   useEffect(() => {
     if (!filters.statusId) {
@@ -343,8 +368,8 @@ export default function LeadFilterScreen({
 
   const statusOptions = dropdowns['LeadStatus'] ?? [];
   const courseOptions = dropdowns['Course'] ?? [];
+  const shiftOptions = dropdowns['Shift'] ?? [];
   const channelOptions = dropdowns['Channel'] ?? [];
-  const sourceOptions = dropdowns['Source'] ?? [];
   const uniqueSourceOptions = dropdowns['UniqueSource'] ?? [];
   const ownerOptions = dropdowns['Users'] ?? [];
   const communicationOptions = COMMUNICATION_TYPE_OPTIONS;
@@ -435,7 +460,12 @@ export default function LeadFilterScreen({
    * above). Keys are PascalCase to match backend contract.
    */
   const buildFilterPayload = () => {
-    const ageRange = getAgeRange(filters.leadAgeFrom);
+    // leadAgeFrom/To already hold the real day range chosen in the
+    // Lead Age dropdown (e.g. 8 and 15), so use them directly.
+    const ageRange = {
+      from: filters.leadAgeFrom,
+      to: filters.leadAgeTo,
+    };
 
     const raw: Record<string, any> = {
       PageNumber: 1,
@@ -443,9 +473,11 @@ export default function LeadFilterScreen({
 
       StatusId: filters.statusId ?? undefined,
       SubStatusId: filters.subStatusId ?? undefined,
+      ChannelId: filters.channelId ?? undefined,
       LeadOwnerId: filters.leadOwnerId ?? undefined,
       PreferredCourseId: filters.preferredCourseId ?? undefined,
       ProgramId: filters.programId ?? undefined,
+      ShiftId: filters.shiftId ?? undefined,
       SourceId: filters.sourceId ?? undefined,
 
       LeadAgeFrom: ageRange.from ?? undefined,
@@ -571,6 +603,7 @@ export default function LeadFilterScreen({
           savedFilter.programId ??
           savedFilter.programIds?.[0] ??
           null,
+        shiftId: savedFilter.shiftId ?? savedFilter.ShiftId ?? null,
         preferredCourseId:
           savedFilter.preferredCourseId ??
           savedFilter.preferredCourseIds?.[0] ??
@@ -1099,6 +1132,20 @@ export default function LeadFilterScreen({
           />
 
           <FilterDropdown
+            label="Channel"
+            value={optionName(channelOptions, filters.channelId)}
+            loading={loadingDropdowns}
+            onPress={() => setOpenDropdown('channel')}
+          />
+
+          <FilterDropdown
+            label="Shift"
+            value={optionName(shiftOptions, filters.shiftId)}
+            loading={loadingDropdowns}
+            onPress={() => setOpenDropdown('shift')}
+          />
+
+          <FilterDropdown
             label="Source"
             value={optionName(sourceOptions, filters.sourceId)}
             loading={loadingDropdowns}
@@ -1183,6 +1230,28 @@ export default function LeadFilterScreen({
         programOptions,
         filters.programId,
         value => updateFilter('programId', Number(value)),
+      )}
+
+      {renderDropdownModal(
+        'channel',
+        'Channel',
+        channelOptions,
+        filters.channelId,
+        value => {
+          setFilters(previous => ({
+            ...previous,
+            channelId: Number(value),
+            sourceId: null,
+          }));
+        },
+      )}
+
+      {renderDropdownModal(
+        'shift',
+        'Shift',
+        shiftOptions,
+        filters.shiftId,
+        value => updateFilter('shiftId', Number(value)),
       )}
 
       {renderDropdownModal(

@@ -1,5 +1,5 @@
 import React, {
-  useEffect,
+  useCallback,
   useRef,
   useState,
 } from 'react';
@@ -14,6 +14,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import WhatsAppHeader from '../components/WhatsAppHeader';
 import ConversationCard from '../components/ConversationCard';
 import LeadSearchBar from '../../leads/components/LeadSearchBar';
@@ -57,11 +58,7 @@ export default function WhatsAppScreen({
   const listRef =
     useRef<FlatList<Lead>>(null);
 
-  useEffect(() => {
-    loadLeads();
-  }, [page, appliedSearch, searchTrigger]);
-
-  const loadLeads = async () => {
+  const loadLeads = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -88,7 +85,13 @@ export default function WhatsAppScreen({
     } finally {
       setLoading(false);
     }
-  };
+  }, [appliedSearch, page, pageSize]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadLeads();
+    }, [loadLeads, searchTrigger]),
+  );
 
   const handleSearch = () => {
     setAppliedSearch(search.trim());
@@ -149,6 +152,7 @@ export default function WhatsAppScreen({
               <ConversationCard
                 lead={item}
                 onPress={() => openSendScreen(item)}
+                onEdit={() => navigation.navigate('EditLead', { leadId: item.id })}
               />
             )}
             showsVerticalScrollIndicator={false}

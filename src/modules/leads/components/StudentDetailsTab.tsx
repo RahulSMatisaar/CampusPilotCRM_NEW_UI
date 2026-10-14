@@ -32,7 +32,12 @@ interface Props {
   ) => void;
 }
 
-const genderOptions: SelectionOption[] = [
+/*
+ * Gender options now come from the API (Dropdown key "Gender").
+ * This list is ONLY a safety net used when the API returns no
+ * genders, so the form is never blocked. IDs match the master table.
+ */
+const FALLBACK_GENDER_OPTIONS: SelectionOption[] = [
   { id: 1, label: 'Male' },
   { id: 2, label: 'Female' },
   { id: 3, label: 'Other' },
@@ -116,6 +121,11 @@ export default function StudentDetailsTab({
   updatePreference,
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
+  const apiGenderOptions = getStaticOptions(dropdowns, 'Gender');
+  const genderOptions =
+    apiGenderOptions.length > 0
+      ? apiGenderOptions
+      : FALLBACK_GENDER_OPTIONS;
 
   /* ---- touched state (Option C) ---- */
   const [touched, setTouched] = useState<Record<string, boolean>>({});

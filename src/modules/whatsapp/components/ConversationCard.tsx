@@ -7,63 +7,86 @@ import {
   TouchableOpacity,
 } from 'react-native';
 
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { Lead } from '../../leads/types/lead.types';
 
 interface Props {
   lead: Lead;
   onPress?: () => void;
+  onEdit?: () => void;
 }
 
 export default function ConversationCard({
   lead,
   onPress,
+  onEdit,
 }: Props) {
   const initial =
     lead.studentName?.charAt(0)?.toUpperCase() || '?';
 
   return (
-    <TouchableOpacity
-      style={styles.card}
-      activeOpacity={0.85}
-      onPress={onPress}
-    >
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>
-          {initial}
-        </Text>
-      </View>
-
-      <View style={styles.content}>
-        <View style={styles.topRow}>
-          <Text
-            style={styles.name}
-            numberOfLines={1}
-          >
-            {lead.studentName || 'Unknown'}
-          </Text>
-
-          {lead.status ? (
-            <View style={styles.statusBadge}>
-              <Text
-                style={styles.statusText}
-                numberOfLines={1}
-              >
-                {lead.status}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.bottomRow}>
-          <Text
-            style={styles.message}
-            numberOfLines={1}
-          >
-            {lead.studentMobile || '-'}
+    <View style={styles.card}>
+      <TouchableOpacity
+        style={styles.mainAction}
+        activeOpacity={0.85}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Send WhatsApp message to ${lead.studentName || 'lead'}`}
+      >
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>
+            {initial}
           </Text>
         </View>
-      </View>
-    </TouchableOpacity>
+
+        <View style={styles.content}>
+          <View style={styles.topRow}>
+            <Text
+              style={styles.name}
+              numberOfLines={1}
+            >
+              {lead.studentName || 'Unknown'}
+            </Text>
+
+            {lead.status ? (
+              <View style={styles.statusBadge}>
+                <Text
+                  style={styles.statusText}
+                  numberOfLines={1}
+                >
+                  {lead.status}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.bottomRow}>
+            <Text
+              style={styles.message}
+              numberOfLines={1}
+            >
+              {lead.studentMobile || '-'}
+            </Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+
+      {onEdit ? (
+        <TouchableOpacity
+          style={styles.editButton}
+          activeOpacity={0.75}
+          onPress={onEdit}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${lead.studentName || 'lead'} details and saved phone number`}
+        >
+          <MaterialIcons
+            name="edit"
+            size={18}
+            color="#596AF0"
+          />
+        </TouchableOpacity>
+      ) : null}
+    </View>
   );
 }
 
@@ -80,6 +103,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#EEF0F3',
+  },
+
+  mainAction: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 
   avatar: {
@@ -99,6 +129,7 @@ const styles = StyleSheet.create({
 
   content: {
     flex: 1,
+    minWidth: 0,
     marginLeft: 10,
   },
 
@@ -141,5 +172,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: '#7B8492',
+  },
+
+  editButton: {
+    width: 38,
+    height: 38,
+    marginLeft: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F2F3FF',
   },
 });
