@@ -8,7 +8,7 @@ import DrawerNavigator from './DrawerNavigator';
 import EditLeadScreen from '../modules/leads/screens/EditLeadScreen';
 import LeadDetailsScreen from '../modules/leads/screens/LeadDetailsScreen';
 import AddLeadScreen from '../modules/leads/screens/AddLeadScreen';
-import LeadFilterScreen from '../modules/leads/screens/LeadFilterScreen';
+import LeadFilterScreen from '../modules/leads/components/LeadFilterScreen';
 import CalendarScreen from '../modules/calendar/screens/CalendarScreen';
 import WhatsAppSendScreen from '../modules/whatsapp/screens/WhatsAppSendScreen';
 import EmailScreen from '../modules/email/screens/EmailScreen';

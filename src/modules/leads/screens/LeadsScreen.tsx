@@ -80,8 +80,12 @@ export default function LeadsScreen({
   const [pageSize] =
     useState(50);
 
-  const [allTotalRecords, setAllTotalRecords] =
-    useState(0);
+  const [allTotalRecords, setAllTotalRecords] = useState<number>(() => {
+    const cached = CacheManager.get<{ totalRecords: number }>(
+      CACHE_KEYS.leadsList(1, 'All', ''),
+    );
+    return cached.data?.totalRecords ?? 0;
+  });
 
   const [totalPages, setTotalPages] =
     useState(1);
@@ -149,7 +153,7 @@ export default function LeadsScreen({
     ) {
       setLeads(cached.data.leads);
       if (typeof cached.data.totalRecords === 'number') {
-        if (selectedStatus === 'All') {
+        if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
           setAllTotalRecords(cached.data.totalRecords);
         }
         const cachedPages =
@@ -286,7 +290,7 @@ export default function LeadsScreen({
       setHasPreviousPage(page > 1);
       setHasNextPage(page < currentTotalPages);
 
-      if (selectedStatus === 'All') {
+      if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
         setAllTotalRecords(currentTotalRecords);
       }
 
@@ -361,8 +365,9 @@ export default function LeadsScreen({
     });
   };
 
-  const handleSearch = () => {
-    setAppliedSearch(search.trim());
+  const handleSearch = (term?: string) => {
+    const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
+    setAppliedSearch(textToSearch);
     setSearchTrigger(current => current + 1);
 
     if (page !== 1) {
@@ -373,6 +378,28 @@ export default function LeadsScreen({
       offset: 0,
       animated: false,
     });
+  };
+
+  const handleClearSearch = () => {
+    setSearch('');
+    setAppliedSearch('');
+    setSearchTrigger(current => current + 1);
+
+    if (page !== 1) {
+      setPage(1);
+    }
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
+  };
+
+  const handleChangeSearch = (text: string) => {
+    setSearch(text);
+    if (text.trim() === '' && appliedSearch !== '') {
+      handleClearSearch();
+    }
   };
 
   const handlePreviousPage = () => {
@@ -448,8 +475,9 @@ export default function LeadsScreen({
           <View style={styles.searchContainer}>
             <LeadSearchBar
               value={search}
-              onChangeText={setSearch}
+              onChangeText={handleChangeSearch}
               onSearch={handleSearch}
+              onClear={handleClearSearch}
             />
           </View>
 
