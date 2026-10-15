@@ -40,7 +40,7 @@ yarn-error.*
 
 /ios
 /android
-env.ts
+config/env.ts
 
 android/app/.cxx/
 android/app/build/
