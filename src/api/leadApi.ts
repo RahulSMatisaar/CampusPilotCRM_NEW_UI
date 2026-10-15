@@ -1369,6 +1369,12 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
   const searchNumber =
     cleanNumber.length >= 10 ? cleanNumber.slice(-10) : cleanNumber;
 
+  const cacheKey = `crm_phone_${searchNumber}`;
+  const cached = CacheManager.get<any>(cacheKey);
+  if (cached.data && !cached.isStale) {
+    return cached.data;
+  }
+
   try {
     let response;
     try {
@@ -1405,10 +1411,17 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
               searchNumber.endsWith(parentMobile)))
         );
       });
-      return match || leads[0];
+      const resolved = match || leads[0];
+      if (resolved) {
+        CacheManager.set(cacheKey, resolved, 300);
+      }
+      return resolved;
     }
     return null;
   } catch (error) {
+    if (cached.data) {
+      return cached.data;
+    }
     console.warn('[searchLeadByPhone] error:', error);
     return null;
   }

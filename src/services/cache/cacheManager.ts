@@ -1,7 +1,19 @@
-import { createMMKV } from 'react-native-mmkv';
+import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { CACHE_PREFIXES, CACHE_KEYS, CACHE_TTL } from './cacheKeys';
 
-const storage = createMMKV({ id: 'campuspilot-cache' });
+let storageInstance: MMKV | null = null;
+const memoryFallback = new Map<string, string>();
+
+function getStorage(): MMKV | null {
+  if (storageInstance) return storageInstance;
+  try {
+    storageInstance = createMMKV({ id: 'campuspilot-cache' });
+    return storageInstance;
+  } catch (error) {
+    // In environments where native MMKV is unavailable (e.g. Node tests, Web, or mock), fallback to memory
+    return null;
+  }
+}
 
 export interface CacheEnvelope<T> {
   data: T;
@@ -26,7 +38,13 @@ export const CacheManager = {
         timestamp: Date.now(),
         ttl: ttlSeconds * 1000,
       };
-      storage.set(key, JSON.stringify(envelope));
+      const serialized = JSON.stringify(envelope);
+      const storage = getStorage();
+      if (storage) {
+        storage.set(key, serialized);
+      } else {
+        memoryFallback.set(key, serialized);
+      }
     } catch (error) {
       console.warn(`[CacheManager] Failed to set key "${key}":`, error);
     }
@@ -38,7 +56,8 @@ export const CacheManager = {
    */
   get<T>(key: string): CacheResult<T> {
     try {
-      const raw = storage.getString(key);
+      const storage = getStorage();
+      const raw = storage ? storage.getString(key) : memoryFallback.get(key);
       if (!raw) return { data: null, isStale: true };
 
       const envelope: CacheEnvelope<T> = JSON.parse(raw);
@@ -64,7 +83,12 @@ export const CacheManager = {
    */
   remove(key: string): void {
     try {
-      storage.remove(key);
+      const storage = getStorage();
+      if (storage) {
+        storage.remove(key);
+      } else {
+        memoryFallback.delete(key);
+      }
     } catch (error) {
       console.warn(`[CacheManager] Failed to delete key "${key}":`, error);
     }
@@ -75,10 +99,19 @@ export const CacheManager = {
    */
   removeByPrefix(prefix: string): void {
     try {
-      const keys = storage.getAllKeys();
-      for (const k of keys) {
-        if (k.startsWith(prefix)) {
-          storage.remove(k);
+      const storage = getStorage();
+      if (storage) {
+        const keys = storage.getAllKeys();
+        for (const k of keys) {
+          if (k.startsWith(prefix)) {
+            storage.remove(k);
+          }
+        }
+      } else {
+        for (const k of Array.from(memoryFallback.keys())) {
+          if (k.startsWith(prefix)) {
+            memoryFallback.delete(k);
+          }
         }
       }
     } catch (error) {
@@ -93,6 +126,7 @@ export const CacheManager = {
   invalidateLeads(): void {
     CacheManager.removeByPrefix(CACHE_PREFIXES.LEADS_LIST);
     CacheManager.removeByPrefix(CACHE_PREFIXES.STATUS_COUNTS);
+    CacheManager.removeByPrefix('crm_phone_');
   },
 
   /**
@@ -122,7 +156,11 @@ export const CacheManager = {
    */
   clearAll(): void {
     try {
-      storage.clearAll();
+      const storage = getStorage();
+      if (storage) {
+        storage.clearAll();
+      }
+      memoryFallback.clear();
       console.log('[CacheManager] Cache cleared completely.');
     } catch (error) {
       console.warn('[CacheManager] Failed to clearAll:', error);
@@ -134,9 +172,10 @@ export const CacheManager = {
    */
   getAllKeys(): string[] {
     try {
-      return storage.getAllKeys();
+      const storage = getStorage();
+      return storage ? storage.getAllKeys() : Array.from(memoryFallback.keys());
     } catch {
-      return [];
+      return Array.from(memoryFallback.keys());
     }
   },
 
@@ -145,7 +184,7 @@ export const CacheManager = {
    */
   getCacheInfo(): { totalKeys: number; keys: string[] } {
     try {
-      const keys = storage.getAllKeys();
+      const keys = CacheManager.getAllKeys();
       return { totalKeys: keys.length, keys };
     } catch {
       return { totalKeys: 0, keys: [] };
