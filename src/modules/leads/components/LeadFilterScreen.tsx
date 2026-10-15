@@ -395,8 +395,8 @@ export default function LeadFilterScreen({
   };
 
   /*
-   * OPTION B — Reset clears the form AND applies AND exits.
-   * We send null so the Leads screen knows no filters are active.
+   * Reset clears the filter form inputs on screen without navigating back.
+   * User can modify options and tap 'Apply Filters' when ready.
    */
   const resetFilters = () => {
     setFilters({ ...initialLeadFilterState });
@@ -424,13 +424,13 @@ export default function LeadFilterScreen({
       nextActionTo: null,
     });
 
+    setSubStatuses([]);
     setProgramOptions([]);
     setOpenDropdown(null);
     setMultiModal(null);
     setDateModal(null);
 
-    /* Commit the clear and leave the screen */
-    onApply(null);
+    showToast('Filters reset');
   };
 
   const convertYesNo = (value: YesNoValue): boolean | null => {
