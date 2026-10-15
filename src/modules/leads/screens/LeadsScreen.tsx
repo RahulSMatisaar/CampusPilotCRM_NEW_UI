@@ -42,6 +42,31 @@ import LeadCard from '../components/LeadCard';
 import LeadSearchBar from '../components/LeadSearchBar';
 import LeadPagination from '../components/LeadPagination';
 
+const extractCount = (res: any): number => {
+  if (res === null || res === undefined) return 0;
+  if (typeof res === 'number') return res;
+  if (typeof res === 'string' && !isNaN(Number(res)) && res.trim() !== '') {
+    return Number(res);
+  }
+  const inner = res.data ?? res;
+  if (typeof inner === 'number') return inner;
+  if (typeof inner === 'string' && !isNaN(Number(inner)) && inner.trim() !== '') {
+    return Number(inner);
+  }
+  const val =
+    inner?.totalRecords ??
+    inner?.totalCount ??
+    inner?.count ??
+    inner?.total ??
+    res?.totalRecords ??
+    res?.totalCount ??
+    res?.count ??
+    res?.total ??
+    inner?.data?.totalRecords ??
+    inner?.data?.count;
+  return Number(val) || 0;
+};
+
 export default function LeadsScreen({
   navigation,
   route,
@@ -84,7 +109,8 @@ export default function LeadsScreen({
     const cached = CacheManager.get<{ totalRecords: number }>(
       CACHE_KEYS.leadsList(1, 'All', ''),
     );
-    return cached.data?.totalRecords ?? 0;
+    const count = cached.data?.totalRecords ?? 0;
+    return (count > 50 && count !== 357614) ? count : 0;
   });
 
   const [totalPages, setTotalPages] =
@@ -154,7 +180,9 @@ export default function LeadsScreen({
       setLeads(cached.data.leads);
       if (typeof cached.data.totalRecords === 'number') {
         if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
-          setAllTotalRecords(cached.data.totalRecords);
+          if (cached.data.totalRecords > 50 && cached.data.totalRecords !== 357614) {
+            setAllTotalRecords(cached.data.totalRecords);
+          }
         }
         const cachedPages =
           cached.data.totalPages ||
@@ -170,6 +198,20 @@ export default function LeadsScreen({
 
     try {
       let response;
+      let countResponsePromise: Promise<any> | null = null;
+
+      // When loading the assigned list without search or custom filters,
+      // trigger the total count query in parallel so we don't block on serial round-trips.
+      if (!hasFilters && !hasSearch) {
+        const countParams: Record<string, any> = {};
+        if (selectedStatus !== 'All') {
+          countParams.status = selectedStatus;
+        }
+        countResponsePromise = getAssignedLeadsCount(countParams).catch(err => {
+          console.warn('[LeadsScreen] Parallel getAssignedLeadsCount failed:', err?.message);
+          return null;
+        });
+      }
 
       if (hasFilters) {
         /* -------- Filter endpoint (PascalCase) -------- */
@@ -218,34 +260,37 @@ export default function LeadsScreen({
 
       setLeads(leadData);
 
-      let currentTotalRecords = Number(
-        Array.isArray(rawData)
-          ? rawData.length
-          : rawData?.totalRecords ??
-            rawData?.totalCount ??
-            rawData?.total ??
-            response.data?.totalRecords ??
-            response.data?.totalCount ??
-            0,
+      let currentTotalRecords = 0;
+
+      // Extract any total reported directly by the list response object
+      const countFromList = Number(
+        (!Array.isArray(rawData) && (rawData?.totalRecords ?? rawData?.totalCount ?? rawData?.total)) ||
+        response.data?.totalRecords ||
+        response.data?.totalCount ||
+        response.data?.total ||
+        0,
       );
 
       if (hasFilters) {
         try {
-          const countResponse = await getFilteredLeadsCount({
-            ...appliedFilters,
-            PageNumber: page,
-            PageSize: pageSize,
-            Search: hasSearch ? appliedSearch.trim() : undefined,
-          });
-          const countData = countResponse.data?.data ?? {};
+          const filterCountParams = { ...appliedFilters };
+          delete filterCountParams.PageNumber;
+          delete filterCountParams.PageSize;
+          if (hasSearch) {
+            filterCountParams.Search = appliedSearch.trim();
+          }
 
-          currentTotalRecords = Number(
-            countData.totalRecords ??
-            countData.totalCount ??
-            countData.total ??
-            countData.data?.totalRecords ??
-            leadData.length,
-          );
+          const countResponse = await getFilteredLeadsCount(filterCountParams);
+          const countData = countResponse.data?.data ?? countResponse.data;
+          console.log('[LeadsScreen] Filtered count response:', countData);
+
+          const extracted = extractCount(countData);
+          currentTotalRecords =
+            extracted > 0
+              ? extracted
+              : (page - 1) * pageSize +
+                leadData.length +
+                (leadData.length === pageSize ? 1 : 0);
         } catch (countError) {
           // Keep filtered pagination usable if the count request fails.
           currentTotalRecords =
@@ -254,28 +299,47 @@ export default function LeadsScreen({
             (leadData.length === pageSize ? 1 : 0);
           console.warn('[LeadsScreen] Filtered lead count failed:', countError);
         }
-      } else if (!currentTotalRecords && !hasSearch) {
-        try {
-          const countResponse = await getAssignedLeadsCount({
-            pageNumber: page,
-            pageSize,
-            status:
-              selectedStatus === 'All'
-                ? undefined
-                : selectedStatus,
-          });
-          const countData = countResponse.data?.data;
+      } else if (hasSearch) {
+        currentTotalRecords = Number(
+          countFromList ||
+          response.data?.estimatedTotalHits ||
+          response.data?.totalHits ||
+          leadData.length,
+        );
+      } else {
+        // Default assigned leads list (unsearched, unfiltered)
+        if (countFromList > pageSize) {
+          currentTotalRecords = countFromList;
+        } else {
+          try {
+            const countParams: Record<string, any> = {};
+            if (selectedStatus !== 'All') {
+              countParams.status = selectedStatus;
+            }
 
-          currentTotalRecords = Number(
-            countData?.totalRecords ??
-            countData?.totalCount ??
-            countData?.total ??
-            leadData.length,
-          );
-        } catch {
-          currentTotalRecords = leadData.length;
+            const countRes = countResponsePromise
+              ? await countResponsePromise
+              : await getAssignedLeadsCount(countParams);
+
+            const countData = countRes?.data?.data ?? countRes?.data;
+            console.log('[LeadsScreen] Assigned count response:', countData);
+
+            const assignedCount = extractCount(countData);
+            if (assignedCount > 0) {
+              currentTotalRecords = assignedCount;
+            } else if (countFromList > 0) {
+              currentTotalRecords = countFromList;
+            } else {
+              currentTotalRecords = leadData.length;
+            }
+          } catch (countError) {
+            console.warn('[LeadsScreen] getAssignedLeadsCount failed:', countError);
+            currentTotalRecords = countFromList > 0 ? countFromList : leadData.length;
+          }
         }
-      } else if (!currentTotalRecords) {
+      }
+
+      if (!currentTotalRecords) {
         currentTotalRecords = leadData.length;
       }
 
@@ -335,8 +399,11 @@ export default function LeadsScreen({
   const loadStatusCounts = useCallback(async () => {
     try {
       const response = await getLeadStatusCounts();
-      const counts = response.data?.data ?? [];
+      const raw = response.data?.data ?? response.data;
+      const counts = Array.isArray(raw) ? raw : [];
       setAllStatusCounts(counts);
+
+      console.log('[LeadsScreen] Status counts response:', response.data);
     } catch (error: any) {
       console.log('Status Count Error:', error.message);
     }

@@ -538,7 +538,10 @@ export default function LeadFilterScreen({
 
   const handleApply = () => {
     const payload = buildFilterPayload();
-    onApply(payload);
+    const hasActiveFilters = Object.keys(payload).filter(
+      k => k !== 'PageNumber' && k !== 'PageSize',
+    ).length > 0;
+    onApply(hasActiveFilters ? payload : null);
   };
 
   const handleSaveFilter = () => {

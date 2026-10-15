@@ -114,7 +114,9 @@ export default function LeadStatusTabs({
                   styles.activeCountText,
               ]}
             >
-              {item.count}
+              {typeof item.count === 'number'
+                ? item.count.toLocaleString()
+                : item.count}
             </Text>
           </TouchableOpacity>
         );
