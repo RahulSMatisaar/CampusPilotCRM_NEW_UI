@@ -361,8 +361,9 @@ export default function LeadsScreen({
     });
   };
 
-  const handleSearch = () => {
-    setAppliedSearch(search.trim());
+  const handleSearch = (term?: string) => {
+    const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
+    setAppliedSearch(textToSearch);
     setSearchTrigger(current => current + 1);
 
     if (page !== 1) {
@@ -373,6 +374,28 @@ export default function LeadsScreen({
       offset: 0,
       animated: false,
     });
+  };
+
+  const handleClearSearch = () => {
+    setSearch('');
+    setAppliedSearch('');
+    setSearchTrigger(current => current + 1);
+
+    if (page !== 1) {
+      setPage(1);
+    }
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
+  };
+
+  const handleChangeSearch = (text: string) => {
+    setSearch(text);
+    if (text.trim() === '' && appliedSearch !== '') {
+      handleClearSearch();
+    }
   };
 
   const handlePreviousPage = () => {
@@ -448,8 +471,9 @@ export default function LeadsScreen({
           <View style={styles.searchContainer}>
             <LeadSearchBar
               value={search}
-              onChangeText={setSearch}
+              onChangeText={handleChangeSearch}
               onSearch={handleSearch}
+              onClear={handleClearSearch}
             />
           </View>
 

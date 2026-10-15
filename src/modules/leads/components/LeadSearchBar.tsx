@@ -100,12 +100,18 @@ export default function LeadSearchBar({
         style,
       ]}
     >
-      <MaterialIcons
-        name="search"
-        size={18}
-        color={focused ? '#596AF0' : '#9095A3'}
-        style={styles.leftIcon}
-      />
+      <TouchableOpacity
+        activeOpacity={0.7}
+        onPress={handleManualSearch}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <MaterialIcons
+          name="search"
+          size={18}
+          color={focused ? '#596AF0' : '#9095A3'}
+          style={styles.leftIcon}
+        />
+      </TouchableOpacity>
 
       <TextInput
         placeholder={placeholder}
