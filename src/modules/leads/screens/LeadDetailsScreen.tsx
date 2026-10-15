@@ -31,6 +31,7 @@ import {
   getLeadById,
 } from '../../../api/leadApi';
 import { store } from '../../../store';
+import { CacheManager, CACHE_KEYS } from '../../../services/cache';
 
 export default function LeadDetailsScreen() {
   const navigation =
@@ -41,11 +42,21 @@ export default function LeadDetailsScreen() {
 
   const insets = useSafeAreaInsets();
 
+  const leadId = route.params?.leadId;
+
   const [lead, setLead] =
-    useState<any>(null);
+    useState<any>(() => {
+      if (!leadId) return null;
+      const cached = CacheManager.get<any>(CACHE_KEYS.leadDetail(leadId));
+      return cached?.data?.data ?? cached?.data ?? null;
+    });
 
   const [loading, setLoading] =
-    useState(true);
+    useState(() => {
+      if (!leadId) return true;
+      const cached = CacheManager.get<any>(CACHE_KEYS.leadDetail(leadId));
+      return !cached?.data;
+    });
 
   const [activeTab, setActiveTab] =
     useState<
@@ -55,31 +66,27 @@ export default function LeadDetailsScreen() {
     >('details');
 
   /*
-   * EXISTING REAL API
-   * Nothing changed here.
+   * EXISTING REAL API WITH CACHE SWR
    */
   const loadLead = useCallback(async () => {
+    const currentLeadId = route.params?.leadId;
+    if (!currentLeadId) return;
+
     try {
-      setLoading(true);
+      const cached = CacheManager.get<any>(CACHE_KEYS.leadDetail(currentLeadId));
+      if (!cached.data) {
+        setLoading(true);
+      }
 
       const response =
         await getLeadById(
-          route.params.leadId,
+          currentLeadId,
         );
 
-      console.log(
-        'LEAD DETAILS =>',
-        JSON.stringify(
-          response.data,
-          null,
-          2,
-        ),
-      );
-
-      
-const leadDetails = response.data?.data;
-setLead(leadDetails);
-
+      const leadDetails = response.data?.data ?? response.data;
+      if (leadDetails) {
+        setLead(leadDetails);
+      }
     } catch (error) {
       console.log(
         'LOAD LEAD ERROR =>',
@@ -88,7 +95,7 @@ setLead(leadDetails);
     } finally {
       setLoading(false);
     }
-  }, [route.params.leadId]);
+  }, [route.params?.leadId]);
 
   useFocusEffect(
     useCallback(() => {

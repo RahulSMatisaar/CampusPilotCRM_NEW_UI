@@ -4,6 +4,7 @@ import axios from 'axios';
 import { store } from '../store';
 import { API_ENDPOINTS } from '../../config/endpoints';
 import { ENV } from '../../config/env';
+import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../services/cache';
 
 /* =========================================================
    AUTH HEADERS
@@ -251,43 +252,64 @@ const getGenderDropdown =
   };
 
 export const getLeadDropdowns =
-  async (): Promise<DropdownResponse> => {
-    const [response, genderProvider] = await Promise.all([
-      axios.get<any>(
-        `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
-        {
-          params: {
-            keys: LEAD_DROPDOWN_KEYS.join(','),
+  async (options?: { forceRefresh?: boolean }): Promise<DropdownResponse> => {
+    const cacheKey = CACHE_KEYS.leadDropdowns();
+
+    if (!options?.forceRefresh) {
+      const cached = CacheManager.get<DropdownResponse>(cacheKey);
+      if (cached.data && !cached.isStale) {
+        return cached.data;
+      }
+    }
+
+    try {
+      const [response, genderProvider] = await Promise.all([
+        axios.get<any>(
+          `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
+          {
+            params: {
+              keys: LEAD_DROPDOWN_KEYS.join(','),
+            },
+            headers: getAuthHeaders(),
           },
-          headers: getAuthHeaders(),
-        },
-      ),
-      getGenderDropdown(),
-    ]);
+        ),
+        getGenderDropdown(),
+      ]);
 
-    const raw =
-      response.data?.data ??
-      response.data ??
-      {};
+      const raw =
+        response.data?.data ??
+        response.data ??
+        {};
 
-    const normalized: DropdownResponse = {};
+      const normalized: DropdownResponse = {};
 
-    Object.keys(raw).forEach((key) => {
-      const provider = raw[key];
+      Object.keys(raw).forEach((key) => {
+        const provider = raw[key];
 
-      normalized[key] = {
-        success:
-          provider?.success ?? true,
-        error:
-          provider?.error ?? null,
-        data:
-          normalizeDropdown(provider),
-      };
-    });
+        normalized[key] = {
+          success:
+            provider?.success ?? true,
+          error:
+            provider?.error ?? null,
+          data:
+            normalizeDropdown(provider),
+        };
+      });
 
-    normalized.Gender = genderProvider;
+      normalized.Gender = genderProvider;
 
-    return normalized;
+      // Cache metadata with 24 hours TTL
+      CacheManager.set(cacheKey, normalized, CACHE_TTL.STATIC_METADATA);
+
+      return normalized;
+    } catch (err) {
+      // Offline fallback: return cached dropdowns if available
+      const cached = CacheManager.get<DropdownResponse>(cacheKey);
+      if (cached.data) {
+        return cached.data;
+      }
+      throw err;
+    }
   };
 
 /* =========================================================
@@ -298,6 +320,7 @@ export const getLookupDropdown =
   async (
     type: string,
     parentId: number | string,
+    options?: { forceRefresh?: boolean },
   ): Promise<DropdownOption[]> => {
     if (
       parentId === null ||
@@ -307,6 +330,15 @@ export const getLookupDropdown =
       parentId === ''
     ) {
       return [];
+    }
+
+    const cacheKey = CACHE_KEYS.lookupDropdown(type, parentId);
+
+    if (!options?.forceRefresh) {
+      const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+      if (cached.data && !cached.isStale) {
+        return cached.data;
+      }
     }
 
     try {
@@ -326,8 +358,18 @@ export const getLookupDropdown =
         response.data ??
         [];
 
-      return normalizeDropdown(raw);
+      const normalized = normalizeDropdown(raw);
+
+      // Cache lookup with 24 hours TTL
+      CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
+
+      return normalized;
     } catch (err) {
+      const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+      if (cached.data) {
+        return cached.data;
+      }
+
       console.error(
         `[getLookupDropdown] ${type} failed`,
         err,
@@ -344,6 +386,7 @@ export const getLookupDropdown =
 export const getSubStatusesForStatus =
   async (
     statusId: number | string,
+    options?: { forceRefresh?: boolean },
   ): Promise<DropdownOption[]> => {
     if (
       !statusId ||
@@ -351,6 +394,15 @@ export const getSubStatusesForStatus =
       statusId === '0'
     ) {
       return [];
+    }
+
+    const cacheKey = CACHE_KEYS.subStatuses(statusId);
+
+    if (!options?.forceRefresh) {
+      const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+      if (cached.data && !cached.isStale) {
+        return cached.data;
+      }
     }
 
     try {
@@ -365,11 +417,21 @@ export const getSubStatusesForStatus =
           },
         );
 
-      return normalizeDropdown(
+      const normalized = normalizeDropdown(
         response.data?.data ??
           response.data,
       );
+
+      // Cache substatus with 24 hours TTL
+      CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
+
+      return normalized;
     } catch (err) {
+      const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+      if (cached.data) {
+        return cached.data;
+      }
+
       console.error(
         '[getSubStatusesForStatus] failed',
         err,
@@ -557,7 +619,10 @@ export const createLead = (
       headers:
         getAuthHeaders(),
     },
-  );
+  ).then(res => {
+    CacheManager.invalidateLeads();
+    return res;
+  });
 };
 
 /* =========================================================
@@ -575,7 +640,10 @@ export const updateLead = (
       headers:
         getAuthHeaders(),
     },
-  );
+  ).then(res => {
+    CacheManager.invalidateLead(leadId);
+    return res;
+  });
 };
 
 /* =========================================================
@@ -656,28 +724,102 @@ export const searchLeads = (params: SearchLeadsParams) => {
 };
   
 
-export const getLeadStatusCounts = (
+export const getLeadStatusCounts = async (
   params: GetLeadsParams = {},
-) =>
-  axios.get(
-    `${ENV.LEAD_API_URL}/Leads/GetLeadStatusCounts/status-counts`,
-    {
-      params,
-      headers:
-        getAuthHeaders(),
-    },
-  );
+  options?: { forceRefresh?: boolean },
+) => {
+  const cacheKey = CACHE_KEYS.statusCounts(params as any);
 
-export const getLeadById = (
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<any>(cacheKey);
+    if (cached.data && !cached.isStale) {
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Cached)',
+        headers: {},
+        config: {} as any,
+      };
+    }
+  }
+
+  try {
+    const response = await axios.get(
+      `${ENV.LEAD_API_URL}/Leads/GetLeadStatusCounts/status-counts`,
+      {
+        params,
+        headers:
+          getAuthHeaders(),
+      },
+    );
+
+    if (response?.data) {
+      CacheManager.set(cacheKey, response.data, CACHE_TTL.STATUS_COUNTS);
+    }
+
+    return response;
+  } catch (error) {
+    const cached = CacheManager.get<any>(cacheKey);
+    if (cached.data) {
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Stale Cache)',
+        headers: {},
+        config: {} as any,
+      };
+    }
+    throw error;
+  }
+};
+
+export const getLeadById = async (
   leadId: string,
-) =>
-  axios.get(
-    `${API_ENDPOINTS.LEADS.GET_BY_ID}/${leadId}`,
-    {
-      headers:
-        getAuthHeaders(),
-    },
-  );
+  options?: { forceRefresh?: boolean },
+) => {
+  const cacheKey = CACHE_KEYS.leadDetail(leadId);
+
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<any>(cacheKey);
+    if (cached.data && !cached.isStale) {
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Cached)',
+        headers: {},
+        config: {} as any,
+      };
+    }
+  }
+
+  try {
+    const response = await axios.get(
+      `${API_ENDPOINTS.LEADS.GET_BY_ID}/${leadId}`,
+      {
+        headers:
+          getAuthHeaders(),
+      },
+    );
+
+    if (response?.data) {
+      CacheManager.set(cacheKey, response.data, CACHE_TTL.LEAD_DETAIL);
+    }
+
+    return response;
+  } catch (error) {
+    const cached = CacheManager.get<any>(cacheKey);
+    if (cached.data) {
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Stale Cache)',
+        headers: {},
+        config: {} as any,
+      };
+    }
+    throw error;
+  }
+};
 
 export interface GetTimelineParams {
   leadId: string;
@@ -686,24 +828,64 @@ export interface GetTimelineParams {
   activityTypes?: string;
 }
 
-export const getLeadTimeline = ({
+export const getLeadTimeline = async ({
   leadId,
   startDate,
   endDate,
   activityTypes,
-}: GetTimelineParams) =>
-  axios.get(
-    `${API_ENDPOINTS.LEADS.GET_TIMELINE}/${leadId}`,
-    {
-      params: {
-        startDate,
-        endDate,
-        activityTypes,
+}: GetTimelineParams, options?: { forceRefresh?: boolean }) => {
+  const cacheKey = CACHE_KEYS.leadTimeline(leadId, {
+    startDate,
+    endDate,
+    activityTypes,
+  });
+
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<any>(cacheKey);
+    if (cached.data && !cached.isStale) {
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Cached)',
+        headers: {},
+        config: {} as any,
+      };
+    }
+  }
+
+  try {
+    const response = await axios.get(
+      `${API_ENDPOINTS.LEADS.GET_TIMELINE}/${leadId}`,
+      {
+        params: {
+          startDate,
+          endDate,
+          activityTypes,
+        },
+        headers:
+          getAuthHeaders(),
       },
-      headers:
-        getAuthHeaders(),
-    },
-  );
+    );
+
+    if (response?.data) {
+      CacheManager.set(cacheKey, response.data, CACHE_TTL.LEAD_TIMELINE);
+    }
+
+    return response;
+  } catch (error) {
+    const cached = CacheManager.get<any>(cacheKey);
+    if (cached.data) {
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Stale Cache)',
+        headers: {},
+        config: {} as any,
+      };
+    }
+    throw error;
+  }
+};
 
 /* =========================================================
    CHANGE LEAD STATUS
@@ -728,7 +910,10 @@ export const updateLeadStatus = (
       headers:
         getAuthHeaders(),
     },
-  );
+  ).then(res => {
+    CacheManager.invalidateLead(payload.leadId);
+    return res;
+  });
 
 /* =========================================================
    LEAD FILTER
@@ -1033,24 +1218,63 @@ export const createSavedFilter = (
       headers:
         getAuthHeaders(),
     },
-  );
+  ).then(res => {
+    CacheManager.remove(CACHE_KEYS.savedFilters());
+    return res;
+  });
 
 /* =========================================================
    GET SAVED FILTERS
 ========================================================= */
 
-export const getSavedFilters = () =>
-  axios.get<
-    SavedFilterResponse<
-      SavedFilterListItem[]
-    >
-  >(
-    `${ENV.LEAD_API_URL}/Leads/GetSavedFilters/saved-filters`,
-    {
-      headers:
-        getAuthHeaders(),
-    },
-  );
+export const getSavedFilters = async (options?: { forceRefresh?: boolean }) => {
+  const cacheKey = CACHE_KEYS.savedFilters();
+
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<any>(cacheKey);
+    if (cached.data && !cached.isStale) {
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Cached)',
+        headers: {},
+        config: {} as any,
+      } as any;
+    }
+  }
+
+  try {
+    const response = await axios.get<
+      SavedFilterResponse<
+        SavedFilterListItem[]
+      >
+    >(
+      `${ENV.LEAD_API_URL}/Leads/GetSavedFilters/saved-filters`,
+      {
+        headers:
+          getAuthHeaders(),
+      },
+    );
+
+    if (response?.data) {
+      CacheManager.set(cacheKey, response.data, CACHE_TTL.SAVED_FILTERS);
+    }
+
+    return response;
+  } catch (error) {
+    const cached = CacheManager.get<any>(cacheKey);
+    if (cached.data) {
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Stale Cache)',
+        headers: {},
+        config: {} as any,
+      } as any;
+    }
+    throw error;
+  }
+};
 
 /* =========================================================
    GET SAVED FILTER BY ID
@@ -1086,7 +1310,10 @@ export const updateSavedFilter = (
       headers:
         getAuthHeaders(),
     },
-  );
+  ).then(res => {
+    CacheManager.remove(CACHE_KEYS.savedFilters());
+    return res;
+  });
 
 /* =========================================================
    DELETE SAVED FILTER
@@ -1103,7 +1330,10 @@ export const deleteSavedFilter = (
       headers:
         getAuthHeaders(),
     },
-  );
+  ).then(res => {
+    CacheManager.remove(CACHE_KEYS.savedFilters());
+    return res;
+  });
 
 /* =========================================================
    QUICK LEAD
@@ -1123,7 +1353,10 @@ export const quickLeadApi = (payload: QuickLeadPayload) =>
       headers:
         getAuthHeaders(),
     },
-  );
+  ).then(res => {
+    CacheManager.invalidateLeads();
+    return res;
+  });
 
 /* =========================================================
    SEARCH LEAD BY PHONE
@@ -1135,6 +1368,12 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
 
   const searchNumber =
     cleanNumber.length >= 10 ? cleanNumber.slice(-10) : cleanNumber;
+
+  const cacheKey = `crm_phone_${searchNumber}`;
+  const cached = CacheManager.get<any>(cacheKey);
+  if (cached.data && !cached.isStale) {
+    return cached.data;
+  }
 
   try {
     let response;
@@ -1172,10 +1411,17 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
               searchNumber.endsWith(parentMobile)))
         );
       });
-      return match || leads[0];
+      const resolved = match || leads[0];
+      if (resolved) {
+        CacheManager.set(cacheKey, resolved, 300);
+      }
+      return resolved;
     }
     return null;
   } catch (error) {
+    if (cached.data) {
+      return cached.data;
+    }
     console.warn('[searchLeadByPhone] error:', error);
     return null;
   }

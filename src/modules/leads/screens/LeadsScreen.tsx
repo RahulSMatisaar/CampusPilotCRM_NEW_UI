@@ -28,6 +28,7 @@ import {
   getLeadStatusCounts,
   searchLeads,
 } from '../../../api/leadApi';
+import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../../../services/cache';
 
 import {
   Lead,
@@ -117,18 +118,53 @@ export default function LeadsScreen({
 
   const loadLeads = useCallback(async () => {
     const requestId = ++searchRequestIdRef.current;
-    try {
+
+    const hasSearch = appliedSearch.trim().length > 0;
+
+    const hasFilters = Boolean(
+      appliedFilters &&
+        Object.keys(appliedFilters).filter(
+          k => k !== 'PageNumber' && k !== 'PageSize',
+        ).length > 0,
+    );
+
+    const cacheKey = CACHE_KEYS.leadsList(
+      page,
+      selectedStatus,
+      hasSearch ? appliedSearch.trim() : '',
+      hasFilters ? appliedFilters : undefined,
+    );
+
+    // 1. Instant hit: Show cached leads and pagination immediately if available
+    const cached = CacheManager.get<{
+      leads: Lead[];
+      totalRecords: number;
+      totalPages: number;
+    }>(cacheKey);
+
+    if (
+      cached.data &&
+      Array.isArray(cached.data.leads) &&
+      cached.data.leads.length > 0
+    ) {
+      setLeads(cached.data.leads);
+      if (typeof cached.data.totalRecords === 'number') {
+        if (selectedStatus === 'All') {
+          setAllTotalRecords(cached.data.totalRecords);
+        }
+        const cachedPages =
+          cached.data.totalPages ||
+          Math.max(1, Math.ceil(cached.data.totalRecords / pageSize));
+        setTotalPages(cachedPages);
+        setHasPreviousPage(page > 1);
+        setHasNextPage(page < cachedPages);
+      }
+      setLoading(false);
+    } else {
       setLoading(true);
+    }
 
-      const hasSearch = appliedSearch.trim().length > 0;
-
-      const hasFilters = Boolean(
-        appliedFilters &&
-          Object.keys(appliedFilters).filter(
-            k => k !== 'PageNumber' && k !== 'PageSize',
-          ).length > 0,
-      );
-
+    try {
       let response;
 
       if (hasFilters) {
@@ -253,6 +289,17 @@ export default function LeadsScreen({
       if (selectedStatus === 'All') {
         setAllTotalRecords(currentTotalRecords);
       }
+
+      // Cache fresh data and pagination state for 3 minutes (SWR)
+      CacheManager.set(
+        cacheKey,
+        {
+          leads: leadData,
+          totalRecords: currentTotalRecords,
+          totalPages: currentTotalPages,
+        },
+        CACHE_TTL.LEADS_LIST,
+      );
     } catch (error: any) {
       console.log('MESSAGE:', error.message);
       console.log('STATUS:', error.response?.status);
@@ -266,7 +313,7 @@ export default function LeadsScreen({
           ).length > 0,
       );
 
-      if (hadFilters) {
+      if (hadFilters && !cached.data) {
         const status = error.response?.status;
         showToast(
           status
@@ -281,13 +328,7 @@ export default function LeadsScreen({
     }
   }, [appliedFilters, appliedSearch, page, pageSize, searchTrigger, selectedStatus]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void loadLeads();
-    }, [loadLeads]),
-  );
-
-  const loadStatusCounts = async () => {
+  const loadStatusCounts = useCallback(async () => {
     try {
       const response = await getLeadStatusCounts();
       const counts = response.data?.data ?? [];
@@ -295,11 +336,18 @@ export default function LeadsScreen({
     } catch (error: any) {
       console.log('Status Count Error:', error.message);
     }
-  };
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadLeads();
+      void loadStatusCounts();
+    }, [loadLeads, loadStatusCounts]),
+  );
 
   useEffect(() => {
     loadStatusCounts();
-  }, []);
+  }, [loadStatusCounts]);
 
   const handleStatusSelect = (status: string) => {
     if (status === selectedStatus) return;
