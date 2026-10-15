@@ -422,6 +422,11 @@ export const getSubStatusesForStatus =
           response.data,
       );
 
+      console.log(
+        `📡 [leadApi.getSubStatusesForStatus] statusId=${statusId} => returned ${normalized.length} sub-statuses:`,
+        normalized,
+      );
+
       // Cache substatus with 24 hours TTL
       CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
 
@@ -612,6 +617,15 @@ export const createLead = (
       payload.submittedDocumentTypeIds,
   };
 
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  console.log('🚀 [leadApi.createLead] POST /Leads/Create Request:');
+  console.log('  » URL:', API_ENDPOINTS.LEADS.CREATE);
+  console.log('  » Status (leadStatusMasterId):', body.leadJourney?.leadStatusMasterId);
+  console.log('  » SubStatus (subStatusId):', body.leadJourney?.subStatusId);
+  console.log('  » Lead Owner (leadOwnerId):', body.leadJourney?.leadOwnerId);
+  console.log('  » Full leadJourney:', JSON.stringify(body.leadJourney, null, 2));
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
   return axios.post(
     API_ENDPOINTS.LEADS.CREATE,
     body,
@@ -620,8 +634,18 @@ export const createLead = (
         getAuthHeaders(),
     },
   ).then(res => {
+    console.log('✅ [leadApi.createLead] SUCCESS:', res.status, res.data);
     CacheManager.invalidateLeads();
     return res;
+  }).catch(err => {
+    console.error('❌ [leadApi.createLead] FAILED:', {
+      status: err?.response?.status,
+      statusText: err?.response?.statusText,
+      data: err?.response?.data,
+      sentStatusId: body.leadJourney?.leadStatusMasterId,
+      sentSubStatusId: body.leadJourney?.subStatusId,
+    });
+    throw err;
   });
 };
 

@@ -334,12 +334,26 @@ export default function AddLeadScreen() {
         submittedDocumentTypeIds: form.submittedDocumentTypeIds,
       };
 
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.log('📋 [AddLeadScreen] CREATING LEAD - STATUS & SUBSTATUS:');
+      console.log('  » Status (leadStatusMasterId):', payload.leadJourney.leadStatusMasterId);
+      console.log('  » SubStatus (subStatusId):', payload.leadJourney.subStatusId);
+      console.log('  » Lead Owner (leadOwnerId):', payload.leadJourney.leadOwnerId);
+      console.log('  » Channel (channelId):', payload.leadJourney.channelId);
+      console.log('  » Sources (sourceIds):', payload.leadJourney.sourceIds);
+      console.log('  » Entire leadJourney payload:', JSON.stringify(payload.leadJourney, null, 2));
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
       await createLead(payload);
 
       showToast('Lead created successfully.');
       setTimeout(() => navigation.goBack(), 2000);
     } catch (error: any) {
-      console.error('Create lead error:', error?.response?.data || error);
+      console.error('❌ [AddLeadScreen] Create lead error:', {
+        error: error?.response?.data || error,
+        sentStatusId: form.leadJourney?.leadStatusMasterId,
+        sentSubStatusId: form.leadJourney?.subStatusId,
+      });
       const message =
         error?.response?.data?.message ||
         error?.response?.data?.error ||

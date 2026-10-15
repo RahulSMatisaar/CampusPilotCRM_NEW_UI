@@ -233,7 +233,9 @@ export default function StudentDetailsTab({
         if (!cancel) setSubStatusOptions([]);
         return;
       }
+      console.log('🔄 [StudentDetailsTab] Fetching sub-statuses for statusId:', statusId);
       const ss = await getSubStatusesForStatus(statusId);
+      console.log('✅ [StudentDetailsTab] Sub-statuses received for statusId', statusId, ':', ss);
       if (!cancel) setSubStatusOptions(toOptions(ss));
     })();
     return () => {
@@ -308,15 +310,27 @@ export default function StudentDetailsTab({
       case 'source':
         updateJourney({ sourceIds: [Number(option.id)] });
         break;
-      case 'status':
+      case 'status': {
+        const newStatusId = Number(option.id);
+        console.log('📌 [StudentDetailsTab] Status Selected:', {
+          id: newStatusId,
+          name: option.label,
+        });
         updateJourney({
-          leadStatusMasterId: Number(option.id),
+          leadStatusMasterId: newStatusId,
           subStatusId: 0,
         });
         break;
-      case 'subStatus':
-        updateJourney({ subStatusId: Number(option.id) });
+      }
+      case 'subStatus': {
+        const newSubStatusId = Number(option.id);
+        console.log('📌 [StudentDetailsTab] SubStatus Selected:', {
+          id: newSubStatusId,
+          name: option.label,
+        });
+        updateJourney({ subStatusId: newSubStatusId });
         break;
+      }
       case 'owner':
         updateJourney({ leadOwnerId: Number(option.id) });
         break;
