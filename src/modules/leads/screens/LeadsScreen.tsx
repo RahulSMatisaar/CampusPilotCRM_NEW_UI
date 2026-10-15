@@ -80,8 +80,12 @@ export default function LeadsScreen({
   const [pageSize] =
     useState(50);
 
-  const [allTotalRecords, setAllTotalRecords] =
-    useState(0);
+  const [allTotalRecords, setAllTotalRecords] = useState<number>(() => {
+    const cached = CacheManager.get<{ totalRecords: number }>(
+      CACHE_KEYS.leadsList(1, 'All', ''),
+    );
+    return cached.data?.totalRecords ?? 0;
+  });
 
   const [totalPages, setTotalPages] =
     useState(1);
@@ -149,7 +153,7 @@ export default function LeadsScreen({
     ) {
       setLeads(cached.data.leads);
       if (typeof cached.data.totalRecords === 'number') {
-        if (selectedStatus === 'All') {
+        if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
           setAllTotalRecords(cached.data.totalRecords);
         }
         const cachedPages =
@@ -286,7 +290,7 @@ export default function LeadsScreen({
       setHasPreviousPage(page > 1);
       setHasNextPage(page < currentTotalPages);
 
-      if (selectedStatus === 'All') {
+      if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
         setAllTotalRecords(currentTotalRecords);
       }
 
