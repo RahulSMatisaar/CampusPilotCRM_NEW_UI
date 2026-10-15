@@ -33,6 +33,13 @@ export interface PhoneStateEvent {
   phoneNumber?: string;
 }
 
+export interface SimCardInfo {
+  simSlotIndex: number;
+  subscriptionId: number;
+  displayName: string;
+  carrierName: string;
+}
+
 type PhoneStateCallback = (
   event: PhoneStateEvent,
 ) => void;
@@ -232,18 +239,49 @@ class DialerService {
     }
   }
   // ============================================================
+  // SIM MANAGEMENT
+  // ============================================================
+
+  async getSimCards(): Promise<SimCardInfo[]> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return [];
+    }
+
+    try {
+      const sims = await DialerModule.getSimCards();
+      return Array.isArray(sims) ? sims : [];
+    } catch (error) {
+      console.warn('[DialerService] Failed to get SIM cards:', error);
+      return [];
+    }
+  }
+
+  // ============================================================
   // REMOTE CALL (web CRM "Call" -> this phone)
   // ============================================================
 
   /**
    * Places the call directly when CALL_PHONE is granted ("call"), otherwise opens the dialer
    * with the number filled in ("dial"). Throws when the call screen could not be opened.
+   * If simSlotIndex is provided (e.g. 0 for SIM 1, 1 for SIM 2), routes the call to that SIM.
    */
   async placeCall(
     phoneNumber: string,
+    simSlotIndex?: number,
   ): Promise<'call' | 'dial'> {
     if (!DialerModule) {
       throw new Error('Calling is not supported on this device.');
+    }
+
+    if (
+      typeof simSlotIndex === 'number' &&
+      simSlotIndex >= 0 &&
+      typeof DialerModule.placeCallWithSim === 'function'
+    ) {
+      return DialerModule.placeCallWithSim(
+        phoneNumber,
+        simSlotIndex,
+      );
     }
 
     return DialerModule.placeCall(

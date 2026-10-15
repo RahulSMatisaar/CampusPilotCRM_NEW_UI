@@ -20,10 +20,13 @@ export type CallableLead =
 export interface StartCallOptions {
   /**
    * Place the call immediately (ACTION_CALL) instead of opening the dialer for the user to
-   * press call. Used for calls requested from the web CRM. Falls back to the dialer when
-   * the phone permission is missing.
+   * press call. Defaults to true so clicking call never goes to dialer.
    */
   direct?: boolean;
+  /**
+   * Optional SIM slot index (0 for SIM 1, 1 for SIM 2).
+   */
+  simSlotIndex?: number;
 }
 
 class LeadCallService {
@@ -80,20 +83,16 @@ const callStartedAt = getLocalDateTimeString();
       );
 
       /*
-       * Open the native Android dialer using
-       * DialerModule.ACTION_DIAL, or place the
-       * call straight away (ACTION_CALL) when
-       * options.direct is set.
-       *
-       * The phone number is passed explicitly,
-       * so the dialer should open with the
-       * number populated.
+       * Place the call directly (ACTION_CALL) without going to dialer.
+       * If a specific SIM slot index is provided, call using that SIM.
+       * If options.direct is explicitly set to false, falls back to openDialer.
        */
       const opened =
-        options.direct
+        options.direct !== false
           ? Boolean(
               await dialerService.placeCall(
                 lead.studentMobile,
+                options.simSlotIndex,
               ),
             )
           : await dialerService.openDialer(
@@ -106,12 +105,12 @@ const callStartedAt = getLocalDateTimeString();
           'failed',
           {
             errorMessage:
-              'Failed to open the phone dialer.',
+              'Failed to place the phone call.',
           },
         );
 
         throw new Error(
-          'Failed to open the phone dialer.',
+          'Failed to place the phone call.',
         );
       }
 

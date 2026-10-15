@@ -21,6 +21,8 @@ import {
   leadCallService,
 } from '../../calling/services/leadCallService';
 
+import { useSimCall } from '../../calling/hooks/useSimCall';
+
 import {
   callSyncService,
 } from '../../calling/services/callSyncService';
@@ -39,6 +41,7 @@ export default function LeadCard({
   onPress,
 }: Props) {
   const navigation = useNavigation<any>();
+  const { startCallWithSimCheck, SimPickerModalComponent } = useSimCall();
 
   const [callSync, setCallSync] =
     useState<CallSyncRecord | null>(null);
@@ -165,11 +168,12 @@ export default function LeadCard({
     : '?';
 
   return (
-    <TouchableOpacity
-      style={styles.card}
-      activeOpacity={0.92}
-      onPress={onPress}
-    >
+    <>
+      <TouchableOpacity
+        style={styles.card}
+        activeOpacity={0.92}
+        onPress={onPress}
+      >
       {/* TOP DETAILS */}
       <View style={styles.topRow}>
         <View style={styles.avatar}>
@@ -268,14 +272,7 @@ export default function LeadCard({
           style={styles.actionButton}
           activeOpacity={0.75}
           onPress={() => {
-            void leadCallService
-              .startCall(lead)
-              .catch((error) => {
-                console.warn(
-                  '[LeadCard] Failed to start call:',
-                  error,
-                );
-              });
+            void startCallWithSimCheck(lead);
           }}
         >
           <View
@@ -361,6 +358,8 @@ export default function LeadCard({
         </TouchableOpacity>
       </View>
     </TouchableOpacity>
+    <SimPickerModalComponent />
+  </>
   );
 }
 

@@ -12,6 +12,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.telecom.TelecomManager
+import android.telecom.PhoneAccountHandle
+import android.telephony.SubscriptionManager
+import android.telephony.SubscriptionInfo
+import android.util.Log
 import android.net.Uri
 import android.database.Cursor
 import android.provider.MediaStore
@@ -207,8 +211,79 @@ fun openDialer(
      * background-activity-start exemption); callers fall back to a notification otherwise.
      */
     @ReactMethod
+    fun getSimCards(promise: Promise) {
+        try {
+            val simList = Arguments.createArray()
+
+            val hasPermission = ContextCompat.checkSelfPermission(
+                reactContext,
+                Manifest.permission.READ_PHONE_STATE,
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!hasPermission) {
+                promise.resolve(simList)
+                return
+            }
+
+            val subscriptionManager =
+                reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+
+            if (subscriptionManager != null) {
+                val activeList: List<SubscriptionInfo>? = subscriptionManager.activeSubscriptionInfoList
+                if (activeList != null) {
+                    for (info in activeList) {
+                        val map = Arguments.createMap()
+                        map.putInt("simSlotIndex", info.simSlotIndex)
+                        map.putInt("subscriptionId", info.subscriptionId)
+                        val carrier = info.carrierName?.toString().orEmpty().trim()
+                        val display = info.displayName?.toString().orEmpty().trim()
+
+                        var simLabel = "SIM ${info.simSlotIndex + 1}"
+                        if (display.isNotBlank() &&
+                            !display.equals("SIM 1", ignoreCase = true) &&
+                            !display.equals("SIM 2", ignoreCase = true) &&
+                            !display.equals("SIM1", ignoreCase = true) &&
+                            !display.equals("SIM2", ignoreCase = true)
+                        ) {
+                            simLabel = "$simLabel ($display)"
+                        } else if (carrier.isNotBlank()) {
+                            simLabel = "$simLabel ($carrier)"
+                        }
+
+                        map.putString("displayName", simLabel)
+                        map.putString("carrierName", carrier)
+                        simList.pushMap(map)
+                    }
+                }
+            }
+
+            promise.resolve(simList)
+        } catch (e: Exception) {
+            Log.w(MODULE_NAME, "Failed to get SIM cards: ${e.message}")
+            promise.resolve(Arguments.createArray())
+        }
+    }
+
+    @ReactMethod
     fun placeCall(
         phoneNumber: String,
+        promise: Promise,
+    ) {
+        placeCallInternal(phoneNumber, -1, promise)
+    }
+
+    @ReactMethod
+    fun placeCallWithSim(
+        phoneNumber: String,
+        simSlotIndex: Int,
+        promise: Promise,
+    ) {
+        placeCallInternal(phoneNumber, simSlotIndex, promise)
+    }
+
+    private fun placeCallInternal(
+        phoneNumber: String,
+        simSlotIndex: Int,
         promise: Promise,
     ) {
         try {
@@ -233,11 +308,81 @@ fun openDialer(
                     Uri.parse("tel:$cleanedNumber"),
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+            if (canCallDirectly && simSlotIndex >= 0) {
+                applySimSlotToIntent(intent, simSlotIndex)
+            }
+
             reactContext.startActivity(intent)
 
             promise.resolve(if (canCallDirectly) "call" else "dial")
         } catch (error: Exception) {
             promise.reject("PLACE_CALL_ERROR", error.message, error)
+        }
+    }
+
+    private fun applySimSlotToIntent(intent: Intent, simSlotIndex: Int) {
+        try {
+            val telecomManager =
+                reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+            val subscriptionManager =
+                reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+
+            var targetSubscriptionId = -1
+            if (ContextCompat.checkSelfPermission(
+                    reactContext,
+                    Manifest.permission.READ_PHONE_STATE,
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                val subList = subscriptionManager?.activeSubscriptionInfoList
+                val subInfo = subList?.find { it.simSlotIndex == simSlotIndex }
+                if (subInfo != null) {
+                    targetSubscriptionId = subInfo.subscriptionId
+                }
+
+                val accounts = telecomManager?.callCapablePhoneAccounts
+                if (accounts != null) {
+                    var selectedHandle: PhoneAccountHandle? = null
+                    if (subInfo != null) {
+                        for (handle in accounts) {
+                            if (handle.id == subInfo.subscriptionId.toString() ||
+                                (subInfo.iccId != null && handle.id.contains(subInfo.iccId))
+                            ) {
+                                selectedHandle = handle
+                                break
+                            }
+                        }
+                    }
+                    if (selectedHandle == null && simSlotIndex < accounts.size) {
+                        selectedHandle = accounts[simSlotIndex]
+                    }
+
+                    if (selectedHandle != null) {
+                        intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, selectedHandle)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            intent.putExtra(
+                                "android.telecom.extra.PHONE_ACCOUNT_HANDLE",
+                                selectedHandle,
+                            )
+                        }
+                    }
+                }
+            }
+
+            intent.putExtra("com.android.phone.force.slot", true)
+            intent.putExtra("Cdma_SimId", simSlotIndex)
+            intent.putExtra("simSlot", simSlotIndex)
+            intent.putExtra("slot", simSlotIndex)
+            intent.putExtra("sim_slot", simSlotIndex)
+            intent.putExtra("sim_index", simSlotIndex)
+            intent.putExtra("simId", simSlotIndex)
+            intent.putExtra("com.android.phone.extra.slot", simSlotIndex)
+            if (targetSubscriptionId != -1) {
+                intent.putExtra("Subscription", targetSubscriptionId)
+                intent.putExtra("subscription", targetSubscriptionId)
+                intent.putExtra("sub_id", targetSubscriptionId)
+            }
+        } catch (e: Exception) {
+            Log.w(MODULE_NAME, "Failed to apply SIM slot: ${e.message}")
         }
     }
 
