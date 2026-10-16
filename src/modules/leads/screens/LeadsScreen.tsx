@@ -725,7 +725,8 @@ export default function LeadsScreen({
         style={[
           styles.fab,
           {
-            bottom: 82 + insets.bottom,
+            // Bottom tab bar is 60 + safe-area points tall; leave a small 8pt gap.
+            bottom: 6 + insets.bottom,
           },
         ]}
         activeOpacity={0.85}

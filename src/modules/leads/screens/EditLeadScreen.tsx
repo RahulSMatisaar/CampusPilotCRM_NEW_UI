@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import {
   View,
@@ -34,6 +34,7 @@ import {
 } from '../../../api/leadApi';
 
 import { LeadFormState } from '../types/leadForm';
+import { store } from '../../../store';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -96,59 +97,83 @@ const emptyForm: LeadFormState = {
 };
 
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
-const MOBILE_REGEX = /^[6-9]\d{9}$/;
+const MOBILE_REGEX = /^\d{10}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /* ---- VALIDATION (matches web) ---- */
 
-const isStudentStepValid = (form: LeadFormState): boolean => {
+const getStudentStepError = (form: LeadFormState): string | null => {
   const name = (form.studentName || '').trim();
-  if (!name) return false;
-  if (name.length < 2) return false;
-  if (/^\d/.test(name)) return false;
-  if (/\d/.test(name)) return false;
-  if (!NAME_REGEX.test(name)) return false;
+  if (!name) return 'Student Name is required.';
+  if (/^\d/.test(name)) return 'Student Name cannot start with a number.';
+  if (/\d/.test(name)) return 'Student Name cannot contain numbers.';
+  if (!NAME_REGEX.test(name))
+    return 'Student Name should only contain alphabetic characters.';
 
   const mobile = (form.studentMobile || '').trim();
-  if (!MOBILE_REGEX.test(mobile)) return false;
+  if (!mobile) return 'Student Mobile Number is required.';
+  if (!MOBILE_REGEX.test(mobile))
+    return 'Student Mobile must be a valid 10-digit number.';
+
+  const parentMobile = (form.parentMobile || '').trim();
+  if (parentMobile && !/^\d{10}$/.test(parentMobile))
+    return 'Parent mobile must be a valid 10-digit number.';
 
   const email = (form.email || '').trim();
-  if (email && !EMAIL_REGEX.test(email)) return false;
-
-  const parent = (form.parentMobile || '').trim();
-  if (parent && !MOBILE_REGEX.test(parent)) return false;
+  if (email && !EMAIL_REGEX.test(email))
+    return 'Please enter a valid email address.';
 
   const courseId = form.preferences?.[0]?.courseId ?? 0;
-  if (!courseId) return false;
+  if (!courseId)
+    return 'Preferred Course is required. Please select a course.';
 
-  return true;
+  if (!form.leadJourney?.leadStatusMasterId)
+    return 'Lead Status is required. Please select a status.';
+  if (!form.leadJourney?.subStatusId)
+    return 'Sub-status is required. Please select a sub-status.';
+
+  return null;
 };
 
-const isValidPercent = (v: number | null | undefined): boolean => {
-  if (v === null || v === undefined || v === 0) return true;
-  return Number.isFinite(v) && v >= 0 && v <= 100;
-};
+const isStudentStepValid = (form: LeadFormState): boolean =>
+  getStudentStepError(form) === null;
 
-const isValidScore = (v: number | null | undefined): boolean => {
-  if (v === null || v === undefined || v === 0) return true;
-  return Number.isFinite(v) && v >= 0;
-};
-
-const isAcademicStepValid = (form: LeadFormState): boolean => {
+const getAcademicStepIssue = (form: LeadFormState): { field: string; message: string } | null => {
   const a = form.academic;
-  if (!isValidPercent(a.tenthPercentage)) return false;
-  if (!isValidPercent(a.twelthPercentage)) return false;
-  if (!isValidPercent(a.diplomaPercentage)) return false;
-  if (!isValidPercent(a.graduationPercentage)) return false;
-  if (!isValidPercent(a.entranceExamPercentile)) return false;
+  const fields: Array<{ field: string; label: string; value: number | null | undefined; type: 'percent' | 'score' }> = [
+    { field: 'tenthPercentage', label: '10th Percentage', value: a.tenthPercentage, type: 'percent' },
+    { field: 'twelthPercentage', label: 'HSC Percentage', value: a.twelthPercentage, type: 'percent' },
+    { field: 'diplomaPercentage', label: 'Diploma Percentage', value: a.diplomaPercentage, type: 'percent' },
+    { field: 'graduationPercentage', label: 'Graduation Percentage', value: a.graduationPercentage, type: 'percent' },
+    { field: 'hscPcmTotal', label: 'HSC PCM Total', value: a.hscPcmTotal, type: 'score' },
+    { field: 'hscPmsTotal', label: 'HSC PMS Total', value: a.hscPmsTotal, type: 'score' },
+    { field: 'jeeScore', label: 'JEE Score', value: a.jeeScore, type: 'score' },
+    { field: 'cetPcmScore', label: 'CET PCM Score', value: a.cetPcmScore, type: 'score' },
+    { field: 'entranceExamPercentile', label: 'Entrance Exam Percentile', value: a.entranceExamPercentile, type: 'percent' },
+  ];
 
-  if (!isValidScore(a.hscPcmTotal)) return false;
-  if (!isValidScore(a.hscPmsTotal)) return false;
-  if (!isValidScore(a.jeeScore)) return false;
-  if (!isValidScore(a.cetPcmScore)) return false;
-
-  return true;
+  for (const item of fields) {
+    const value = item.value;
+    if (value === null || value === undefined || value === 0) continue;
+    if (!Number.isFinite(value))
+      return { field: item.field, message: `${item.label} must be a valid number.` };
+    if (value < 0)
+      return { field: item.field, message: `${item.label} cannot be negative.` };
+    if (item.type === 'percent' && value > 100)
+      return { field: item.field, message: `${item.label} must be between 0 and 100%.` };
+    if (item.type === 'percent' && String(value).includes('.') && String(value).split('.')[1].length > 2)
+      return { field: item.field, message: `${item.label} can have at most 2 decimal places.` };
+    if (item.type === 'score' && value > 999)
+      return { field: item.field, message: `${item.label} must be 999 or less.` };
+  }
+  const percentile = a.entranceExamPercentile;
+  if (percentile !== null && percentile !== undefined && percentile > 100)
+    return { field: 'entranceExamPercentile', message: 'Entrance Exam Percentile must be between 0 and 100%.' };
+  return null;
 };
+
+const isAcademicStepValid = (form: LeadFormState): boolean =>
+  getAcademicStepIssue(form) === null;
 
 const isDocumentsStepValid = (_form: LeadFormState): boolean => true;
 
@@ -160,10 +185,18 @@ export default function EditLeadScreen() {
   const leadId = route.params?.leadId;
 
   const [activeTab, setActiveTab] = useState('student');
+  const loggedInUserId = Number(store.getState().auth.user?.loginId) || 0;
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const preferredCourseOffset = useRef<number | null>(null);
+  const subStatusOffset = useRef<number | null>(null);
+  const statusOffset = useRef<number | null>(null);
+  const studentFieldOffsets = useRef<Record<string, number>>({});
+  const academicFieldOffsets = useRef<Record<string, number>>({});
   const [form, setForm] = useState<LeadFormState>(emptyForm);
   const [dropdowns, setDropdowns] = useState<DropdownResponse>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   useEffect(() => {
     if (leadId) {
@@ -242,19 +275,95 @@ export default function EditLeadScreen() {
   })();
 
   const isLastStep = activeTab === 'documents';
-  const canPress = currentStepValid;
+  const canPress = studentStepValid && academicStepValid;
 
   const lockedTabs = [
     ...(!studentStepValid ? ['academic', 'documents'] : []),
     ...(studentStepValid && !academicStepValid ? ['documents'] : []),
   ];
 
+  const scrollToPreferredCourse = () => {
+    const offset = preferredCourseOffset.current;
+    if (offset === null) return;
+    requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, offset - 12),
+        animated: true,
+      });
+    });
+  };
+
+  const scrollToStatus = () => {
+    const offset = statusOffset.current;
+    if (offset === null) return;
+    requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, offset - 12),
+        animated: true,
+      });
+    });
+  };
+
+  const scrollToSubStatus = () => {
+    const offset = subStatusOffset.current;
+    if (offset === null) return;
+    requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, offset - 12),
+        animated: true,
+      });
+    });
+  };
+
+  const scrollToStudentField = (field: string) => {
+    const offset = studentFieldOffsets.current[field];
+    if (offset === undefined) return;
+    requestAnimationFrame(() =>
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, offset - 12), animated: true }),
+    );
+  };
+
+  const scrollToAcademicField = (field: string) => {
+    const offset = academicFieldOffsets.current[field];
+    if (offset === undefined) return;
+    requestAnimationFrame(() =>
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, offset - 12), animated: true }),
+    );
+  };
+
+  const handleInvalidStudentStep = () => {
+    setShowValidationErrors(true);
+    setActiveTab('student');
+    const message = getStudentStepError(form);
+    if (message) showToast(message);
+    if (message?.startsWith('Preferred Course is required.')) {
+      scrollToPreferredCourse();
+    } else if (message?.startsWith('Lead Status is required.')) {
+      scrollToStatus();
+    } else if (message?.startsWith('Sub-status is required.')) {
+      scrollToSubStatus();
+    } else if (message?.startsWith('Student Name')) {
+      scrollToStudentField('studentName');
+    } else if (message?.startsWith('Student Mobile')) {
+      scrollToStudentField('studentMobile');
+    } else if (message?.startsWith('Parent mobile')) {
+      scrollToStudentField('parentMobile');
+    } else if (message?.startsWith('Please enter a valid email')) {
+      scrollToStudentField('email');
+    }
+  };
+
   const handleContinue = () => {
     if (!currentStepValid) {
       if (activeTab === 'student') {
-        showToast('Please complete all Student Details before continuing.');
+        handleInvalidStudentStep();
       } else if (activeTab === 'academic') {
-        showToast('Please complete all Academic Details before continuing.');
+        setShowValidationErrors(true);
+        const issue = getAcademicStepIssue(form);
+        if (issue) {
+          showToast(issue.message);
+          scrollToAcademicField(issue.field);
+        }
       }
       return;
     }
@@ -266,19 +375,24 @@ export default function EditLeadScreen() {
   };
 
   const handleUpdate = async () => {
+    setShowValidationErrors(true);
     if (!leadId) {
       showToast('Lead ID is missing.');
       return;
     }
 
     if (!studentStepValid) {
-      showToast('Please complete all Student Details.');
-      setActiveTab('student');
+      handleInvalidStudentStep();
       return;
     }
     if (!academicStepValid) {
-      showToast('Please complete all Academic Details.');
+      setShowValidationErrors(true);
       setActiveTab('academic');
+      const issue = getAcademicStepIssue(form);
+      if (issue) {
+        showToast(issue.message);
+        scrollToAcademicField(issue.field);
+      }
       return;
     }
 
@@ -320,7 +434,9 @@ export default function EditLeadScreen() {
           channelId: form.leadJourney.channelId || null,
           enquiredForId: form.leadJourney.enquiredForId || null,
           uniqueSourceId: form.leadJourney.uniqueSourceId || null,
-          subStatusId: form.leadJourney.subStatusId || 0,
+          leadOwnerId: form.leadJourney.leadOwnerId || loggedInUserId,
+          leadStatusMasterId: form.leadJourney.leadStatusMasterId || 23,
+          subStatusId: form.leadJourney.subStatusId || 2,
           nextActionAt: null,
         },
         leadDocuments: form.leadDocuments,
@@ -342,6 +458,20 @@ export default function EditLeadScreen() {
       showToast(message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleLockedTabPress = () => {
+    if (!studentStepValid) {
+      handleInvalidStudentStep();
+      return;
+    }
+    setShowValidationErrors(true);
+    setActiveTab('academic');
+    const issue = getAcademicStepIssue(form);
+    if (issue) {
+      showToast(issue.message);
+      scrollToAcademicField(issue.field);
     }
   };
 
@@ -372,17 +502,20 @@ export default function EditLeadScreen() {
 
   return (
     <View style={styles.container}>
-      <EditLeadHeader title="Edit Lead" onSavePress={handleUpdate} />
+      {/* Header draft/save shortcut disabled; use the form's main action instead. */}
+      <EditLeadHeader title="Edit Lead" showSaveIcon={false} />
 
       <View style={styles.tabsWrapper}>
         <EditLeadTabs
           activeTab={activeTab}
           onChange={setActiveTab}
           lockedTabs={lockedTabs}
+          onLockedPress={handleLockedTabPress}
         />
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -395,6 +528,19 @@ export default function EditLeadScreen() {
             updateForm={updateForm}
             updateJourney={updateJourney}
             updatePreference={updatePreference}
+            showValidationErrors={showValidationErrors}
+            onStatusLayout={(y) => {
+              statusOffset.current = y;
+            }}
+            onPreferredCourseLayout={(y) => {
+              preferredCourseOffset.current = y;
+            }}
+            onSubStatusLayout={(y) => {
+              subStatusOffset.current = y;
+            }}
+            onStudentFieldLayout={(field, y) => {
+              studentFieldOffsets.current[field] = y;
+            }}
           />
         )}
 
@@ -403,6 +549,10 @@ export default function EditLeadScreen() {
             form={form}
             dropdowns={dropdowns}
             updateAcademic={updateAcademic}
+            showValidationErrors={showValidationErrors}
+            onAcademicFieldLayout={(field, y) => {
+              academicFieldOffsets.current[field] = y;
+            }}
           />
         )}
 
@@ -428,7 +578,7 @@ export default function EditLeadScreen() {
             (!canPress || saving) && styles.disabledButton,
           ]}
           onPress={handlePrimaryAction}
-          disabled={!canPress || saving}
+          disabled={saving}
           activeOpacity={0.85}
         >
           {saving ? (
@@ -511,7 +661,7 @@ function mapApiLeadToForm(lead: any): LeadFormState {
         : [],
       leadStatusMasterId: Number(journey?.leadStatusMasterId ?? 0),
       subStatusId: Number(journey?.subStatusId ?? 0),
-      leadOwnerId: Number(journey?.leadOwnerId ?? 0),
+      leadOwnerId: Number(journey?.leadOwnerId) || Number(store.getState().auth.user?.loginId) || 0,
       sendEmail: Boolean(journey?.sendEmail),
       sendSms: Boolean(journey?.sendSms),
       enquiredForId: Number(journey?.enquiredForId ?? 0),

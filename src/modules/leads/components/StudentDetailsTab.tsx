@@ -30,6 +30,11 @@ interface Props {
   updatePreference: (
     patch: Partial<LeadFormState['preferences'][0]>,
   ) => void;
+  showValidationErrors?: boolean;
+  onPreferredCourseLayout?: (y: number) => void;
+  onSubStatusLayout?: (y: number) => void;
+  onStatusLayout?: (y: number) => void;
+  onStudentFieldLayout?: (field: string, y: number) => void;
 }
 
 /*
@@ -64,14 +69,12 @@ const getStaticOptions = (
 ========================================================= */
 
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
-const MOBILE_REGEX = /^[6-9]\d{9}$/;
+const MOBILE_REGEX = /^\d{10}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const getStudentNameError = (v: string): string | null => {
   const t = (v || '').trim();
   if (!t) return 'Student name is required.';
-  if (t.length < 2) return 'Name must be at least 2 characters.';
-  if (t.length > 200) return 'Name is too long.';
   if (!NAME_REGEX.test(t))
     return 'Name can only contain letters, spaces, . \' -';
   return null;
@@ -80,34 +83,25 @@ const getStudentNameError = (v: string): string | null => {
 const getStudentMobileError = (v: string): string | null => {
   const t = (v || '').trim();
   if (!t) return 'Student mobile is required.';
-  if (!/^\d+$/.test(t)) return 'Only digits are allowed.';
-  if (t.length !== 10) return 'Mobile must be exactly 10 digits.';
-  if (!MOBILE_REGEX.test(t))
-    return 'Mobile must start with 6, 7, 8 or 9.';
+  if (!/^\d{10}$/.test(t)) return 'Mobile must be a valid 10-digit number.';
+  return null;
+};
+
+const getParentMobileError = (v: string): string | null => {
+  const value = (v || '').trim();
+  if (!value) return null;
+  if (!/^\d{10}$/.test(value))
+    return 'Parent mobile must be a valid 10-digit number.';
   return null;
 };
 
 const getEmailError = (v: string): string | null => {
   const t = (v || '').trim();
-  if (!t) return 'Email is required.';
+  if (!t) return null;
   if (!EMAIL_REGEX.test(t)) return 'Enter a valid email address.';
   return null;
 };
 
-const getParentMobileError = (
-  parent: string,
-  student: string,
-): string | null => {
-  const p = (parent || '').trim();
-  if (!p) return null; // optional
-  if (!/^\d+$/.test(p)) return 'Only digits are allowed.';
-  if (p.length !== 10) return 'Must be exactly 10 digits.';
-  if (!MOBILE_REGEX.test(p))
-    return 'Must start with 6, 7, 8 or 9.';
-  if (p === (student || '').trim())
-    return 'Cannot be the same as student mobile.';
-  return null;
-};
 
 /* =========================================================
    COMPONENT
@@ -119,6 +113,11 @@ export default function StudentDetailsTab({
   updateForm,
   updateJourney,
   updatePreference,
+  showValidationErrors = false,
+  onPreferredCourseLayout,
+  onSubStatusLayout,
+  onStatusLayout,
+  onStudentFieldLayout,
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
   const apiGenderOptions = getStaticOptions(dropdowns, 'Gender');
@@ -248,15 +247,12 @@ export default function StudentDetailsTab({
   const studentNameError = getStudentNameError(form.studentName);
   const studentMobileError = getStudentMobileError(form.studentMobile);
   const emailError = getEmailError(form.email);
-  const parentMobileError = getParentMobileError(
-    form.parentMobile,
-    form.studentMobile,
-  );
+  const parentMobileError = getParentMobileError(form.parentMobile);
 
-  const showStudentNameError = touched.studentName ? studentNameError : null;
-  const showStudentMobileError = touched.studentMobile ? studentMobileError : null;
-  const showEmailError = touched.email ? emailError : null;
-  const showParentMobileError = touched.parentMobile ? parentMobileError : null;
+  const showStudentNameError = (touched.studentName || showValidationErrors) ? studentNameError : null;
+  const showStudentMobileError = (touched.studentMobile || showValidationErrors) ? studentMobileError : null;
+  const showEmailError = (touched.email || showValidationErrors) ? emailError : null;
+  const showParentMobileError = (touched.parentMobile || showValidationErrors) ? parentMobileError : null;
 
   const preference = form.preferences?.[0];
 
@@ -312,14 +308,19 @@ export default function StudentDetailsTab({
         break;
       case 'status': {
         const newStatusId = Number(option.id);
+        const currentStatusId = Number(form.leadJourney.leadStatusMasterId || 0);
         console.log(' [StudentDetailsTab] Status Selected:', {
           id: newStatusId,
           name: option.label,
         });
-        updateJourney({
-          leadStatusMasterId: newStatusId,
-          subStatusId: 0,
-        });
+        if (newStatusId !== currentStatusId) {
+          updateJourney({
+            leadStatusMasterId: newStatusId,
+            subStatusId: 0,
+          });
+        } else {
+          updateJourney({ leadStatusMasterId: newStatusId });
+        }
         break;
       }
       case 'subStatus': {
@@ -374,6 +375,7 @@ export default function StudentDetailsTab({
           updateForm({ studentName: v.replace(/[0-9]/g, '') })
         }
         onBlur={() => markTouched('studentName')}
+        onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)}
         placeholder="Enter student name"
         error={showStudentNameError}
       />
@@ -388,6 +390,7 @@ export default function StudentDetailsTab({
           })
         }
         onBlur={() => markTouched('studentMobile')}
+        onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)}
         placeholder="Enter student mobile"
         keyboardType="phone-pad"
         error={showStudentMobileError}
@@ -402,6 +405,7 @@ export default function StudentDetailsTab({
           })
         }
         onBlur={() => markTouched('parentMobile')}
+        onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)}
         placeholder="Enter parent mobile"
         keyboardType="phone-pad"
         error={showParentMobileError}
@@ -409,10 +413,10 @@ export default function StudentDetailsTab({
 
       <Field
         label="Email"
-        required
         value={form.email}
         onChangeText={(v) => updateForm({ email: v })}
         onBlur={() => markTouched('email')}
+        onLayoutY={(y) => onStudentFieldLayout?.('email', y)}
         placeholder="Enter email"
         keyboardType="email-address"
         autoCapitalize="none"
@@ -459,14 +463,20 @@ export default function StudentDetailsTab({
         onPress={() => setModal('city')}
       />
 
-      {/* COURSE PREFERENCE */}
+      <View
+        onLayout={(event) =>
+          onPreferredCourseLayout?.(event.nativeEvent.layout.y)
+        }
+      >
 
       <Text style={styles.sectionTitle}>Course Preference</Text>
 
       <LeadDropdown
         label="Preferred Course"
+        required
         value={selectedName(courseOptions, preference?.courseId)}
         onPress={() => setModal('course')}
+        error={(showValidationErrors || touched.preferredCourse) && !preference?.courseId ? 'Preferred course is required.' : null}
       />
 
       <LeadDropdown
@@ -481,6 +491,7 @@ export default function StudentDetailsTab({
         onPress={() => setModal('shift')}
       />
 
+      </View>
       {/* LEAD JOURNEY */}
 
       <Text style={styles.sectionTitle}>Lead Journey</Text>
@@ -497,17 +508,42 @@ export default function StudentDetailsTab({
         onPress={() => setModal('source')}
       />
 
-      <LeadDropdown
-        label="Status"
-        value={selectedName(statusOptions, form.leadJourney.leadStatusMasterId)}
-        onPress={() => setModal('status')}
-      />
+      <View
+        onLayout={(event) =>
+          onStatusLayout?.(event.nativeEvent.layout.y)
+        }
+      >
+        <LeadDropdown
+          label="Status"
+          required
+          value={selectedName(statusOptions, form.leadJourney.leadStatusMasterId)}
+          onPress={() => setModal('status')}
+          error={
+            showValidationErrors && !form.leadJourney.leadStatusMasterId
+              ? 'Lead Status is required.'
+              : null
+          }
+        />
+      </View>
 
-      <LeadDropdown
-        label="Sub Status"
-        value={selectedName(subStatusOptions, form.leadJourney.subStatusId)}
-        onPress={() => setModal('subStatus')}
-      />
+      <View
+        onLayout={(event) =>
+          onSubStatusLayout?.(event.nativeEvent.layout.y)
+        }
+      >
+        <LeadDropdown
+          label="Sub Status"
+          required
+          value={selectedName(subStatusOptions, form.leadJourney.subStatusId)}
+          onPress={() => setModal('subStatus')}
+          error={
+            showValidationErrors &&
+            !form.leadJourney.subStatusId
+              ? 'Sub-status is required.'
+              : null
+          }
+        />
+      </View>
 
       <LeadDropdown
         label="Lead Owner"
@@ -568,6 +604,7 @@ interface FieldProps {
   multiline?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   error?: string | null;
+  onLayoutY?: (y: number) => void;
 }
 
 function Field({
@@ -581,11 +618,15 @@ function Field({
   multiline = false,
   autoCapitalize = 'sentences',
   error,
+  onLayoutY,
 }: FieldProps) {
   const hasError = Boolean(error);
 
   return (
-    <View style={styles.fieldContainer}>
+    <View
+      style={styles.fieldContainer}
+      onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}
+    >
       <Text style={styles.label}>
         {label}
         {required && <Text style={styles.required}> *</Text>}

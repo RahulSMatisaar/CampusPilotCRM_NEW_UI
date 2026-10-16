@@ -52,6 +52,7 @@ export default function EditLeadHeader({
 
       {showSaveIcon ? (
         <TouchableOpacity
+          // This submits the lead (create/update); mobile draft saving is not implemented.
           onPress={onSavePress}
           style={styles.saveButton}
           activeOpacity={0.75}
