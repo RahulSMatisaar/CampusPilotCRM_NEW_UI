@@ -14,6 +14,7 @@ interface Props {
   value?: string;
   required?: boolean;
   onPress?: () => void;
+  error?: string | null;
 }
 
 export default function LeadDropdown({
@@ -21,6 +22,7 @@ export default function LeadDropdown({
   value,
   required = false,
   onPress,
+  error,
 }: Props) {
   return (
     <View style={styles.container}>
@@ -40,6 +42,7 @@ export default function LeadDropdown({
           styles.dropdown,
           value &&
             styles.dropdownWithValue,
+          error && styles.dropdownError,
         ]}
         onPress={onPress}
         activeOpacity={0.75}
@@ -69,6 +72,7 @@ export default function LeadDropdown({
         </View>
 
       </TouchableOpacity>
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
     </View>
   );
@@ -111,6 +115,18 @@ const styles = StyleSheet.create({
   dropdownWithValue: {
     backgroundColor: '#FFFFFF',
     borderColor: '#DCE5E3',
+  },
+
+  dropdownError: {
+    borderColor: '#E05252',
+    backgroundColor: '#FFF7F7',
+  },
+
+  errorText: {
+    marginTop: 5,
+    fontSize: 10.5,
+    color: '#E05252',
+    fontWeight: '600',
   },
 
   placeholder: {

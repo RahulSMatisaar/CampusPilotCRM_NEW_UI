@@ -14,12 +14,14 @@ interface Props {
   activeTab: string;
   onChange: (tab: string) => void;
   lockedTabs?: string[];
+  onLockedPress?: () => void;
 }
 
 export default function EditLeadTabs({
   activeTab,
   onChange,
   lockedTabs = [],
+  onLockedPress,
 }: Props) {
   const isLocked = (tab: string) =>
     lockedTabs.includes(tab);
@@ -34,7 +36,8 @@ export default function EditLeadTabs({
           ? 'Please complete Student Details first.'
           : 'Please complete Academic Details first.';
 
-      showToast(message);
+      onLockedPress?.();
+      if (!onLockedPress) showToast(message);
       return;
     }
 
@@ -49,6 +52,7 @@ export default function EditLeadTabs({
       <TouchableOpacity
         style={[
           styles.tab,
+          isLocked('student') && styles.lockedTab,
           activeTab === 'student' &&
             styles.activeTab,
         ]}
@@ -85,6 +89,7 @@ export default function EditLeadTabs({
       <TouchableOpacity
         style={[
           styles.tab,
+          isLocked('academic') && styles.lockedTab,
           activeTab === 'academic' &&
             styles.activeTab,
         ]}
@@ -121,6 +126,7 @@ export default function EditLeadTabs({
       <TouchableOpacity
         style={[
           styles.tab,
+          isLocked('documents') && styles.lockedTab,
           activeTab === 'documents' &&
             styles.activeTab,
         ]}
@@ -179,6 +185,10 @@ const styles = StyleSheet.create({
 
   activeTab: {
     backgroundColor: '#596AF0',
+  },
+
+  lockedTab: {
+    opacity: 0.45,
   },
 
   text: {

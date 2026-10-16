@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 import {
   View,
@@ -23,6 +23,8 @@ interface Props {
   updateAcademic: (
     patch: Partial<LeadFormState['academic']>,
   ) => void;
+  showValidationErrors?: boolean;
+  onAcademicFieldLayout?: (field: string, y: number) => void;
 }
 
 const getOptions = (
@@ -41,6 +43,7 @@ const getPercentError = (
   v: number | null | undefined,
 ): string | null => {
   if (v === null || v === undefined) return null;
+  if (!Number.isFinite(v)) return 'Enter a valid number.';
   if (v < 0) return 'Cannot be negative.';
   if (v > 100) return 'Must be between 0 and 100.';
   const str = String(v);
@@ -54,6 +57,7 @@ const getScoreError = (
   v: number | null | undefined,
 ): string | null => {
   if (v === null || v === undefined) return null;
+  if (!Number.isFinite(v)) return 'Enter a valid number.';
   if (v < 0) return 'Cannot be negative.';
   if (v > 999) return 'Must be 999 or less.';
   return null;
@@ -63,9 +67,12 @@ export default function AcademicDetailsTab({
   form,
   dropdowns,
   updateAcademic,
+  showValidationErrors = false,
+  onAcademicFieldLayout,
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const sectionOffsets = useRef<Record<string, number>>({});
   const markTouched = (key: string) =>
     setTouched((prev) => ({ ...prev, [key]: true }));
 
@@ -117,7 +124,7 @@ export default function AcademicDetailsTab({
   const cetErr = getScoreError(form.academic.cetPcmScore);
 
   const show = (key: string, err: string | null) =>
-    touched[key] ? err : null;
+    (touched[key] || showValidationErrors) ? err : null;
 
   return (
     <View style={styles.container}>
@@ -134,9 +141,15 @@ export default function AcademicDetailsTab({
         Enter the student's academic scores
       </Text>
 
-      <View style={styles.sectionCard}>
+      <View
+        style={styles.sectionCard}
+        onLayout={(event) => {
+          sectionOffsets.current.performance = event.nativeEvent.layout.y;
+        }}
+      >
         <NumberField
           label="10th Percentage"
+          onLayoutY={(y) => onAcademicFieldLayout?.('tenthPercentage', (sectionOffsets.current.performance ?? 0) + y)}
           value={form.academic.tenthPercentage}
           onChange={(v) => updateAcademic({ tenthPercentage: v })}
           onBlur={() => markTouched('tenthPercentage')}
@@ -145,6 +158,7 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="HSC Percentage"
+          onLayoutY={(y) => onAcademicFieldLayout?.('twelthPercentage', (sectionOffsets.current.performance ?? 0) + y)}
           value={form.academic.twelthPercentage}
           onChange={(v) => updateAcademic({ twelthPercentage: v })}
           onBlur={() => markTouched('twelthPercentage')}
@@ -153,6 +167,7 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="Diploma Percentage"
+          onLayoutY={(y) => onAcademicFieldLayout?.('diplomaPercentage', (sectionOffsets.current.performance ?? 0) + y)}
           value={form.academic.diplomaPercentage}
           onChange={(v) => updateAcademic({ diplomaPercentage: v })}
           onBlur={() => markTouched('diplomaPercentage')}
@@ -161,6 +176,7 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="Graduation Percentage"
+          onLayoutY={(y) => onAcademicFieldLayout?.('graduationPercentage', (sectionOffsets.current.performance ?? 0) + y)}
           value={form.academic.graduationPercentage}
           onChange={(v) => updateAcademic({ graduationPercentage: v })}
           onBlur={() => markTouched('graduationPercentage')}
@@ -169,6 +185,7 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="HSC PCM Total"
+          onLayoutY={(y) => onAcademicFieldLayout?.('hscPcmTotal', (sectionOffsets.current.performance ?? 0) + y)}
           value={form.academic.hscPcmTotal}
           onChange={(v) => updateAcademic({ hscPcmTotal: v })}
           onBlur={() => markTouched('hscPcmTotal')}
@@ -177,6 +194,7 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="HSC PMS Total"
+          onLayoutY={(y) => onAcademicFieldLayout?.('hscPmsTotal', (sectionOffsets.current.performance ?? 0) + y)}
           value={form.academic.hscPmsTotal}
           onChange={(v) => updateAcademic({ hscPmsTotal: v })}
           onBlur={() => markTouched('hscPmsTotal')}
@@ -185,6 +203,7 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="JEE Score"
+          onLayoutY={(y) => onAcademicFieldLayout?.('jeeScore', (sectionOffsets.current.performance ?? 0) + y)}
           value={form.academic.jeeScore}
           onChange={(v) => updateAcademic({ jeeScore: v })}
           onBlur={() => markTouched('jeeScore')}
@@ -193,6 +212,7 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="CET PCM Score"
+          onLayoutY={(y) => onAcademicFieldLayout?.('cetPcmScore', (sectionOffsets.current.performance ?? 0) + y)}
           value={form.academic.cetPcmScore}
           onChange={(v) => updateAcademic({ cetPcmScore: v })}
           onBlur={() => markTouched('cetPcmScore')}
@@ -213,7 +233,12 @@ export default function AcademicDetailsTab({
         Diploma and entrance examination information
       </Text>
 
-      <View style={styles.sectionCard}>
+      <View
+        style={styles.sectionCard}
+        onLayout={(event) => {
+          sectionOffsets.current.entrance = event.nativeEvent.layout.y;
+        }}
+      >
         <LeadDropdown
           label="Diploma Stream"
           value={selectedName(diplomaOptions, form.academic.diplomaStreamId)}
@@ -226,6 +251,7 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="Entrance Exam Percentile"
+          onLayoutY={(y) => onAcademicFieldLayout?.('entranceExamPercentile', (sectionOffsets.current.entrance ?? 0) + y)}
           value={form.academic.entranceExamPercentile}
           onChange={(v) => updateAcademic({ entranceExamPercentile: v })}
           onBlur={() => markTouched('entranceExamPercentile')}
@@ -287,6 +313,7 @@ interface NumberFieldProps {
   onBlur?: () => void;
   error?: string | null;
   mode?: 'percent' | 'score';
+  onLayoutY?: (y: number) => void;
 }
 
 function NumberField({
@@ -296,6 +323,7 @@ function NumberField({
   onBlur,
   error,
   mode = 'score',
+  onLayoutY,
 }: NumberFieldProps) {
   const [localText, setLocalText] = React.useState<string>(
     value === 0 || value === null || value === undefined
@@ -376,6 +404,7 @@ function NumberField({
       onChange={handleChange}
       onBlur={handleBlur}
       error={error}
+      onLayoutY={onLayoutY}
       keyboardType="decimal-pad"
     />
   );
@@ -398,6 +427,7 @@ interface TextFieldProps {
     | 'email-address'
     | 'phone-pad';
   error?: string | null;
+  onLayoutY?: (y: number) => void;
 }
 
 function TextField({
@@ -408,11 +438,15 @@ function TextField({
   multiline = false,
   keyboardType = 'default',
   error,
+  onLayoutY,
 }: TextFieldProps) {
   const hasError = Boolean(error);
 
   return (
-    <View style={styles.field}>
+    <View
+      style={styles.field}
+      onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}
+    >
       <Text style={styles.label}>{label}</Text>
 
       <View
