@@ -5,6 +5,8 @@ import React, {
   useState,
 } from 'react';
 
+import axios from 'axios';
+
 import {
   View,
   FlatList,
@@ -82,6 +84,9 @@ export default function LeadsScreen({
   const [loading, setLoading] =
     useState(false);
 
+  const [refreshing, setRefreshing] =
+    useState(false);
+
   const [allStatusCounts, setAllStatusCounts] =
     useState<LeadStatusCount[]>([]);
 
@@ -129,6 +134,16 @@ export default function LeadsScreen({
   const listRef =
     useRef<FlatList<Lead>>(null);
   const searchRequestIdRef = useRef(0);
+  const searchAbortControllerRef = useRef<AbortController | null>(null);
+  const baselineLeadsRef = useRef<Lead[]>([]);
+
+  useEffect(() => {
+    return () => {
+      if (searchAbortControllerRef.current) {
+        searchAbortControllerRef.current.abort();
+      }
+    };
+  }, []);
 
   /*
    * Pick up filters that the LeadFilterScreen
@@ -152,6 +167,13 @@ export default function LeadsScreen({
 
   const loadLeads = useCallback(async () => {
     const requestId = ++searchRequestIdRef.current;
+
+    // Abort previous in-flight request if user is still typing or searching
+    if (searchAbortControllerRef.current) {
+      searchAbortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    searchAbortControllerRef.current = controller;
 
     const hasSearch = appliedSearch.trim().length > 0;
 
@@ -190,12 +212,30 @@ export default function LeadsScreen({
         }
         const cachedPages =
           cached.data.totalPages ||
-          Math.max(1, Math.ceil(cached.data.totalRecords / pageSize));
+          Math.max(1, Math.ceil(cached.data.totalRecords / (hasSearch ? 25 : pageSize)));
         setTotalPages(cachedPages);
         setHasPreviousPage(page > 1);
         setHasNextPage(page < cachedPages);
       }
       setLoading(false);
+    } else if (hasSearch && baselineLeadsRef.current.length > 0) {
+      // 0ms instant local match: filter already-loaded leads immediately while server responds
+      const q = appliedSearch.trim().toLowerCase();
+      const numOnly = q.replace(/\D/g, '');
+      const localMatches = baselineLeadsRef.current.filter((item: any) => {
+        const name = (item.studentName || item.name || '').toLowerCase();
+        const email = (item.studentEmail || item.email || '').toLowerCase();
+        const mobile = (item.studentMobile || item.parentMobile || item.mobile || '').replace(/\D/g, '');
+        return (
+          name.includes(q) ||
+          email.includes(q) ||
+          (numOnly.length >= 3 && mobile.includes(numOnly))
+        );
+      });
+      if (localMatches.length > 0) {
+        setLeads(localMatches);
+      }
+      setLoading(true);
     } else {
       setLoading(true);
     }
@@ -224,9 +264,10 @@ export default function LeadsScreen({
           PageNumber: page,
           PageSize: pageSize,
           Search: hasSearch ? appliedSearch.trim() : undefined,
+          signal: controller.signal,
         });
       } else if (hasSearch) {
-        /* -------- Search endpoint -------- */
+        /* -------- Search endpoint (optimized page size for fast responses) -------- */
         response = await searchLeads({
           search: appliedSearch.trim(),
           status:
@@ -234,7 +275,8 @@ export default function LeadsScreen({
               ? undefined
               : selectedStatus,
           pageNumber: page,
-          pageSize,
+          pageSize: 25,
+          signal: controller.signal,
         });
       } else {
         /* -------- Default assigned list -------- */
@@ -245,6 +287,7 @@ export default function LeadsScreen({
             selectedStatus === 'All'
               ? undefined
               : selectedStatus,
+          signal: controller.signal,
         });
       }
 
@@ -263,6 +306,11 @@ export default function LeadsScreen({
               : [];
 
       setLeads(leadData);
+
+      // Keep baseline leads updated for instant in-memory matching on subsequent searches
+      if (!hasSearch && !hasFilters && page === 1 && leadData.length > 0) {
+        baselineLeadsRef.current = leadData;
+      }
 
       let currentTotalRecords = 0;
 
@@ -351,7 +399,7 @@ export default function LeadsScreen({
 
       const currentTotalPages = Math.max(
         1,
-        Math.ceil(currentTotalRecords / pageSize),
+        Math.ceil(currentTotalRecords / (hasSearch ? 25 : pageSize)),
       );
 
       setTotalPages(currentTotalPages);
@@ -375,6 +423,11 @@ export default function LeadsScreen({
         CACHE_TTL.LEADS_LIST,
       );
     } catch (error: any) {
+      if (axios.isCancel(error) || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+        // Silently ignore aborted request from newer search typing
+        return;
+      }
+
       console.log('MESSAGE:', error.message);
       console.log('STATUS:', error.response?.status);
       console.log('DATA:', error.response?.data);
@@ -423,11 +476,18 @@ export default function LeadsScreen({
     }
   }, []);
 
+  // Run lead search/fetch when search or filter states change
   useFocusEffect(
     useCallback(() => {
       void loadLeads();
+    }, [loadLeads]),
+  );
+
+  // Status counts load only on screen focus, independent of search queries
+  useFocusEffect(
+    useCallback(() => {
       void loadStatusCounts();
-    }, [loadLeads, loadStatusCounts]),
+    }, [loadStatusCounts]),
   );
 
   useEffect(() => {
@@ -478,9 +538,6 @@ export default function LeadsScreen({
 
   const handleChangeSearch = (text: string) => {
     setSearch(text);
-    if (text.trim() === '' && appliedSearch !== '') {
-      handleClearSearch();
-    }
   };
 
   const handlePreviousPage = () => {

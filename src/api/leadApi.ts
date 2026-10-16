@@ -679,17 +679,20 @@ export interface GetLeadsParams {
   pageSize?: number;
   search?: string;
   status?: string;
+  signal?: AbortSignal;
 }
 
 export const getAssignedLeads = (
   params: GetLeadsParams,
 ) => {
+  const { signal, ...restParams } = params;
   return axios.get(
     API_ENDPOINTS.LEADS.GET_ASSIGNED,
     {
-      params,
+      params: restParams,
       headers:
         getAuthHeaders(),
+      signal,
     },
   );
 };
@@ -723,6 +726,7 @@ export interface SearchLeadsParams {
   pageSize?: number;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
+  signal?: AbortSignal;
 }
 
 
@@ -746,6 +750,7 @@ export const searchLeads = (params: SearchLeadsParams) => {
   return axios.get(url, {
     params: cleanParams,
     headers: getAuthHeaders(),
+    signal: params.signal,
   });
 };
   
@@ -947,6 +952,7 @@ export const updateLeadStatus = (
 
 export interface LeadFilterParams {
   Search?: string;
+  signal?: AbortSignal;
 
   IsPrimaryEmailPresent?: boolean;
   IsPrimaryMobilePresent?: boolean;
@@ -1060,13 +1066,15 @@ const requestAssignedLeadFilter = (
   endpoint: string,
   params: LeadFilterParams,
 ) => {
-  const query = buildAssignedLeadFilterQuery(params);
+  const { signal, ...filterParams } = params;
+  const query = buildAssignedLeadFilterQuery(filterParams);
   console.log('[lead filter] endpoint:', endpoint);
   console.log('[lead filter] params:', query);
 
   return axios.get(endpoint, {
     params: query,
     headers: getAuthHeaders(),
+    signal,
     // ASP.NET binds repeated array query parameters, e.g. PreferredCourseIds=4.
     paramsSerializer: { indexes: null },
   });

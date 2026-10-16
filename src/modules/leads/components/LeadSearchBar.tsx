@@ -9,6 +9,7 @@ import {
   TextInput,
   StyleSheet,
   TouchableOpacity,
+  ActivityIndicator,
   StyleProp,
   ViewStyle,
 } from 'react-native';
@@ -22,6 +23,7 @@ interface Props {
   onClear?: () => void;
   placeholder?: string;
   autoSearchDelay?: number;
+  loading?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -31,7 +33,8 @@ export default function LeadSearchBar({
   onSearch,
   onClear,
   placeholder = 'Search name, email or phone',
-  autoSearchDelay = 400,
+  autoSearchDelay = 150,
+  loading = false,
   style,
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -63,8 +66,8 @@ export default function LeadSearchBar({
       return;
     }
 
-    // Auto-search after delay as user types (no search button needed)
-    if (autoSearchDelay > 0 && text.trim().length >= 1) {
+    // Auto-search after delay as user types (starts at 2 chars to avoid slow 1-char full-table scans)
+    if (autoSearchDelay > 0 && text.trim().length >= 2) {
       debounceTimerRef.current = setTimeout(() => {
         onSearch(text.trim());
       }, autoSearchDelay);
@@ -128,18 +131,37 @@ export default function LeadSearchBar({
       />
 
       {value.length > 0 && (
-        <TouchableOpacity
-          activeOpacity={0.6}
-          onPress={handleClear}
-          style={styles.clearButton}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <MaterialIcons
-            name="close"
-            size={18}
-            color="#9A9EAB"
-          />
-        </TouchableOpacity>
+        <View style={styles.actionsContainer}>
+          <TouchableOpacity
+            activeOpacity={0.6}
+            onPress={handleClear}
+            style={styles.clearButton}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <MaterialIcons
+              name="close"
+              size={18}
+              color="#9A9EAB"
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleManualSearch}
+            style={styles.searchButton}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            {loading ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <MaterialIcons
+                name="arrow-forward"
+                size={16}
+                color="#FFFFFF"
+              />
+            )}
+          </TouchableOpacity>
+        </View>
       )}
     </View>
   );
@@ -186,9 +208,24 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
 
+  actionsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+
   clearButton: {
-    width: 28,
-    height: 28,
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  searchButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#596AF0',
     alignItems: 'center',
     justifyContent: 'center',
   },

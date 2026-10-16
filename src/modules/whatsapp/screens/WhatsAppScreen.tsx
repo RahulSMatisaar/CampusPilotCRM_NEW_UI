@@ -1,8 +1,11 @@
 import React, {
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from 'react';
+
+import axios from 'axios';
 
 import {
   View,
@@ -60,10 +63,25 @@ export default function WhatsAppScreen({
   const listRef =
     useRef<FlatList<Lead>>(null);
   const searchRequestIdRef = useRef(0);
+  const searchAbortControllerRef = useRef<AbortController | null>(null);
+  const baselineLeadsRef = useRef<Lead[]>([]);
 
+  useEffect(() => {
+    return () => {
+      if (searchAbortControllerRef.current) {
+        searchAbortControllerRef.current.abort();
+      }
+    };
+  }, []);
 
   const loadLeads = useCallback(async () => {
     const requestId = ++searchRequestIdRef.current;
+
+    if (searchAbortControllerRef.current) {
+      searchAbortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    searchAbortControllerRef.current = controller;
 
     const hasSearch = appliedSearch.trim().length > 0;
     const cacheKey = CACHE_KEYS.leadsList(
@@ -77,6 +95,24 @@ export default function WhatsAppScreen({
     if (cached.data && Array.isArray(cached.data) && cached.data.length > 0) {
       setLeads(cached.data);
       setLoading(false);
+    } else if (hasSearch && baselineLeadsRef.current.length > 0) {
+      // 0ms instant local filter: filter already-loaded leads immediately while server responds
+      const q = appliedSearch.trim().toLowerCase();
+      const numOnly = q.replace(/\D/g, '');
+      const localMatches = baselineLeadsRef.current.filter((item: any) => {
+        const name = (item.studentName || item.name || '').toLowerCase();
+        const email = (item.studentEmail || item.email || '').toLowerCase();
+        const mobile = (item.studentMobile || item.parentMobile || item.mobile || '').replace(/\D/g, '');
+        return (
+          name.includes(q) ||
+          email.includes(q) ||
+          (numOnly.length >= 3 && mobile.includes(numOnly))
+        );
+      });
+      if (localMatches.length > 0) {
+        setLeads(localMatches);
+      }
+      setLoading(true);
     } else {
       setLoading(true);
     }
@@ -87,12 +123,14 @@ export default function WhatsAppScreen({
         response = await searchLeads({
           search: appliedSearch.trim(),
           pageNumber: page,
-          pageSize,
+          pageSize: 25,
+          signal: controller.signal,
         });
       } else {
         response = await getAssignedLeads({
           pageNumber: page,
           pageSize,
+          signal: controller.signal,
         });
       }
 
@@ -112,9 +150,17 @@ export default function WhatsAppScreen({
 
       setLeads(leadData);
 
+      if (!hasSearch && page === 1 && leadData.length > 0) {
+        baselineLeadsRef.current = leadData;
+      }
+
       // Cache fresh data for 3 minutes (SWR)
       CacheManager.set(cacheKey, leadData, CACHE_TTL.LEADS_LIST);
     } catch (error: any) {
+      if (axios.isCancel(error) || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+        return;
+      }
+
       console.log(
         'WhatsApp tab load error:',
         error?.response?.data || error.message,
@@ -165,9 +211,6 @@ export default function WhatsAppScreen({
 
   const handleChangeSearch = (text: string) => {
     setSearch(text);
-    if (text.trim() === '' && appliedSearch !== '') {
-      handleClearSearch();
-    }
   };
 
   const openSendScreen = (lead: Lead) => {
