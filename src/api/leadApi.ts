@@ -634,11 +634,11 @@ export const createLead = (
         getAuthHeaders(),
     },
   ).then(res => {
-    console.log('✅ [leadApi.createLead] SUCCESS:', res.status, res.data);
+    console.log('[leadApi.createLead] SUCCESS:', res.status, res.data);
     CacheManager.invalidateLeads();
     return res;
   }).catch(err => {
-    console.error('❌ [leadApi.createLead] FAILED:', {
+    console.error('[leadApi.createLead] FAILED:', {
       status: err?.response?.status,
       statusText: err?.response?.statusText,
       data: err?.response?.data,
