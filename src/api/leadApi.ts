@@ -618,7 +618,7 @@ export const createLead = (
   };
 
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('🚀 [leadApi.createLead] POST /Leads/Create Request:');
+  console.log('[leadApi.createLead] POST /Leads/Create Request:');
   console.log('  » URL:', API_ENDPOINTS.LEADS.CREATE);
   console.log('  » Status (leadStatusMasterId):', body.leadJourney?.leadStatusMasterId);
   console.log('  » SubStatus (subStatusId):', body.leadJourney?.subStatusId);

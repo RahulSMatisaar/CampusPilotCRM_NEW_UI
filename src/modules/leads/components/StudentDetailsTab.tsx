@@ -233,9 +233,9 @@ export default function StudentDetailsTab({
         if (!cancel) setSubStatusOptions([]);
         return;
       }
-      console.log('🔄 [StudentDetailsTab] Fetching sub-statuses for statusId:', statusId);
+      console.log('[StudentDetailsTab] Fetching sub-statuses for statusId:', statusId);
       const ss = await getSubStatusesForStatus(statusId);
-      console.log('✅ [StudentDetailsTab] Sub-statuses received for statusId', statusId, ':', ss);
+      console.log(' [StudentDetailsTab] Sub-statuses received for statusId', statusId, ':', ss);
       if (!cancel) setSubStatusOptions(toOptions(ss));
     })();
     return () => {
@@ -312,7 +312,7 @@ export default function StudentDetailsTab({
         break;
       case 'status': {
         const newStatusId = Number(option.id);
-        console.log('📌 [StudentDetailsTab] Status Selected:', {
+        console.log(' [StudentDetailsTab] Status Selected:', {
           id: newStatusId,
           name: option.label,
         });
@@ -324,7 +324,7 @@ export default function StudentDetailsTab({
       }
       case 'subStatus': {
         const newSubStatusId = Number(option.id);
-        console.log('📌 [StudentDetailsTab] SubStatus Selected:', {
+        console.log(' [StudentDetailsTab] SubStatus Selected:', {
           id: newSubStatusId,
           name: option.label,
         });
