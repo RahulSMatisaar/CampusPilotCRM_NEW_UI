@@ -19,6 +19,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { getEmailTemplates } from '../../../api/emailApi';
 import type { EmailTemplate } from '../types/email.types';
 import type { AppStackParamList } from '../../../navigation/AppStackNavigator';
+import { EmailTemplateListSkeleton } from '../../../components/skeleton';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Email'>;
 
@@ -141,12 +142,7 @@ export default function EmailScreen({
         )}
 
         {loading ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" />
-            <Text style={styles.loadingText}>
-              Loading templates...
-            </Text>
-          </View>
+          <EmailTemplateListSkeleton count={4} />
         ) : (
           <>
             <View style={styles.sectionHeader}>

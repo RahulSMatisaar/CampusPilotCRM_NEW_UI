@@ -21,6 +21,7 @@ import {
   useAudioPlayer,
   useAudioPlayerStatus,
 } from 'expo-audio';
+import { CallRecordingsSkeleton } from '../../../components/skeleton';
 
 import MaterialIcons
   from 'react-native-vector-icons/MaterialIcons';
@@ -408,16 +409,7 @@ export default function CallRecordings({
       <View style={styles.content}>
 
         {loading ? (
-          <View style={styles.stateContainer}>
-            <ActivityIndicator
-              size="small"
-              color="#596AF0"
-            />
-
-            <Text style={styles.stateText}>
-              Loading recordings...
-            </Text>
-          </View>
+          <CallRecordingsSkeleton count={3} />
         ) : error ? (
           <View style={styles.stateContainer}>
 

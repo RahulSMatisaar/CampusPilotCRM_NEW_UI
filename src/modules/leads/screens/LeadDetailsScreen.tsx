@@ -26,6 +26,7 @@ import LeadSummaryCard from '../components/LeadSummaryCard';
 import LeadActionBar from '../components/LeadActionBar';
 import ActivityTimeline from '../components/ActivityTimeline';
 import LeadDetails from '../components/LeadDetails';
+import { LeadDetailsSkeleton } from '../../../components/skeleton';
 
 import {
   getLeadById,
@@ -122,54 +123,7 @@ export default function LeadDetailsScreen() {
    * Loading state
    */
   if (loading) {
-    return (
-      <View
-        style={
-          styles.loadingContainer
-        }
-      >
-        <View
-          style={
-            styles.loadingCard
-          }
-        >
-          <View
-            style={styles.loadingIcon}
-          >
-            <MaterialIcons
-              name="person-search"
-              size={24}
-              color="#596AF0"
-            />
-          </View>
-
-          <Text
-            style={
-              styles.loadingTitle
-            }
-          >
-            Loading Lead
-          </Text>
-
-          <Text
-            style={
-              styles.loadingText
-            }
-          >
-            Please wait while we fetch
-            the lead details...
-          </Text>
-
-          <ActivityIndicator
-            size="small"
-            color="#596AF0"
-            style={
-              styles.loadingIndicator
-            }
-          />
-        </View>
-      </View>
-    );
+    return <LeadDetailsSkeleton />;
   }
 
   /*

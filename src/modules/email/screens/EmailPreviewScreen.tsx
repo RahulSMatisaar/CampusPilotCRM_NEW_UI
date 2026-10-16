@@ -12,6 +12,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import RenderHtml from 'react-native-render-html';
 import { showToast } from '../../../components/Toast';
+import { EmailPreviewSkeleton } from '../../../components/skeleton';
 
 import {
   previewEmailTemplate,
@@ -229,12 +230,7 @@ const EmailPreviewScreen = () => {
         </View>
 
         {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" />
-            <Text style={styles.loadingText}>
-              Generating preview...
-            </Text>
-          </View>
+          <EmailPreviewSkeleton />
         ) : error && !preview ? (
           <View style={styles.errorContainer}>
             <Text style={styles.errorTitle}>

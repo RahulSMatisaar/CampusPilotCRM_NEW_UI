@@ -36,6 +36,7 @@ import TimelineList
 import {
   DateRange,
 } from '../../calendar/types/calendar.types';
+import { ActivityTimelineSkeleton } from '../../../components/skeleton';
 
 export default function ActivityTimeline({
   leadId,
@@ -68,6 +69,8 @@ export default function ActivityTimeline({
   const [timeline, setTimeline] =
     useState<TimelineItem[]>([]);
 
+  const [loading, setLoading] = useState(true);
+
   useEffect(() => {
     if (leadId) {
       loadTimeline();
@@ -79,6 +82,7 @@ export default function ActivityTimeline({
 
   const loadTimeline = async () => {
     try {
+      setLoading(true);
       const response =
         await getLeadTimeline({
           leadId,
@@ -89,6 +93,8 @@ export default function ActivityTimeline({
       );
     } catch (error) {
       console.log(error);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -198,7 +204,9 @@ export default function ActivityTimeline({
 
       {/* TIMELINE LIST */}
       <View style={styles.timelineArea}>
-        {visibleTimeline.length === 0 ? (
+        {loading ? (
+          <ActivityTimelineSkeleton count={3} />
+        ) : visibleTimeline.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>
               <MaterialIcons

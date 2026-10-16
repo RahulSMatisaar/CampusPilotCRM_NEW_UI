@@ -18,6 +18,7 @@ import EditLeadTabs from '../components/EditLeadTabs';
 import StudentDetailsTab from '../components/StudentDetailsTab';
 import AcademicDetailsTab from '../components/AcademicDetailsTab';
 import DocumentDetailsTab from '../components/DocumentDetailsTab';
+import { LeadFormCardSkeleton } from '../../../components/skeleton';
 
 import {
   createLead,
@@ -518,21 +519,12 @@ export default function AddLeadScreen() {
       </View>
 
       {loadingDropdowns ? (
-        <View style={styles.loader}>
-          <View style={styles.loaderCard}>
-            <View style={styles.loaderIcon}>
-              <ActivityIndicator size="small" color="#596AF0" />
-            </View>
-
-            <Text style={styles.loadingTitle}>
-              Loading lead data
-            </Text>
-
-            <Text style={styles.loadingText}>
-              Preparing the lead form...
-            </Text>
-          </View>
-        </View>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+        >
+          <LeadFormCardSkeleton />
+        </ScrollView>
       ) : (
         <ScrollView
           ref={scrollViewRef}

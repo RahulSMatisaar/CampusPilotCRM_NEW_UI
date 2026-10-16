@@ -43,6 +43,7 @@ import LeadStatusTabs from '../components/LeadStatusTabs';
 import LeadCard from '../components/LeadCard';
 import LeadSearchBar from '../components/LeadSearchBar';
 import LeadPagination from '../components/LeadPagination';
+import { LeadListSkeleton } from '../../../components/skeleton';
 
 const extractCount = (res: any): number => {
   if (res === null || res === undefined) return 0;
@@ -710,13 +711,15 @@ export default function LeadsScreen({
           },
         ]}
         ListEmptyComponent={
-          !loading ? (
+          loading ? (
+            <LeadListSkeleton count={5} />
+          ) : (
             <View style={styles.simpleEmpty}>
               <Text style={styles.simpleEmptyText}>
                 No leads found
               </Text>
             </View>
-          ) : null
+          )
         }
         ListFooterComponent={
           leads.length > 0 ? (

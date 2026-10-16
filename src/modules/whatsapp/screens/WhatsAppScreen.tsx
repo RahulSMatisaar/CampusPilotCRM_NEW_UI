@@ -21,6 +21,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import WhatsAppHeader from '../components/WhatsAppHeader';
 import ConversationCard from '../components/ConversationCard';
 import LeadSearchBar from '../../leads/components/LeadSearchBar';
+import { WhatsAppListSkeleton } from '../../../components/skeleton';
 
 import {
   getAssignedLeads,
@@ -251,16 +252,7 @@ export default function WhatsAppScreen({
         </View>
 
         {loading && leads.length === 0 ? (
-          <View style={styles.center}>
-            <ActivityIndicator
-              size="large"
-              color="#596AF0"
-            />
-
-            <Text style={styles.loadingText}>
-              Loading leads...
-            </Text>
-          </View>
+          <WhatsAppListSkeleton count={7} />
         ) : (
           <FlatList
             ref={listRef}

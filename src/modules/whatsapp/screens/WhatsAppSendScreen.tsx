@@ -16,6 +16,10 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { showToast } from '../../../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  EmailTemplateListSkeleton,
+  EmailPreviewSkeleton,
+} from '../../../components/skeleton';
 import type {
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
@@ -253,13 +257,7 @@ export default function WhatsAppSendScreen({
         </Text>
 
         {loadingTemplates ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" />
-
-            <Text style={styles.loadingText}>
-              Loading WhatsApp templates...
-            </Text>
-          </View>
+          <EmailTemplateListSkeleton count={3} />
         ) : templates.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>
@@ -334,13 +332,7 @@ export default function WhatsAppSendScreen({
             </Text>
 
             {loadingPreview ? (
-              <View style={styles.previewLoading}>
-                <ActivityIndicator />
-
-                <Text style={styles.loadingText}>
-                  Generating preview...
-                </Text>
-              </View>
+              <EmailPreviewSkeleton />
             ) : preview ? (
               <>
                 <View style={styles.recipientCard}>

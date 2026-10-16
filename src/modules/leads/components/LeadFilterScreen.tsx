@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { showToast } from '../../../components/Toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Skeleton } from '../../../components/skeleton';
 
 import {
   DropdownOption,
@@ -1560,15 +1561,19 @@ function FilterDropdown({
         onPress={onPress}
         activeOpacity={0.75}
       >
-        <Text
-          style={[
-            styles.dropdownText,
-            hasValue && styles.dropdownTextValue,
-          ]}
-          numberOfLines={1}
-        >
-          {loading ? 'Loading...' : value}
-        </Text>
+        {loading ? (
+          <Skeleton width="45%" height={14} variant="rounded" />
+        ) : (
+          <Text
+            style={[
+              styles.dropdownText,
+              hasValue && styles.dropdownTextValue,
+            ]}
+            numberOfLines={1}
+          >
+            {value}
+          </Text>
+        )}
 
         <View style={styles.arrowContainer}>
           <MaterialIcons

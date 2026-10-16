@@ -24,6 +24,7 @@ import EditLeadTabs from '../components/EditLeadTabs';
 import StudentDetailsTab from '../components/StudentDetailsTab';
 import AcademicDetailsTab from '../components/AcademicDetailsTab';
 import DocumentDetailsTab from '../components/DocumentDetailsTab';
+import { LeadFormSkeleton } from '../../../components/skeleton';
 
 import {
   getLeadById,
@@ -484,20 +485,7 @@ export default function EditLeadScreen() {
   };
 
   if (loading) {
-    return (
-      <View style={styles.loader}>
-        <View style={styles.loadingCard}>
-          <View style={styles.loadingIcon}>
-            <MaterialIcons name="edit-note" size={27} color="#596AF0" />
-          </View>
-
-          <ActivityIndicator size="small" color="#596AF0" />
-
-          <Text style={styles.loadingTitle}>Loading lead</Text>
-          <Text style={styles.loadingText}>Preparing lead details...</Text>
-        </View>
-      </View>
-    );
+    return <LeadFormSkeleton type="edit" />;
   }
 
   return (
