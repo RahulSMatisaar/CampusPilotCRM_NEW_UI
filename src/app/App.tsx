@@ -1,10 +1,14 @@
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
-import { Provider, useSelector } from 'react-redux';
+import { View, AppState, type AppStateStatus } from 'react-native';
+import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { store, type RootState } from '../store';
+import { logout } from '../store/slices/authSlice';
+import { isJwtSessionExpired } from '../services/cache/authSession';
+import { setupAuthInterceptors } from '../api/setupAuthInterceptors';
+import { showToast } from '../components/Toast';
 import RootNavigator from '../navigation/RootNavigator';
 import { navigationRef, navigate } from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
@@ -13,6 +17,55 @@ import { dialerService } from '../modules/calling/services/dialerService';
 import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
 import { remoteCallService } from '../modules/calling/services/remoteCallService';
 import { ENV } from '../../config/env';
+
+// Initialize global 401 interceptors to handle server-side JWT session expiration
+setupAuthInterceptors();
+
+/**
+ * Monitors app state transitions (background -> active) and validates JWT session expiry.
+ * Keeps the user logged in when app is backgrounded and reopened, and only logs out when the JWT session expires.
+ */
+function AuthSessionWatcher() {
+  const dispatch = useDispatch();
+  const isAuthenticated = useSelector(
+    (state: RootState) => state.auth.isAuthenticated,
+  );
+  const accessToken = useSelector(
+    (state: RootState) => state.auth.accessToken,
+  );
+  const accessTokenExpiry = useSelector(
+    (state: RootState) => state.auth.user?.accessTokenExpiry,
+  );
+
+  useEffect(() => {
+    const checkSession = () => {
+      if (!isAuthenticated || !accessToken) return;
+
+      if (isJwtSessionExpired(accessToken, accessTokenExpiry)) {
+        console.log('⏰ [AuthSessionWatcher] JWT session expired. Logging out.');
+        dispatch(logout());
+        showToast('Your session has expired. Please log in again.');
+      }
+    };
+
+    // Check immediately on mount
+    checkSession();
+
+    // Check on every transition to active (reopening from background)
+    const handleAppStateChange = (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        checkSession();
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    return () => {
+      subscription.remove();
+    };
+  }, [isAuthenticated, accessToken, accessTokenExpiry, dispatch]);
+
+  return null;
+}
 
 function PhoneCallMonitor() {
   useEffect(() => {
@@ -149,6 +202,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <Provider store={store}>
+        <AuthSessionWatcher />
         <PhoneCallMonitor />
         <MobileCallingBridge />
 
@@ -167,4 +221,4 @@ export default function App() {
       </Provider>
     </SafeAreaProvider>
   );
-}
+}

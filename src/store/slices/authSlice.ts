@@ -1,6 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { AuthSessionManager } from '../../services/cache/authSession';
 
-interface User {
+export interface User {
   loginId: number;
   personId: number;
   organizationId: number;
@@ -18,19 +19,29 @@ interface User {
   permissions: string[];
 }
 
-interface AuthState {
+export interface AuthState {
   isAuthenticated: boolean;
   accessToken: string | null;
   refreshToken: string | null;
   user: User | null;
 }
 
-const initialState: AuthState = {
-  isAuthenticated: false,
-  accessToken: null,
-  refreshToken: null,
-  user: null,
-};
+// Synchronously restore valid session from persistent cache on startup
+const savedSession = AuthSessionManager.getValidSession();
+
+const initialState: AuthState = savedSession
+  ? {
+      isAuthenticated: true,
+      accessToken: savedSession.accessToken,
+      refreshToken: savedSession.refreshToken,
+      user: savedSession.user,
+    }
+  : {
+      isAuthenticated: false,
+      accessToken: null,
+      refreshToken: null,
+      user: null,
+    };
 
 const authSlice = createSlice({
   name: 'auth',
@@ -48,6 +59,7 @@ const authSlice = createSlice({
       state.accessToken = action.payload.accessToken;
       state.refreshToken = action.payload.refreshToken;
       state.user = action.payload.user;
+      AuthSessionManager.saveSession(action.payload);
     },
 
     logout: (state) => {
@@ -55,10 +67,11 @@ const authSlice = createSlice({
       state.accessToken = null;
       state.refreshToken = null;
       state.user = null;
+      AuthSessionManager.clearSession();
     },
   },
 });
 
 export const { loginSuccess, logout } = authSlice.actions;
 
-export default authSlice.reducer;
+export default authSlice.reducer;
