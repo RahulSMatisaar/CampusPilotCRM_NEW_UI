@@ -110,7 +110,11 @@ export default function LeadsScreen({
       CACHE_KEYS.leadsList(1, 'All', ''),
     );
     const count = cached.data?.totalRecords ?? 0;
-    return (count > 50 && count !== 357614) ? count : 0;
+    if (count === 1427 || count === 357614) {
+      CacheManager.invalidateLeads();
+      return 0;
+    }
+    return count > 50 ? count : 0;
   });
 
   const [totalPages, setTotalPages] =
@@ -180,7 +184,7 @@ export default function LeadsScreen({
       setLeads(cached.data.leads);
       if (typeof cached.data.totalRecords === 'number') {
         if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
-          if (cached.data.totalRecords > 50 && cached.data.totalRecords !== 357614) {
+          if (cached.data.totalRecords > 50 && cached.data.totalRecords !== 1427 && cached.data.totalRecords !== 357614) {
             setAllTotalRecords(cached.data.totalRecords);
           }
         }
@@ -355,7 +359,9 @@ export default function LeadsScreen({
       setHasNextPage(page < currentTotalPages);
 
       if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
-        setAllTotalRecords(currentTotalRecords);
+        if (currentTotalRecords > 0 && currentTotalRecords !== 1427) {
+          setAllTotalRecords(currentTotalRecords);
+        }
       }
 
       // Cache fresh data and pagination state for 3 minutes (SWR)
@@ -404,6 +410,14 @@ export default function LeadsScreen({
       setAllStatusCounts(counts);
 
       console.log('[LeadsScreen] Status counts response:', response.data);
+
+      const totalFromCounts = counts.reduce(
+        (sum: number, item: LeadStatusCount) => sum + (Number(item?.count) || 0),
+        0,
+      );
+      if (totalFromCounts > 0 && totalFromCounts !== 1427) {
+        setAllTotalRecords(prev => (prev <= 0 || prev === 1427 ? totalFromCounts : prev));
+      }
     } catch (error: any) {
       console.log('Status Count Error:', error.message);
     }

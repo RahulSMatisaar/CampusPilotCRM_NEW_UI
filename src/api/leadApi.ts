@@ -684,20 +684,10 @@ export interface GetLeadsParams {
 export const getAssignedLeads = (
   params: GetLeadsParams,
 ) => {
-  const loginId = store.getState().auth.user?.loginId;
-  const cleanParams: Record<string, any> = {
-    ...params,
-  };
-  if (loginId !== undefined && loginId !== null && cleanParams.UserId === undefined && cleanParams.userId === undefined) {
-    cleanParams.UserId = loginId;
-  }
-  if (!cleanParams.AssignmentStatus && !cleanParams.assignmentStatus) {
-    cleanParams.AssignmentStatus = 'Assigned';
-  }
   return axios.get(
     API_ENDPOINTS.LEADS.GET_ASSIGNED,
     {
-      params: cleanParams,
+      params,
       headers:
         getAuthHeaders(),
     },
@@ -707,20 +697,10 @@ export const getAssignedLeads = (
 export const getAssignedLeadsCount = (
   params: GetLeadsParams = {},
 ) => {
-  const loginId = store.getState().auth.user?.loginId;
-  const cleanParams: Record<string, any> = {
-    ...params,
-  };
-  if (loginId !== undefined && loginId !== null && cleanParams.UserId === undefined && cleanParams.userId === undefined) {
-    cleanParams.UserId = loginId;
-  }
-  if (!cleanParams.AssignmentStatus && !cleanParams.assignmentStatus) {
-    cleanParams.AssignmentStatus = 'Assigned';
-  }
   return axios.get(
     `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`,
     {
-      params: cleanParams,
+      params,
       headers:
         getAuthHeaders(),
     },
@@ -774,17 +754,7 @@ export const getLeadStatusCounts = async (
   params: GetLeadsParams = {},
   options?: { forceRefresh?: boolean },
 ) => {
-  const loginId = store.getState().auth.user?.loginId;
-  const cleanParams: Record<string, any> = {
-    ...params,
-  };
-  if (loginId !== undefined && loginId !== null && cleanParams.UserId === undefined && cleanParams.userId === undefined) {
-    cleanParams.UserId = loginId;
-  }
-  if (!cleanParams.AssignmentStatus && !cleanParams.assignmentStatus) {
-    cleanParams.AssignmentStatus = 'Assigned';
-  }
-  const cacheKey = CACHE_KEYS.statusCounts(cleanParams as any);
+  const cacheKey = CACHE_KEYS.statusCounts(params as any);
 
   if (!options?.forceRefresh) {
     const cached = CacheManager.get<any>(cacheKey);
@@ -803,7 +773,7 @@ export const getLeadStatusCounts = async (
     const response = await axios.get(
       `${ENV.LEAD_API_URL}/Leads/GetLeadStatusCounts/status-counts`,
       {
-        params: cleanParams,
+        params,
         headers:
           getAuthHeaders(),
       },

@@ -42,7 +42,7 @@ export default function LeadListHeader({
           </Text>
 
           <Text style={styles.subtitle}>
-            {Number(totalRecords || 0).toLocaleString()} Total Leads
+            {Number(totalRecords || 0).toLocaleString('en-IN')} Total Leads
           </Text>
         </View>
       </View>
