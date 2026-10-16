@@ -41,6 +41,9 @@ export default function WhatsAppScreen({
   const [loading, setLoading] =
     useState(false);
 
+  const [refreshing, setRefreshing] =
+    useState(false);
+
   const [search, setSearch] =
     useState('');
 
@@ -213,6 +216,15 @@ export default function WhatsAppScreen({
     setSearch(text);
   };
 
+  const handlePullToRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadLeads();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const openSendScreen = (lead: Lead) => {
     navigation.navigate('WhatsAppSend', {
       leadId: lead.id,
@@ -234,6 +246,7 @@ export default function WhatsAppScreen({
             onChangeText={handleChangeSearch}
             onSearch={handleSearch}
             onClear={handleClearSearch}
+            loading={loading && search.trim().length > 0}
           />
         </View>
 
@@ -252,8 +265,8 @@ export default function WhatsAppScreen({
           <FlatList
             ref={listRef}
             data={leads}
-            refreshing={loading}
-            onRefresh={loadLeads}
+            refreshing={refreshing}
+            onRefresh={handlePullToRefresh}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => (
               <ConversationCard

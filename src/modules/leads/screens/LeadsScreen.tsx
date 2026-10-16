@@ -564,6 +564,16 @@ export default function LeadsScreen({
     });
   };
 
+  const handlePullToRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadLeads();
+      await loadStatusCounts();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const handleOpenFilters = () => {
     navigation.navigate('LeadFilterScreen', {
       initialFilters: appliedFilters,
@@ -616,6 +626,7 @@ export default function LeadsScreen({
               onChangeText={handleChangeSearch}
               onSearch={handleSearch}
               onClear={handleClearSearch}
+              loading={loading && search.trim().length > 0}
             />
           </View>
 
@@ -677,8 +688,8 @@ export default function LeadsScreen({
       <FlatList
         ref={listRef}
         data={leads}
-        refreshing={loading}
-        onRefresh={loadLeads}
+        refreshing={refreshing}
+        onRefresh={handlePullToRefresh}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
           <LeadCard

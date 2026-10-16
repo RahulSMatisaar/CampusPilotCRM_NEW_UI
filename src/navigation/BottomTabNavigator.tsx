@@ -27,8 +27,12 @@ export default function BottomTabNavigator() {
         tabBarInactiveTintColor: '#9CA3AF',
 
         // Replace the default Android ripple/highlight with no press shadow.
-        tabBarButton: (props) => (
-          <TouchableOpacity {...props} activeOpacity={1} />
+        tabBarButton: ({ delayLongPress, ...props }: any) => (
+          <TouchableOpacity
+            {...props}
+            delayLongPress={delayLongPress ?? undefined}
+            activeOpacity={1}
+          />
         ),
 
         tabBarStyle: {
