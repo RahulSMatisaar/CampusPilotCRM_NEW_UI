@@ -18,6 +18,7 @@ function getAuthStorage(): MMKV | null {
 }
 
 const AUTH_STORAGE_KEY = 'auth_session_data';
+const REMEMBERED_EMAIL_KEY = 'remembered_login_email';
 
 export interface StoredAuthSession {
   accessToken: string;
@@ -214,5 +215,61 @@ export const AuthSessionManager = {
    */
   hasValidSession(): boolean {
     return AuthSessionManager.getValidSession() !== null;
+  },
+
+  /**
+   * Save the remembered user email to MMKV persistent storage.
+   * Only the email string is saved, never passwords or tokens.
+   */
+  saveRememberedEmail(email: string): void {
+    try {
+      const storage = getAuthStorage();
+      const trimmed = (email || '').trim();
+      if (!trimmed) {
+        AuthSessionManager.clearRememberedEmail();
+        return;
+      }
+      if (storage) {
+        storage.set(REMEMBERED_EMAIL_KEY, trimmed);
+      } else {
+        authMemoryFallback.set(REMEMBERED_EMAIL_KEY, trimmed);
+      }
+      console.log('💾 [AuthSession] Remembered email saved to storage.');
+    } catch (error) {
+      console.warn('[AuthSession] Failed to save remembered email:', error);
+    }
+  },
+
+  /**
+   * Retrieve the remembered user email from MMKV persistent storage.
+   */
+  getRememberedEmail(): string | null {
+    try {
+      const storage = getAuthStorage();
+      const raw = storage
+        ? storage.getString(REMEMBERED_EMAIL_KEY)
+        : authMemoryFallback.get(REMEMBERED_EMAIL_KEY);
+      return raw ? raw.trim() : null;
+    } catch (error) {
+      console.warn('[AuthSession] Failed to read remembered email:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Clear the remembered user email from MMKV persistent storage.
+   */
+  clearRememberedEmail(): void {
+    try {
+      const storage = getAuthStorage();
+      if (storage) {
+        storage.remove(REMEMBERED_EMAIL_KEY);
+      } else {
+        authMemoryFallback.delete(REMEMBERED_EMAIL_KEY);
+      }
+      console.log('🧹 [AuthSession] Remembered email removed from storage.');
+    } catch (error) {
+      console.warn('[AuthSession] Failed to clear remembered email:', error);
+    }
   },
 };

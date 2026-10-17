@@ -8,10 +8,12 @@ import {
 } from 'react-native';
 
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 
 import type { AppDispatch } from '../../../store';
 
 import { loginApi } from '../../../api/authApi';
+import { AuthSessionManager } from '../../../services/cache/authSession';
 
 import { useForm } from 'react-hook-form';
 
@@ -41,9 +43,11 @@ export default function LoginScreen({
   const [loginError, setLoginError] =
     React.useState('');
 
-  // REMEMBER ME - DISABLED FOR NOW
-  // const [rememberMe, setRememberMe] =
-  //   React.useState(false);
+  const savedEmail =
+    AuthSessionManager.getRememberedEmail() || '';
+
+  const [rememberMe, setRememberMe] =
+    React.useState<boolean>(Boolean(savedEmail));
 
   const dispatch =
     useDispatch<AppDispatch>();
@@ -51,10 +55,26 @@ export default function LoginScreen({
   const {
     control,
     handleSubmit,
+    setValue,
   } = useForm<LoginSchemaType>({
     resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: savedEmail,
+      password: '',
+    },
   });
 
+  useFocusEffect(
+    React.useCallback(() => {
+      const email = AuthSessionManager.getRememberedEmail();
+      if (email) {
+        setValue('email', email);
+        setRememberMe(true);
+      }
+      setValue('password', '');
+      setLoginError('');
+    }, [setValue])
+  );
 
   const onLogin = async (
     data: LoginSchemaType,
@@ -74,6 +94,12 @@ export default function LoginScreen({
 
       const result =
         response.data.data;
+
+      if (rememberMe) {
+        AuthSessionManager.saveRememberedEmail(data.email);
+      } else {
+        AuthSessionManager.clearRememberedEmail();
+      }
 
       dispatch(
         loginSuccess({
@@ -174,12 +200,10 @@ export default function LoginScreen({
       ) : null}
 
 
-      {/* FORGOT PASSWORD */}
+      {/* REMEMBER ME & FORGOT PASSWORD */}
 
       <View style={styles.optionsRow}>
 
-        {/* REMEMBER ME - DISABLED FOR NOW */}
-        {/*
         <TouchableOpacity
           style={styles.rememberRow}
           onPress={() =>
@@ -204,7 +228,6 @@ export default function LoginScreen({
           </Text>
 
         </TouchableOpacity>
-        */}
 
         <TouchableOpacity
           onPress={() => {
@@ -246,25 +269,7 @@ export default function LoginScreen({
       </TouchableOpacity>
 
 
-      {/* SERVER SETTINGS - CURRENTLY DISABLED */}
-
-      {/*
-      <TouchableOpacity
-        onPress={() =>
-          navigation.navigate('Settings')
-        }
-      >
-        <Text
-          style={{
-            textAlign: 'center',
-            marginTop: 12,
-            color: '#6B7280',
-          }}
-        >
-          Server Settings
-        </Text>
-      </TouchableOpacity>
-      */}
+    
 
     </AuthKeyboardView>
   );
@@ -303,29 +308,23 @@ const styles = StyleSheet.create({
 
   optionsRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 4,
     marginBottom: 18,
   },
 
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
 
-  /*
-   * REMEMBER ME - DISABLED FOR NOW
-   */
-
-  // rememberRow: {
-  //   flexDirection: 'row',
-  //   alignItems: 'center',
-  //   paddingVertical: 4,
-  // },
-
-
-  // rememberText: {
-  //   marginLeft: 6,
-  //   fontSize: 14,
-  //   color: '#4B5563',
-  // },
+  rememberText: {
+    marginLeft: 6,
+    fontSize: 14,
+    color: '#4B5563',
+  },
 
 
   /*
