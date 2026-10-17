@@ -6,7 +6,7 @@ export const onboardingData: OnboardingItem[] = [
     title: 'Manage',
     description:
       'Keep track and manage all your activities for a day with my follow-ups',
-    image: require('../../../assets/images/manage.png'),
+    animation: require('../../../assets/animations/manage.json'),
   },
 
   {
@@ -14,7 +14,7 @@ export const onboardingData: OnboardingItem[] = [
     title: 'Communicate',
     description:
       'Easily follow up with leads through automated enrollment workflow across all channels',
-    image: require('../../../assets/images/communicate.png'),
+    animation: require('../../../assets/animations/communicate.json'),
   },
 
   {
@@ -22,6 +22,6 @@ export const onboardingData: OnboardingItem[] = [
     title: 'Analyze',
     description:
       'A single-view dashboard for analysis of prospect leads through integrated sources and online activities',
-    image: require('../../../assets/images/analyze.png'),
+    animation: require('../../../assets/animations/analyze.json'),
   },
-];
+];
