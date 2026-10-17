@@ -617,14 +617,14 @@ export const createLead = (
       payload.submittedDocumentTypeIds,
   };
 
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('[leadApi.createLead] POST /Leads/Create Request:');
-  console.log('  » URL:', API_ENDPOINTS.LEADS.CREATE);
-  console.log('  » Status (leadStatusMasterId):', body.leadJourney?.leadStatusMasterId);
-  console.log('  » SubStatus (subStatusId):', body.leadJourney?.subStatusId);
-  console.log('  » Lead Owner (leadOwnerId):', body.leadJourney?.leadOwnerId);
-  console.log('  » Full leadJourney:', JSON.stringify(body.leadJourney, null, 2));
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  // console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  // console.log('[leadApi.createLead] POST /Leads/Create Request:');
+  // console.log('  » URL:', API_ENDPOINTS.LEADS.CREATE);
+  // console.log('  » Status (leadStatusMasterId):', body.leadJourney?.leadStatusMasterId);
+  // console.log('  » SubStatus (subStatusId):', body.leadJourney?.subStatusId);
+  // console.log('  » Lead Owner (leadOwnerId):', body.leadJourney?.leadOwnerId);
+  // console.log('  » Full leadJourney:', JSON.stringify(body.leadJourney, null, 2));
+  // console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
   return axios.post(
     API_ENDPOINTS.LEADS.CREATE,
