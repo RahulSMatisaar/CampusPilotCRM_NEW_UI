@@ -330,8 +330,10 @@ export default function LeadsScreen({
       if (hasFilters) {
         try {
           const filterCountParams = { ...appliedFilters };
-          delete filterCountParams.PageNumber;
-          delete filterCountParams.PageSize;
+          // The count endpoint returns a paged envelope and defaults to 10 rows
+          // if these are omitted, which can make the filter pager show one page.
+          filterCountParams.PageNumber = 1;
+          filterCountParams.PageSize = 100;
           if (hasSearch) {
             filterCountParams.Search = appliedSearch.trim();
           }

@@ -682,6 +682,17 @@ export interface GetLeadsParams {
   signal?: AbortSignal;
 }
 
+const isCurrentUserAdmin = (): boolean => {
+  const user = store.getState().auth.user;
+  const roleValues = [
+    ...(Array.isArray(user?.roles) ? user.roles : []),
+    ...(Array.isArray(user?.userTypes) ? user.userTypes : []),
+  ];
+  return roleValues.some(value =>
+    /(^|[^a-z])(admin|administrator|superadmin)([^a-z]|$)/i.test(String(value)),
+  );
+};
+
 export const getAssignedLeads = (
   params: GetLeadsParams,
 ) => {
@@ -700,7 +711,9 @@ export const getAssignedLeads = (
 export const getAssignedLeadsCount = (
   params: GetLeadsParams = {},
 ) => {
-  const loginId = store.getState().auth.user?.loginId;
+  const user = store.getState().auth.user;
+  const loginId = user?.loginId;
+  const isAdmin = isCurrentUserAdmin();
   if (loginId === undefined || loginId === null) {
     throw new Error(
       'Cannot fetch assigned lead count because the authenticated user login ID is unavailable.',
@@ -714,7 +727,7 @@ export const getAssignedLeadsCount = (
         PageNumber: params.pageNumber ?? 1,
         PageSize: params.pageSize ?? 100,
         UserId: loginId,
-        IsAdmin: true,
+        ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
         ...(params.search?.trim()
           ? { Search: params.search.trim() }
           : {}),
@@ -1048,7 +1061,9 @@ const buildAssignedLeadFilterQuery = (
   const query: Record<string, any> = {
     ...params,
     UserId: loginId,
-    AssignmentStatus: 'Assigned',
+    ...(isCurrentUserAdmin()
+      ? { IsAdmin: true }
+      : { AssignmentStatus: 'Assigned' }),
   };
 
   // The assigned-leads API accepts both the singular and plural course
