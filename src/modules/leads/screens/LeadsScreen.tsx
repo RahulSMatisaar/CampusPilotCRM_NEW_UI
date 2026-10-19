@@ -213,7 +213,7 @@ export default function LeadsScreen({
         }
         const cachedPages =
           cached.data.totalPages ||
-          Math.max(1, Math.ceil(cached.data.totalRecords / (hasSearch ? 25 : pageSize)));
+          Math.max(1, Math.ceil(cached.data.totalRecords / pageSize));
         setTotalPages(cachedPages);
         setHasPreviousPage(page > 1);
         setHasNextPage(page < cachedPages);
@@ -247,8 +247,11 @@ export default function LeadsScreen({
 
       // When loading the assigned list without search or custom filters,
       // trigger the total count query in parallel so we don't block on serial round-trips.
-      if (!hasFilters && !hasSearch) {
+      if (!hasFilters) {
         const countParams: Record<string, any> = {};
+        if (hasSearch) {
+          countParams.search = appliedSearch.trim();
+        }
         if (selectedStatus !== 'All') {
           countParams.status = selectedStatus;
         }
@@ -276,7 +279,7 @@ export default function LeadsScreen({
               ? undefined
               : selectedStatus,
           pageNumber: page,
-          pageSize: 25,
+          pageSize,
           signal: controller.signal,
         });
       } else {
@@ -353,10 +356,16 @@ export default function LeadsScreen({
           console.warn('[LeadsScreen] Filtered lead count failed:', countError);
         }
       } else if (hasSearch) {
+        const searchCountRes = countResponsePromise
+          ? await countResponsePromise
+          : null;
+        const searchCountData = searchCountRes?.data?.data ?? searchCountRes?.data;
+        const searchedCount = extractCount(searchCountData);
         currentTotalRecords = Number(
           countFromList ||
           response.data?.estimatedTotalHits ||
           response.data?.totalHits ||
+          searchedCount ||
           leadData.length,
         );
       } else {
@@ -400,7 +409,7 @@ export default function LeadsScreen({
 
       const currentTotalPages = Math.max(
         1,
-        Math.ceil(currentTotalRecords / (hasSearch ? 25 : pageSize)),
+        Math.ceil(currentTotalRecords / pageSize),
       );
 
       setTotalPages(currentTotalPages);

@@ -700,10 +700,28 @@ export const getAssignedLeads = (
 export const getAssignedLeadsCount = (
   params: GetLeadsParams = {},
 ) => {
+  const loginId = store.getState().auth.user?.loginId;
+  if (loginId === undefined || loginId === null) {
+    throw new Error(
+      'Cannot fetch assigned lead count because the authenticated user login ID is unavailable.',
+    );
+  }
+
   return axios.get(
     `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`,
     {
-      params,
+      params: {
+        PageNumber: params.pageNumber ?? 1,
+        PageSize: params.pageSize ?? 100,
+        UserId: loginId,
+        IsAdmin: true,
+        ...(params.search?.trim()
+          ? { Search: params.search.trim() }
+          : {}),
+        ...(params.status && params.status !== 'All'
+          ? { Status: params.status }
+          : {}),
+      },
       headers:
         getAuthHeaders(),
     },
