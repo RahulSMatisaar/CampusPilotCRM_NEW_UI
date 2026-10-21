@@ -12,8 +12,7 @@ import {
   DrawerContentComponentProps,
 } from '@react-navigation/drawer';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 
 import type { AppDispatch, RootState } from '../store';
@@ -24,101 +23,11 @@ import { logout } from '../store/slices/authSlice';
 import LogoutSheet from '../modules/auth/screens/LogoutSheet';
 
 import BottomTabNavigator from './BottomTabNavigator';
-import DashboardScreen from '../modules/dashboard/screens/DashboardScreen';
-import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
-import CalendarScreen from '../modules/calendar/screens/CalendarScreen';
-import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
 import SettingsScreen from '../modules/settings/screens/SettingsScreen';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
 const Drawer = createDrawerNavigator();
-
-interface MenuItemConfig {
-  id: string;
-  label: string;
-  subtitle: string;
-  iconType: 'material' | 'community';
-  iconName: string;
-  badge?: string;
-  badgeColor?: string;
-  accentColor?: string;
-}
-
-interface MenuSection {
-  title: string;
-  items: MenuItemConfig[];
-}
-
-const MENU_SECTIONS: MenuSection[] = [
-  {
-    title: 'WORKSPACE',
-    items: [
-      {
-        id: 'Dashboard',
-        label: 'Dashboard',
-        subtitle: 'Overview & daily metrics',
-        iconType: 'material',
-        iconName: 'dashboard',
-      },
-      {
-        id: 'Leads',
-        label: 'Leads',
-        subtitle: 'Pipeline & inquiries',
-        iconType: 'material',
-        iconName: 'groups',
-        badge: 'Core',
-        badgeColor: '#EEF2FF',
-      },
-      {
-        id: 'WhatsApp',
-        label: 'WhatsApp',
-        subtitle: 'Chats & communication',
-        iconType: 'community',
-        iconName: 'whatsapp',
-        accentColor: '#25D366',
-      },
-      {
-        id: 'Activities',
-        label: 'Follow-ups',
-        subtitle: 'Tasks & scheduled calls',
-        iconType: 'material',
-        iconName: 'event-available',
-      },
-      {
-        id: 'Calendar',
-        label: 'Calendar',
-        subtitle: 'Schedule & agenda',
-        iconType: 'material',
-        iconName: 'calendar-month',
-      },
-    ],
-  },
-  {
-    title: 'INSIGHTS & REPORTS',
-    items: [
-      {
-        id: 'Analytics',
-        label: 'Analytics',
-        subtitle: 'Performance & conversions',
-        iconType: 'material',
-        iconName: 'insights',
-      },
-    ],
-  },
-  {
-    title: 'PREFERENCES',
-    items: [
-      {
-        id: 'Settings',
-        label: 'Settings',
-        subtitle: 'Call permissions & cache',
-        iconType: 'material',
-        iconName: 'settings',
-      },
-    ],
-  },
-];
 
 function getInitials(name?: string): string {
   if (!name || !name.trim()) return 'CR';
@@ -131,7 +40,6 @@ function getInitials(name?: string): string {
 
 function CustomDrawerContent(props: DrawerContentComponentProps) {
   const dispatch = useDispatch<AppDispatch>();
-  const insets = useSafeAreaInsets();
   const [logoutVisible, setLogoutVisible] = useState(false);
 
   const user = useSelector((state: RootState) => state.auth.user);
@@ -143,52 +51,16 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
     user?.roles && user.roles.length > 0 ? user.roles[0] : 'Admissions Counselor';
   const userInitials = getInitials(userName);
 
-  // Compute the currently active screen/item
-  const currentDrawerRoute = props.state.routes[props.state.index]?.name;
-  let activeItemId = currentDrawerRoute;
+  const currentRouteName = props.state.routes[props.state.index]?.name;
+  const isSettingsActive = currentRouteName === 'Settings';
 
-  if (currentDrawerRoute === 'Home') {
-    const homeRoute = props.state.routes[props.state.index];
-    const homeState = homeRoute?.state;
-    if (homeState && typeof homeState.index === 'number' && homeState.routes) {
-      activeItemId = homeState.routes[homeState.index]?.name || 'Leads';
-    } else {
-      activeItemId = 'Leads';
-    }
-  }
-
-  const handleNavigate = (targetId: string) => {
-    switch (targetId) {
-      case 'Dashboard':
-        props.navigation.navigate('Dashboard');
-        break;
-      case 'Leads':
-        props.navigation.navigate('Home', { screen: 'Leads' });
-        break;
-      case 'WhatsApp':
-        props.navigation.navigate('Home', { screen: 'WhatsApp' });
-        break;
-      case 'Activities':
-        props.navigation.navigate('Activities');
-        break;
-      case 'Calendar':
-        props.navigation.navigate('Calendar');
-        break;
-      case 'Analytics':
-        props.navigation.navigate('Analytics');
-        break;
-      case 'Settings':
-        props.navigation.navigate('Settings');
-        break;
-      default:
-        break;
-    }
+  const handleNavigateSettings = () => {
+    props.navigation.navigate('Settings');
     props.navigation.closeDrawer();
   };
 
   const handleLogout = async () => {
     try {
-      // Stop routing web "Call" clicks to this phone
       await mobileCallingSession.stop({
         unregister: true,
       });
@@ -207,7 +79,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
 
   return (
     <View style={styles.container}>
-      {/* HEADER SECTION */}
+      {/* 1. TOP USER INFO & BRANDING */}
       <SafeAreaView edges={['top']} style={styles.headerSafeArea}>
         {/* Brand Bar */}
         <View style={styles.brandRow}>
@@ -263,135 +135,69 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
         </View>
       </SafeAreaView>
 
-      {/* DRAWER MENU ITEMS */}
+      {/* 2. SETTINGS SECTION */}
       <ScrollView
         style={styles.menuScroll}
         contentContainerStyle={styles.menuScrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {MENU_SECTIONS.map((section, sectionIdx) => (
-          <View key={section.title} style={styles.sectionContainer}>
-            <Text style={styles.sectionTitle}>{section.title}</Text>
+        <Text style={styles.sectionTitle}>PREFERENCES</Text>
 
-            {section.items.map((item) => {
-              const isActive = activeItemId === item.id;
-
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[
-                    styles.menuItem,
-                    isActive && styles.menuItemActive,
-                  ]}
-                  activeOpacity={0.75}
-                  onPress={() => handleNavigate(item.id)}
-                >
-                  {/* Left Active Indicator Bar */}
-                  {isActive && <View style={styles.activePill} />}
-
-                  {/* Item Icon */}
-                  <View
-                    style={[
-                      styles.iconWrap,
-                      isActive && styles.iconWrapActive,
-                      !isActive && item.accentColor
-                        ? { backgroundColor: '#F0FDF4' }
-                        : null,
-                    ]}
-                  >
-                    {item.iconType === 'community' ? (
-                      <MaterialCommunityIcons
-                        name={item.iconName as any}
-                        size={20}
-                        color={
-                          isActive
-                            ? '#FFFFFF'
-                            : item.accentColor || '#6B7280'
-                        }
-                      />
-                    ) : (
-                      <MaterialIcons
-                        name={item.iconName as any}
-                        size={20}
-                        color={isActive ? '#FFFFFF' : '#6B7280'}
-                      />
-                    )}
-                  </View>
-
-                  {/* Item Label & Subtitle */}
-                  <View style={styles.itemTextContainer}>
-                    <View style={styles.itemTitleRow}>
-                      <Text
-                        style={[
-                          styles.itemLabel,
-                          isActive && styles.itemLabelActive,
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-
-                      {item.badge && !isActive && (
-                        <View
-                          style={[
-                            styles.itemBadge,
-                            item.badgeColor
-                              ? { backgroundColor: item.badgeColor }
-                              : null,
-                          ]}
-                        >
-                          <Text style={styles.itemBadgeText}>{item.badge}</Text>
-                        </View>
-                      )}
-                    </View>
-
-                    <Text
-                      style={[
-                        styles.itemSubtitle,
-                        isActive && styles.itemSubtitleActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.subtitle}
-                    </Text>
-                  </View>
-
-                  {/* Right Chevron */}
-                  <MaterialIcons
-                    name="chevron-right"
-                    size={18}
-                    color={isActive ? '#596AF0' : '#D1D5DB'}
-                  />
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ))}
-
-        {/* TELEPHONY / CALL STATUS MINI CARD */}
         <TouchableOpacity
-          style={styles.telephonyCard}
-          activeOpacity={0.8}
-          onPress={() => handleNavigate('Settings')}
+          style={[
+            styles.menuItem,
+            isSettingsActive && styles.menuItemActive,
+          ]}
+          activeOpacity={0.75}
+          onPress={handleNavigateSettings}
         >
-          <View style={styles.telephonyIconBox}>
-            <MaterialIcons name="phone-in-talk" size={18} color="#16A34A" />
+          {isSettingsActive && <View style={styles.activePill} />}
+
+          <View
+            style={[
+              styles.iconWrap,
+              isSettingsActive && styles.iconWrapActive,
+            ]}
+          >
+            <MaterialIcons
+              name="settings"
+              size={20}
+              color={isSettingsActive ? '#FFFFFF' : '#6B7280'}
+            />
           </View>
-          <View style={styles.telephonyInfo}>
-            <View style={styles.telephonyTitleRow}>
-              <Text style={styles.telephonyTitle}>Dialer & Call Logger</Text>
-              <View style={styles.telephonyStatusDot} />
-            </View>
-            <Text style={styles.telephonySubtitle}>
-              Active • Tap to view call permissions
+
+          <View style={styles.itemTextContainer}>
+            <Text
+              style={[
+                styles.itemLabel,
+                isSettingsActive && styles.itemLabelActive,
+              ]}
+            >
+              Settings
+            </Text>
+            <Text
+              style={[
+                styles.itemSubtitle,
+                isSettingsActive && styles.itemSubtitleActive,
+              ]}
+              numberOfLines={1}
+            >
+              Call permissions & local storage
             </Text>
           </View>
+
+          <MaterialIcons
+            name="chevron-right"
+            size={18}
+            color={isSettingsActive ? '#596AF0' : '#D1D5DB'}
+          />
         </TouchableOpacity>
       </ScrollView>
 
-      {/* FOOTER & LOGOUT */}
+      {/* 3. SIGN OUT & BELOW (VERSION / ATTRIBUTION) */}
       <SafeAreaView edges={['bottom']} style={styles.footerSafeArea}>
         <View style={styles.footerContainer}>
-          {/* Logout Button */}
+          {/* Sign Out Button */}
           <TouchableOpacity
             style={styles.logoutButton}
             onPress={() => setLogoutVisible(true)}
@@ -447,26 +253,6 @@ export default function DrawerNavigator() {
         options={{ headerShown: false }}
       />
       <Drawer.Screen
-        name="Dashboard"
-        component={DashboardScreen}
-        options={{ headerShown: false }}
-      />
-      <Drawer.Screen
-        name="Activities"
-        component={ActivitiesScreen}
-        options={{ headerShown: false }}
-      />
-      <Drawer.Screen
-        name="Calendar"
-        component={CalendarScreen}
-        options={{ headerShown: false }}
-      />
-      <Drawer.Screen
-        name="Analytics"
-        component={AnalyticsScreen}
-        options={{ headerShown: false }}
-      />
-      <Drawer.Screen
         name="Settings"
         component={SettingsScreen}
         options={{ headerShown: false }}
@@ -481,7 +267,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
 
-  /* HEADER */
+  /* HEADER & USER INFO */
   headerSafeArea: {
     backgroundColor: '#F8FAFC',
     borderBottomWidth: 1,
@@ -632,17 +418,14 @@ const styles = StyleSheet.create({
     color: '#4F46E5',
   },
 
-  /* MENU LIST */
+  /* SETTINGS MENU ITEM */
   menuScroll: {
     flex: 1,
   },
   menuScrollContent: {
     paddingHorizontal: 12,
-    paddingTop: 12,
+    paddingTop: 16,
     paddingBottom: 16,
-  },
-  sectionContainer: {
-    marginBottom: 18,
   },
   sectionTitle: {
     fontSize: 11,
@@ -650,15 +433,14 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
     letterSpacing: 0.7,
     paddingHorizontal: 8,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 9,
+    paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: 10,
-    marginBottom: 2,
     position: 'relative',
     backgroundColor: 'transparent',
   },
@@ -675,13 +457,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#596AF0',
   },
   iconWrap: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: 9,
     backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 11,
+    marginRight: 12,
   },
   iconWrapActive: {
     backgroundColor: '#596AF0',
@@ -689,31 +471,14 @@ const styles = StyleSheet.create({
   itemTextContainer: {
     flex: 1,
   },
-  itemTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingRight: 6,
-  },
   itemLabel: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '600',
     color: '#374151',
   },
   itemLabelActive: {
     color: '#1E1B4B',
     fontWeight: '700',
-  },
-  itemBadge: {
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 4,
-  },
-  itemBadgeText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#4F46E5',
   },
   itemSubtitle: {
     fontSize: 11,
@@ -725,53 +490,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  /* TELEPHONY MINI CARD */
-  telephonyCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0FDF4',
-    borderRadius: 10,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: '#DCFCE7',
-    marginTop: 4,
-    marginBottom: 8,
-  },
-  telephonyIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#DCFCE7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  telephonyInfo: {
-    flex: 1,
-  },
-  telephonyTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  telephonyTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#15803D',
-  },
-  telephonyStatusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#16A34A',
-    marginLeft: 6,
-  },
-  telephonySubtitle: {
-    fontSize: 10,
-    color: '#16A34A',
-    marginTop: 1,
-  },
-
-  /* FOOTER */
+  /* SIGN OUT & FOOTER */
   footerSafeArea: {
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
@@ -779,7 +498,7 @@ const styles = StyleSheet.create({
   },
   footerContainer: {
     paddingHorizontal: 14,
-    paddingTop: 10,
+    paddingTop: 12,
     paddingBottom: 4,
   },
   logoutButton: {
