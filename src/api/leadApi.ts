@@ -958,7 +958,7 @@ export interface UpdateLeadStatusRequest {
   leadStatusId: number;
   subStatusId: number;
   changedBy: number;
-  nextActionAt: string;
+  nextActionAt?: string | null;
   remarks: string;
 }
 
