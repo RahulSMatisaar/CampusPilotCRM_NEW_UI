@@ -10,7 +10,7 @@ import { analyticsMockData } from '../mock/analyticsMockData';
 export default function AnalyticsScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
-      <AnalyticsHeader />
+      <AnalyticsHeader navigation={navigation} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <AnalyticsFilters />
