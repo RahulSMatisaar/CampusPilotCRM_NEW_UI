@@ -46,6 +46,9 @@ export default function ForgotPasswordScreen({
       resolver: zodResolver(
         forgotPasswordSchema,
       ),
+      defaultValues: {
+        email: '',
+      },
     });
 
 
