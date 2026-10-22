@@ -16,6 +16,8 @@ import {
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
+import { store } from '../../../store';
+import { showToast } from '../../../components/Toast';
 import {
   getLeadDropdowns,
   getSubStatusesForStatus,
@@ -251,23 +253,24 @@ export default function LeadDetails({
       console.log(
         '[LeadDetails] missing status/substatus',
       );
+      showToast('Please select both status and sub-status');
       return;
     }
 
-    if (!authUserId) {
+    const effectiveUserId =
+      authUserId ??
+      store.getState().auth.user?.loginId;
+
+    if (!effectiveUserId) {
       console.log(
         '[LeadDetails] authUserId missing',
       );
+      showToast('Unable to identify user session');
       return;
     }
 
     try {
       setSaving(true);
-
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-
-      const nextActionAt = tomorrow.toISOString();
 
       const payload = {
         leadId: lead.id,
@@ -275,8 +278,8 @@ export default function LeadDetails({
           Number(selectedStatusId),
         subStatusId:
           Number(selectedSubStatusId),
-        changedBy: Number(authUserId),
-        nextActionAt,
+        changedBy: Number(effectiveUserId),
+        nextActionAt: null,
         remarks: lead?.remarks ?? '',
       };
 
@@ -291,13 +294,18 @@ export default function LeadDetails({
 
       await updateLeadStatus(payload);
 
+      showToast('Lead status updated successfully');
       onStatusChanged?.();
     } catch (err: any) {
+      const errorMsg =
+        err?.response?.data?.message ??
+        err?.message ??
+        'Failed to update lead status';
       console.log(
         '[LeadDetails] updateLeadStatus ERROR =>',
-        err?.response?.data ??
-          err?.message,
+        errorMsg,
       );
+      showToast(errorMsg);
     } finally {
       setSaving(false);
     }
