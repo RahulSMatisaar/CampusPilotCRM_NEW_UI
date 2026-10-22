@@ -22,6 +22,7 @@ import {
   useAudioPlayerStatus,
 } from 'expo-audio';
 import { CallRecordingsSkeleton } from '../../../components/skeleton';
+import { callSyncService } from '../../calling/services/callSyncService';
 
 import MaterialIcons
   from 'react-native-vector-icons/MaterialIcons';
@@ -216,6 +217,16 @@ export default function CallRecordings({
 
   useEffect(() => {
     loadRecordings();
+
+    const unsubscribe = callSyncService.subscribeLead(leadId, (record) => {
+      if (record?.status === 'synced') {
+        loadRecordings();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, [leadId]);
 
   const loadRecordings =

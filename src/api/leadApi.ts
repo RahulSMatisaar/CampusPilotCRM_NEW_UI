@@ -1478,11 +1478,11 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
               searchNumber.endsWith(parentMobile)))
         );
       });
-      const resolved = match || leads[0];
-      if (resolved) {
-        CacheManager.set(cacheKey, resolved, 300);
+      if (match) {
+        CacheManager.set(cacheKey, match, 300);
+        return match;
       }
-      return resolved;
+      return null;
     }
     return null;
   } catch (error) {

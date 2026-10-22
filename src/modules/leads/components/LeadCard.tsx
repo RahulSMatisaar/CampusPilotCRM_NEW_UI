@@ -46,72 +46,21 @@ export default function LeadCard({
   const [callSync, setCallSync] =
     useState<CallSyncRecord | null>(null);
 
-  const [remainingSeconds, setRemainingSeconds] =
-    useState<number | null>(null);
-
   useEffect(() => {
-    if (!lead) {
+    if (!lead?.id) {
       setCallSync(null);
-      setRemainingSeconds(null);
       return;
     }
 
-    const updateCallSync = () => {
-      const record =
-        callSyncService.getByLeadId(
-          lead.id,
-        );
-
-      setCallSync(record);
-
-      if (record) {
-        setRemainingSeconds(
-          callSyncService
-            .getRecordingWaitRemainingSeconds(
-              record.id,
-            ),
-        );
-      } else {
-        setRemainingSeconds(null);
-      }
-    };
-
-    updateCallSync();
-
-    const unsubscribe =
-      callSyncService.subscribe(
-        updateCallSync,
-      );
-
-    const countdownTimer =
-      setInterval(() => {
-        if (!lead?.id) {
-          return;
-        }
-
-        const record =
-          callSyncService.getByLeadId(
-            lead.id,
-          );
-
-        if (
-          record?.status ===
-          'waiting-for-recording'
-        ) {
-          setRemainingSeconds(
-            callSyncService
-              .getRecordingWaitRemainingSeconds(
-                record.id,
-              ),
-          );
-        } else {
-          setRemainingSeconds(null);
-        }
-      }, 1000);
+    const unsubscribe = callSyncService.subscribeLead(
+      lead.id,
+      (record) => {
+        setCallSync(record);
+      },
+    );
 
     return () => {
       unsubscribe();
-      clearInterval(countdownTimer);
     };
   }, [lead?.id]);
 
@@ -119,30 +68,26 @@ export default function LeadCard({
     return null;
   }
 
-  const getSyncStatusText = ():
-    | string
-    | null => {
+  const getSyncStatusText = (): string | null => {
     if (!callSync) {
       return null;
     }
 
     switch (callSync.status) {
+      case 'synced':
+        return callSync.hasRecording
+          ? '🎙 Recording synced'
+          : '📞 Call log synced';
+
+      case 'uploading':
+        return '☁ Syncing call...';
+
+      case 'pending':
       case 'waiting-for-recording':
-        return `🎙 Waiting for recording... ${
-          remainingSeconds ?? 0
-        }s`;
+        return '⏳ Sync pending...';
 
       case 'not-connected':
         return '📞 Call not connected';
-
-      case 'pending':
-        return '🎙 Recording stored • Pending sync';
-
-      case 'uploading':
-        return '☁ Uploading...';
-
-      case 'synced':
-        return '✅ Recording synced';
 
       case 'failed':
         return '⚠ Sync failed';

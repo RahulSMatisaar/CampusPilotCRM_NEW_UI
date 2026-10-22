@@ -77,7 +77,7 @@ const callStartedAt = getLocalDateTimeString();
         lead.studentMobile,
         'outgoing',
         lead.studentName,
-        lead.id,
+        lead.id != null ? String(lead.id) : undefined,
         lead.email,
         lead.status,
       );

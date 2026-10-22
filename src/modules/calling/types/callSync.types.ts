@@ -1,10 +1,25 @@
 export type CallSyncStatus =
-  | 'waiting-for-recording'
+  | 'active'
   | 'pending'
   | 'uploading'
   | 'synced'
   | 'failed'
-  | 'not-connected';
+  | 'not-connected'
+  | 'waiting-for-recording'; // Kept for backward compatibility
+
+export type CallDirection = 'incoming' | 'outgoing';
+
+export type CallOutcomeStatus =
+  | 'answered'
+  | 'ended'
+  | 'missed'
+  | 'rejected'
+  | 'unanswered'
+  | 'cancelled'
+  | 'not-connected'
+  | 'failed'
+  | 'active'
+  | string;
 
 export interface CallSyncRecord {
   id: number;
@@ -13,13 +28,17 @@ export interface CallSyncRecord {
 
   phoneNumber: string;
 
-  callType:
-    | 'incoming'
-    | 'outgoing';
+  callType: CallDirection;
+
+  callStatus: CallOutcomeStatus;
 
   callStartedAt: string;
 
+  callStartedAtEpochMs?: number;
+
   callEndedAt?: string;
+
+  callEndedAtEpochMs?: number;
 
   durationSeconds?: number;
 
@@ -35,7 +54,13 @@ export interface CallSyncRecord {
 
   recordingPath?: string;
 
+  hasRecording?: boolean;
+
   errorMessage?: string;
+
+  retryCount?: number;
+
+  syncedAt?: string;
 
   updatedAt: string;
 }

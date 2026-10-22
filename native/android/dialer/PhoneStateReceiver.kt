@@ -1,8 +1,10 @@
-﻿package com.matisaar.campuspilotcrm.dialer
- 
+package com.matisaar.campuspilotcrm.dialer
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.util.Log
 import com.matisaar.campuspilotcrm.overlay.CampusPilotOverlayService
@@ -11,7 +13,7 @@ import com.matisaar.campuspilotcrm.overlay.CampusPilotOverlayService
  * BroadcastReceiver listening to TelephonyManager.ACTION_PHONE_STATE_CHANGED
  * and Intent.ACTION_NEW_OUTGOING_CALL.
  * Detects incoming and outgoing calls with the OEM phone dialer
- * and starts/updates the CampusPilot floating call overlay.
+ * and updates the CampusPilot floating call overlay safely without crashes.
  */
 class PhoneStateReceiver : BroadcastReceiver() {
 
@@ -24,85 +26,102 @@ class PhoneStateReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action
-        Log.i(TAG, "PhoneStateReceiver onReceive action=$action")
+        try {
+            val action = intent.action
+            Log.i(TAG, "PhoneStateReceiver onReceive action=$action")
 
-        // Intercept outgoing call intent if broadcasted by the OS
-        if (action == Intent.ACTION_NEW_OUTGOING_CALL || action == "android.intent.action.NEW_OUTGOING_CALL") {
-            val outgoingNumber = intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)
-                ?: intent.getStringExtra("android.intent.extra.PHONE_NUMBER")
-                ?: intent.data?.schemeSpecificPart
-            Log.i(TAG, "NEW_OUTGOING_CALL detected: $outgoingNumber")
-            if (!outgoingNumber.isNullOrBlank()) {
-                lastOutgoingNumber = outgoingNumber
-                lastOutgoingTimestamp = System.currentTimeMillis()
-                CampusPilotOverlayService.setLastKnownNumber(outgoingNumber)
-                CampusPilotOverlayService.show(
-                    context = context,
-                    phone = outgoingNumber,
-                    callType = "outgoing",
-                )
-            }
-            return
-        }
+            val canDraw = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
 
-        if (action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) {
-            return
-        }
-
-        val stateStr = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
-        val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
-            ?: intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)
-            ?: intent.getStringExtra("android.intent.extra.PHONE_NUMBER")
-
-        Log.i(TAG, "PhoneStateChanged: state=$stateStr, incomingNumber=$incomingNumber, lastState=$lastState")
-
-        when (stateStr) {
-            TelephonyManager.EXTRA_STATE_RINGING -> {
-                // Incoming call is ringing
-                lastState = TelephonyManager.EXTRA_STATE_RINGING
-                lastIncomingNumber = incomingNumber
-                CampusPilotOverlayService.show(
-                    context = context,
-                    phone = incomingNumber.orEmpty(),
-                    callType = "incoming",
-                )
-            }
-
-            TelephonyManager.EXTRA_STATE_OFFHOOK -> {
-                // Call was answered or outgoing call started
-                if (lastState == TelephonyManager.EXTRA_STATE_RINGING || !lastIncomingNumber.isNullOrBlank()) {
-                    // Incoming call was answered
-                    CampusPilotOverlayService.updateCallState(context, "ongoing")
-                } else if (lastState == TelephonyManager.EXTRA_STATE_IDLE) {
-                    // Outgoing call initiated from OEM dialer
-                    val phoneToUse = if (!lastOutgoingNumber.isNullOrBlank() && (System.currentTimeMillis() - lastOutgoingTimestamp < 60000L)) {
-                        lastOutgoingNumber.orEmpty()
-                    } else {
-                        CampusPilotOverlayService.getBestOutgoingNumber(context)
+            // Intercept outgoing call intent if broadcasted by the OS
+            if (action == Intent.ACTION_NEW_OUTGOING_CALL || action == "android.intent.action.NEW_OUTGOING_CALL") {
+                val outgoingNumber = intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)
+                    ?: intent.getStringExtra("android.intent.extra.PHONE_NUMBER")
+                    ?: intent.data?.schemeSpecificPart
+                Log.i(TAG, "NEW_OUTGOING_CALL detected: $outgoingNumber")
+                if (!outgoingNumber.isNullOrBlank()) {
+                    lastOutgoingNumber = outgoingNumber
+                    lastOutgoingTimestamp = System.currentTimeMillis()
+                    CampusPilotOverlayService.setLastKnownNumber(outgoingNumber)
+                    if (canDraw) {
+                        CampusPilotOverlayService.show(
+                            context = context,
+                            phone = outgoingNumber,
+                            callType = "outgoing",
+                        )
                     }
-
-                    Log.i(TAG, "Starting outgoing overlay with phoneToUse=$phoneToUse")
-                    CampusPilotOverlayService.show(
-                        context = context,
-                        phone = phoneToUse,
-                        callType = "outgoing",
-                    )
                 }
-                lastState = TelephonyManager.EXTRA_STATE_OFFHOOK
+                return
             }
 
-            TelephonyManager.EXTRA_STATE_IDLE -> {
-                // Call ended / phone returned to idle
-                // IMPORTANT: Do NOT remove overlay automatically!
-                // The overlay remains visible with Close (X) button so user can save or view lead.
-                if (lastState != TelephonyManager.EXTRA_STATE_IDLE) {
-                    CampusPilotOverlayService.updateCallState(context, "ended")
-                }
-                lastState = TelephonyManager.EXTRA_STATE_IDLE
-                lastIncomingNumber = null
-                lastOutgoingNumber = null
+            if (action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) {
+                return
             }
+
+            val stateStr = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
+            val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+                ?: intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)
+                ?: intent.getStringExtra("android.intent.extra.PHONE_NUMBER")
+
+            Log.i(TAG, "PhoneStateChanged: state=$stateStr, incomingNumber=$incomingNumber, lastState=$lastState")
+
+            when (stateStr) {
+                TelephonyManager.EXTRA_STATE_RINGING -> {
+                    // Incoming call is ringing
+                    lastState = TelephonyManager.EXTRA_STATE_RINGING
+                    lastIncomingNumber = incomingNumber
+                    if (canDraw) {
+                        CampusPilotOverlayService.show(
+                            context = context,
+                            phone = incomingNumber.orEmpty(),
+                            callType = "incoming",
+                        )
+                    }
+                }
+
+                TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+                    // Call was answered or outgoing call started
+                    if (lastState == TelephonyManager.EXTRA_STATE_RINGING || !lastIncomingNumber.isNullOrBlank()) {
+                        // Incoming call was answered
+                        CampusPilotOverlayService.updateCallState(context, "ongoing")
+                    } else if (lastState == TelephonyManager.EXTRA_STATE_IDLE) {
+                        // Outgoing call initiated from OEM dialer - only show if recent outgoing intent occurred
+                        val isRecentOutgoing = !lastOutgoingNumber.isNullOrBlank() && (System.currentTimeMillis() - lastOutgoingTimestamp < 20000L)
+                        val lastKnown = CampusPilotOverlayService.getLastKnownNumber()
+                        val isRecentKnown = !lastKnown.isNullOrBlank() && (System.currentTimeMillis() - CampusPilotOverlayService.getLastKnownTimestamp() < 20000L)
+
+                        val phoneToUse = if (isRecentOutgoing) {
+                            lastOutgoingNumber.orEmpty()
+                        } else if (isRecentKnown && !lastKnown.isNullOrBlank()) {
+                            lastKnown
+                        } else {
+                            ""
+                        }
+
+                        if (phoneToUse.isNotBlank() && canDraw) {
+                            Log.i(TAG, "Starting outgoing overlay with phoneToUse=$phoneToUse")
+                            CampusPilotOverlayService.show(
+                                context = context,
+                                phone = phoneToUse,
+                                callType = "outgoing",
+                            )
+                        }
+                    }
+                    lastState = TelephonyManager.EXTRA_STATE_OFFHOOK
+                }
+
+                TelephonyManager.EXTRA_STATE_IDLE -> {
+                    // Call ended / phone returned to idle
+                    // Overlay remains visible with (X) close button so user can quick-save or view lead
+                    if (lastState != TelephonyManager.EXTRA_STATE_IDLE && CampusPilotOverlayService.isShowing()) {
+                        CampusPilotOverlayService.updateCallState(context, "ended")
+                    }
+                    lastState = TelephonyManager.EXTRA_STATE_IDLE
+                    lastIncomingNumber = null
+                    lastOutgoingNumber = null
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "PhoneStateReceiver error: ${e.message}", e)
         }
     }
 }

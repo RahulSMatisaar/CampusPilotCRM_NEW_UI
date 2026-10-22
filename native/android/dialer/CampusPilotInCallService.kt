@@ -1,4 +1,4 @@
-﻿package com.matisaar.campuspilotcrm.dialer
+package com.matisaar.campuspilotcrm.dialer
 
 import android.content.Intent
 import android.net.Uri
@@ -23,519 +23,168 @@ import java.util.TimeZone
 class CampusPilotInCallService : InCallService() {
 
     companion object {
-
-        private const val TAG =
-            "CampusPilotInCallService"
+        private const val TAG = "CampusPilotInCallService"
     }
 
     private var activeCall: Call? = null
-
     private var callStartTimeIso: String? = null
 
-    private val callCallback =
-        object : Call.Callback() {
-
-            override fun onStateChanged(
-                call: Call,
-                state: Int,
-            ) {
-
-                Log.i(
-                    TAG,
-                    "onStateChanged state=$state",
-                )
-
-                handleCallState(
-                    call,
-                    state,
-                )
-            }
+    private val callCallback = object : Call.Callback() {
+        override fun onStateChanged(call: Call, state: Int) {
+            Log.i(TAG, "onStateChanged state=$state")
+            handleCallState(call, state)
         }
+    }
 
     override fun onCreate() {
-
         super.onCreate()
-
-        Log.i(
-            TAG,
-            "InCallService onCreate",
-        )
+        Log.i(TAG, "InCallService onCreate")
     }
 
-    override fun onCallAdded(
-        call: Call,
-    ) {
-
-        Log.i(
-            TAG,
-            "onCallAdded state=${call.state}",
-        )
-
+    override fun onCallAdded(call: Call) {
+        Log.i(TAG, "onCallAdded state=${call.state}")
         activeCall = call
+        callStartTimeIso = isoNow()
 
-        callStartTimeIso =
-            isoNow()
+        call.registerCallback(callCallback)
 
-        call.registerCallback(
-            callCallback,
-        )
-
-        /*
-         * Start the CampusPilot overlay for the new call.
-         *
-         * This does not replace the React Native call-state
-         * event. Both systems continue independently.
-         */
-        handleOverlayForCall(
-            call,
-            call.state,
-        )
-
-        emitCallState(
-            call,
-            call.state,
-        )
-
-        /*
-         * If the call is already ACTIVE when the callback
-         * is registered, process the current state immediately.
-         */
-        handleCallState(
-            call,
-            call.state,
-        )
+        handleOverlayForCall(call, call.state)
+        emitCallState(call, call.state)
+        handleCallState(call, call.state)
     }
 
-    override fun onCallRemoved(
-        call: Call,
-    ) {
+    override fun onCallRemoved(call: Call) {
+        Log.i(TAG, "onCallRemoved")
+        handleCallState(call, Call.STATE_DISCONNECTED)
 
-        Log.i(
-            TAG,
-            "onCallRemoved",
-        )
-
-        handleCallState(
-            call,
-            Call.STATE_DISCONNECTED,
-        )
-
-        CampusPilotOverlayService.updateCallState(
-            applicationContext,
-            "ended",
-        )
-
-        try {
-
-            call.unregisterCallback(
-                callCallback,
+        if (CampusPilotOverlayService.isShowing()) {
+            CampusPilotOverlayService.updateCallState(
+                applicationContext,
+                "ended",
             )
-
-        } catch (_: Exception) {
         }
 
+        try {
+            call.unregisterCallback(callCallback)
+        } catch (_: Exception) {}
+
         if (activeCall == call) {
-
             activeCall = null
-
             callStartTimeIso = null
         }
     }
 
-    private fun handleCallState(
-        call: Call,
-        state: Int,
-    ) {
-
-        Log.i(
-            TAG,
-            "handleCallState state=$state",
-        )
-
-        /*
-         * Overlay lifecycle
-         */
-        handleOverlayForCall(
-            call,
-            state,
-        )
+    private fun handleCallState(call: Call, state: Int) {
+        Log.i(TAG, "handleCallState state=$state")
+        handleOverlayForCall(call, state)
 
         when (state) {
-
             Call.STATE_ACTIVE -> {
-
-                Log.i(
-                    TAG,
-                    "CALL ACTIVE",
-                )
-
-                CampusPilotOverlayService.updateCallState(
-                    applicationContext,
-                    "ongoing",
-                )
+                Log.i(TAG, "CALL ACTIVE")
+                if (CampusPilotOverlayService.isShowing()) {
+                    CampusPilotOverlayService.updateCallState(
+                        applicationContext,
+                        "ongoing",
+                    )
+                }
             }
-
             Call.STATE_DISCONNECTED -> {
-
-                Log.i(
-                    TAG,
-                    "CALL DISCONNECTED",
-                )
+                Log.i(TAG, "CALL DISCONNECTED")
             }
         }
 
-        emitCallState(
-            call,
-            state,
-        )
+        emitCallState(call, state)
     }
 
-    /**
-     * Controls the CampusPilot overlay according to the
-     * current Android Telecom call state.
-     */
-    private fun handleOverlayForCall(
-        call: Call,
-        state: Int,
-    ) {
-
-        val phone =
-            call.details
-                ?.handle
-                ?.schemeSpecificPart
-                .orEmpty()
-
-        val callType =
-            if (
-                call.details?.callDirection ==
-                Call.Details.DIRECTION_INCOMING
-            ) {
-                "incoming"
-            } else {
-                "outgoing"
-            }
+    private fun handleOverlayForCall(call: Call, state: Int) {
+        val phone = call.details?.handle?.schemeSpecificPart.orEmpty()
+        val callType = if (call.details?.callDirection == Call.Details.DIRECTION_INCOMING) {
+            "incoming"
+        } else {
+            "outgoing"
+        }
 
         when (state) {
-
             Call.STATE_RINGING,
             Call.STATE_DIALING,
             Call.STATE_CONNECTING,
             Call.STATE_ACTIVE,
             Call.STATE_HOLDING -> {
-
-                Log.i(
-                    TAG,
-                    "Starting/updating overlay " +
-                        "state=$state phone=$phone type=$callType",
-                )
-
-                startOverlay(
-                    phone = phone,
-                    callType = callType,
-                )
+                Log.i(TAG, "Starting/updating overlay state=$state phone=$phone type=$callType")
+                startOverlay(phone = phone, callType = callType)
             }
-
             Call.STATE_DISCONNECTED -> {
-
-                Log.i(
-                    TAG,
-                    "Call disconnected: updating overlay state to ended",
-                )
-
-                CampusPilotOverlayService.updateCallState(
-                    applicationContext,
-                    "ended",
-                )
+                Log.i(TAG, "Call disconnected: updating overlay state to ended")
+                if (CampusPilotOverlayService.isShowing()) {
+                    CampusPilotOverlayService.updateCallState(applicationContext, "ended")
+                }
             }
         }
     }
 
-    /**
-     * Starts the real CampusPilot overlay service.
-     *
-     * If overlay permission has not been granted, Android's
-     * "Display over other apps" settings page is opened.
-     */
-    private fun startOverlay(
-        phone: String,
-        callType: String,
-    ) {
-
-        if (
-            Build.VERSION.SDK_INT >=
-            Build.VERSION_CODES.M
-        ) {
-
-            if (
-                !Settings.canDrawOverlays(
-                    applicationContext,
-                )
-            ) {
-
-                Log.w(
-                    TAG,
-                    "SYSTEM_ALERT_WINDOW permission not granted",
-                )
-
-                openOverlayPermissionSettings()
-
+    private fun startOverlay(phone: String, callType: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (!Settings.canDrawOverlays(applicationContext)) {
+                Log.w(TAG, "SYSTEM_ALERT_WINDOW permission not granted; skipping overlay")
                 return
             }
         }
 
-        val intent =
-            Intent(
-                applicationContext,
-                CampusPilotOverlayService::class.java,
-            ).apply {
-
-                action =
-                    CampusPilotOverlayService.ACTION_SHOW
-
-                putExtra(
-                    CampusPilotOverlayService.EXTRA_PHONE,
-                    phone,
-                )
-
-                putExtra(
-                    CampusPilotOverlayService.EXTRA_CALL_TYPE,
-                    callType,
-                )
-            }
-
-        try {
-
-            if (
-                Build.VERSION.SDK_INT >=
-                Build.VERSION_CODES.O
-            ) {
-
-                applicationContext.startForegroundService(
-                    intent,
-                )
-
-            } else {
-
-                applicationContext.startService(
-                    intent,
-                )
-            }
-
-            Log.i(
-                TAG,
-                "Overlay service started",
-            )
-
-        } catch (e: Exception) {
-
-            Log.e(
-                TAG,
-                "Failed to start overlay service",
-                e,
-            )
-        }
+        CampusPilotOverlayService.show(
+            context = applicationContext,
+            phone = phone,
+            callType = callType,
+        )
     }
 
-    /**
-     * Opens Android's real "Display over other apps"
-     * permission screen.
-     */
-    private fun openOverlayPermissionSettings() {
-
-        if (
-            Build.VERSION.SDK_INT <
-            Build.VERSION_CODES.M
-        ) {
-            return
-        }
-
+    private fun emitCallState(call: Call, state: Int) {
         try {
-
-            val intent =
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse(
-                        "package:$packageName",
-                    ),
-                ).apply {
-
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK,
-                    )
-                }
-
-            startActivity(
-                intent,
-            )
-
-            Log.i(
-                TAG,
-                "Opened Display over other apps settings",
-            )
-
-        } catch (e: Exception) {
-
-            Log.e(
-                TAG,
-                "Unable to open overlay settings",
-                e,
-            )
-        }
-    }
-
-    /**
-     * Stops and removes the CampusPilot overlay.
-     */
-    private fun removeOverlay() {
-
-        val intent =
-            Intent(
-                applicationContext,
-                CampusPilotOverlayService::class.java,
-            ).apply {
-
-                action =
-                    CampusPilotOverlayService.ACTION_HIDE
-            }
-
-        try {
-
-            applicationContext.startService(
-                intent,
-            )
-
-            Log.i(
-                TAG,
-                "Overlay stop requested",
-            )
-
-        } catch (e: Exception) {
-
-            Log.e(
-                TAG,
-                "Failed to stop overlay service",
-                e,
-            )
-        }
-    }
-
-    private fun emitCallState(
-        call: Call,
-        state: Int,
-    ) {
-
-        val phone =
-            call.details
-                ?.handle
-                ?.schemeSpecificPart
-                .orEmpty()
-
-        val callType =
-            if (
-                call.details?.callDirection ==
-                Call.Details.DIRECTION_INCOMING
-            ) {
+            val phone = call.details?.handle?.schemeSpecificPart.orEmpty()
+            val callType = if (call.details?.callDirection == Call.Details.DIRECTION_INCOMING) {
                 "incoming"
             } else {
                 "outgoing"
             }
 
-        val callStatus =
-            when (state) {
-
-                Call.STATE_RINGING ->
-                    "ringing"
-
-                Call.STATE_DIALING,
-                Call.STATE_CONNECTING ->
-                    "connecting"
-
-                Call.STATE_ACTIVE ->
-                    "ongoing"
-
-                Call.STATE_HOLDING ->
-                    "held"
-
-                Call.STATE_DISCONNECTED ->
-                    "ended"
-
-                else ->
-                    "connecting"
+            val callStatus = when (state) {
+                Call.STATE_RINGING -> "ringing"
+                Call.STATE_DIALING, Call.STATE_CONNECTING -> "connecting"
+                Call.STATE_ACTIVE -> "ongoing"
+                Call.STATE_HOLDING -> "held"
+                Call.STATE_DISCONNECTED -> "ended"
+                else -> "connecting"
             }
 
-        val map: WritableMap =
-            Arguments.createMap().apply {
-
-                putString(
-                    "phone",
-                    phone,
-                )
-
-                putString(
-                    "callType",
-                    callType,
-                )
-
-                putString(
-                    "callStatus",
-                    callStatus,
-                )
-
-                putString(
-                    "startTime",
-                    callStartTimeIso
-                        ?: isoNow(),
-                )
-
-                putString(
-                    "provider",
-                    "native-dialer",
-                )
+            val map: WritableMap = Arguments.createMap().apply {
+                putString("phone", phone)
+                putString("callType", callType)
+                putString("callStatus", callStatus)
+                putString("startTime", callStartTimeIso ?: isoNow())
+                putString("provider", "native-dialer")
             }
 
-        sendEvent(
-            "dialer-call-state-changed",
-            map,
-        )
+            sendEvent("dialer-call-state-changed", map)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to emit call state: ${e.message}")
+        }
     }
 
-    private fun sendEvent(
-        eventName: String,
-        params: WritableMap,
-    ) {
-
-        val reactContext =
-            (application as? ReactApplication)
+    private fun sendEvent(eventName: String, params: WritableMap) {
+        try {
+            val reactContext = (application as? ReactApplication)
                 ?.reactHost
                 ?.currentReactContext
                 ?: return
 
-        reactContext
-            .getJSModule(
-                DeviceEventManagerModule
-                    .RCTDeviceEventEmitter::class.java,
-            )
-            .emit(
-                eventName,
-                params,
-            )
+            reactContext
+                .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                .emit(eventName, params)
+        } catch (_: Exception) {}
     }
 
     private fun isoNow(): String {
-
-        val sdf =
-            SimpleDateFormat(
-                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-                Locale.US,
-            )
-
-        sdf.timeZone =
-            TimeZone.getTimeZone(
-                "UTC",
-            )
-
-        return sdf.format(
-            Date(),
-        )
+        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        sdf.timeZone = TimeZone.getTimeZone("UTC")
+        return sdf.format(Date())
     }
 }

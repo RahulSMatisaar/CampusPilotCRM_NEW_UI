@@ -26,6 +26,7 @@
         "android.permission.ANSWER_PHONE_CALLS",
         "android.permission.READ_CALL_LOG",
         "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
         "android.permission.FOREGROUND_SERVICE",
