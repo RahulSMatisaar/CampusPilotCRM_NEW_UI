@@ -658,7 +658,7 @@ export const updateLead = (
   payload: UpdateLeadPayload,
 ) => {
   return axios.put(
-    `${ENV.LEAD_API_URL}/Leads/UpdateLead/${leadId}`,
+    `${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`,
     payload,
     {
       headers:
@@ -727,6 +727,7 @@ export const getAssignedLeadsCount = (
         PageNumber: params.pageNumber ?? 1,
         PageSize: params.pageSize ?? 100,
         UserId: loginId,
+        ...(!isAdmin ? { AssignedTo: loginId } : {}),
         ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
         ...(params.search?.trim()
           ? { Search: params.search.trim() }
@@ -958,7 +959,7 @@ export interface UpdateLeadStatusRequest {
   leadStatusId: number;
   subStatusId: number;
   changedBy: number;
-  nextActionAt: string;
+  nextActionAt?: string | null;
   remarks: string;
 }
 
@@ -1061,6 +1062,7 @@ const buildAssignedLeadFilterQuery = (
   const query: Record<string, any> = {
     ...params,
     UserId: loginId,
+    ...(!isCurrentUserAdmin() && params.LeadOwnerId === undefined ? { AssignedTo: loginId } : {}),
     ...(isCurrentUserAdmin()
       ? { IsAdmin: true }
       : { AssignmentStatus: 'Assigned' }),

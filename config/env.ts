@@ -16,8 +16,8 @@ export const ENV = {
 
 
   //Another URLs:
-   //AUTH_API_URL: 'https://eduauthapi.erelatelabs.com/api',
-   //LEAD_API_URL: 'https://eduleadapi.erelatelabs.com/api',
-   //TENANT_ID: '3',
+   AUTH_API_URL: 'https://eduauthapi.erelatelabs.com/api',
+   LEAD_API_URL: 'https://eduleadapi.erelatelabs.com/api',
+   TENANT_ID: '3',
 
 }

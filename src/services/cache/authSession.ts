@@ -150,7 +150,7 @@ export const AuthSessionManager = {
         authMemoryFallback.set(AUTH_STORAGE_KEY, serialized);
       }
 
-      console.log('💾 [AuthSession] Auth session persisted to cache successfully.');
+      console.log(' [AuthSession] Auth session persisted to cache successfully.');
     } catch (error) {
       console.warn('[AuthSession] Failed to persist session:', error);
     }
@@ -185,7 +185,7 @@ export const AuthSessionManager = {
 
     const expiryStr = session.user?.accessTokenExpiry;
     if (isJwtSessionExpired(session.accessToken, expiryStr)) {
-      console.log('⏰ [AuthSession] Stored session has expired. Clearing cache.');
+      console.log(' [AuthSession] Stored session has expired. Clearing cache.');
       AuthSessionManager.clearSession();
       return null;
     }
@@ -204,7 +204,7 @@ export const AuthSessionManager = {
       } else {
         authMemoryFallback.delete(AUTH_STORAGE_KEY);
       }
-      console.log('🧹 [AuthSession] Auth session cleared from cache.');
+      console.log(' [AuthSession] Auth session cleared from cache.');
     } catch (error) {
       console.warn('[AuthSession] Failed to clear session:', error);
     }
@@ -234,7 +234,7 @@ export const AuthSessionManager = {
       } else {
         authMemoryFallback.set(REMEMBERED_EMAIL_KEY, trimmed);
       }
-      console.log('💾 [AuthSession] Remembered email saved to storage.');
+      console.log(' [AuthSession] Remembered email saved to storage.');
     } catch (error) {
       console.warn('[AuthSession] Failed to save remembered email:', error);
     }
@@ -267,7 +267,7 @@ export const AuthSessionManager = {
       } else {
         authMemoryFallback.delete(REMEMBERED_EMAIL_KEY);
       }
-      console.log('🧹 [AuthSession] Remembered email removed from storage.');
+      console.log(' [AuthSession] Remembered email removed from storage.');
     } catch (error) {
       console.warn('[AuthSession] Failed to clear remembered email:', error);
     }
