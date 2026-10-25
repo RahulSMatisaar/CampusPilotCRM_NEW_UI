@@ -238,7 +238,7 @@ export default function LeadDetailsScreen() {
                 styles.headerTitle
               }
             >
-              Lead Details
+              Lead Profile
             </Text>
 
             <View
