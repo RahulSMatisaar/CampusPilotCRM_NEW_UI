@@ -19,6 +19,12 @@ baseApi.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
 
+  // For FormData / multipart uploads, delete Content-Type so boundary is generated automatically
+  if (config.data && (config.data instanceof FormData || typeof (config.data as any).append === 'function')) {
+    delete config.headers['Content-Type'];
+    delete config.headers['content-type'];
+  }
+
  console.log('REQUEST =>', config.method?.toUpperCase(), config.url);
 console.log('BASE URL =>', config.baseURL);
 console.log('BODY =>', config.data);

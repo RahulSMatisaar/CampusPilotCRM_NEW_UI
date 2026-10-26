@@ -145,36 +145,33 @@ export const createCallDetails =
     }
 
     if (params.recording) {
-      formData.append(
-        'Recording',
-        {
-         uri:
-  params.recording.uri.startsWith(
-    'file://',
-  ) ||
-  params.recording.uri.startsWith(
-    'content://',
-  )
-    ? params.recording.uri
-    : `file://${params.recording.uri}`,
-          name: params.recording.name,
-          type: params.recording.type,
-        } as any,
-      );
+      const fileUri =
+        params.recording.uri.startsWith('file://') ||
+        params.recording.uri.startsWith('content://')
+          ? params.recording.uri
+          : `file://${params.recording.uri}`;
+
+      const fileObj = {
+        uri: fileUri,
+        name: params.recording.name,
+        type: params.recording.type,
+      };
+
+      formData.append('Recording', fileObj as any);
+      formData.append('recording', fileObj as any);
+      formData.append('File', fileObj as any);
+      formData.append('file', fileObj as any);
+      formData.append('Audio', fileObj as any);
     }
 
-    const token =
-      store.getState().auth.accessToken;
+    const token = store.getState().auth.accessToken;
 
     return baseApi.post(
       '/CallDetails/Create',
       formData,
       {
         headers: {
-          Authorization:
-            `Bearer ${token}`,
-          'Content-Type':
-            'multipart/form-data',
+          Authorization: `Bearer ${token}`,
         },
       },
     );

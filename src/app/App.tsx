@@ -12,6 +12,7 @@ import { showToast } from '../components/Toast';
 import RootNavigator from '../navigation/RootNavigator';
 import { navigationRef, navigate } from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
+import { callSyncService } from '../modules/calling/services/callSyncService';
 import { recordingDetector } from '../modules/calling/services/recordingDetector';
 import { dialerService } from '../modules/calling/services/dialerService';
 import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
@@ -55,6 +56,7 @@ function AuthSessionWatcher() {
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
         checkSession();
+        callSyncService.retryAllPendingOrFailed();
       }
     };
 

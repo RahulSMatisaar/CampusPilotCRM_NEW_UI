@@ -33,6 +33,17 @@ export interface PhoneStateEvent {
   phoneNumber?: string;
 }
 
+export interface CallLogEntry {
+  phoneNumber: string;
+  callDate: number;
+  durationSeconds: number;
+  direction: 'incoming' | 'outgoing';
+  callStatus: 'answered' | 'missed' | 'rejected' | 'unanswered' | 'cancelled' | 'failed' | string;
+  rawType: number;
+  type: string;
+  isAnswered: boolean;
+}
+
 export interface SimCardInfo {
   simSlotIndex: number;
   subscriptionId: number;
@@ -294,7 +305,7 @@ class DialerService {
     requestId: string;
     phone: string;
     leadName?: string;
-    leadId?: string;
+    leadId?: string | number;
     ackToken?: string;
     timeoutMs: number;
   }): Promise<boolean> {
@@ -306,8 +317,8 @@ class DialerService {
       return await DialerModule.showCallRequestNotification(
         request.requestId,
         request.phone,
-        request.leadName || null,
-        request.leadId || null,
+        request.leadName != null ? String(request.leadName) : null,
+        request.leadId != null ? String(request.leadId) : null,
         request.ackToken || null,
         request.timeoutMs,
       );
@@ -532,7 +543,7 @@ class DialerService {
     phone: string,
     callType: string,
     leadName?: string,
-    leadId?: string,
+    leadId?: string | number,
     leadEmail?: string,
     leadStatus?: string,
   ): Promise<boolean> {
@@ -541,12 +552,12 @@ class DialerService {
     }
     try {
       return await DialerModule.showOverlay(
-        phone,
-        callType,
-        leadName || null,
-        leadId || null,
-        leadEmail || null,
-        leadStatus || null,
+        String(phone ?? ''),
+        String(callType ?? 'outgoing'),
+        leadName != null ? String(leadName) : null,
+        leadId != null ? String(leadId) : null,
+        leadEmail != null ? String(leadEmail) : null,
+        leadStatus != null ? String(leadStatus) : null,
       );
     } catch (error) {
       console.warn('[DialerService] Failed to show overlay:', error);
@@ -575,6 +586,24 @@ class DialerService {
     } catch (error) {
       console.warn('[DialerService] Failed to hide overlay:', error);
       return false;
+    }
+  }
+
+  async getLatestCallLog(
+    phoneNumber?: string,
+    callType?: string,
+  ): Promise<CallLogEntry | null> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return null;
+    }
+    try {
+      return await DialerModule.getLatestCallLog(
+        phoneNumber || null,
+        callType || null,
+      );
+    } catch (error) {
+      console.warn('[DialerService] Failed to get latest call log:', error);
+      return null;
     }
   }
 

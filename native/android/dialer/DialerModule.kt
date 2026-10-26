@@ -15,9 +15,11 @@ import android.telecom.TelecomManager
 import android.telecom.PhoneAccountHandle
 import android.telephony.SubscriptionManager
 import android.telephony.SubscriptionInfo
+import android.telephony.TelephonyManager
 import android.util.Log
 import android.net.Uri
 import android.database.Cursor
+import android.provider.CallLog
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
@@ -29,10 +31,12 @@ import com.matisaar.campuspilotcrm.MainActivity
 import com.matisaar.campuspilotcrm.overlay.CampusPilotOverlayService
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Dynamic
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableType
 import com.facebook.react.modules.core.DeviceEventManagerModule
 
 class DialerModule(
@@ -302,19 +306,29 @@ fun openDialer(
                     Manifest.permission.CALL_PHONE,
                 ) == PackageManager.PERMISSION_GRANTED
 
+            val targetUri = Uri.fromParts("tel", cleanedNumber, null)
             val intent =
                 Intent(
                     if (canCallDirectly) Intent.ACTION_CALL else Intent.ACTION_DIAL,
-                    Uri.parse("tel:$cleanedNumber"),
+                    targetUri,
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
             if (canCallDirectly && simSlotIndex >= 0) {
                 applySimSlotToIntent(intent, simSlotIndex)
             }
 
-            reactContext.startActivity(intent)
-
-            promise.resolve(if (canCallDirectly) "call" else "dial")
+            try {
+                reactContext.startActivity(intent)
+                promise.resolve(if (canCallDirectly) "call" else "dial")
+            } catch (secEx: SecurityException) {
+                Log.w(MODULE_NAME, "Direct ACTION_CALL security exception, falling back to ACTION_DIAL: ${secEx.message}")
+                val dialIntent = Intent(
+                    Intent.ACTION_DIAL,
+                    targetUri,
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                reactContext.startActivity(dialIntent)
+                promise.resolve("dial")
+            }
         } catch (error: Exception) {
             promise.reject("PLACE_CALL_ERROR", error.message, error)
         }
@@ -326,6 +340,8 @@ fun openDialer(
                 reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
             val subscriptionManager =
                 reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+            val telephonyManager =
+                reactContext.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
 
             var targetSubscriptionId = -1
             if (ContextCompat.checkSelfPermission(
@@ -340,22 +356,48 @@ fun openDialer(
                 }
 
                 val accounts = telecomManager?.callCapablePhoneAccounts
-                if (accounts != null) {
+                if (accounts != null && subInfo != null) {
                     var selectedHandle: PhoneAccountHandle? = null
-                    if (subInfo != null) {
+
+                    // 1. Android 10+ (API 29+): query TelephonyManager for the exact subscriptionId of each handle
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && telephonyManager != null && targetSubscriptionId != -1) {
                         for (handle in accounts) {
-                            if (handle.id == subInfo.subscriptionId.toString() ||
-                                (subInfo.iccId != null && handle.id.contains(subInfo.iccId))
-                            ) {
+                            try {
+                                val subId = telephonyManager.getSubscriptionId(handle)
+                                if (SubscriptionManager.isValidSubscriptionId(subId) && subId == targetSubscriptionId) {
+                                    selectedHandle = handle
+                                    break
+                                }
+                            } catch (_: Exception) {}
+                        }
+                    }
+
+                    // 2. If not matched, search telephony accounts by ID matching subscriptionId or ICCID
+                    if (selectedHandle == null) {
+                        for (handle in accounts) {
+                            val pkg = handle.componentName.packageName
+                            val cls = handle.componentName.className
+                            val isTelephony = pkg.contains("phone") || cls.contains("Telephony")
+                            if (!isTelephony) continue
+
+                            val handleId = handle.id.orEmpty()
+                            if (targetSubscriptionId != -1 && handleId == targetSubscriptionId.toString()) {
+                                selectedHandle = handle
+                                break
+                            }
+                            if (subInfo.iccId != null && subInfo.iccId.isNotBlank() && handleId.contains(subInfo.iccId)) {
+                                selectedHandle = handle
+                                break
+                            }
+                            if (handleId.endsWith("_$simSlotIndex") || handleId.endsWith(":$simSlotIndex")) {
                                 selectedHandle = handle
                                 break
                             }
                         }
                     }
-                    if (selectedHandle == null && simSlotIndex < accounts.size) {
-                        selectedHandle = accounts[simSlotIndex]
-                    }
 
+                    // Only attach EXTRA_PHONE_ACCOUNT_HANDLE if it is a verified telephony handle.
+                    // DO NOT attach arbitrary non-telephony handles (e.g. WhatsApp) as it causes "Call connecting failed".
                     if (selectedHandle != null) {
                         intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, selectedHandle)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -368,10 +410,14 @@ fun openDialer(
                 }
             }
 
-            intent.putExtra("com.android.phone.force.slot", true)
-            intent.putExtra("Cdma_SimId", simSlotIndex)
+            // Samsung One UI dual SIM intent extras
+            intent.putExtra("com.samsung.android.app.telephony.currentSim", simSlotIndex)
+            intent.putExtra("phone_id", simSlotIndex)
+
+            // Standard OEM slot extras (Do not set Cdma_SimId or force.slot as they cause modern LTE/5G calls to disconnect)
             intent.putExtra("simSlot", simSlotIndex)
             intent.putExtra("slot", simSlotIndex)
+            intent.putExtra("slotId", simSlotIndex)
             intent.putExtra("sim_slot", simSlotIndex)
             intent.putExtra("sim_index", simSlotIndex)
             intent.putExtra("simId", simSlotIndex)
@@ -693,18 +739,6 @@ fun getRecentAudioRecordings(
                         .build()
                         .toString()
 
-                /*
-                 * Only audio records.
-                 */
-                if (
-                    mimeType != null &&
-                    !mimeType
-                        .lowercase()
-                        .startsWith("audio/")
-                ) {
-                    continue
-                }
-
                 val fileNameFromPath = if (!filePath.isNullOrBlank()) {
                     try {
                         java.io.File(filePath).name
@@ -719,6 +753,28 @@ fun getRecentAudioRecordings(
                     !displayName.isNullOrBlank() -> displayName
                     !fileNameFromPath.isNullOrBlank() -> fileNameFromPath
                     else -> null
+                }
+
+                val isAudioExt = oemFileName != null && (
+                    oemFileName.endsWith(".m4a", ignoreCase = true) ||
+                    oemFileName.endsWith(".mp3", ignoreCase = true) ||
+                    oemFileName.endsWith(".aac", ignoreCase = true) ||
+                    oemFileName.endsWith(".amr", ignoreCase = true) ||
+                    oemFileName.endsWith(".3gp", ignoreCase = true) ||
+                    oemFileName.endsWith(".wav", ignoreCase = true) ||
+                    oemFileName.endsWith(".ogg", ignoreCase = true) ||
+                    oemFileName.endsWith(".opus", ignoreCase = true)
+                )
+
+                val isAudioMime = mimeType != null && (
+                    mimeType.lowercase().startsWith("audio/") ||
+                    mimeType.lowercase() == "video/3gpp" ||
+                    mimeType.lowercase() == "application/ogg" ||
+                    mimeType.lowercase() == "application/octet-stream"
+                )
+
+                if (!isAudioExt && !isAudioMime) {
+                    continue
                 }
 
                 val item =
@@ -813,8 +869,17 @@ fun getRecentAudioRecordings(
                 "${MediaStore.Files.FileColumns.DATE_MODIFIED} >= ? " +
                 "OR " +
                 "${MediaStore.Files.FileColumns.DATE_ADDED} >= ?" +
-            ") AND " +
-                "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ?"
+            ") AND (" +
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ? " +
+                "OR ${MediaStore.Files.FileColumns.MIME_TYPE} LIKE 'audio/%' " +
+                "OR ${MediaStore.Files.FileColumns.MIME_TYPE} = 'video/3gpp' " +
+                "OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.m4a' " +
+                "OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.mp3' " +
+                "OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.amr' " +
+                "OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.3gp' " +
+                "OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.wav' " +
+                "OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.aac'" +
+            ")"
 
         val filesSelectionArgs =
             arrayOf(
@@ -971,6 +1036,28 @@ fun getRecentAudioRecordings(
                     !displayName.isNullOrBlank() -> displayName
                     !fileNameFromPath.isNullOrBlank() -> fileNameFromPath
                     else -> null
+                }
+
+                val isAudioExt = oemFileName != null && (
+                    oemFileName.endsWith(".m4a", ignoreCase = true) ||
+                    oemFileName.endsWith(".mp3", ignoreCase = true) ||
+                    oemFileName.endsWith(".aac", ignoreCase = true) ||
+                    oemFileName.endsWith(".amr", ignoreCase = true) ||
+                    oemFileName.endsWith(".3gp", ignoreCase = true) ||
+                    oemFileName.endsWith(".wav", ignoreCase = true) ||
+                    oemFileName.endsWith(".ogg", ignoreCase = true) ||
+                    oemFileName.endsWith(".opus", ignoreCase = true)
+                )
+
+                val isAudioMime = mimeType != null && (
+                    mimeType.lowercase().startsWith("audio/") ||
+                    mimeType.lowercase() == "video/3gpp" ||
+                    mimeType.lowercase() == "application/ogg" ||
+                    mimeType.lowercase() == "application/octet-stream"
+                )
+
+                if (!isAudioExt && !isAudioMime) {
+                    continue
                 }
 
                 val item =
@@ -1612,12 +1699,26 @@ fun getRecentAudioRecordings(
         phone: String,
         callType: String,
         leadName: String?,
-        leadId: String?,
+        leadId: Dynamic,
         leadEmail: String?,
         leadStatus: String?,
         promise: Promise
     ) {
         try {
+            val parsedLeadId: String? = try {
+                when {
+                    leadId.isNull -> null
+                    leadId.type == ReadableType.String -> leadId.asString()
+                    leadId.type == ReadableType.Number -> {
+                        val num = leadId.asDouble()
+                        if (num == num.toLong().toDouble()) num.toLong().toString() else num.toString()
+                    }
+                    else -> null
+                }
+            } catch (_: Exception) {
+                null
+            }
+
             if (phone.isNotBlank() && !callType.equals("incoming", ignoreCase = true)) {
                 CampusPilotOverlayService.setLastKnownNumber(phone)
             }
@@ -1626,7 +1727,7 @@ fun getRecentAudioRecordings(
                 phone = phone,
                 callType = callType,
                 leadName = leadName,
-                leadId = leadId,
+                leadId = parsedLeadId,
                 leadEmail = leadEmail,
                 leadStatus = leadStatus,
             )
@@ -1665,6 +1766,136 @@ fun getRecentAudioRecordings(
             promise.resolve(best)
         } catch (e: Exception) {
             promise.resolve("")
+        }
+    }
+
+    @ReactMethod
+    fun getLatestCallLog(
+        phoneNumber: String?,
+        callType: String?,
+        promise: Promise,
+    ) {
+        try {
+            if (ContextCompat.checkSelfPermission(
+                    reactContext,
+                    Manifest.permission.READ_CALL_LOG,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                promise.resolve(null)
+                return
+            }
+
+            val projection = arrayOf(
+                CallLog.Calls.NUMBER,
+                CallLog.Calls.DATE,
+                CallLog.Calls.DURATION,
+                CallLog.Calls.TYPE,
+            )
+            val sortOrder = "${CallLog.Calls.DATE} DESC"
+            val uri = try {
+                CallLog.Calls.CONTENT_URI.buildUpon()
+                    .appendQueryParameter(CallLog.Calls.LIMIT_PARAM_KEY, "20")
+                    .build()
+            } catch (_: Exception) {
+                CallLog.Calls.CONTENT_URI
+            }
+
+            val targetDigits = if (!phoneNumber.isNullOrBlank()) {
+                phoneNumber.replace(Regex("[^0-9]"), "").let {
+                    if (it.length >= 10) it.takeLast(10) else it
+                }
+            } else ""
+
+            val now = System.currentTimeMillis()
+            var bestMatch: com.facebook.react.bridge.WritableMap? = null
+
+            reactContext.contentResolver.query(
+                uri,
+                projection,
+                null,
+                null,
+                sortOrder,
+            )?.use { cursor ->
+                val numIdx = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+                val dateIdx = cursor.getColumnIndex(CallLog.Calls.DATE)
+                val durIdx = cursor.getColumnIndex(CallLog.Calls.DURATION)
+                val typeIdx = cursor.getColumnIndex(CallLog.Calls.TYPE)
+
+                while (cursor.moveToNext()) {
+                    val num = if (numIdx >= 0) cursor.getString(numIdx).orEmpty() else ""
+                    val date = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
+                    val duration = if (durIdx >= 0) cursor.getLong(durIdx) else 0L
+                    val typeInt = if (typeIdx >= 0) cursor.getInt(typeIdx) else -1
+
+                    val callEndApprox = date + (duration * 1000L)
+                    val diffFromEnd = Math.abs(now - callEndApprox)
+                    if (diffFromEnd > 900_000L) continue
+
+                    val cleanNum = num.replace(Regex("[^0-9]"), "").let {
+                        if (it.length >= 10) it.takeLast(10) else it
+                    }
+
+                    val direction = when (typeInt) {
+                        CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+                        else -> "incoming"
+                    }
+
+                    val outcomeStatus = when (typeInt) {
+                        CallLog.Calls.OUTGOING_TYPE -> {
+                            if (duration > 0) "answered" else "unanswered"
+                        }
+                        CallLog.Calls.INCOMING_TYPE -> {
+                            if (duration > 0) "answered" else "missed"
+                        }
+                        CallLog.Calls.MISSED_TYPE -> "missed"
+                        4 -> "missed"
+                        5 -> "rejected"
+                        6 -> "rejected"
+                        else -> if (duration > 0) "answered" else (if (direction == "outgoing") "unanswered" else "missed")
+                    }
+
+                    val typeStr = when (typeInt) {
+                        CallLog.Calls.INCOMING_TYPE -> "incoming"
+                        CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+                        CallLog.Calls.MISSED_TYPE -> "missed"
+                        5 -> "rejected"
+                        6 -> "blocked"
+                        else -> if (typeInt == CallLog.Calls.OUTGOING_TYPE) "outgoing" else "incoming"
+                    }
+
+                    val map = Arguments.createMap().apply {
+                        putString("phoneNumber", num)
+                        putDouble("callDate", date.toDouble())
+                        putDouble("durationSeconds", duration.toDouble())
+                        putString("direction", direction)
+                        putString("callStatus", outcomeStatus)
+                        putInt("rawType", typeInt)
+                        putString("type", typeStr)
+                        putBoolean("isAnswered", duration > 0 && (typeInt == CallLog.Calls.INCOMING_TYPE || typeInt == CallLog.Calls.OUTGOING_TYPE))
+                    }
+
+                    val isPhoneMatch = targetDigits.isNotBlank() && cleanNum.isNotBlank() && (
+                        cleanNum.endsWith(targetDigits) || targetDigits.endsWith(cleanNum)
+                    )
+                    val isDirectionMatch = callType.isNullOrBlank() || direction.equals(callType, ignoreCase = true)
+
+                    if (isPhoneMatch && isDirectionMatch) {
+                        bestMatch = map
+                        break
+                    } else if (isPhoneMatch && bestMatch == null) {
+                        bestMatch = map
+                    }
+
+                    if (bestMatch == null && diffFromEnd < 180_000L && isDirectionMatch) {
+                        bestMatch = map
+                    }
+                }
+            }
+
+            promise.resolve(bestMatch)
+        } catch (e: Exception) {
+            Log.w(MODULE_NAME, "Failed to get latest call log: ${e.message}")
+            promise.resolve(null)
         }
     }
 
