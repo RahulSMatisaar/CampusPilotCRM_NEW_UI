@@ -1,3 +1,4 @@
+import axios from 'axios';
 import baseApi from './baseApi';
 
 import { API_ENDPOINTS } from '../../config/endpoints';
@@ -5,6 +6,7 @@ import { API_ENDPOINTS } from '../../config/endpoints';
 import {
   LoginFormData,
   LoginResponse,
+  RefreshTokenResponse,
 } from '../modules/auth/types/auth.types';
 
 export const loginApi = (
@@ -13,6 +15,23 @@ export const loginApi = (
   return baseApi.post<LoginResponse>(
     API_ENDPOINTS.AUTH.LOGIN,
     data,
+  );
+};
+
+export const refreshTokenApi = (
+  refreshToken: string,
+) => {
+  return axios.post<RefreshTokenResponse>(
+    API_ENDPOINTS.AUTH.REFRESH_TOKEN,
+    {
+      refreshToken,
+    },
+    {
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      timeout: 15000,
+    },
   );
 };
 
@@ -26,6 +45,7 @@ export const logoutApi = (
     },
   );
 };
+
 export const forgotPasswordApi = (
   data: {
     Username: string;

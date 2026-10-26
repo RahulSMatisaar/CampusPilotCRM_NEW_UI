@@ -67,7 +67,7 @@ function decodeBase64(input: string): string {
 }
 
 /**
- * Extracts expiration time in milliseconds from a JWT access token's `exp` claim.
+ * Extracts expiration time in milliseconds from a JWT token's `exp` claim.
  * Returns null if token is invalid or does not contain `exp`.
  */
 export function parseJwtExpiry(token: string): number | null {
@@ -91,7 +91,7 @@ export function parseJwtExpiry(token: string): number | null {
 }
 
 /**
- * Checks whether a JWT session has expired.
+ * Checks whether a JWT session access token has expired.
  * Compares against current time with a safety buffer (default 15 seconds).
  */
 export function isJwtSessionExpired(
@@ -104,8 +104,7 @@ export function isJwtSessionExpired(
   // 1. Try decoding the standard JWT exp claim
   const expMs = parseJwtExpiry(token);
   if (expMs !== null) {
-    const isExpired = Date.now() >= expMs - bufferSeconds * 1000;
-    return isExpired;
+    return Date.now() >= expMs - bufferSeconds * 1000;
   }
 
   // 2. Fallback to API expiry timestamp string if present
@@ -118,6 +117,37 @@ export function isJwtSessionExpired(
 
   // If expiration cannot be determined from token or API metadata,
   // assume token is valid until the backend returns a 401 response.
+  return false;
+}
+
+/**
+ * Checks whether a refresh token has expired.
+ * Checks the explicit API expiry string first (e.g. user.refreshTokenExpiry),
+ * then falls back to JWT exp claim if the refresh token is a JWT.
+ * Compares against current time with a safety buffer (default 30 seconds).
+ */
+export function isRefreshTokenExpired(
+  refreshToken: string | null | undefined,
+  fallbackExpiryStr?: string | null,
+  bufferSeconds: number = 30,
+): boolean {
+  if (!refreshToken || typeof refreshToken !== 'string') return true;
+
+  // 1. Check API expiry timestamp string if present (e.g. "2026-11-02T14:47:11.0516319+05:30")
+  if (fallbackExpiryStr) {
+    const parsed = Date.parse(fallbackExpiryStr);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      return Date.now() >= parsed - bufferSeconds * 1000;
+    }
+  }
+
+  // 2. Try decoding JWT exp claim if refreshToken is a JWT
+  const expMs = parseJwtExpiry(refreshToken);
+  if (expMs !== null) {
+    return Date.now() >= expMs - bufferSeconds * 1000;
+  }
+
+  // If no expiration info is available, consider it valid until backend responds with 401
   return false;
 }
 
@@ -150,9 +180,53 @@ export const AuthSessionManager = {
         authMemoryFallback.set(AUTH_STORAGE_KEY, serialized);
       }
 
-      console.log(' [AuthSession] Auth session persisted to cache successfully.');
+      console.log('🔒 [AuthSession] Auth session persisted to cache successfully.');
     } catch (error) {
       console.warn('[AuthSession] Failed to persist session:', error);
+    }
+  },
+
+  /**
+   * Update tokens and timestamps in the stored MMKV session without losing user details.
+   */
+  updateTokens(tokens: {
+    accessToken: string;
+    refreshToken?: string;
+    accessTokenExpiry?: string;
+    refreshTokenExpiry?: string;
+  }): void {
+    try {
+      const session = AuthSessionManager.getStoredSession();
+      if (!session) return;
+
+      session.accessToken = tokens.accessToken;
+      if (tokens.refreshToken) {
+        session.refreshToken = tokens.refreshToken;
+      }
+      if (session.user) {
+        session.user.accessToken = tokens.accessToken;
+        if (tokens.refreshToken) {
+          session.user.refreshToken = tokens.refreshToken;
+        }
+        if (tokens.accessTokenExpiry) {
+          session.user.accessTokenExpiry = tokens.accessTokenExpiry;
+        }
+        if (tokens.refreshTokenExpiry) {
+          session.user.refreshTokenExpiry = tokens.refreshTokenExpiry;
+        }
+      }
+      session.savedAt = Date.now();
+
+      const storage = getAuthStorage();
+      const serialized = JSON.stringify(session);
+      if (storage) {
+        storage.set(AUTH_STORAGE_KEY, serialized);
+      } else {
+        authMemoryFallback.set(AUTH_STORAGE_KEY, serialized);
+      }
+      console.log('🔄 [AuthSession] Auth session tokens updated in persistent cache.');
+    } catch (error) {
+      console.warn('[AuthSession] Failed to update session tokens in cache:', error);
     }
   },
 
@@ -175,7 +249,10 @@ export const AuthSessionManager = {
   },
 
   /**
-   * Get valid stored session. If session is expired, clears storage and returns null.
+   * Get valid stored session.
+   * If refresh token is expired, clears storage and returns null.
+   * If access token is expired but refresh token is still valid, returns session
+   * so the app can start authenticated and refresh the access token smoothly.
    */
   getValidSession(): StoredAuthSession | null {
     const session = AuthSessionManager.getStoredSession();
@@ -183,9 +260,22 @@ export const AuthSessionManager = {
       return null;
     }
 
-    const expiryStr = session.user?.accessTokenExpiry;
-    if (isJwtSessionExpired(session.accessToken, expiryStr)) {
-      console.log(' [AuthSession] Stored session has expired. Clearing cache.');
+    // Check refresh token validity first
+    if (session.refreshToken) {
+      const refreshExpiryStr = session.user?.refreshTokenExpiry;
+      if (isRefreshTokenExpired(session.refreshToken, refreshExpiryStr)) {
+        console.log('🔒 [AuthSession] Refresh token has expired. Clearing cache.');
+        AuthSessionManager.clearSession();
+        return null;
+      }
+      // Refresh token is valid: session is preserved
+      return session;
+    }
+
+    // Fallback: If no refresh token exists, check access token expiration
+    const accessExpiryStr = session.user?.accessTokenExpiry;
+    if (isJwtSessionExpired(session.accessToken, accessExpiryStr)) {
+      console.log('🔒 [AuthSession] Access token expired and no refresh token available. Clearing cache.');
       AuthSessionManager.clearSession();
       return null;
     }
@@ -204,7 +294,7 @@ export const AuthSessionManager = {
       } else {
         authMemoryFallback.delete(AUTH_STORAGE_KEY);
       }
-      console.log(' [AuthSession] Auth session cleared from cache.');
+      console.log('🔒 [AuthSession] Auth session cleared from cache.');
     } catch (error) {
       console.warn('[AuthSession] Failed to clear session:', error);
     }
@@ -234,7 +324,7 @@ export const AuthSessionManager = {
       } else {
         authMemoryFallback.set(REMEMBERED_EMAIL_KEY, trimmed);
       }
-      console.log(' [AuthSession] Remembered email saved to storage.');
+      console.log('🔒 [AuthSession] Remembered email saved to storage.');
     } catch (error) {
       console.warn('[AuthSession] Failed to save remembered email:', error);
     }
@@ -267,7 +357,7 @@ export const AuthSessionManager = {
       } else {
         authMemoryFallback.delete(REMEMBERED_EMAIL_KEY);
       }
-      console.log(' [AuthSession] Remembered email removed from storage.');
+      console.log('🔒 [AuthSession] Remembered email removed from storage.');
     } catch (error) {
       console.warn('[AuthSession] Failed to clear remembered email:', error);
     }

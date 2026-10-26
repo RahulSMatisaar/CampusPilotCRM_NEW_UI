@@ -4,6 +4,8 @@ export const API_ENDPOINTS = {
  AUTH: {
   LOGIN: `${ENV.AUTH_API_URL}/Auth/login`,
 
+  REFRESH_TOKEN: `${ENV.AUTH_API_URL}/Auth/refresh-token`,
+
   LOGOUT: `${ENV.AUTH_API_URL}/Auth/logout`,
   
   FORGOT_PASSWORD:

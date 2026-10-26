@@ -6,8 +6,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { store, type RootState } from '../store';
 import { logout } from '../store/slices/authSlice';
-import { isJwtSessionExpired } from '../services/cache/authSession';
-import { setupAuthInterceptors } from '../api/setupAuthInterceptors';
+import { isJwtSessionExpired, isRefreshTokenExpired } from '../services/cache/authSession';
+import {
+  setupAuthInterceptors,
+  refreshAuthSession,
+  handleSessionExpired,
+} from '../api/setupAuthInterceptors';
 import { showToast } from '../components/Toast';
 import RootNavigator from '../navigation/RootNavigator';
 import { navigationRef, navigate } from '../navigation/navigationService';
@@ -34,18 +38,35 @@ function AuthSessionWatcher() {
   const accessToken = useSelector(
     (state: RootState) => state.auth.accessToken,
   );
+  const refreshToken = useSelector(
+    (state: RootState) => state.auth.refreshToken,
+  );
+  const refreshTokenExpiry = useSelector(
+    (state: RootState) => state.auth.user?.refreshTokenExpiry,
+  );
   const accessTokenExpiry = useSelector(
     (state: RootState) => state.auth.user?.accessTokenExpiry,
   );
 
   useEffect(() => {
-    const checkSession = () => {
+    const checkSession = async () => {
       if (!isAuthenticated || !accessToken) return;
 
       if (isJwtSessionExpired(accessToken, accessTokenExpiry)) {
-        console.log('⏰ [AuthSessionWatcher] JWT session expired. Logging out.');
-        dispatch(logout());
-        showToast('Your session has expired. Please log in again.');
+        console.log('⏰ [AuthSessionWatcher] Access token expired. Checking refresh token...');
+        if (refreshToken && !isRefreshTokenExpired(refreshToken, refreshTokenExpiry)) {
+          try {
+            console.log('🔄 [AuthSessionWatcher] Proactively refreshing expired access token...');
+            await refreshAuthSession();
+          } catch (error) {
+            console.warn('[AuthSessionWatcher] Proactive token refresh failed:', error);
+          }
+        } else {
+          console.log('⏰ [AuthSessionWatcher] Both access and refresh tokens expired. Logging out.');
+          handleSessionExpired();
+        }
+
+
       }
     };
 
@@ -64,7 +85,7 @@ function AuthSessionWatcher() {
     return () => {
       subscription.remove();
     };
-  }, [isAuthenticated, accessToken, accessTokenExpiry, dispatch]);
+  }, [isAuthenticated, accessToken, refreshToken, accessTokenExpiry, refreshTokenExpiry, dispatch]);
 
   return null;
 }
