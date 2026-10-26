@@ -302,6 +302,11 @@ export default function LeadDetailsScreen() {
       >
         <LeadSummaryCard
           lead={lead}
+          authUserId={
+            store.getState().auth.user
+              ?.loginId
+          }
+          onStatusChanged={loadLead}
         />
       </View>
 
@@ -512,11 +517,6 @@ export default function LeadDetailsScreen() {
           'details' ? (
           <LeadDetails
             lead={lead}
-            authUserId={
-              store.getState().auth.user
-                ?.loginId
-            }
-            onStatusChanged={loadLead}
           />
         ) : activeTab ===
           'timeline' ? (
