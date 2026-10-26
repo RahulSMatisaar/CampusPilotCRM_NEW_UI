@@ -1,30 +1,56 @@
 import { useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createMMKV, type MMKV } from 'react-native-mmkv';
 
 export type WhatsAppDispatchMode = 'direct' | 'personal';
 
 const STORAGE_KEY = '@whatsapp_dispatch_mode';
 
-let currentMode: WhatsAppDispatchMode = 'direct';
-const listeners = new Set<(mode: WhatsAppDispatchMode) => void>();
+let storageInstance: MMKV | null = null;
+const memoryFallback = new Map<string, string>();
 
-AsyncStorage.getItem(STORAGE_KEY)
-  .then(saved => {
+function getStorage(): MMKV | null {
+  if (storageInstance) return storageInstance;
+  try {
+    storageInstance = createMMKV({ id: 'campuspilot-whatsapp' });
+    return storageInstance;
+  } catch (error) {
+    return null;
+  }
+}
+
+function loadInitialMode(): WhatsAppDispatchMode {
+  try {
+    const storage = getStorage();
+    const saved = storage
+      ? storage.getString(STORAGE_KEY)
+      : memoryFallback.get(STORAGE_KEY);
     if (saved === 'direct' || saved === 'personal') {
-      currentMode = saved;
-      listeners.forEach(listener => listener(currentMode));
+      return saved;
     }
-  })
-  .catch(() => {
-    // Ignore storage errors; default to 'direct'.
-  });
+  } catch {
+    // Ignore storage errors; default to 'direct'
+  }
+  return 'direct';
+}
+
+let currentMode: WhatsAppDispatchMode = loadInitialMode();
+const listeners = new Set<(mode: WhatsAppDispatchMode) => void>();
 
 export const getWhatsAppDispatchMode = (): WhatsAppDispatchMode => currentMode;
 
 export const setWhatsAppDispatchMode = (mode: WhatsAppDispatchMode): void => {
   if (currentMode === mode) return;
   currentMode = mode;
-  AsyncStorage.setItem(STORAGE_KEY, mode).catch(() => {});
+  try {
+    const storage = getStorage();
+    if (storage) {
+      storage.set(STORAGE_KEY, mode);
+    } else {
+      memoryFallback.set(STORAGE_KEY, mode);
+    }
+  } catch {
+    // Ignore storage errors
+  }
   listeners.forEach(listener => listener(currentMode));
 };
 
