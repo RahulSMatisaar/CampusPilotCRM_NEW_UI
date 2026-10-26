@@ -29,6 +29,7 @@ import {
 
 import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
+import { validateEmail } from '../../../utils/emailValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -96,7 +97,7 @@ const initialForm: LeadFormState = {
 
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^\d{10}$/;
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// EMAIL_REGEX removed — using validateEmail() from utils
 
 /* =========================================================
    VALIDATION — MATCHES WEB (only these are required)
@@ -122,9 +123,12 @@ const getStudentStepError = (form: LeadFormState): string | null => {
   if (parentMobile && !/^\d{10}$/.test(parentMobile))
     return 'Parent mobile must be a valid 10-digit number.';
 
+  // ─── STRICT EMAIL VALIDATION ───
   const email = (form.email || '').trim();
-  if (email && !EMAIL_REGEX.test(email))
-    return 'Please enter a valid email address.';
+  if (email) {
+    const emailError = validateEmail(email);
+    if (emailError) return emailError;
+  }
 
   const courseId = form.preferences?.[0]?.courseId ?? 0;
   if (!courseId)
@@ -334,6 +338,8 @@ export default function AddLeadScreen() {
     setActiveTab('student');
     const message = getStudentStepError(form);
     if (message) showToast(message);
+
+    // Route scroll based on which field failed.
     if (message?.startsWith('Preferred Course is required.')) {
       scrollToPreferredCourse();
     } else if (message?.startsWith('Lead Status is required.')) {
@@ -346,7 +352,8 @@ export default function AddLeadScreen() {
       scrollToStudentField('studentMobile');
     } else if (message?.startsWith('Parent mobile')) {
       scrollToStudentField('parentMobile');
-    } else if (message?.startsWith('Please enter a valid email')) {
+    } else if (validateEmail(form.email.trim())) {
+      // Any email validation message from validateEmail() → scroll to email field.
       scrollToStudentField('email');
     }
   };
@@ -423,7 +430,7 @@ export default function AddLeadScreen() {
         studentName: form.studentName.trim(),
         studentMobile: form.studentMobile.trim(),
         parentMobile: form.parentMobile.trim(),
-        email: form.email.trim(),
+        email: form.email.trim().toLowerCase(),
 
         stateId: form.stateId || (null as any),
         cityId: form.cityId || (null as any),

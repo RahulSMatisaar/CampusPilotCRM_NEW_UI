@@ -19,6 +19,7 @@ import {
 } from '../../../api/leadApi';
 
 import { LeadFormState } from '../types/leadForm';
+import { validateEmail } from '../../../utils/emailValidation';
 
 interface Props {
   form: LeadFormState;
@@ -70,7 +71,7 @@ const getStaticOptions = (
 
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^\d{10}$/;
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// EMAIL_REGEX removed — using validateEmail() from utils
 
 const getStudentNameError = (v: string): string | null => {
   const t = (v || '').trim();
@@ -98,8 +99,7 @@ const getParentMobileError = (v: string): string | null => {
 const getEmailError = (v: string): string | null => {
   const t = (v || '').trim();
   if (!t) return null;
-  if (!EMAIL_REGEX.test(t)) return 'Enter a valid email address.';
-  return null;
+  return validateEmail(t);
 };
 
 
@@ -414,7 +414,10 @@ export default function StudentDetailsTab({
       <Field
         label="Email"
         value={form.email}
-        onChangeText={(v) => updateForm({ email: v })}
+        onChangeText={(v) =>
+          // Strip uppercase as the user types → strict lowercase-only email.
+          updateForm({ email: v.replace(/[A-Z]/g, '') })
+        }
         onBlur={() => markTouched('email')}
         onLayoutY={(y) => onStudentFieldLayout?.('email', y)}
         placeholder="Enter email"
@@ -641,6 +644,7 @@ function Field({
         keyboardType={keyboardType}
         multiline={multiline}
         autoCapitalize={autoCapitalize}
+        autoCorrect={false}
         style={[
           styles.input,
           hasError && styles.inputError,
