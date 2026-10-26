@@ -66,6 +66,8 @@ export default function LeadDetailsScreen() {
       'recordings'
     >('details');
 
+  const [showAgeMetricsModal, setShowAgeMetricsModal] = useState(false);
+
   /*
    * EXISTING REAL API WITH CACHE SWR
    */
@@ -302,6 +304,7 @@ export default function LeadDetailsScreen() {
       >
         <LeadSummaryCard
           lead={lead}
+          onAgePress={() => setShowAgeMetricsModal(true)}
         />
       </View>
 
@@ -517,6 +520,8 @@ export default function LeadDetailsScreen() {
                 ?.loginId
             }
             onStatusChanged={loadLead}
+            showAgeMetricsModal={showAgeMetricsModal}
+            onCloseAgeMetricsModal={() => setShowAgeMetricsModal(false)}
           />
         ) : activeTab ===
           'timeline' ? (
