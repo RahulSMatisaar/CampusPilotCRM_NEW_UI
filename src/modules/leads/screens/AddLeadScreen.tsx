@@ -194,16 +194,22 @@ export default function AddLeadScreen() {
   const studentFieldOffsets = useRef<Record<string, number>>({});
   const academicFieldOffsets = useRef<Record<string, number>>({});
 
-  const [form, setForm] = useState<LeadFormState>(() => ({
-    ...initialForm,
-    leadJourney: {
-      ...initialForm.leadJourney,
-      leadOwnerId: loggedInUserId,
-    },
-    studentName: route.params?.name ?? '',
-    studentMobile: route.params?.phone ?? '',
-    email: route.params?.email ?? '',
-  }));
+  const [form, setForm] = useState<LeadFormState>(() => {
+    const routeCourseId = route.params?.courseId ? Number(route.params.courseId) : 0;
+    return {
+      ...initialForm,
+      leadJourney: {
+        ...initialForm.leadJourney,
+        leadOwnerId: loggedInUserId,
+      },
+      studentName: route.params?.name ?? '',
+      studentMobile: route.params?.phone ?? '',
+      email: route.params?.email ?? '',
+      preferences: initialForm.preferences.map((p, idx) =>
+        idx === 0 && routeCourseId > 0 ? { ...p, courseId: routeCourseId } : p,
+      ),
+    };
+  });
 
   const [dropdowns, setDropdowns] = useState<DropdownResponse>({});
   const [loadingDropdowns, setLoadingDropdowns] = useState(true);

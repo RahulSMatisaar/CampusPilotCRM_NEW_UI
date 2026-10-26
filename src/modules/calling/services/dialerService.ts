@@ -621,11 +621,15 @@ class DialerService {
   async syncAuthCredentials(
     token: string,
     apiUrl: string,
+    userId?: string,
   ): Promise<boolean> {
     if (!DialerModule || Platform.OS !== 'android') {
       return false;
     }
     try {
+      if (userId) {
+        return await DialerModule.syncAuthCredentialsWithUser(token, apiUrl, userId);
+      }
       return await DialerModule.syncAuthCredentials(token, apiUrl);
     } catch (error) {
       console.warn('[DialerService] Failed to sync auth credentials:', error);

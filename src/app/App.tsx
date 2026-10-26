@@ -102,6 +102,7 @@ function PhoneCallMonitor() {
       phone: event.phone || '',
       name: event.name || '',
       email: event.email || '',
+      courseId: event.courseId ? Number(event.courseId) : undefined,
     });
     break;
 
@@ -150,10 +151,12 @@ function PhoneCallMonitor() {
 
         // Sync initial auth token if present
         const initialToken = store.getState().auth.accessToken;
+        const initialUser = store.getState().auth.user;
         if (initialToken) {
           await dialerService.syncAuthCredentials(
             initialToken,
             ENV.LEAD_API_URL,
+            initialUser?.loginId ? String(initialUser.loginId) : undefined,
           );
         }
 
@@ -177,11 +180,13 @@ function PhoneCallMonitor() {
     let currentToken = store.getState().auth.accessToken;
     const unsubscribeStore = store.subscribe(() => {
       const nextToken = store.getState().auth.accessToken;
+      const nextUser = store.getState().auth.user;
       if (nextToken && nextToken !== currentToken) {
         currentToken = nextToken;
         void dialerService.syncAuthCredentials(
           nextToken,
           ENV.LEAD_API_URL,
+          nextUser?.loginId ? String(nextUser.loginId) : undefined,
         );
       }
     });
