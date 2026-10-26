@@ -658,7 +658,7 @@ export const updateLead = (
   payload: UpdateLeadPayload,
 ) => {
   return axios.put(
-    `${ENV.LEAD_API_URL}/Leads/UpdateLead/${leadId}`,
+    `${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`,
     payload,
     {
       headers:
@@ -682,7 +682,7 @@ export interface GetLeadsParams {
   signal?: AbortSignal;
 }
 
-const isCurrentUserAdmin = (): boolean => {
+export const isCurrentUserAdmin = (): boolean => {
   const user = store.getState().auth.user;
   const roleValues = [
     ...(Array.isArray(user?.roles) ? user.roles : []),
@@ -727,6 +727,7 @@ export const getAssignedLeadsCount = (
         PageNumber: params.pageNumber ?? 1,
         PageSize: params.pageSize ?? 100,
         UserId: loginId,
+        ...(!isAdmin ? { AssignedTo: loginId } : {}),
         ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
         ...(params.search?.trim()
           ? { Search: params.search.trim() }
@@ -978,6 +979,93 @@ export const updateLeadStatus = (
   });
 
 /* =========================================================
+   REASSIGN LEAD OWNER (same calls the web uses)
+   - POST Counselor/matching-counsellors  -> who can take the lead
+   - POST Leads/ReferLead                 -> do the reassignment
+========================================================= */
+
+export interface MatchingCounsellor {
+  loginId: number;
+  personId: number;
+  name: string;
+  isMatching: boolean;
+  capacity: number | null;
+  assignedLeads: number;
+  activeLeads: number;
+  pendingLeads: number;
+  utilization: number;
+  capacityStatus: string;
+}
+
+export const getMatchingCounsellors = async (
+  leadId: string | number,
+): Promise<MatchingCounsellor[]> => {
+  const response = await axios.post<any>(
+    `${ENV.LEAD_API_URL}/Counselor/matching-counsellors`,
+    { leadIds: [String(leadId)] },
+    { headers: getAuthHeaders() },
+  );
+
+  const raw = response.data;
+  const list = Array.isArray(raw) ? raw : raw?.data;
+
+  return Array.isArray(list) ? list : [];
+};
+
+export interface ReferLeadRequest {
+  leadId: string;
+  leadOwnerId: number;
+  previousLeadOwnerId: number;
+  comment: string;
+}
+
+export const referLead = (
+  payload: ReferLeadRequest,
+) =>
+  axios
+    .post(
+      `${ENV.LEAD_API_URL}/Leads/ReferLead`,
+      payload,
+      { headers: getAuthHeaders() },
+    )
+    .then(res => {
+      CacheManager.invalidateLead(payload.leadId);
+      return res;
+    });
+
+/* =========================================================
+   OWNERSHIP HISTORY  (GET Leads/GetOwnershipHistory/{id}/ownership-history)
+========================================================= */
+
+export interface OwnershipHistory {
+  currentOwner: {
+    id?: number;
+    name?: string;
+    from?: string;
+    [key: string]: any;
+  } | null;
+  previousOwners: Array<{ [key: string]: any }>;
+}
+
+export const getOwnershipHistory = async (
+  leadId: string | number,
+): Promise<OwnershipHistory> => {
+  const response = await axios.get<any>(
+    `${ENV.LEAD_API_URL}/Leads/GetOwnershipHistory/${leadId}/ownership-history`,
+    { headers: getAuthHeaders() },
+  );
+
+  const raw = response.data?.data ?? response.data ?? {};
+
+  return {
+    currentOwner: raw?.currentOwner ?? null,
+    previousOwners: Array.isArray(raw?.previousOwners)
+      ? raw.previousOwners
+      : [],
+  };
+};
+
+/* =========================================================
    LEAD FILTER
 ========================================================= */
 
@@ -1061,6 +1149,7 @@ const buildAssignedLeadFilterQuery = (
   const query: Record<string, any> = {
     ...params,
     UserId: loginId,
+    ...(!isCurrentUserAdmin() && params.LeadOwnerId === undefined ? { AssignedTo: loginId } : {}),
     ...(isCurrentUserAdmin()
       ? { IsAdmin: true }
       : { AssignmentStatus: 'Assigned' }),

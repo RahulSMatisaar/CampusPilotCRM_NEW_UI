@@ -28,6 +28,13 @@ import {
   searchLeads,
 } from '../../../api/leadApi';
 import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../../../services/cache';
+import { showToast } from '../../../components/Toast';
+
+import {
+  useWhatsAppDispatchMode,
+  getWhatsAppModeToast,
+  WhatsAppDispatchMode,
+} from '../utils/whatsappDispatchPreference';
 
 import {
   Lead,
@@ -70,6 +77,13 @@ export default function WhatsAppScreen({
   const searchAbortControllerRef = useRef<AbortController | null>(null);
   const baselineLeadsRef = useRef<Lead[]>([]);
 
+  const [dispatchMode, setDispatchMode] = useWhatsAppDispatchMode();
+
+  const handleToggleDispatchMode = (mode: WhatsAppDispatchMode) => {
+    setDispatchMode(mode);
+    showToast(getWhatsAppModeToast(mode));
+  };
+
   useEffect(() => {
     return () => {
       if (searchAbortControllerRef.current) {
@@ -100,7 +114,7 @@ export default function WhatsAppScreen({
       setLeads(cached.data);
       setLoading(false);
     } else if (hasSearch && baselineLeadsRef.current.length > 0) {
-      // 0ms instant local filter: filter already-loaded leads immediately while server responds
+      // 0ms instant local filter
       const q = appliedSearch.trim().toLowerCase();
       const numOnly = q.replace(/\D/g, '');
       const localMatches = baselineLeadsRef.current.filter((item: any) => {
@@ -138,7 +152,6 @@ export default function WhatsAppScreen({
         });
       }
 
-      // Ignore outdated responses from earlier requests.
       if (requestId !== searchRequestIdRef.current) return;
 
       const rawData = response.data?.data ?? response.data;
@@ -158,7 +171,6 @@ export default function WhatsAppScreen({
         baselineLeadsRef.current = leadData;
       }
 
-      // Cache fresh data for 3 minutes (SWR)
       CacheManager.set(cacheKey, leadData, CACHE_TTL.LEADS_LIST);
     } catch (error: any) {
       if (axios.isCancel(error) || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
@@ -175,7 +187,6 @@ export default function WhatsAppScreen({
       }
     }
   }, [appliedSearch, page, pageSize]);
-
 
   useFocusEffect(
     useCallback(() => {
@@ -239,7 +250,11 @@ export default function WhatsAppScreen({
     >
       <View style={styles.container}>
 
-        <WhatsAppHeader navigation={navigation} />
+        <WhatsAppHeader
+          navigation={navigation}
+          dispatchMode={dispatchMode}
+          onToggleDispatchMode={handleToggleDispatchMode}
+        />
 
         <View style={styles.searchWrapper}>
           <LeadSearchBar

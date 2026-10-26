@@ -21,6 +21,9 @@ import {
   forgotPasswordApi,
 } from '../../../api/authApi';
 
+import { showToast } from '../../../components/Toast';
+import { validateEmail } from '../../../utils/emailValidation';
+
 import {
   forgotPasswordSchema,
   ForgotPasswordSchemaType,
@@ -56,6 +59,16 @@ export default function ForgotPasswordScreen({
     data: ForgotPasswordSchemaType,
   ) => {
 
+    // ─── Belt-and-suspenders email check ───
+    const emailError = validateEmail(data.email);
+    if (emailError) {
+      setApiError(emailError);
+      showToast(emailError);
+      return;
+    }
+
+    const cleanEmail = data.email.trim().toLowerCase();
+
     try {
 
       setLoading(true);
@@ -64,7 +77,7 @@ export default function ForgotPasswordScreen({
 
       const response =
         await forgotPasswordApi({
-          Username: data.email,
+          Username: cleanEmail,
         });
 
       console.log(
@@ -75,7 +88,7 @@ export default function ForgotPasswordScreen({
       navigation.navigate(
         'OtpVerification',
         {
-          email: data.email,
+          email: cleanEmail,
         },
       );
 

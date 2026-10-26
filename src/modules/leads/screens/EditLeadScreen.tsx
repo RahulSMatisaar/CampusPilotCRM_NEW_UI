@@ -36,11 +36,16 @@ import {
 
 import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
+import { validateEmail } from '../../../utils/emailValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
-const createPreferenceId = () =>
-  `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const createPreferenceId = (): string =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 
 const emptyForm: LeadFormState = {
   studentName: '',
@@ -99,7 +104,7 @@ const emptyForm: LeadFormState = {
 
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^\d{10}$/;
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// EMAIL_REGEX removed — using validateEmail() from utils
 
 /* ---- VALIDATION (matches web) ---- */
 
@@ -120,9 +125,12 @@ const getStudentStepError = (form: LeadFormState): string | null => {
   if (parentMobile && !/^\d{10}$/.test(parentMobile))
     return 'Parent mobile must be a valid 10-digit number.';
 
+  // ─── STRICT EMAIL VALIDATION ───
   const email = (form.email || '').trim();
-  if (email && !EMAIL_REGEX.test(email))
-    return 'Please enter a valid email address.';
+  if (email) {
+    const emailError = validateEmail(email);
+    if (emailError) return emailError;
+  }
 
   const courseId = form.preferences?.[0]?.courseId ?? 0;
   if (!courseId)
@@ -337,6 +345,7 @@ export default function EditLeadScreen() {
     setActiveTab('student');
     const message = getStudentStepError(form);
     if (message) showToast(message);
+
     if (message?.startsWith('Preferred Course is required.')) {
       scrollToPreferredCourse();
     } else if (message?.startsWith('Lead Status is required.')) {
@@ -349,7 +358,8 @@ export default function EditLeadScreen() {
       scrollToStudentField('studentMobile');
     } else if (message?.startsWith('Parent mobile')) {
       scrollToStudentField('parentMobile');
-    } else if (message?.startsWith('Please enter a valid email')) {
+    } else if (validateEmail(form.email.trim())) {
+      // Any email validation message from validateEmail() → scroll to email field.
       scrollToStudentField('email');
     }
   };
@@ -407,7 +417,7 @@ export default function EditLeadScreen() {
           studentName: form.studentName.trim(),
           studentMobile: form.studentMobile.trim(),
           parentMobile: form.parentMobile.trim(),
-          email: form.email.trim(),
+          email: form.email.trim().toLowerCase(),
           stateId: form.stateId || null,
           cityId: form.cityId || null,
           districtId: form.districtId || null,

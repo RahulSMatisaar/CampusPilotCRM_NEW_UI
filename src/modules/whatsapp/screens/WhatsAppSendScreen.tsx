@@ -6,9 +6,11 @@ import React, {
 
 import {
   ActivityIndicator,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -28,12 +30,20 @@ import {
   getWhatsAppTemplates,
   previewWhatsAppTemplate,
   sendWhatsAppMessage,
+  openWhatsAppMessage,
 } from '../../../api/whatsappApi';
 
 import {
   WhatsAppPreviewData,
   WhatsAppTemplate,
 } from '../types/whatsapp.types';
+
+import {
+  useWhatsAppDispatchMode,
+  getWhatsAppModeToast,
+  WhatsAppDispatchMode,
+} from '../utils/whatsappDispatchPreference';
+import { normalizePhoneForWhatsApp } from '../utils/phone';
 
 import type {
   AppStackParamList,
@@ -52,6 +62,8 @@ export default function WhatsAppSendScreen({
 
   const insets = useSafeAreaInsets();
 
+  const [dispatchMode, setDispatchMode] = useWhatsAppDispatchMode();
+
   const [templates, setTemplates] = useState<
     WhatsAppTemplate[]
   >([]);
@@ -61,6 +73,9 @@ export default function WhatsAppSendScreen({
 
   const [preview, setPreview] =
     useState<WhatsAppPreviewData | null>(null);
+
+  const [editedMessage, setEditedMessage] =
+    useState('');
 
   const [loadingTemplates, setLoadingTemplates] =
     useState(true);
@@ -74,9 +89,17 @@ export default function WhatsAppSendScreen({
   const [error, setError] =
     useState<string | null>(null);
 
-  /**
-   * Load active and published WhatsApp templates.
-   */
+  // This screen is always a single lead, so the toggle is always relevant.
+  const isSingleLead = true;
+  const canEditMessage = dispatchMode === 'personal';
+
+  // Sync edited message when preview arrives or mode changes.
+  useEffect(() => {
+    if (dispatchMode === 'personal' && preview) {
+      setEditedMessage(preview.message || '');
+    }
+  }, [dispatchMode, preview]);
+
   const loadTemplates = useCallback(async () => {
     try {
       setLoadingTemplates(true);
@@ -112,22 +135,20 @@ export default function WhatsAppSendScreen({
     loadTemplates();
   }, [loadTemplates]);
 
-  /**
-   * Select a template and request backend preview.
-   */
   const handleSelectTemplate = async (
     template: WhatsAppTemplate,
   ) => {
     try {
       setSelectedTemplate(template);
       setPreview(null);
+      setEditedMessage('');
       setLoadingPreview(true);
       setError(null);
 
       const response =
         await previewWhatsAppTemplate({
           leadId,
-          templateId: template.id,
+          templateId: String(template.id),
           communicationType: 3,
         });
 
@@ -139,6 +160,7 @@ export default function WhatsAppSendScreen({
       }
 
       setPreview(response.data);
+      setEditedMessage(response.data.message || '');
     } catch (err: any) {
       console.error(
         '[WhatsAppSendScreen] Preview failed:',
@@ -157,11 +179,15 @@ export default function WhatsAppSendScreen({
     }
   };
 
-  /**
-   * Send the selected template to the Lead.
-   */
+  const handleToggleDispatchMode = (
+    mode: WhatsAppDispatchMode,
+  ) => {
+    setDispatchMode(mode);
+    showToast(getWhatsAppModeToast(mode));
+  };
+
   const handleSend = async () => {
-    if (!selectedTemplate) {
+    if (!selectedTemplate || !preview) {
       return;
     }
 
@@ -169,10 +195,64 @@ export default function WhatsAppSendScreen({
       setSending(true);
       setError(null);
 
+      // ─── CHOICE 1: WHATSAPP WEB / PERSONAL ───
+      if (dispatchMode === 'personal') {
+        const cleanPhone = normalizePhoneForWhatsApp(
+          preview.recipient,
+        );
+
+        if (!cleanPhone) {
+          throw new Error(
+            'Lead has no valid phone number for WhatsApp.',
+          );
+        }
+
+        const finalMessage = editedMessage || preview.message || '';
+
+        // 1. Log the action in the backend & get the wa.me URL.
+        const res = await openWhatsAppMessage({
+          leadId,
+          templateId: String(selectedTemplate.id),
+          recipient: cleanPhone,
+          message: finalMessage,
+        });
+
+        // 2. Build the target URL (prefer backend's, fall back locally).
+        const targetUrl =
+          res?.data?.whatsAppUrl ||
+          res?.whatsAppUrl ||
+          `https://wa.me/${cleanPhone}?text=${encodeURIComponent(finalMessage)}`;
+
+        // 3. On Android 11+/Redmi (MIUI), canOpenURL('https://...')
+        //    returns false unless <queries> are declared in the manifest.
+        //    openURL itself works fine and handles fallback (browser),
+        //    so we skip canOpenURL and catch only the rare true failure.
+        try {
+          await Linking.openURL(targetUrl);
+        } catch (openErr) {
+          console.error(
+            '[WhatsAppSendScreen] Linking.openURL failed:',
+            openErr,
+            'URL:',
+            targetUrl,
+          );
+          throw new Error(
+            'Could not open WhatsApp. Please make sure WhatsApp or a browser is installed.',
+          );
+        }
+
+        showToast(
+          'WhatsApp opened. Send the message to complete the dispatch.',
+        );
+        setTimeout(() => navigation.goBack(), 1500);
+        return;
+      }
+
+      // ─── CHOICE 2: OFFICIAL WHATSAPP API (direct) ───
       const response =
         await sendWhatsAppMessage({
           leadId,
-          templateId: selectedTemplate.id,
+          templateId: String(selectedTemplate.id),
         });
 
       if (!response.success) {
@@ -199,7 +279,6 @@ export default function WhatsAppSendScreen({
         'Failed to send WhatsApp message.';
 
       setError(message);
-
       showToast(message);
     } finally {
       setSending(false);
@@ -251,6 +330,64 @@ export default function WhatsAppSendScreen({
           </View>
         )}
 
+        {/* DISPATCH TOGGLE — single lead */}
+        {isSingleLead && (
+          <View style={styles.dispatchCard}>
+            <View style={styles.dispatchLeft}>
+              <Text style={styles.dispatchLabel}>
+                DISPATCH METHOD
+              </Text>
+              <Text style={styles.dispatchHint}>
+                {dispatchMode === 'direct'
+                  ? 'Official Gateway: sends automatically via verified business number.'
+                  : 'WhatsApp Web: records log in CRM and opens WhatsApp in a new tab.'}
+              </Text>
+            </View>
+
+            <View style={styles.dispatchToggle}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Use Official API"
+                onPress={() => handleToggleDispatchMode('direct')}
+                style={[
+                  styles.dispatchOption,
+                  dispatchMode === 'direct' && styles.dispatchOptionActive,
+                ]}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.dispatchText,
+                    dispatchMode === 'direct' && styles.dispatchTextActive,
+                  ]}
+                >
+                  Official API
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Use WhatsApp Web"
+                onPress={() => handleToggleDispatchMode('personal')}
+                style={[
+                  styles.dispatchOption,
+                  dispatchMode === 'personal' && styles.dispatchOptionActive,
+                ]}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.dispatchText,
+                    dispatchMode === 'personal' && styles.dispatchTextActive,
+                  ]}
+                >
+                  WhatsApp Web
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {/* TEMPLATE SECTION */}
         <Text style={styles.sectionTitle}>
           Select Template
@@ -277,7 +414,7 @@ export default function WhatsAppSendScreen({
 
               return (
                 <TouchableOpacity
-                  key={template.id}
+                  key={String(template.id)}
                   style={[
                     styles.templateCard,
                     selected &&
@@ -350,9 +487,20 @@ export default function WhatsAppSendScreen({
                     Message
                   </Text>
 
-                  <Text style={styles.message}>
-                    {preview.message || '-'}
-                  </Text>
+                  {canEditMessage ? (
+                    <TextInput
+                      multiline
+                      value={editedMessage}
+                      onChangeText={setEditedMessage}
+                      style={styles.messageInput}
+                      placeholder="Edit before opening WhatsApp..."
+                      placeholderTextColor="#9CA3AF"
+                    />
+                  ) : (
+                    <Text style={styles.message}>
+                      {preview.message || '-'}
+                    </Text>
+                  )}
                 </View>
 
                 <TouchableOpacity
@@ -371,7 +519,9 @@ export default function WhatsAppSendScreen({
                     />
                   ) : (
                     <Text style={styles.sendButtonText}>
-                      Send WhatsApp
+                      {dispatchMode === 'personal'
+                        ? 'Open WhatsApp'
+                        : 'Send WhatsApp'}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -428,6 +578,70 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
 
+  /* ─── DISPATCH TOGGLE ─── */
+  dispatchCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+
+  dispatchLeft: {
+    flex: 1,
+  },
+
+  dispatchLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#6B7280',
+    letterSpacing: 0.5,
+  },
+
+  dispatchHint: {
+    marginTop: 2,
+    fontSize: 10,
+    color: '#6B7280',
+    lineHeight: 14,
+  },
+
+  dispatchToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF0F3',
+    borderRadius: 10,
+    padding: 3,
+  },
+
+  dispatchOption: {
+    minHeight: 30,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  dispatchOptionActive: {
+    backgroundColor: '#FFFFFF',
+    elevation: 1,
+  },
+
+  dispatchText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+
+  dispatchTextActive: {
+    color: '#128C7E',
+    fontWeight: '700',
+  },
+
+  /* ─── TEMPLATES ─── */
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
@@ -491,6 +705,7 @@ const styles = StyleSheet.create({
     color: '#6B7280',
   },
 
+  /* ─── PREVIEW ─── */
   previewSection: {
     marginTop: 18,
   },
@@ -529,6 +744,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: '#111827',
+  },
+
+  messageInput: {
+    minHeight: 60,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#111827',
+    textAlignVertical: 'top',
+    padding: 0,
   },
 
   sendButton: {

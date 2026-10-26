@@ -28,12 +28,14 @@ interface Props {
   lead: any;
   authUserId?: number;
   onStatusChanged?: () => void;
+  onAgePress?: () => void;
 }
 
 export default function LeadSummaryCard({
   lead,
   authUserId,
   onStatusChanged,
+  onAgePress,
 }: Props) {
   /* =======================================================
      STATE
@@ -58,9 +60,9 @@ export default function LeadSummaryCard({
     lead?.leadJourney?.subStatusName ?? '',
   );
 
-  const [openPicker, setOpenPicker] = useState<'status' | 'substatus' | null>(
-    null,
-  );
+  const [openPicker, setOpenPicker] = useState<
+    'status' | 'substatus' | null
+  >(null);
 
   const [saving, setSaving] = useState(false);
 
@@ -104,21 +106,10 @@ export default function LeadSummaryCard({
   ======================================================= */
 
   useEffect(() => {
-    setSelectedStatusId(
-      lead?.leadJourney?.leadStatusMasterId ?? null,
-    );
-
-    setSelectedSubStatusId(
-      lead?.leadJourney?.subStatusId ?? null,
-    );
-
-    setSelectedStatusName(
-      lead?.leadJourney?.leadStatusName ?? '',
-    );
-
-    setSelectedSubStatusName(
-      lead?.leadJourney?.subStatusName ?? '',
-    );
+    setSelectedStatusId(lead?.leadJourney?.leadStatusMasterId ?? null);
+    setSelectedSubStatusId(lead?.leadJourney?.subStatusId ?? null);
+    setSelectedStatusName(lead?.leadJourney?.leadStatusName ?? '');
+    setSelectedSubStatusName(lead?.leadJourney?.subStatusName ?? '');
   }, [
     lead?.leadJourney?.leadStatusMasterId,
     lead?.leadJourney?.subStatusId,
@@ -133,14 +124,12 @@ export default function LeadSummaryCard({
   const isDirty = useMemo(() => {
     const originalStatusId =
       lead?.leadJourney?.leadStatusMasterId ?? null;
-
     const originalSubStatusId =
       lead?.leadJourney?.subStatusId ?? null;
 
     const statusChanged =
       selectedStatusId != null &&
       selectedStatusId !== originalStatusId;
-
     const subStatusChanged =
       selectedSubStatusId != null &&
       selectedSubStatusId !== originalSubStatusId;
@@ -154,22 +143,14 @@ export default function LeadSummaryCard({
   ]);
 
   /* =======================================================
-     CANCEL / REVERT HANDLER
+     CANCEL HANDLER
   ======================================================= */
 
   const handleCancel = () => {
-    setSelectedStatusId(
-      lead?.leadJourney?.leadStatusMasterId ?? null,
-    );
-    setSelectedSubStatusId(
-      lead?.leadJourney?.subStatusId ?? null,
-    );
-    setSelectedStatusName(
-      lead?.leadJourney?.leadStatusName ?? '',
-    );
-    setSelectedSubStatusName(
-      lead?.leadJourney?.subStatusName ?? '',
-    );
+    setSelectedStatusId(lead?.leadJourney?.leadStatusMasterId ?? null);
+    setSelectedSubStatusId(lead?.leadJourney?.subStatusId ?? null);
+    setSelectedStatusName(lead?.leadJourney?.leadStatusName ?? '');
+    setSelectedSubStatusName(lead?.leadJourney?.subStatusName ?? '');
   };
 
   /* =======================================================
@@ -180,7 +161,6 @@ export default function LeadSummaryCard({
     if (!isDirty || saving) return;
 
     if (!selectedStatusId || !selectedSubStatusId) {
-      console.log('[LeadSummaryCard] missing status/substatus');
       showToast('Please select both status and sub-status');
       return;
     }
@@ -189,16 +169,15 @@ export default function LeadSummaryCard({
       authUserId ?? store.getState().auth.user?.loginId;
 
     if (!effectiveUserId) {
-      console.log('[LeadSummaryCard] authUserId missing');
       showToast('Unable to identify user session');
       return;
     }
 
-    try {
-      setSaving(true);
+    setSaving(true);
 
+    try {
       const payload = {
-        leadId: lead?.id,
+        leadId: lead.id,
         leadStatusId: Number(selectedStatusId),
         subStatusId: Number(selectedSubStatusId),
         changedBy: Number(effectiveUserId),
@@ -206,13 +185,7 @@ export default function LeadSummaryCard({
         remarks: lead?.remarks ?? '',
       };
 
-      console.log(
-        '[LeadSummaryCard] updateLeadStatus payload =>',
-        JSON.stringify(payload, null, 2),
-      );
-
       await updateLeadStatus(payload);
-
       showToast('Lead status updated successfully');
       onStatusChanged?.();
     } catch (err: any) {
@@ -220,10 +193,6 @@ export default function LeadSummaryCard({
         err?.response?.data?.message ??
         err?.message ??
         'Failed to update lead status';
-      console.log(
-        '[LeadSummaryCard] updateLeadStatus ERROR =>',
-        errorMsg,
-      );
       showToast(errorMsg);
     } finally {
       setSaving(false);
@@ -246,7 +215,7 @@ export default function LeadSummaryCard({
     title: string;
     data: DropdownOption[];
     selectedId: number | null;
-    onPick: (opt: DropdownOption) => void;
+    onPick: (option: DropdownOption) => void;
     onClose: () => void;
   }) => (
     <Modal
@@ -260,17 +229,15 @@ export default function LeadSummaryCard({
         activeOpacity={1}
         onPress={onClose}
       >
-        <View
-          style={styles.modalSheet}
-          onStartShouldSetResponder={() => true}
-        >
+        <View style={styles.modalSheet}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{title}</Text>
-            <TouchableOpacity
-              onPress={onClose}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <MaterialIcons name="close" size={20} color="#7C8496" />
+            <TouchableOpacity onPress={onClose}>
+              <MaterialIcons
+                name="close"
+                size={20}
+                color="#646B7B"
+              />
             </TouchableOpacity>
           </View>
 
@@ -279,11 +246,10 @@ export default function LeadSummaryCard({
           ) : (
             <FlatList
               data={data}
-              keyExtractor={(it) => String(it.id)}
-              style={{ maxHeight: 340 }}
+              keyExtractor={(item) => String(item.id)}
               renderItem={({ item }) => {
                 const active =
-                  String(item.id) === String(selectedId);
+                  Number(item.id) === Number(selectedId);
 
                 return (
                   <TouchableOpacity
@@ -295,7 +261,7 @@ export default function LeadSummaryCard({
                       onPick(item);
                       onClose();
                     }}
-                    activeOpacity={0.75}
+                    activeOpacity={0.7}
                   >
                     <Text
                       style={[
@@ -309,7 +275,7 @@ export default function LeadSummaryCard({
                     {active && (
                       <MaterialIcons
                         name="check"
-                        size={16}
+                        size={18}
                         color="#596AF0"
                       />
                     )}
@@ -323,68 +289,45 @@ export default function LeadSummaryCard({
     </Modal>
   );
 
-  /* =======================================================
-     RENDER
-  ======================================================= */
-
   return (
     <View style={styles.card}>
       {/* TOP PROFILE */}
       <View style={styles.topRow}>
         <View style={styles.avatar}>
-          <MaterialIcons
-            name="person"
-            size={28}
-            color="#596AF0"
-          />
+          <MaterialIcons name="person" size={28} color="#596AF0" />
         </View>
 
         <View style={styles.nameContainer}>
-          <Text
-            style={styles.name}
-            numberOfLines={1}
-          >
+          <Text style={styles.name} numberOfLines={1}>
             {lead?.studentName || '--'}
           </Text>
 
           <View style={styles.contactRow}>
-            <MaterialIcons
-              name="phone"
-              size={14}
-              color="#7C8496"
-            />
-
-            <Text style={styles.mobile}>
-              {lead?.studentMobile || '--'}
-            </Text>
+            <MaterialIcons name="phone" size={14} color="#7C8496" />
+            <Text style={styles.mobile}>{lead?.studentMobile || '--'}</Text>
           </View>
 
           <View style={styles.contactRow}>
-            <MaterialIcons
-              name="email"
-              size={14}
-              color="#7C8496"
-            />
-
-            <Text
-              style={styles.email}
-              numberOfLines={1}
-            >
+            <MaterialIcons name="email" size={14} color="#7C8496" />
+            <Text style={styles.email} numberOfLines={1}>
               {lead?.email || '--'}
             </Text>
           </View>
         </View>
 
-        {/* LEAD AGE */}
-        <View style={styles.ageBadge}>
+        {/* LEAD AGE — opens Age & Metrics */}
+        <TouchableOpacity
+          style={styles.ageBadge}
+          onPress={onAgePress}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={`Lead age ${lead?.leadAgeInDays != null ? `${lead.leadAgeInDays} days` : 'not available'}. Open age and metrics`}
+        >
           <Text style={styles.ageLabel}>AGE</Text>
-
           <Text style={styles.ageText}>
-            {lead?.leadAgeInDays != null
-              ? `${lead.leadAgeInDays}d`
-              : '--'}
+            {lead?.leadAgeInDays != null ? `${lead.leadAgeInDays}d` : '--'}
           </Text>
-        </View>
+        </TouchableOpacity>
       </View>
 
       {/* STATUS & SUB-STATUS */}
@@ -396,7 +339,6 @@ export default function LeadSummaryCard({
           onPress={() => setOpenPicker('status')}
         >
           <View style={styles.statusDot} />
-
           <Text style={styles.statusText}>
             {selectedStatusName || lead?.leadJourney?.leadStatusName || 'Select Status'}
           </Text>
@@ -475,27 +417,17 @@ export default function LeadSummaryCard({
         )}
       </View>
 
-      {/* DIVIDER */}
       <View style={styles.divider} />
 
       {/* FOOTER INFO */}
       <View style={styles.footer}>
         <View style={styles.footerItem}>
           <View style={styles.footerIcon}>
-            <MaterialIcons
-              name="person-outline"
-              size={15}
-              color="#596AF0"
-            />
+            <MaterialIcons name="person-outline" size={15} color="#596AF0" />
           </View>
-
           <View>
             <Text style={styles.footerLabel}>LEAD OWNER</Text>
-
-            <Text
-              style={styles.footerValue}
-              numberOfLines={1}
-            >
+            <Text style={styles.footerValue} numberOfLines={1}>
               {lead?.leadJourney?.leadOwnerName || '--'}
             </Text>
           </View>
@@ -503,20 +435,11 @@ export default function LeadSummaryCard({
 
         <View style={styles.footerItem}>
           <View style={styles.footerIcon}>
-            <MaterialIcons
-              name="language"
-              size={15}
-              color="#596AF0"
-            />
+            <MaterialIcons name="language" size={15} color="#596AF0" />
           </View>
-
           <View style={styles.sourceContainer}>
             <Text style={styles.footerLabel}>SOURCE</Text>
-
-            <Text
-              style={styles.footerValue}
-              numberOfLines={1}
-            >
+            <Text style={styles.footerValue} numberOfLines={1}>
               {lead?.leadJourney?.sourceNames?.join(', ') || '--'}
             </Text>
           </View>
@@ -564,102 +487,56 @@ const styles = StyleSheet.create({
     marginTop: 12,
     borderRadius: 18,
     padding: 16,
-
     borderWidth: 1,
     borderColor: '#E8EAF1',
-
     shadowColor: '#000000',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
-
     elevation: 2,
   },
-
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-
+  topRow: { flexDirection: 'row', alignItems: 'flex-start' },
   avatar: {
     width: 52,
     height: 52,
     borderRadius: 16,
-
     backgroundColor: '#EEF0FF',
-
     alignItems: 'center',
     justifyContent: 'center',
-
     marginRight: 12,
   },
-
-  nameContainer: {
-    flex: 1,
-    minWidth: 0,
-  },
-
-  name: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#252A3A',
-  },
-
-  contactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 6,
-  },
-
-  mobile: {
-    marginLeft: 6,
-    fontSize: 12,
-    color: '#596274',
-  },
-
-  email: {
-    marginLeft: 6,
-    fontSize: 12,
-    color: '#7C8496',
-    flexShrink: 1,
-  },
-
+  nameContainer: { flex: 1, minWidth: 0 },
+  name: { fontSize: 17, fontWeight: '700', color: '#252A3A' },
+  contactRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  mobile: { marginLeft: 6, fontSize: 12, color: '#596274' },
+  email: { marginLeft: 6, fontSize: 12, color: '#7C8496', flexShrink: 1 },
   ageBadge: {
     minWidth: 48,
     alignItems: 'center',
     justifyContent: 'center',
-
     paddingHorizontal: 8,
     paddingVertical: 7,
-
     borderRadius: 12,
     backgroundColor: '#F4F5F9',
   },
-
   ageLabel: {
     fontSize: 8,
     fontWeight: '700',
     color: '#9AA0AE',
     letterSpacing: 0.6,
   },
-
   ageText: {
     marginTop: 2,
     fontSize: 13,
     fontWeight: '700',
     color: '#596274',
   },
-
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     marginTop: 16,
   },
-
   statusChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -669,7 +546,6 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     marginTop: 4,
   },
-
   statusDot: {
     width: 6,
     height: 6,
@@ -677,13 +553,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     marginRight: 6,
   },
-
   statusText: {
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '700',
   },
-
   subStatusChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -697,24 +571,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E3E5EC',
   },
-
   subStatusText: {
     color: '#646B7B',
     fontSize: 11,
     fontWeight: '600',
   },
-
   dropdownIcon: {
     marginLeft: 2,
   },
-
   actionButtons: {
     flexDirection: 'row',
     alignItems: 'center',
     marginLeft: 8,
     marginTop: 4,
   },
-
   saveButton: {
     width: 32,
     height: 32,
@@ -723,7 +593,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   cancelButton: {
     width: 32,
     height: 32,
@@ -735,93 +604,76 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginLeft: 6,
   },
-
   divider: {
     height: 1,
     backgroundColor: '#ECEEF3',
     marginTop: 16,
   },
-
   footer: {
     flexDirection: 'row',
     marginTop: 14,
   },
-
   footerItem: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     minWidth: 0,
   },
-
   footerIcon: {
     width: 30,
     height: 30,
     borderRadius: 9,
-
     backgroundColor: '#F0F1FF',
-
     alignItems: 'center',
     justifyContent: 'center',
-
     marginRight: 8,
   },
-
   sourceContainer: {
     flex: 1,
     minWidth: 0,
   },
-
   footerLabel: {
     fontSize: 8,
     fontWeight: '700',
     color: '#9AA0AE',
     letterSpacing: 0.5,
   },
-
   footerValue: {
     marginTop: 2,
     fontSize: 11,
     fontWeight: '600',
     color: '#454C5C',
   },
-
   /* ---------- Modal ---------- */
-
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(20, 22, 30, 0.45)',
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
-
   modalSheet: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 14,
     maxHeight: '75%',
   },
-
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
   },
-
   modalTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: '#252A3A',
   },
-
   modalEmpty: {
     fontSize: 12,
     color: '#9298A7',
     paddingVertical: 16,
     textAlign: 'center',
   },
-
   modalRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -830,17 +682,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 9,
   },
-
   modalRowActive: {
     backgroundColor: '#EEF0FF',
   },
-
   modalRowText: {
     fontSize: 12,
     color: '#414858',
     fontWeight: '600',
   },
-
   modalRowTextActive: {
     color: '#596AF0',
     fontWeight: '700',

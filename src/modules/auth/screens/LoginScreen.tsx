@@ -27,6 +27,9 @@ import { loginSuccess } from '../../../store/slices/authSlice';
 
 import AuthKeyboardView from '../components/AuthKeyboardView';
 
+import { showToast } from '../../../components/Toast';
+import { validateEmail } from '../../../utils/emailValidation';
+
 import {
   loginSchema,
   LoginSchemaType,
@@ -80,6 +83,14 @@ export default function LoginScreen({
     data: LoginSchemaType,
   ) => {
 
+    // ─── Belt-and-suspenders email check (in case resolver is bypassed) ───
+    const emailError = validateEmail(data.email);
+    if (emailError) {
+      setLoginError(emailError);
+      showToast(emailError);
+      return;
+    }
+
     try {
 
       setLoading(true);
@@ -88,7 +99,7 @@ export default function LoginScreen({
 
       const response =
         await loginApi({
-          username: data.email,
+          username: data.email.trim().toLowerCase(),
           password: data.password,
         });
 
@@ -96,7 +107,9 @@ export default function LoginScreen({
         response.data.data;
 
       if (rememberMe) {
-        AuthSessionManager.saveRememberedEmail(data.email);
+        AuthSessionManager.saveRememberedEmail(
+          data.email.trim().toLowerCase(),
+        );
       } else {
         AuthSessionManager.clearRememberedEmail();
       }

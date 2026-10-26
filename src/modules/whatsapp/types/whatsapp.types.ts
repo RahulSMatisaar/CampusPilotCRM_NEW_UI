@@ -7,7 +7,7 @@ export interface WhatsAppConversation {
 }
 
 export interface WhatsAppTemplate {
-  id: string;
+  id: string | number;
   templateName: string;
   templateBody: string;
   communicationType: number;

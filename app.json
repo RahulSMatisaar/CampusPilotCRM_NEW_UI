@@ -51,10 +51,10 @@
       "./plugins/withCampusPilotNative",
       "./plugins/withOptionalFirebase"
     ],
-    "owner": "yashvi.nikam",
+    "owner": "matisaar1805",
     "extra": {
       "eas": {
-        "projectId": "04711c26-40be-42af-90a9-44a17409b72f"
+        "projectId": "96eb7f35-31ff-44b3-9a9b-e5adfb1273fd"
       }
     }
   }
