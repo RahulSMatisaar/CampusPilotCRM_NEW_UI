@@ -99,12 +99,16 @@ function AuthSessionWatcher() {
 
   return null;
 }
+import { showToast } from '../components/Toast';
+import { initNotifications } from '../firebase/notifications';
+import { setCrashlyticsUser } from '../firebase/crashlytics';
 
-function PhoneCallMonitor() {
-  useEffect(() => {
-    const handleOverlayAction = (event: any) => {
-      if (!event?.action) return;
-      console.log('[PhoneCallMonitor] Handling overlay action:', event);
+// Shared by the call overlay and push notification taps. Notifications
+// deep-link by sending the same fields in their `data` payload,
+// e.g. { action: 'LeadDetails', leadId: '123' }.
+const handleOverlayAction = (event: any) => {
+  if (!event?.action) return;
+  console.log('[App] Handling navigation action:', event);
 
       switch (event.action) {
   case 'AddLead':
@@ -116,33 +120,33 @@ function PhoneCallMonitor() {
     });
     break;
 
-  case 'LeadDetails':
-    navigate('LeadDetails', {
-      leadId: event.leadId || '',
-      initialTab: event.initialTab || 'details',
-    });
-    break;
+    case 'LeadDetails':
+      navigate('LeadDetails', {
+        leadId: event.leadId || '',
+        initialTab: event.initialTab || 'details',
+      });
+      break;
 
-  case 'EditLead':
-    navigate('EditLead', {
-      leadId: event.leadId || '',
-    });
-    break;
+    case 'EditLead':
+      navigate('EditLead', {
+        leadId: event.leadId || '',
+      });
+      break;
 
-  case 'Activities':
-    navigate('Main', {
-      screen: 'Home',
-      params: {
-        screen: 'Activities',
-      },
-    });
-    break;
+    case 'Activities':
+      navigate('Main', {
+        screen: 'Home',
+        params: {
+          screen: 'Activities',
+        },
+      });
+      break;
 
-  case 'WhatsAppSend':
-    navigate('WhatsAppSend', {
-      leadId: event.leadId || '',
-    });
-    break;
+    case 'WhatsAppSend':
+      navigate('WhatsAppSend', {
+        leadId: event.leadId || '',
+      });
+      break;
 
   case 'RemoteCall':
     // "Tap to call" notification for a call requested from the web CRM.
@@ -154,6 +158,48 @@ function PhoneCallMonitor() {
 }
     };
 
+function FirebaseMonitor() {
+  useEffect(() => {
+    const unsubscribeNotifications = initNotifications({
+      onToken: token => {
+        // TODO: send the token to the backend once a device-registration
+        // endpoint exists, so the server can target this device.
+        console.log('[FCM] Token:', token);
+      },
+      onForegroundMessage: message => {
+        // FCM does not display notifications while the app is in the foreground
+        const title = message.notification?.title;
+        const body = message.notification?.body;
+        const text = [title, body].filter(Boolean).join(': ');
+        if (text) showToast(text);
+      },
+      onNotificationOpened: message => {
+        handleOverlayAction(message.data);
+      },
+    });
+
+    // Tag crash reports with the signed-in user
+    let currentUser = store.getState().auth.user;
+    void setCrashlyticsUser(currentUser);
+    const unsubscribeStore = store.subscribe(() => {
+      const nextUser = store.getState().auth.user;
+      if (nextUser !== currentUser) {
+        currentUser = nextUser;
+        void setCrashlyticsUser(nextUser);
+      }
+    });
+
+    return () => {
+      unsubscribeNotifications();
+      unsubscribeStore();
+    };
+  }, []);
+
+  return null;
+}
+
+function PhoneCallMonitor() {
+  useEffect(() => {
     const initialize = async () => {
       try {
         await phoneCallService.initialize();
@@ -269,6 +315,7 @@ export default function App() {
         <AuthSessionWatcher />
         <PhoneCallMonitor />
         <MobileCallingBridge />
+        <FirebaseMonitor />
 
         <NavigationContainer ref={navigationRef}>
           <View
@@ -285,4 +332,4 @@ export default function App() {
       </Provider>
     </SafeAreaProvider>
   );
-}
+}
