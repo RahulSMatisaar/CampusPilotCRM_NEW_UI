@@ -1901,15 +1901,24 @@ fun getRecentAudioRecordings(
 
     @ReactMethod
     fun syncAuthCredentials(token: String, apiUrl: String, promise: Promise) {
+        syncAuthCredentialsWithUser(token, apiUrl, null, promise)
+    }
+
+    @ReactMethod
+    fun syncAuthCredentialsWithUser(token: String, apiUrl: String, userId: String?, promise: Promise) {
         try {
             val prefs = reactContext.getSharedPreferences(
                 CampusPilotOverlayService.PREFS_NAME,
                 Context.MODE_PRIVATE
             )
-            prefs.edit()
+            val resolvedUserId = if (!userId.isNullOrBlank()) userId else CampusPilotOverlayService.extractUserIdFromToken(token)
+            val editor = prefs.edit()
                 .putString(CampusPilotOverlayService.PREF_ACCESS_TOKEN, token)
                 .putString(CampusPilotOverlayService.PREF_API_URL, apiUrl)
-                .apply()
+            if (!resolvedUserId.isNullOrBlank()) {
+                editor.putString(CampusPilotOverlayService.PREF_USER_ID, resolvedUserId)
+            }
+            editor.apply()
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("SYNC_AUTH_ERROR", e.message, e)
@@ -1929,9 +1938,10 @@ fun getRecentAudioRecordings(
                     intent.getStringExtra("phone")?.let { putString("phone", it) }
                     intent.getStringExtra("name")?.let { putString("name", it) }
                     intent.getStringExtra("email")?.let { putString("email", it) }
+                    intent.getStringExtra("courseId")?.let { putString("courseId", it) }
                     intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
-                intent.getStringExtra("requestId")?.let { putString("requestId", it) }
-                intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
+                    intent.getStringExtra("requestId")?.let { putString("requestId", it) }
+                    intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
                 }
                 intent.removeExtra("overlay_action")
                 promise.resolve(map)

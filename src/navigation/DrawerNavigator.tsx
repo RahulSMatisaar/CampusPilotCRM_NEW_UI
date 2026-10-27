@@ -18,6 +18,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../store';
 import { logoutApi } from '../api/authApi';
 import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
+import { dialerService } from '../modules/calling/services/dialerService';
 import { CacheManager } from '../services/cache';
 import { logout } from '../store/slices/authSlice';
 import LogoutSheet from '../modules/auth/screens/LogoutSheet';
@@ -71,6 +72,8 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
     } catch (error) {
       console.log('Logout API Error:', error);
     } finally {
+      void dialerService.clearAuthCredentials();
+      void dialerService.stopOverlayService();
       CacheManager.clearAll();
       setLogoutVisible(false);
       dispatch(logout());
@@ -94,7 +97,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
                   <Text style={styles.crmBadgeText}>CRM</Text>
                 </View>
               </View>
-              <Text style={styles.brandSubtitle}>CampusPilot Edition</Text>
+              
             </View>
           </View>
 
@@ -217,7 +220,6 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
           <View style={styles.versionRow}>
             <Text style={styles.versionText}>LeadNest v1.1.0</Text>
             <Text style={styles.versionDot}>•</Text>
-            <Text style={styles.attributionText}>CampusPilot CRM</Text>
           </View>
         </View>
       </SafeAreaView>
