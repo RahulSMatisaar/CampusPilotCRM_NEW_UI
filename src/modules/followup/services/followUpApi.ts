@@ -40,10 +40,12 @@ export async function reopenFollowUp(id: number | string) {
   return axios.put(`${baseUrl}/${id}/reopen`, {}, authConfig());
 }
 
+// Reschedule — confirmed working against the backend:
+//   PUT /LeadFollowUps/bulk/reschedule
+//   body: { followUpIds: ["15"], nextActionDate: "2026-10-29T15:30:00", reason: "..." }
 export async function rescheduleFollowUp(id: number | string, nextActionDate: string, reason: string) {
-  // Backend contract: POST /LeadFollowUps/bulk/reschedule with an array of IDs.
   const payload = { followUpIds: [String(id)], nextActionDate, reason };
-  return axios.post(`${baseUrl}/bulk/reschedule`, payload, authConfig());
+  return axios.put(`${baseUrl}/bulk/reschedule`, payload, authConfig());
 }
 
 export function isFollowUpDone(item: FollowUp) {

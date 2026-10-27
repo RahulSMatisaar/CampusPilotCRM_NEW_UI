@@ -10,7 +10,7 @@ import { getAssignedLeads } from '../../../api/leadApi';
 import { FollowUp } from '../types/followUp.types';
 import FollowUpHeader from '../components/FollowUpHeader';
 import FollowUpCard from '../components/FollowUpCard';
-import FollowUpToast from '../components/FollowUpToast';
+import { showToast } from '../../../components/Toast';
 import { createFollowUp, getFollowUps, isFollowUpDone, markFollowUpDone, reopenFollowUp, rescheduleFollowUp } from '../services/followUpApi';
 
 type LeadOption = { id: number | string; studentName: string; studentMobile?: string; preferredCourse?: string; leadOwner?: string };
@@ -23,6 +23,13 @@ const COMMUNICATIONS: CommOption[] = [
 const BLUE = '#344DB5';
 const todayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const dateFromKey = (key: string) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
+const normalizeDateKey = (value?: string | null) => {
+  if (!value) return '';
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '' : todayKey(parsed);
+};
 const formatDate = (date: Date, options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-IN', options);
 const formatTime = (time?: string) => {
   if (!time) return '';
@@ -56,7 +63,6 @@ export default function FollowUpsScreen() {
   const [scheduledTime, setScheduledTime] = useState(() => { const d = new Date(); d.setHours(11, 30, 0, 0); return d; });
   const [note, setNote] = useState('');
   const [pickerMode, setPickerMode] = useState<'date' | 'time' | null>(null);
-  const [toast, setToast] = useState('');
   const [actionBusyId, setActionBusyId] = useState<string | number | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<FollowUp | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState(new Date());
@@ -65,8 +71,7 @@ export default function FollowUpsScreen() {
   const [reschedulePicker, setReschedulePicker] = useState<'date' | 'time' | null>(null);
 
   const notify = useCallback((message: string) => {
-    // Non-blocking toast component dismisses itself after a short delay.
-    setToast(message);
+    showToast(message);
   }, []);
 
   const load = useCallback(async (quiet = false) => {
@@ -75,9 +80,8 @@ export default function FollowUpsScreen() {
       const page = await getFollowUps(1, 100);
       setItems(page.data);
       const counts: Record<string, number> = {};
-      (page.meta?.dateCounts ?? []).forEach(entry => { counts[entry.date] = entry.count; });
-      // The selected month can be rendered from the loaded page if meta is absent.
-      if (!page.meta?.dateCounts?.length) page.data.forEach(item => { counts[item.scheduledDate] = (counts[item.scheduledDate] ?? 0) + 1; });
+      (page.meta?.dateCounts ?? []).forEach(entry => { const key = normalizeDateKey(entry.date); if (key) counts[key] = entry.count; });
+      if (!page.meta?.dateCounts?.length) page.data.forEach(item => { const key = normalizeDateKey(item.scheduledDate); if (key) counts[key] = (counts[key] ?? 0) + 1; });
       setDateCounts(counts);
     } catch (error: any) {
       notify(error?.response?.data?.message ?? 'Could not load follow-ups');
@@ -123,25 +127,59 @@ export default function FollowUpsScreen() {
     catch (error: any) { notify(error?.response?.data?.message ?? 'Could not reopen follow-up'); }
     finally { setActionBusyId(null); }
   };
+
   const beginReschedule = (item: FollowUp) => {
-    const d = dateFromKey(item.scheduledDate); const t = new Date();
-    const [h, m] = (item.scheduledTime || '11:30').split(':').map(Number); t.setHours(h || 11, m || 30, 0, 0);
-    setRescheduleTarget(item); setRescheduleDate(d); setRescheduleTime(t); setRescheduleReason('');
-  };
-  const saveReschedule = async () => {
-    if (!rescheduleTarget) return;
-    setActionBusyId(rescheduleTarget.id);
-    try {
-      const nextActionDate = `${todayKey(rescheduleDate)}T${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`;
-      await rescheduleFollowUp(rescheduleTarget.id, nextActionDate, rescheduleReason.trim());
-      setRescheduleTarget(null); notify('Follow-up rescheduled'); await load(true);
-    } catch (error: any) { notify(error?.response?.data?.message ?? 'Could not reschedule follow-up'); }
-    finally { setActionBusyId(null); }
+    const parsed = item.scheduledDate ? new Date(item.scheduledDate) : new Date();
+    const base = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+
+    const t = new Date();
+    const [h, m] = (item.scheduledTime || '11:30').split(':').map(Number);
+    t.setHours(Number.isFinite(h) ? h : 11, Number.isFinite(m) ? m : 30, 0, 0);
+
+    setRescheduleTarget(item);
+    setRescheduleDate(d);
+    setRescheduleTime(t);
+    setRescheduleReason('');
   };
 
-  const visibleItems = useMemo(() => viewMode === 'list'
-    ? [...items].sort((a, b) => `${a.scheduledDate} ${a.scheduledTime}`.localeCompare(`${b.scheduledDate} ${b.scheduledTime}`))
-    : items.filter(item => item.scheduledDate === selectedDate), [items, selectedDate, viewMode]);
+  const saveReschedule = async () => {
+    if (!rescheduleTarget) return;
+    if (Number.isNaN(rescheduleDate.getTime()) || Number.isNaN(rescheduleTime.getTime())) {
+      notify('Please pick a valid date and time');
+      return;
+    }
+    const chosen = new Date(rescheduleDate);
+    chosen.setHours(rescheduleTime.getHours(), rescheduleTime.getMinutes(), 0, 0);
+    if (chosen.getTime() < Date.now()) {
+      notify('Please choose a future date and time');
+      return;
+    }
+
+    setActionBusyId(rescheduleTarget.id);
+    try {
+      const nextActionDate =
+        `${todayKey(rescheduleDate)}T` +
+        `${String(rescheduleTime.getHours()).padStart(2, '0')}:` +
+        `${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`;
+      await rescheduleFollowUp(rescheduleTarget.id, nextActionDate, rescheduleReason.trim());
+      setRescheduleTarget(null);
+      notify('Follow-up rescheduled');
+      await load(true);
+    } catch (error: any) {
+      notify(error?.response?.data?.message ?? 'Could not reschedule follow-up');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  // Both modes show only the selected day's follow-ups.
+  // The toggle only changes which date picker is shown (month grid vs week strip).
+  const visibleItems = useMemo(() => items
+    .filter(item => normalizeDateKey(item.scheduledDate) === selectedDate)
+    .sort((a, b) => `${a.scheduledTime ?? ''}`.localeCompare(`${b.scheduledTime ?? ''}`)),
+    [items, selectedDate]);
+
   const weekDays = useMemo(() => {
     const selected = dateFromKey(selectedDate); const start = new Date(selected); start.setDate(start.getDate() - 2);
     return Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
@@ -185,9 +223,29 @@ export default function FollowUpsScreen() {
         </View>
       )}
 
+      {viewMode === 'list' && (
+        <View style={styles.weekStrip}>
+          {weekDays.map(day => {
+            const key = todayKey(day);
+            const active = key === selectedDate;
+            return (
+              <TouchableOpacity
+                key={key}
+                onPress={() => { setSelectedDate(key); setMonthDate(day); }}
+                style={[styles.weekDay, active && styles.weekDayActive]}
+              >
+                <Text style={[styles.weekName, active && styles.weekNameActive]}>{formatDate(day, { weekday: 'short' })}</Text>
+                <Text style={[styles.weekNumber, active && styles.weekNumberActive]}>{day.getDate()}</Text>
+                {!!dateCounts[key] && <View style={[styles.weekDot, active && styles.weekDotActive]} />}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
       <View style={styles.dayHeader}>
         <View>
-          <Text style={styles.dayTitle}>{viewMode === 'list' ? 'All follow-ups' : `${selectedDate === todayKey(new Date()) ? 'Today' : formatDate(dateFromKey(selectedDate), { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(dateFromKey(selectedDate), { day: '2-digit', month: 'short', year: 'numeric' })}`}</Text>
+          <Text style={styles.dayTitle}>{`${selectedDate === todayKey(new Date()) ? 'Today' : formatDate(dateFromKey(selectedDate), { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(dateFromKey(selectedDate), { day: '2-digit', month: 'short', year: 'numeric' })}`}</Text>
           <Text style={styles.daySubtitle}>{visibleItems.length} follow-up{visibleItems.length === 1 ? '' : 's'} · {visibleItems.filter(isFollowUpDone).length} done</Text>
         </View>
         <TouchableOpacity style={styles.addButton} onPress={openSchedule}>
@@ -198,7 +256,7 @@ export default function FollowUpsScreen() {
       {loading && items.length === 0 ? <ActivityIndicator color={BLUE} style={{ marginTop: 36 }} /> : visibleItems.length ? visibleItems.map(renderCard) : (
         <View style={styles.empty}>
           <MaterialIcons name="event-available" size={32} color="#9AA8D5" />
-          <Text style={styles.emptyTitle}>{viewMode === 'list' ? 'No follow-ups yet' : 'No follow-ups for this day'}</Text>
+          <Text style={styles.emptyTitle}>No follow-ups for this day</Text>
           <Text style={styles.emptyText}>Plan ahead by scheduling a call, meeting or message.</Text>
           <TouchableOpacity onPress={openSchedule} style={styles.emptyAdd}><Text style={styles.emptyAddText}>+ Add follow-up</Text></TouchableOpacity>
         </View>
@@ -225,7 +283,6 @@ export default function FollowUpsScreen() {
 
     <Modal visible={!!rescheduleTarget} transparent animationType="slide" onRequestClose={() => setRescheduleTarget(null)}><View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} /><View style={styles.sheet}><View style={styles.sheetHandle} /><View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Reschedule follow-up</Text><Text style={styles.sheetSubtitle}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text></View><TouchableOpacity onPress={() => setRescheduleTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View><Text style={styles.fieldLabel}>New date</Text><TouchableOpacity style={styles.selectField} onPress={() => setReschedulePicker('date')}><Text style={styles.selectText}>{formatDate(rescheduleDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text><MaterialIcons name="calendar-today" size={18} color={BLUE} /></TouchableOpacity><Text style={styles.fieldLabel}>New time</Text><TouchableOpacity style={styles.selectField} onPress={() => setReschedulePicker('time')}><Text style={styles.selectText}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`)}</Text><MaterialIcons name="schedule" size={18} color={BLUE} /></TouchableOpacity>{reschedulePicker && <DateTimePicker value={reschedulePicker === 'date' ? rescheduleDate : rescheduleTime} mode={reschedulePicker} display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(event, value) => { if (Platform.OS !== 'ios') setReschedulePicker(null); if (value) reschedulePicker === 'date' ? setRescheduleDate(value) : setRescheduleTime(value); }} />}<Text style={styles.fieldLabel}>Reason</Text><TextInput value={rescheduleReason} onChangeText={setRescheduleReason} placeholder="Reason for rescheduling" placeholderTextColor="#98A2B3" style={styles.noteInput} /><TouchableOpacity style={styles.saveButton} onPress={saveReschedule}><Text style={styles.saveButtonText}>Save new schedule</Text></TouchableOpacity></View></View></Modal>
 
-    <FollowUpToast message={toast} onDismiss={() => setToast('')} />
   </View>;
 }
 
@@ -234,6 +291,6 @@ const styles = StyleSheet.create({
   calendarCard: { backgroundColor: '#fff', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#E8ECF4', marginBottom: 12 }, monthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }, monthTitle: { fontSize: 14, fontWeight: '800', color: '#253047' }, weekLabels: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 6 }, weekLabel: { width: '13.8%', textAlign: 'center', fontSize: 9, color: '#8992A5', fontWeight: '700' }, monthGrid: { flexDirection: 'row', flexWrap: 'wrap' }, monthCell: { width: '14.285%', height: 42, borderWidth: 1, borderColor: '#EDF0F6', borderRadius: 7, marginBottom: 3, alignItems: 'center', justifyContent: 'center' }, monthCellActive: { backgroundColor: '#EAF0FF', borderColor: BLUE }, monthCellOutside: { backgroundColor: '#FAFBFD' }, monthCellText: { fontSize: 11, color: '#344054' }, monthCellTextActive: { color: BLUE, fontWeight: '800' }, outsideText: { color: '#C1C7D2' }, countDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#F59E0B', marginTop: 2 }, countDotActive: { backgroundColor: BLUE },
   weekStrip: { flexDirection: 'row', gap: 5, marginBottom: 13 }, weekDay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, borderRadius: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#EDF0F6' }, weekDayActive: { backgroundColor: BLUE, borderColor: BLUE }, weekName: { fontSize: 9, color: '#737D91', fontWeight: '600' }, weekNameActive: { color: '#DDE5FF' }, weekNumber: { fontSize: 14, fontWeight: '800', color: '#263248', marginTop: 3 }, weekNumberActive: { color: '#fff' }, weekDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#F59E0B', marginTop: 3 }, weekDotActive: { backgroundColor: '#fff' },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, dayTitle: { fontSize: 13, fontWeight: '800', color: '#253047' }, daySubtitle: { fontSize: 10, color: '#8992A5', marginTop: 2 }, addButton: { backgroundColor: BLUE, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 3 }, addButtonText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  followCard: { backgroundColor: '#fff', borderRadius: 12, padding: 11, borderWidth: 1, borderColor: '#E8ECF4', marginBottom: 8, overflow: 'hidden' }, doneCard: { backgroundColor: '#FBFCFE' }, cardTop: { flexDirection: 'row', gap: 9 }, statusDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: '#D6DDEB', alignItems: 'center', justifyContent: 'center', marginTop: 1 }, statusDotDone: { backgroundColor: '#13A66A', borderColor: '#13A66A' }, cardBody: { flex: 1 }, timeLine: { flexDirection: 'row', alignItems: 'center', gap: 6 }, timeText: { fontSize: 11, fontWeight: '800', color: BLUE }, typeChip: { fontSize: 9, color: '#596579', backgroundColor: '#F0F3F9', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 3 }, statusChip: { fontSize: 9, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' }, doneChip: { color: '#07865A', backgroundColor: '#DDF8EC' }, dueChip: { color: '#2449C4', backgroundColor: '#E8EEFF' }, upcomingChip: { color: '#8A5B00', backgroundColor: '#FFF3D7' }, leadName: { color: '#263248', fontSize: 12, fontWeight: '800', marginTop: 5 }, mutedText: { color: '#9AA3B2' }, leadMeta: { color: '#8992A5', fontSize: 10, marginTop: 2 }, remark: { color: '#657086', fontSize: 11, marginTop: 6, backgroundColor: '#F7F9FC', borderRadius: 7, padding: 8 }, cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, marginLeft: 27 }, actionButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 7, paddingHorizontal: 8, paddingVertical: 7 }, actionPrimary: { backgroundColor: BLUE, borderColor: BLUE }, actionText: { fontSize: 10, color: '#475569', fontWeight: '600' }, actionTextPrimary: { color: '#fff' }, cardBusy: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' }, empty: { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 22, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E8ECF4' }, emptyTitle: { fontSize: 13, fontWeight: '800', color: '#344054', marginTop: 10 }, emptyText: { fontSize: 11, color: '#8992A5', textAlign: 'center', lineHeight: 17, marginTop: 5 }, emptyAdd: { marginTop: 13, backgroundColor: '#EEF2FF', paddingHorizontal: 13, paddingVertical: 8, borderRadius: 8 }, emptyAddText: { color: BLUE, fontWeight: '700', fontSize: 11 }, listHint: { fontSize: 10, color: '#8992A5', textAlign: 'center', marginTop: 10 },
+  followCard: { backgroundColor: '#fff', borderRadius: 12, padding: 11, borderWidth: 1, borderColor: '#E8ECF4', marginBottom: 8, overflow: 'hidden' }, doneCard: { backgroundColor: '#FBFCFE' }, cardTop: { flexDirection: 'row', gap: 9 }, statusDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: '#D6DDEB', alignItems: 'center', justifyContent: 'center', marginTop: 1 }, statusDotDone: { backgroundColor: '#13A66A', borderColor: '#13A66A' }, cardBody: { flex: 1 }, timeLine: { flexDirection: 'row', alignItems: 'center', gap: 6 }, timeText: { fontSize: 11, fontWeight: '800', color: BLUE }, typeChip: { fontSize: 9, color: '#596579', backgroundColor: '#F0F3F9', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 3 }, statusChip: { fontSize: 9, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' }, doneChip: { color: '#07865A', backgroundColor: '#DDF8EC' }, dueChip: { color: '#2449C4', backgroundColor: '#E8EEFF' }, upcomingChip: { color: '#8A5B00', backgroundColor: '#FFF3D7' }, leadName: { color: '#263248', fontSize: 12, fontWeight: '800', marginTop: 5 }, mutedText: { color: '#9AA3B2' }, leadMeta: { color: '#8992A5', fontSize: 10, marginTop: 2 }, remark: { color: '#657086', fontSize: 11, marginTop: 6, backgroundColor: '#F7F9FC', borderRadius: 7, padding: 8 }, cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, marginLeft: 27 }, actionButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 7, paddingHorizontal: 8, paddingVertical: 7 }, actionPrimary: { backgroundColor: BLUE, borderColor: BLUE }, actionText: { fontSize: 10, color: '#475569', fontWeight: '600' }, actionTextPrimary: { color: '#fff' }, cardBusy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' }, empty: { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 22, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E8ECF4' }, emptyTitle: { fontSize: 13, fontWeight: '800', color: '#344054', marginTop: 10 }, emptyText: { fontSize: 11, color: '#8992A5', textAlign: 'center', lineHeight: 17, marginTop: 5 }, emptyAdd: { marginTop: 13, backgroundColor: '#EEF2FF', paddingHorizontal: 13, paddingVertical: 8, borderRadius: 8 }, emptyAddText: { color: BLUE, fontWeight: '700', fontSize: 11 }, listHint: { fontSize: 10, color: '#8992A5', textAlign: 'center', marginTop: 10 },
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(16,24,40,0.48)', justifyContent: 'flex-end' }, sheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 9, paddingBottom: Platform.OS === 'ios' ? 22 : 14, maxHeight: '88%' }, sheetHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: '#D0D5DD', alignSelf: 'center', marginBottom: 14 }, sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }, sheetTitle: { fontSize: 18, fontWeight: '800', color: '#1D2939' }, sheetSubtitle: { fontSize: 11, color: '#8992A5', marginTop: 3 }, closeButton: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F2F4F7', alignItems: 'center', justifyContent: 'center' }, fieldLabel: { fontSize: 11, fontWeight: '800', color: '#344054', marginTop: 9, marginBottom: 6 }, selectField: { minHeight: 43, borderWidth: 1, borderColor: '#DDE3EF', borderRadius: 9, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 8 }, selectText: { flex: 1, fontSize: 12, color: '#344054' }, placeholder: { color: '#98A2B3' }, chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, choiceChip: { borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 18, paddingHorizontal: 11, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' }, choiceChipActive: { backgroundColor: '#EEF2FF', borderColor: BLUE }, choiceText: { fontSize: 11, color: '#475569', fontWeight: '600' }, choiceTextActive: { fontSize: 11, color: BLUE, fontWeight: '700' }, noteInput: { minHeight: 42, borderWidth: 1, borderColor: '#DDE3EF', borderRadius: 9, paddingHorizontal: 11, paddingVertical: 10, fontSize: 12, color: '#344054', textAlignVertical: 'top' }, saveButton: { backgroundColor: BLUE, borderRadius: 10, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 14 }, saveButtonText: { color: '#fff', fontSize: 13, fontWeight: '800' }, pickerBackdrop: { flex: 1, backgroundColor: 'rgba(16,24,40,0.48)', justifyContent: 'center', padding: 22 }, leadPicker: { backgroundColor: '#fff', borderRadius: 18, maxHeight: '75%', padding: 16 }, leadOption: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F2F7' }, leadOptionName: { color: '#263248', fontSize: 13, fontWeight: '700' }, toast: { position: 'absolute', bottom: 75, alignSelf: 'center', backgroundColor: '#1D2939', borderRadius: 9, paddingHorizontal: 14, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 8, elevation: 8, maxWidth: '88%' }, toastText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 });
