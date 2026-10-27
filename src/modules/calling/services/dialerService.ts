@@ -637,6 +637,53 @@ class DialerService {
     }
   }
 
+  async clearAuthCredentials(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.clearAuthCredentials();
+    } catch (error) {
+      console.warn('[DialerService] Failed to clear auth credentials:', error);
+      return false;
+    }
+  }
+
+  async startOverlayService(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.startOverlayService();
+    } catch (error) {
+      console.warn('[DialerService] Failed to start overlay service:', error);
+      return false;
+    }
+  }
+
+  async stopOverlayService(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.stopOverlayService();
+    } catch (error) {
+      console.warn('[DialerService] Failed to stop overlay service:', error);
+      return false;
+    }
+  }
+
+  async isOverlayServiceRunning(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.isOverlayServiceRunning();
+    } catch {
+      return false;
+    }
+  }
+
   async getPendingOverlayAction(): Promise<any> {
     if (!DialerModule || Platform.OS !== 'android') {
       return null;

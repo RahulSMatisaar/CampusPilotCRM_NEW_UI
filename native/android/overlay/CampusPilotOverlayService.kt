@@ -346,6 +346,11 @@ class CampusPilotOverlayService : Service() {
     private var isCourseDropdownOpen: Boolean = false
     private var isSubmittingLead: Boolean = false
 
+    @Volatile
+    private var defaultStatusId: Int? = null
+    @Volatile
+    private var defaultSubStatusId: Int? = null
+
     private var currentNameDraft: String = ""
 
     private var callLogObserver: ContentObserver? = null
@@ -1734,7 +1739,7 @@ class CampusPilotOverlayService : Service() {
         backgroundExecutor.execute {
             var conn: HttpURLConnection? = null
             try {
-                val url = URL("$baseUrl/Dropdown/GetMultiple?keys=course")
+                val url = URL("$baseUrl/Dropdown/GetMultiple?keys=course,LeadStatus,SubStatus")
                 conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 8000
@@ -1760,7 +1765,7 @@ class CampusPilotOverlayService : Service() {
                     if (dataArray != null) {
                         for (i in 0 until dataArray.length()) {
                             val item = dataArray.optJSONObject(i) ?: continue
-                            val id = item.optInt("id", item.optString("id", "0").toIntOrNull() ?: 0)
+                            val id = item.optInt("id", item.optInt("courseId", item.optString("id", "0").toIntOrNull() ?: 0))
                             val name = item.optString("name", item.optString("courseName", "")).trim()
                             if (id > 0 && name.isNotBlank()) {
                                 list.add(CourseOption(id, name))
@@ -1769,6 +1774,9 @@ class CampusPilotOverlayService : Service() {
                     }
                     cachedCourses = list
                     courseLoadError = null
+
+                    // Background fetch first elements of status and sub-status arrays
+                    fetchStatusAndSubStatusInBackground(baseUrl, token, root)
                 } else if (code == 401) {
                     courseLoadError = "Session expired. Please open the app."
                 } else {
@@ -1787,6 +1795,142 @@ class CampusPilotOverlayService : Service() {
         }
     }
 
+    private fun fetchStatusAndSubStatusInBackground(baseUrl: String, token: String, root: JSONObject? = null) {
+        try {
+            var statusId: Int? = defaultStatusId
+            var subStatusId: Int? = defaultSubStatusId
+
+            // 1. Inspect passed root JSON from GetMultiple if available
+            if (root != null) {
+                val statusObj = root.optJSONObject("LeadStatus")
+                    ?: root.optJSONObject("leadStatus")
+                    ?: root.optJSONObject("Status")
+                    ?: root.optJSONObject("status")
+
+                val statusArray = statusObj?.optJSONArray("data")
+                    ?: statusObj?.optJSONArray("list")
+                    ?: root.optJSONArray("LeadStatus")
+                    ?: root.optJSONArray("leadStatus")
+
+                if (statusArray != null && statusArray.length() > 0) {
+                    val first = statusArray.optJSONObject(0)
+                    if (first != null) {
+                        val id = first.optInt("id", first.optInt("leadStatusMasterId", first.optInt("statusId", first.optString("id", "0").toIntOrNull() ?: 0)))
+                        if (id > 0) {
+                            statusId = id
+                            defaultStatusId = id
+                            Log.d(TAG, "First status element ID from GetMultiple: $id")
+                        }
+                    }
+                }
+
+                val subStatusObj = root.optJSONObject("SubStatus")
+                    ?: root.optJSONObject("subStatus")
+                    ?: root.optJSONObject("Substatus")
+                    ?: root.optJSONObject("substatus")
+
+                val subStatusArray = subStatusObj?.optJSONArray("data")
+                    ?: subStatusObj?.optJSONArray("list")
+                    ?: root.optJSONArray("SubStatus")
+                    ?: root.optJSONArray("subStatus")
+
+                if (subStatusArray != null && subStatusArray.length() > 0) {
+                    val firstSub = subStatusArray.optJSONObject(0)
+                    if (firstSub != null) {
+                        val id = firstSub.optInt("id", firstSub.optInt("subStatusId", firstSub.optString("id", "0").toIntOrNull() ?: 0))
+                        if (id > 0) {
+                            subStatusId = id
+                            defaultSubStatusId = id
+                            Log.d(TAG, "First sub-status element ID from GetMultiple: $id")
+                        }
+                    }
+                }
+            }
+
+            // 2. If statusId is still null, fetch from GetMultiple?keys=LeadStatus
+            if (statusId == null) {
+                var sConn: HttpURLConnection? = null
+                try {
+                    val sUrl = URL("$baseUrl/Dropdown/GetMultiple?keys=LeadStatus")
+                    sConn = (sUrl.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Accept", "application/json")
+                        if (token.isNotBlank()) {
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                    }
+                    if (sConn.responseCode in 200..299) {
+                        val sResp = BufferedReader(InputStreamReader(sConn.inputStream)).use { it.readText() }
+                        val sRoot = JSONObject(sResp)
+                        val sObj = sRoot.optJSONObject("LeadStatus") ?: sRoot.optJSONObject("leadStatus") ?: sRoot
+                        val sArray = sObj.optJSONArray("data") ?: sRoot.optJSONArray("data")
+                        if (sArray != null && sArray.length() > 0) {
+                            val first = sArray.optJSONObject(0)
+                            if (first != null) {
+                                val id = first.optInt("id", first.optInt("leadStatusMasterId", first.optInt("statusId", first.optString("id", "0").toIntOrNull() ?: 0)))
+                                if (id > 0) {
+                                    statusId = id
+                                    defaultStatusId = id
+                                    Log.d(TAG, "First status element ID from dedicated call: $id")
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error fetching LeadStatus: ${e.message}")
+                } finally {
+                    sConn?.disconnect()
+                }
+            }
+
+            // 3. If subStatusId is still null, fetch cascading sub-statuses using statusId
+            if (subStatusId == null) {
+                val targetStatusId = statusId ?: 23
+                var subConn: HttpURLConnection? = null
+                try {
+                    val subUrl = URL("$baseUrl/Dropdown/lookup/SubStatus?parentId=$targetStatusId")
+                    subConn = (subUrl.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Accept", "application/json")
+                        if (token.isNotBlank()) {
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                    }
+                    if (subConn.responseCode in 200..299) {
+                        val subResp = BufferedReader(InputStreamReader(subConn.inputStream)).use { it.readText() }
+                        val trimmed = subResp.trim()
+                        val subArray = if (trimmed.startsWith("[")) {
+                            JSONArray(trimmed)
+                        } else {
+                            val subJson = JSONObject(trimmed)
+                            subJson.optJSONArray("data") ?: subJson.optJSONArray("list")
+                        }
+                        if (subArray != null && subArray.length() > 0) {
+                            val firstSub = subArray.optJSONObject(0)
+                            if (firstSub != null) {
+                                val id = firstSub.optInt("id", firstSub.optInt("subStatusId", firstSub.optString("id", "0").toIntOrNull() ?: 0))
+                                if (id > 0) {
+                                    defaultSubStatusId = id
+                                    Log.d(TAG, "First sub-status element ID from lookup: $id")
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error looking up SubStatus: ${e.message}")
+                } finally {
+                    subConn?.disconnect()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in fetchStatusAndSubStatusInBackground: ${e.message}", e)
+        }
+    }
+
     private fun executeCreateLead(
         name: String,
         phone: String,
@@ -1795,6 +1939,13 @@ class CampusPilotOverlayService : Service() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
         val baseUrl = prefs.getString(PREF_API_URL, DEFAULT_API_URL).orEmpty().trimEnd('/')
+
+        // Ensure status and substatus are populated in background if not already loaded
+        if (defaultStatusId == null || defaultSubStatusId == null) {
+            fetchStatusAndSubStatusInBackground(baseUrl, token)
+        }
+        val statusId = defaultStatusId ?: 23
+        val subStatusId = defaultSubStatusId ?: 2
 
         val urlString = "$baseUrl/Leads/Create"
         var conn: HttpURLConnection? = null
@@ -1862,8 +2013,8 @@ class CampusPilotOverlayService : Service() {
                 val journeyObj = JSONObject().apply {
                     put("channelId", JSONObject.NULL)
                     put("sourceIds", JSONArray())
-                    put("leadStatusMasterId", 23)
-                    put("subStatusId", 2)
+                    put("leadStatusMasterId", statusId)
+                    put("subStatusId", subStatusId)
                     if (userId > 0) {
                         put("leadOwnerId", userId)
                     } else {

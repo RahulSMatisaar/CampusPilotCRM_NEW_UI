@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, AppState, type AppStateStatus } from 'react-native';
+import { View, AppState, Alert, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -74,10 +74,20 @@ function AuthSessionWatcher() {
     checkSession();
 
     // Check on every transition to active (reopening from background)
-    const handleAppStateChange = (nextState: AppStateStatus) => {
+    const handleAppStateChange = async (nextState: AppStateStatus) => {
       if (nextState === 'active') {
         checkSession();
         callSyncService.retryAllPendingOrFailed();
+
+        const isAuth = store.getState().auth.isAuthenticated;
+        if (isAuth) {
+          try {
+            const canDraw = await dialerService.canDrawOverlays();
+            if (canDraw) {
+              void dialerService.startOverlayService();
+            }
+          } catch {}
+        }
       }
     };
 
@@ -158,6 +168,26 @@ function PhoneCallMonitor() {
             ENV.LEAD_API_URL,
             initialUser?.loginId ? String(initialUser.loginId) : undefined,
           );
+          void dialerService.startOverlayService();
+
+          try {
+            const canDraw = await dialerService.canDrawOverlays();
+            if (!canDraw) {
+              Alert.alert(
+                'Caller ID & Over-Screen Permission',
+                'Enable "Display over other apps" so LeadNest can show caller details and register leads during calls (like Truecaller).',
+                [
+                  { text: 'Later', style: 'cancel' },
+                  {
+                    text: 'Enable Now',
+                    onPress: () => {
+                      void dialerService.requestOverlayPermission();
+                    },
+                  },
+                ],
+              );
+            }
+          } catch {}
         }
 
         // Check if opened via overlay intent on launch
@@ -181,13 +211,19 @@ function PhoneCallMonitor() {
     const unsubscribeStore = store.subscribe(() => {
       const nextToken = store.getState().auth.accessToken;
       const nextUser = store.getState().auth.user;
-      if (nextToken && nextToken !== currentToken) {
+      if (nextToken !== currentToken) {
         currentToken = nextToken;
-        void dialerService.syncAuthCredentials(
-          nextToken,
-          ENV.LEAD_API_URL,
-          nextUser?.loginId ? String(nextUser.loginId) : undefined,
-        );
+        if (nextToken) {
+          void dialerService.syncAuthCredentials(
+            nextToken,
+            ENV.LEAD_API_URL,
+            nextUser?.loginId ? String(nextUser.loginId) : undefined,
+          );
+          void dialerService.startOverlayService();
+        } else {
+          void dialerService.clearAuthCredentials();
+          void dialerService.stopOverlayService();
+        }
       }
     });
 

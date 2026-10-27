@@ -19,6 +19,7 @@ const PERMISSION_LABELS: Record<string, string> = {
 
 export default function SettingsScreen({ navigation }: any) {
   const [permissionGrants, setPermissionGrants] = useState<Record<string, boolean>>({});
+  const [overlayGranted, setOverlayGranted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [cacheCount, setCacheCount] = useState<number>(0);
 
@@ -28,6 +29,13 @@ export default function SettingsScreen({ navigation }: any) {
       setPermissionGrants(grants);
     } catch (e) {
       // leave grants as-is on error
+    }
+
+    try {
+      const canDraw = await dialerService.canDrawOverlays();
+      setOverlayGranted(canDraw);
+    } catch {
+      setOverlayGranted(false);
     }
 
     try {
@@ -51,6 +59,36 @@ export default function SettingsScreen({ navigation }: any) {
       setPermissionGrants(grants);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGrantOverlay = async () => {
+    try {
+      await dialerService.requestOverlayPermission();
+    } catch {
+      showToast('Failed to open overlay settings');
+    }
+  };
+
+  const handleTestOverlay = async () => {
+    try {
+      const canDraw = await dialerService.canDrawOverlays();
+      if (!canDraw) {
+        showToast('Please grant "Display over other apps" first');
+        await dialerService.requestOverlayPermission();
+        return;
+      }
+      await dialerService.showOverlay(
+        '9876543210',
+        'incoming',
+        'Sample Student',
+        '1',
+        undefined,
+        'New',
+      );
+      showToast('Over-Screen opened on screen');
+    } catch (e) {
+      showToast('Failed to open overlay');
     }
   };
 
@@ -137,6 +175,36 @@ export default function SettingsScreen({ navigation }: any) {
             ) : (
               <Text style={styles.buttonText}>Grant Permissions</Text>
             )}
+          </TouchableOpacity>
+        </View>
+
+        {/* Call Over-Screen (Truecaller-style) */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Over-Screen (Truecaller-Style)</Text>
+
+          <Text style={styles.explanation}>
+            Enables instant caller details and quick lead registration directly over other apps during incoming and outgoing calls.
+          </Text>
+
+          <View style={styles.permissionRow}>
+            <Text style={styles.permissionLabel}>Display Over Other Apps</Text>
+            <Text style={overlayGranted ? styles.granted : styles.notGranted}>
+              {overlayGranted ? 'Granted' : 'Not granted'}
+            </Text>
+          </View>
+
+          {!overlayGranted && (
+            <TouchableOpacity style={styles.button} onPress={handleGrantOverlay} activeOpacity={0.8}>
+              <Text style={styles.buttonText}>Grant Overlay Permission</Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            style={[styles.button, styles.testOverlayButton]}
+            onPress={handleTestOverlay}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.testOverlayButtonText}>Preview / Test Over-Screen</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -252,6 +320,14 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   clearCacheButtonText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+  testOverlayButton: {
+    backgroundColor: '#10B981',
+    marginTop: 10,
+  },
+  testOverlayButtonText: {
     color: '#fff',
     fontWeight: '600',
   },

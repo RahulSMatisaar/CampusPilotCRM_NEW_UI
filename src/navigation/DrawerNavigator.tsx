@@ -12,12 +12,16 @@ import {
   DrawerContentComponentProps,
 } from '@react-navigation/drawer';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Constants from 'expo-constants';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
+
+import appJson from '../../app.json';
 
 import type { AppDispatch, RootState } from '../store';
 import { logoutApi } from '../api/authApi';
 import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
+import { dialerService } from '../modules/calling/services/dialerService';
 import { CacheManager } from '../services/cache';
 import { logout } from '../store/slices/authSlice';
 import LogoutSheet from '../modules/auth/screens/LogoutSheet';
@@ -26,6 +30,13 @@ import BottomTabNavigator from './BottomTabNavigator';
 import SettingsScreen from '../modules/settings/screens/SettingsScreen';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
+
+const APP_NAME = Constants.expoConfig?.name ?? appJson.expo?.name ?? 'LeadNest';
+const APP_VERSION =
+  Constants.expoConfig?.version ??
+  Constants.nativeAppVersion ??
+  appJson.expo?.version ??
+  '1.0.0';
 
 const Drawer = createDrawerNavigator();
 
@@ -71,6 +82,8 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
     } catch (error) {
       console.log('Logout API Error:', error);
     } finally {
+      void dialerService.clearAuthCredentials();
+      void dialerService.stopOverlayService();
       CacheManager.clearAll();
       setLogoutVisible(false);
       dispatch(logout());
@@ -94,7 +107,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
                   <Text style={styles.crmBadgeText}>CRM</Text>
                 </View>
               </View>
-              <Text style={styles.brandSubtitle}>CampusPilot Edition</Text>
+              
             </View>
           </View>
 
@@ -215,9 +228,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
 
           {/* Version & Attribution */}
           <View style={styles.versionRow}>
-            <Text style={styles.versionText}>LeadNest v1.1.0</Text>
-            <Text style={styles.versionDot}>•</Text>
-            <Text style={styles.attributionText}>CampusPilot CRM</Text>
+            <Text style={styles.versionText}>{`${APP_NAME} v${APP_VERSION}`}</Text>
           </View>
         </View>
       </SafeAreaView>
