@@ -10,7 +10,7 @@ import { getAssignedLeads } from '../../../api/leadApi';
 import { FollowUp } from '../types/followUp.types';
 import FollowUpHeader from '../components/FollowUpHeader';
 import FollowUpCard from '../components/FollowUpCard';
-import { showToast } from '../../../components/Toast';
+import FollowUpToast from '../components/FollowUpToast';
 import { createFollowUp, getFollowUps, isFollowUpDone, markFollowUpDone, reopenFollowUp, rescheduleFollowUp } from '../services/followUpApi';
 
 type LeadOption = { id: number | string; studentName: string; studentMobile?: string; preferredCourse?: string; leadOwner?: string };
@@ -56,6 +56,7 @@ export default function FollowUpsScreen() {
   const [scheduledTime, setScheduledTime] = useState(() => { const d = new Date(); d.setHours(11, 30, 0, 0); return d; });
   const [note, setNote] = useState('');
   const [pickerMode, setPickerMode] = useState<'date' | 'time' | null>(null);
+  const [toast, setToast] = useState('');
   const [actionBusyId, setActionBusyId] = useState<string | number | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<FollowUp | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState(new Date());
@@ -64,8 +65,8 @@ export default function FollowUpsScreen() {
   const [reschedulePicker, setReschedulePicker] = useState<'date' | 'time' | null>(null);
 
   const notify = useCallback((message: string) => {
-    // Reuse the same toast behavior as the rest of the app.
-    showToast(message);
+    // Non-blocking toast component dismisses itself after a short delay.
+    setToast(message);
   }, []);
 
   const load = useCallback(async (quiet = false) => {
@@ -129,22 +130,12 @@ export default function FollowUpsScreen() {
   };
   const saveReschedule = async () => {
     if (!rescheduleTarget) return;
-    if (!rescheduleReason.trim()) {
-      notify('Please enter a reason for rescheduling');
-      return;
-    }
     setActionBusyId(rescheduleTarget.id);
     try {
       const nextActionDate = `${todayKey(rescheduleDate)}T${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`;
-      const response = await rescheduleFollowUp(rescheduleTarget.id, nextActionDate, rescheduleReason.trim());
-      // Some API responses report failure with HTTP 200; don't show success in that case.
-      if (response?.data?.success === false) {
-        throw new Error(response.data.message ?? 'Could not reschedule follow-up');
-      }
-      setRescheduleTarget(null); notify(response?.data?.message ?? 'Follow-up rescheduled'); await load(true);
-    } catch (error: any) {
-      notify(error?.response?.data?.message ?? error?.message ?? 'Could not reschedule follow-up');
-    }
+      await rescheduleFollowUp(rescheduleTarget.id, nextActionDate, rescheduleReason.trim());
+      setRescheduleTarget(null); notify('Follow-up rescheduled'); await load(true);
+    } catch (error: any) { notify(error?.response?.data?.message ?? 'Could not reschedule follow-up'); }
     finally { setActionBusyId(null); }
   };
 
@@ -166,14 +157,52 @@ export default function FollowUpsScreen() {
   return <View style={styles.screen}>
     <FollowUpHeader viewMode={viewMode} onChangeView={setViewMode} />
     <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />} contentContainerStyle={styles.content}>
-      {viewMode === 'calendar' && <View style={styles.calendarCard}>
-        <View style={styles.monthHeader}><TouchableOpacity onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1))}><MaterialIcons name="chevron-left" size={24} color="#475569" /></TouchableOpacity><Text style={styles.monthTitle}>{formatDate(monthDate, { month: 'long', year: 'numeric' })}</Text><TouchableOpacity onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1))}><MaterialIcons name="chevron-right" size={24} color="#475569" /></TouchableOpacity></View>
-        <View style={styles.weekLabels}>{['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map(day => <Text key={day} style={styles.weekLabel}>{day}</Text>)}</View>
-        <View style={styles.monthGrid}>{monthDays.map((day, i) => { const key = todayKey(day); const active = key === selectedDate; const inMonth = day.getMonth() === monthDate.getMonth(); return <TouchableOpacity key={`${key}-${i}`} onPress={() => { setSelectedDate(key); setMonthDate(day); }} style={[styles.monthCell, active && styles.monthCellActive, !inMonth && styles.monthCellOutside]}><Text style={[styles.monthCellText, active && styles.monthCellTextActive, !inMonth && styles.outsideText]}>{day.getDate()}</Text>{!!dateCounts[key] && <View style={[styles.countDot, active && styles.countDotActive]} />}</TouchableOpacity>; })}</View>
-      </View>}
-      {viewMode === 'calendar' && <View style={styles.weekStrip}>{weekDays.map(day => { const key = todayKey(day); const active = key === selectedDate; return <TouchableOpacity key={key} onPress={() => { setSelectedDate(key); setMonthDate(day); }} style={[styles.weekDay, active && styles.weekDayActive]}><Text style={[styles.weekName, active && styles.weekNameActive]}>{formatDate(day, { weekday: 'short' })}</Text><Text style={[styles.weekNumber, active && styles.weekNumberActive]}>{day.getDate()}</Text>{!!dateCounts[key] && <View style={[styles.weekDot, active && styles.weekDotActive]} />}</TouchableOpacity>; })}</View>}
-      <View style={styles.dayHeader}><View><Text style={styles.dayTitle}>{viewMode === 'list' ? 'All follow-ups' : `${selectedDate === todayKey(new Date()) ? 'Today' : formatDate(dateFromKey(selectedDate), { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(dateFromKey(selectedDate), { day: '2-digit', month: 'short', year: 'numeric' })}`}</Text><Text style={styles.daySubtitle}>{visibleItems.length} follow-up{visibleItems.length === 1 ? '' : 's'} · {visibleItems.filter(isFollowUpDone).length} done</Text></View><TouchableOpacity style={styles.addButton} onPress={openSchedule}><MaterialIcons name="add" size={17} color="#fff" /><Text style={styles.addButtonText}>Add</Text></TouchableOpacity></View>
-      {loading && items.length === 0 ? <ActivityIndicator color={BLUE} style={{ marginTop: 36 }} /> : visibleItems.length ? visibleItems.map(renderCard) : <View style={styles.empty}><MaterialIcons name="event-available" size={32} color="#9AA8D5" /><Text style={styles.emptyTitle}>No follow-ups for this day</Text><Text style={styles.emptyText}>Plan ahead by scheduling a call, meeting or message.</Text><TouchableOpacity onPress={openSchedule} style={styles.emptyAdd}><Text style={styles.emptyAddText}>+ Add follow-up</Text></TouchableOpacity></View>}
+      {viewMode === 'calendar' && (
+        <View style={styles.calendarCard}>
+          <View style={styles.monthHeader}>
+            <TouchableOpacity onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1))}>
+              <MaterialIcons name="chevron-left" size={24} color="#475569" />
+            </TouchableOpacity>
+            <Text style={styles.monthTitle}>{formatDate(monthDate, { month: 'long', year: 'numeric' })}</Text>
+            <TouchableOpacity onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1))}>
+              <MaterialIcons name="chevron-right" size={24} color="#475569" />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.weekLabels}>
+            {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map(day => <Text key={day} style={styles.weekLabel}>{day}</Text>)}
+          </View>
+          <View style={styles.monthGrid}>
+            {monthDays.map((day, i) => {
+              const key = todayKey(day);
+              const active = key === selectedDate;
+              const inMonth = day.getMonth() === monthDate.getMonth();
+              return <TouchableOpacity key={`${key}-${i}`} onPress={() => { setSelectedDate(key); setMonthDate(day); }} style={[styles.monthCell, active && styles.monthCellActive, !inMonth && styles.monthCellOutside]}>
+                <Text style={[styles.monthCellText, active && styles.monthCellTextActive, !inMonth && styles.outsideText]}>{day.getDate()}</Text>
+                {!!dateCounts[key] && <View style={[styles.countDot, active && styles.countDotActive]} />}
+              </TouchableOpacity>;
+            })}
+          </View>
+        </View>
+      )}
+
+      <View style={styles.dayHeader}>
+        <View>
+          <Text style={styles.dayTitle}>{viewMode === 'list' ? 'All follow-ups' : `${selectedDate === todayKey(new Date()) ? 'Today' : formatDate(dateFromKey(selectedDate), { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(dateFromKey(selectedDate), { day: '2-digit', month: 'short', year: 'numeric' })}`}</Text>
+          <Text style={styles.daySubtitle}>{visibleItems.length} follow-up{visibleItems.length === 1 ? '' : 's'} · {visibleItems.filter(isFollowUpDone).length} done</Text>
+        </View>
+        <TouchableOpacity style={styles.addButton} onPress={openSchedule}>
+          <MaterialIcons name="add" size={17} color="#fff" /><Text style={styles.addButtonText}>Add</Text>
+        </TouchableOpacity>
+      </View>
+
+      {loading && items.length === 0 ? <ActivityIndicator color={BLUE} style={{ marginTop: 36 }} /> : visibleItems.length ? visibleItems.map(renderCard) : (
+        <View style={styles.empty}>
+          <MaterialIcons name="event-available" size={32} color="#9AA8D5" />
+          <Text style={styles.emptyTitle}>{viewMode === 'list' ? 'No follow-ups yet' : 'No follow-ups for this day'}</Text>
+          <Text style={styles.emptyText}>Plan ahead by scheduling a call, meeting or message.</Text>
+          <TouchableOpacity onPress={openSchedule} style={styles.emptyAdd}><Text style={styles.emptyAddText}>+ Add follow-up</Text></TouchableOpacity>
+        </View>
+      )}
     </ScrollView>
 
     <Modal visible={sheetVisible} transparent animationType="slide" onRequestClose={() => setSheetVisible(false)}>
@@ -196,6 +225,7 @@ export default function FollowUpsScreen() {
 
     <Modal visible={!!rescheduleTarget} transparent animationType="slide" onRequestClose={() => setRescheduleTarget(null)}><View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} /><View style={styles.sheet}><View style={styles.sheetHandle} /><View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Reschedule follow-up</Text><Text style={styles.sheetSubtitle}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text></View><TouchableOpacity onPress={() => setRescheduleTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View><Text style={styles.fieldLabel}>New date</Text><TouchableOpacity style={styles.selectField} onPress={() => setReschedulePicker('date')}><Text style={styles.selectText}>{formatDate(rescheduleDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text><MaterialIcons name="calendar-today" size={18} color={BLUE} /></TouchableOpacity><Text style={styles.fieldLabel}>New time</Text><TouchableOpacity style={styles.selectField} onPress={() => setReschedulePicker('time')}><Text style={styles.selectText}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`)}</Text><MaterialIcons name="schedule" size={18} color={BLUE} /></TouchableOpacity>{reschedulePicker && <DateTimePicker value={reschedulePicker === 'date' ? rescheduleDate : rescheduleTime} mode={reschedulePicker} display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(event, value) => { if (Platform.OS !== 'ios') setReschedulePicker(null); if (value) reschedulePicker === 'date' ? setRescheduleDate(value) : setRescheduleTime(value); }} />}<Text style={styles.fieldLabel}>Reason</Text><TextInput value={rescheduleReason} onChangeText={setRescheduleReason} placeholder="Reason for rescheduling" placeholderTextColor="#98A2B3" style={styles.noteInput} /><TouchableOpacity style={styles.saveButton} onPress={saveReschedule}><Text style={styles.saveButtonText}>Save new schedule</Text></TouchableOpacity></View></View></Modal>
 
+    <FollowUpToast message={toast} onDismiss={() => setToast('')} />
   </View>;
 }
 
