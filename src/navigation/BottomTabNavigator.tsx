@@ -11,44 +11,9 @@ import LeadsScreen from '../modules/leads/screens/LeadsScreen';
 import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
 import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
 import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
+import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
 
 const Tab = createBottomTabNavigator();
-
-// Temporary screen until the Follow-ups module is created.
-// Replace this component with the real FollowUpsScreen import later.
-function FollowUpsPlaceholderScreen() {
-  return (
-    <View style={styles.placeholderContainer}>
-      <MaterialIcons name="event-available" size={42} color="#596AF0" />
-      <Text style={styles.placeholderTitle}>Follow-ups</Text>
-      <Text style={styles.placeholderText}>
-        The Follow-ups screen will be added here.
-      </Text>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  placeholderContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 24,
-  },
-  placeholderTitle: {
-    marginTop: 12,
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#111827',
-  },
-  placeholderText: {
-    marginTop: 6,
-    fontSize: 14,
-    color: '#6B7280',
-    textAlign: 'center',
-  },
-});
 
 export default function BottomTabNavigator() {
   const insets = useSafeAreaInsets();
@@ -146,7 +111,7 @@ export default function BottomTabNavigator() {
 
       <Tab.Screen
         name="FollowUps"
-        component={FollowUpsPlaceholderScreen}
+        component={FollowUpsScreen}
         options={{ tabBarLabel: 'Follow-ups' }}
       />
 
