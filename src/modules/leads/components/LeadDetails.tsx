@@ -45,6 +45,7 @@ interface Props {
   onStatusChanged?: () => void;
   showAgeMetricsModal?: boolean;
   onCloseAgeMetricsModal?: () => void;
+  children?: React.ReactNode; // 👈 ADDED THIS
 }
 
 /* =========================================================
@@ -125,6 +126,7 @@ export default function LeadDetails({
   onStatusChanged,
   showAgeMetricsModal = false,
   onCloseAgeMetricsModal,
+  children, // 👈 ADDED THIS
 }: Props) {
   /* =======================================================
      PRESENTATIONAL ITEM
@@ -990,6 +992,9 @@ export default function LeadDetails({
           />
         </View>
       </View>
+
+      {/* 👇 CHILDREN RENDERED HERE 👇 */}
+      {children}
 
       {/* ============================================
           REMARKS

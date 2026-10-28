@@ -26,6 +26,7 @@ import LeadSummaryCard from '../components/LeadSummaryCard';
 import LeadActionBar from '../components/LeadActionBar';
 import ActivityTimeline from '../components/ActivityTimeline';
 import LeadDetails from '../components/LeadDetails';
+import SubmittedDocumentsCard from '../components/SubmittedDocumentsCard';
 import { LeadDetailsSkeleton } from '../../../components/skeleton';
 
 import {
@@ -516,27 +517,24 @@ export default function LeadDetailsScreen() {
           styles.tabContent
         }
       >
-        {activeTab ===
-          'details' ? (
+        {activeTab === 'details' ? (
           <LeadDetails
             lead={lead}
-            authUserId={
-              store.getState().auth.user
-                ?.loginId
-            }
+            authUserId={store.getState().auth.user?.loginId}
             onStatusChanged={loadLead}
             showAgeMetricsModal={showAgeMetricsModal}
             onCloseAgeMetricsModal={() => setShowAgeMetricsModal(false)}
-          />
-        ) : activeTab ===
-          'timeline' ? (
-          <ActivityTimeline
-            leadId={lead.id}
-          />
+          >
+            {/* This is passed as a child to LeadDetails */}
+            <SubmittedDocumentsCard 
+              leadDocuments={lead.leadDocuments || lead.documents || []} 
+              submittedDocumentTypeIds={lead.submittedDocumentTypeIds || lead.submittedDocumentIds || []} 
+            />
+          </LeadDetails>
+        ) : activeTab === 'timeline' ? (
+          <ActivityTimeline leadId={lead.id} />
         ) : (
-          <CallRecordings
-            leadId={lead.id}
-          />
+          <CallRecordings leadId={lead.id} />
         )}
       </View>
 
