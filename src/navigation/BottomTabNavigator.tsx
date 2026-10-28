@@ -20,7 +20,7 @@ export default function BottomTabNavigator() {
 
   return (
     <Tab.Navigator
-      initialRouteName="Leads"
+      initialRouteName="Dashboard"
       screenOptions={({ route }) => ({
         headerShown: false,
 
@@ -64,7 +64,7 @@ export default function BottomTabNavigator() {
 
           switch (route.name) {
             case 'Dashboard':
-              iconName = 'dashboard';
+              iconName = 'home';
               break;
 
             case 'Leads':
@@ -97,12 +97,11 @@ export default function BottomTabNavigator() {
         },
       })}
     >
-      {/*
       <Tab.Screen
         name="Dashboard"
         component={DashboardScreen}
+        options={{ tabBarLabel: 'Home' }}
       />
-      */}
 
       <Tab.Screen
         name="Leads"

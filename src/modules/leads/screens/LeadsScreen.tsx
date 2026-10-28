@@ -518,6 +518,16 @@ export default function LeadsScreen({
     });
   };
 
+  // Dashboard shortcuts can open Leads directly on a specific existing CRM status.
+  useEffect(() => {
+    const requestedStatus = route?.params?.initialStatus;
+    if (!requestedStatus) return;
+    setPage(1);
+    setSelectedStatus(requestedStatus);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    navigation.setParams({ initialStatus: undefined });
+  }, [route?.params?.initialStatus, navigation]);
+
   const handleSearch = (term?: string) => {
     const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
     setAppliedSearch(textToSearch);
