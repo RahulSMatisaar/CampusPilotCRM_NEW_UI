@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
+  ScrollView, // 👈 ADDED
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -31,12 +32,6 @@ import {
   OwnershipHistory,
 } from '../../../api/leadApi';
 
-/*
- * Who may change the lead owner.
- * false = everyone who can open the lead (the server decides and
- *         any refusal is shown as a toast).
- * true  = admins only.
- */
 const ADMIN_ONLY_REASSIGN = false;
 
 interface Props {
@@ -45,12 +40,10 @@ interface Props {
   onStatusChanged?: () => void;
   showAgeMetricsModal?: boolean;
   onCloseAgeMetricsModal?: () => void;
-  children?: React.ReactNode; // 👈 ADDED THIS
+  showOwnerHistoryModal?: boolean; // 👈 ADDED
+  onCloseOwnerHistoryModal?: () => void; // 👈 ADDED
+  children?: React.ReactNode; 
 }
-
-/* =========================================================
-   SMALL HELPERS FOR THE NEW CARDS
-========================================================= */
 
 const MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -87,7 +80,6 @@ const timePart = (d: Date): string => {
   return `${String(h12).padStart(2, '0')}:${m} ${h >= 12 ? 'PM' : 'AM'}`;
 };
 
-/* "Oct 23, 2026, 3:46 PM" */
 const formatDateTime = (iso: any): string => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -95,7 +87,6 @@ const formatDateTime = (iso: any): string => {
   return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}, ${timePart(d)}`;
 };
 
-/* Today -> "12:52 PM", otherwise "Oct 23, 3:46 PM" */
 const formatLastActivity = (iso: any): string => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -126,12 +117,10 @@ export default function LeadDetails({
   onStatusChanged,
   showAgeMetricsModal = false,
   onCloseAgeMetricsModal,
-  children, // 👈 ADDED THIS
+  showOwnerHistoryModal = false, // 👈 ADDED
+  onCloseOwnerHistoryModal, // 👈 ADDED
+  children,
 }: Props) {
-  /* =======================================================
-     PRESENTATIONAL ITEM
-  ======================================================= */
-
   const DetailItem = ({
     icon,
     label,
@@ -164,10 +153,6 @@ export default function LeadDetails({
       </View>
     </View>
   );
-
-  /* =======================================================
-     STATE
-  ======================================================= */
 
   const [openPicker, setOpenPicker] =
     useState<'owner' | null>(null);
@@ -209,10 +194,6 @@ export default function LeadDetails({
   const [saving, setSaving] =
     useState(false);
 
-  /* =======================================================
-     EFFECT 1 — LOAD DROPDOWNS ONCE
-  ======================================================= */
-
   useEffect(() => {
     (async () => {
       try {
@@ -228,10 +209,6 @@ export default function LeadDetails({
     })();
   }, []);
 
-  /* =======================================================
-     EFFECT 2 — RESYNC WHEN LEAD PROP REFRESHES
-  ======================================================= */
-
   useEffect(() => {
     setSelectedOwnerId(
       lead?.leadJourney?.leadOwnerId ?? null,
@@ -245,11 +222,6 @@ export default function LeadDetails({
     lead?.leadJourney?.leadOwnerName,
   ]);
 
-  /* =======================================================
-     NEW CARDS — DATA LOOKUPS
-  ======================================================= */
-
-  // District name (the lead only carries the district id)
   useEffect(() => {
     if (lead?.districtName) {
       setDistrictName(cleanName(lead.districtName));
@@ -285,7 +257,6 @@ export default function LeadDetails({
     lead?.districtId,
   ]);
 
-  // Ownership history (reloads after an owner change)
   useEffect(() => {
     if (!lead?.id) return;
 
@@ -314,8 +285,6 @@ export default function LeadDetails({
     };
   }, [lead?.id, lead?.leadJourney?.leadOwnerId]);
 
-  // Last activity: use the lead's own field if the server sends one,
-  // otherwise the newest timeline entry.
   const leadLastActivity = pickFirst(
     lead?.lastActivityAt,
     lead?.lastActivityDate,
@@ -371,10 +340,6 @@ export default function LeadDetails({
     };
   }, [lead?.id, leadLastActivity]);
 
-  /* =======================================================
-     DIRTY CHECK
-  ======================================================= */
-
   const ownerDirty = useMemo(() => {
     const originalOwnerId = Number(
       lead?.leadJourney?.leadOwnerId ?? 0,
@@ -391,10 +356,6 @@ export default function LeadDetails({
   ]);
 
   const isDirty = ownerDirty;
-
-  /* =======================================================
-     OWNER PICKER — loads counselors fresh each time it opens
-  ======================================================= */
 
   const openOwnerPicker = async () => {
     if (
@@ -436,10 +397,6 @@ export default function LeadDetails({
     }
   };
 
-  /* =======================================================
-     SAVE HANDLER (Owner - ReferLead)
-  ======================================================= */
-
   const handleSave = async () => {
     if (!isDirty || saving) return;
 
@@ -479,8 +436,6 @@ export default function LeadDetails({
           );
           showToast(errorMsg);
 
-          // Put the picker back to the real owner so the screen
-          // never shows a change that did not happen.
           setSelectedOwnerId(
             lead?.leadJourney
               ?.leadOwnerId ?? null,
@@ -500,10 +455,6 @@ export default function LeadDetails({
       setSaving(false);
     }
   };
-
-  /* =======================================================
-     VALUES FOR THE NEW CARDS
-  ======================================================= */
 
   const ageDays = lead?.leadAgeInDays;
   const ageText =
@@ -611,9 +562,7 @@ export default function LeadDetails({
 
   return (
     <View style={styles.container}>
-      {/* ============================================
-          CONTACT INFORMATION
-      ============================================ */}
+      {/* CONTACT INFORMATION */}
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionIcon}>
@@ -678,9 +627,7 @@ export default function LeadDetails({
         </View>
       </View>
 
-      {/* ============================================
-          LEAD JOURNEY
-      ============================================ */}
+      {/* LEAD JOURNEY */}
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionIcon}>
@@ -734,7 +681,6 @@ export default function LeadDetails({
         <View style={styles.divider} />
 
         <View style={styles.grid}>
-          {/* ---- LEAD OWNER PICKER ---- */}
           <TouchableOpacity
             style={styles.item}
             activeOpacity={0.75}
@@ -806,105 +752,7 @@ export default function LeadDetails({
         </View>
       </View>
 
-      {/* ============================================
-          OWNERSHIP HISTORY
-      ============================================ */}
-      <View style={styles.card}>
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionIcon}>
-            <MaterialIcons
-              name="people"
-              size={18}
-              color="#596AF0"
-            />
-          </View>
-
-          <View>
-            <Text style={styles.sectionTitle}>
-              Ownership History
-            </Text>
-
-            <Text style={styles.sectionSubtitle}>
-              Who has handled this lead
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.divider} />
-
-        {currentOwnerName ? (
-          <View style={styles.ownerCurrentBox}>
-            <View style={styles.ownerNameRow}>
-              <Text
-                style={styles.ownerCurrentName}
-                numberOfLines={1}
-              >
-                {currentOwnerName}
-              </Text>
-
-              <View style={styles.currentBadge}>
-                <Text
-                  style={styles.currentBadgeText}
-                >
-                  Current
-                </Text>
-              </View>
-            </View>
-
-            {currentOwner?.role ? (
-              <Text style={styles.ownerRole}>
-                {currentOwner.role}
-              </Text>
-            ) : null}
-
-            {currentOwner?.from ? (
-              <Text style={styles.ownerFrom}>
-                Assigned{' '}
-                {formatDateTime(
-                  currentOwner.from,
-                )}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        {previousOwners.length > 0 && (
-          <>
-            <Text style={styles.prevHeading}>
-              PREVIOUS OWNERS (
-              {previousOwners.length})
-            </Text>
-
-            {previousOwners.map((p, idx) => (
-              <View
-                key={`${p.loginId ?? idx}-${p.from ?? ''}`}
-                style={styles.prevRow}
-              >
-                <Text style={styles.prevName}>
-                  {cleanName(p.name) ||
-                    'Unknown'}
-                  {p.role
-                    ? ` · ${p.role}`
-                    : ''}
-                </Text>
-
-                <Text style={styles.prevDates}>
-                  {p.from
-                    ? formatDateTime(p.from)
-                    : ''}
-                  {p.to
-                    ? ` → ${formatDateTime(p.to)}`
-                    : ''}
-                </Text>
-              </View>
-            ))}
-          </>
-        )}
-      </View>
-
-      {/* ============================================
-          ACADEMIC & ADMISSION
-      ============================================ */}
+      {/* ACADEMIC & ADMISSION */}
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionIcon}>
@@ -993,12 +841,9 @@ export default function LeadDetails({
         </View>
       </View>
 
-      {/* 👇 CHILDREN RENDERED HERE 👇 */}
       {children}
 
-      {/* ============================================
-          REMARKS
-      ============================================ */}
+      {/* REMARKS */}
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionIcon}>
@@ -1032,8 +877,106 @@ export default function LeadDetails({
       </View>
 
       {/* ============================================
-          AGE & METRICS MODAL (opened from the AGE badge)
+          OWNERSHIP HISTORY MODAL (NEW)
       ============================================ */}
+      <Modal
+        visible={showOwnerHistoryModal}
+        transparent
+        animationType="fade"
+        onRequestClose={onCloseOwnerHistoryModal}
+      >
+        <TouchableOpacity
+          style={styles.metricsBackdrop}
+          activeOpacity={1}
+          onPress={onCloseOwnerHistoryModal}
+        >
+          <View style={styles.metricsSheet}>
+            <View style={styles.metricsHeader}>
+              <View style={styles.sectionIcon}>
+                <MaterialIcons
+                  name="people"
+                  size={18}
+                  color="#596AF0"
+                />
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sectionTitle}>
+                  Ownership History
+                </Text>
+                <Text style={styles.sectionSubtitle}>
+                  Who has handled this lead
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={onCloseOwnerHistoryModal}
+                style={styles.metricsCloseButton}
+              >
+                <MaterialIcons
+                  name="close"
+                  size={18}
+                  color="#646B7B"
+                />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.divider} />
+
+            <ScrollView style={{ maxHeight: 400 }} showsVerticalScrollIndicator={false}>
+              {currentOwnerName ? (
+                <View style={styles.ownerCurrentBox}>
+                  <View style={styles.ownerNameRow}>
+                    <Text style={styles.ownerCurrentName} numberOfLines={1}>
+                      {currentOwnerName}
+                    </Text>
+                    <View style={styles.currentBadge}>
+                      <Text style={styles.currentBadgeText}>Current</Text>
+                    </View>
+                  </View>
+
+                  {currentOwner?.role ? (
+                    <Text style={styles.ownerRole}>{currentOwner.role}</Text>
+                  ) : null}
+
+                  {currentOwner?.from ? (
+                    <Text style={styles.ownerFrom}>
+                      Assigned {formatDateTime(currentOwner.from)}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {previousOwners.length > 0 && (
+                <>
+                  <Text style={styles.prevHeading}>
+                    PREVIOUS OWNERS ({previousOwners.length})
+                  </Text>
+
+                  {previousOwners.map((p, idx) => (
+                    <View
+                      key={`${p.loginId ?? idx}-${p.from ?? ''}`}
+                      style={styles.prevRow}
+                    >
+                      <Text style={styles.prevName}>
+                        {cleanName(p.name) || 'Unknown'}
+                        {p.role ? ` · ${p.role}` : ''}
+                      </Text>
+
+                      <Text style={styles.prevDates}>
+                        {p.from ? formatDateTime(p.from) : ''}
+                        {p.to ? ` → ${formatDateTime(p.to)}` : ''}
+                      </Text>
+                    </View>
+                  ))}
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* AGE & METRICS MODAL */}
       <Modal
         visible={showAgeMetricsModal}
         transparent
@@ -1158,7 +1101,7 @@ export default function LeadDetails({
         </TouchableOpacity>
       </Modal>
 
-      {/* ---- OWNER PICKER MODAL ---- */}
+      {/* OWNER PICKER MODAL */}
       <Modal
         visible={openPicker === 'owner'}
         transparent
@@ -1301,10 +1244,6 @@ export default function LeadDetails({
     </View>
   );
 }
-
-/* =========================================================
-   STYLES
-========================================================= */
 
 const styles = StyleSheet.create({
   container: {
@@ -1506,8 +1445,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: '#596274',
   },
-
-  /* ---------- Modal ---------- */
 
   modalBackdrop: {
     flex: 1,
