@@ -28,6 +28,7 @@
     "expo-font": "~57.0.4",
     "expo-secure-store": "~57.0.4",
     "expo-status-bar": "~57.0.1",
+    "lottie-react-native": "~7.3.8",
     "ramda": "^0.32.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",

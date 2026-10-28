@@ -24,6 +24,7 @@ const {
   withAndroidManifest,
   withDangerousMod,
   withMainApplication,
+  withProjectBuildGradle,
 } = require('expo/config-plugins');
 
 const SOURCE_PACKAGE = 'com.matisaar.campuspilotcrm';
@@ -165,6 +166,22 @@ const withDialerPackage = (config) =>
     return modConfig;
   });
 
+// ----- Root build.gradle repositories -----
+
+const withNotifeeMaven = (config) =>
+  withProjectBuildGradle(config, (modConfig) => {
+    const notifeeMaven = 'maven { url "$rootDir/../node_modules/@notifee/react-native/android/libs" }';
+    let contents = modConfig.modResults.contents;
+    if (!contents.includes('@notifee/react-native/android/libs')) {
+      contents = contents.replace(
+        /maven\s*\{\s*url\s*['"]https:\/\/www\.jitpack\.io['"]\s*\}/,
+        `maven { url 'https://www.jitpack.io' }\n    ${notifeeMaven}`,
+      );
+      modConfig.modResults.contents = contents;
+    }
+    return modConfig;
+  });
+
 module.exports = function withCampusPilotNative(config) {
-  return withDialerPackage(withNativeManifest(withNativeSources(config)));
+  return withNotifeeMaven(withDialerPackage(withNativeManifest(withNativeSources(config))));
 };

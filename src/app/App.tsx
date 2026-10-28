@@ -22,6 +22,8 @@ import { dialerService } from '../modules/calling/services/dialerService';
 import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
 import { remoteCallService } from '../modules/calling/services/remoteCallService';
 import { ENV } from '../../config/env';
+import { initNotifications } from '../firebase/notifications';
+import { setCrashlyticsUser } from '../firebase/crashlytics';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
 setupAuthInterceptors();
@@ -99,9 +101,6 @@ function AuthSessionWatcher() {
 
   return null;
 }
-import { showToast } from '../components/Toast';
-import { initNotifications } from '../firebase/notifications';
-import { setCrashlyticsUser } from '../firebase/crashlytics';
 
 // Shared by the call overlay and push notification taps. Notifications
 // deep-link by sending the same fields in their `data` payload,
