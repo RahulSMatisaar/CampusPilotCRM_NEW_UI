@@ -68,6 +68,7 @@ export default function LeadDetailsScreen() {
     >('details');
 
   const [showAgeMetricsModal, setShowAgeMetricsModal] = useState(false);
+  const [showOwnerHistoryModal, setShowOwnerHistoryModal] = useState(false); // 👈 ADDED
 
   /*
    * EXISTING REAL API WITH CACHE SWR
@@ -311,6 +312,7 @@ export default function LeadDetailsScreen() {
           }
           onStatusChanged={loadLead}
           onAgePress={() => setShowAgeMetricsModal(true)}
+          onOwnerPress={() => setShowOwnerHistoryModal(true)} // 👈 ADDED
         />
       </View>
 
@@ -524,8 +526,9 @@ export default function LeadDetailsScreen() {
             onStatusChanged={loadLead}
             showAgeMetricsModal={showAgeMetricsModal}
             onCloseAgeMetricsModal={() => setShowAgeMetricsModal(false)}
+            showOwnerHistoryModal={showOwnerHistoryModal} // 👈 ADDED
+            onCloseOwnerHistoryModal={() => setShowOwnerHistoryModal(false)} // 👈 ADDED
           >
-            {/* This is passed as a child to LeadDetails */}
             <SubmittedDocumentsCard 
               leadDocuments={lead.leadDocuments || lead.documents || []} 
               submittedDocumentTypeIds={lead.submittedDocumentTypeIds || lead.submittedDocumentIds || []} 
@@ -553,10 +556,6 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
 
-  /* =========================
-     LOADING
-  ========================= */
-
   loadingContainer: {
     flex: 1,
     alignItems: 'center',
@@ -575,10 +574,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E9EAF0',
     shadowColor: '#252A3A',
-    shadowOffset: {
-      width: 0,
-      height: 5,
-    },
+    shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.06,
     shadowRadius: 14,
     elevation: 3,
@@ -612,10 +608,6 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
 
-  /* =========================
-     ERROR
-  ========================= */
-
   errorCard: {
     width: '88%',
     backgroundColor: '#FFFFFF',
@@ -626,10 +618,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E9EAF0',
     shadowColor: '#252A3A',
-    shadowOffset: {
-      width: 0,
-      height: 5,
-    },
+    shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.06,
     shadowRadius: 14,
     elevation: 3,
@@ -676,10 +665,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-
-  /* =========================
-     HEADER
-  ========================= */
 
   header: {
     minHeight: 70,
@@ -751,18 +736,10 @@ const styles = StyleSheet.create({
     borderColor: '#E0E3FF',
   },
 
-  /* =========================
-     SECTIONS
-  ========================= */
-
   section: {
     marginTop: 10,
   },
 
-  /*
-   * UI/UX ONLY:
-   * Compact Lead Information heading
-   */
   sectionHeading: {
     marginTop: 14,
     marginHorizontal: 14,
@@ -791,10 +768,6 @@ const styles = StyleSheet.create({
     color: '#858A98',
     marginTop: 1,
   },
-
-  /* =========================
-     TABS
-  ========================= */
 
   tabsContainer: {
     flexDirection: 'row',
@@ -851,10 +824,6 @@ const styles = StyleSheet.create({
     color: '#596AF0',
     fontWeight: '700',
   },
-
-  /* =========================
-     TAB CONTENT
-  ========================= */
 
   tabContent: {
     marginTop: 8,
