@@ -1,0 +1,53 @@
+import axios from 'axios';
+import { ENV } from '../../../../config/env';
+import { store } from '../../../store';
+import { CreateFollowUpPayload, FollowUp, FollowUpPage } from '../types/followUp.types';
+
+const baseUrl = `${ENV.LEAD_API_URL}/LeadFollowUps`;
+const authConfig = () => ({
+  headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
+});
+
+const unwrapPage = (response: any): FollowUpPage => {
+  const root = response?.data?.data ?? response?.data ?? {};
+  const rows = Array.isArray(root?.data) ? root.data : Array.isArray(root?.items) ? root.items : [];
+  return {
+    data: rows,
+    pageNumber: Number(root?.pageNumber ?? 1),
+    pageSize: Number(root?.pageSize ?? rows.length),
+    totalRecords: Number(root?.totalRecords ?? rows.length),
+    totalPages: Number(root?.totalPages ?? 1),
+    hasNextPage: Boolean(root?.hasNextPage),
+    hasPreviousPage: Boolean(root?.hasPreviousPage),
+    meta: root?.meta,
+  };
+};
+
+export async function getFollowUps(pageNumber = 1, pageSize = 100): Promise<FollowUpPage> {
+  const response = await axios.get(baseUrl, { ...authConfig(), params: { pageNumber, pageSize } });
+  return unwrapPage(response);
+}
+
+export async function createFollowUp(payload: CreateFollowUpPayload) {
+  return axios.post(`${baseUrl}/createfollowup`, payload, authConfig());
+}
+
+export async function markFollowUpDone(id: number | string, remark: string) {
+  return axios.put(`${baseUrl}/${id}/mark-as-done`, { remark }, authConfig());
+}
+
+export async function reopenFollowUp(id: number | string) {
+  return axios.put(`${baseUrl}/${id}/reopen`, {}, authConfig());
+}
+
+// Reschedule — confirmed working against the backend:
+//   PUT /LeadFollowUps/bulk/reschedule
+//   body: { followUpIds: ["15"], nextActionDate: "2026-10-29T15:30:00", reason: "..." }
+export async function rescheduleFollowUp(id: number | string, nextActionDate: string, reason: string) {
+  const payload = { followUpIds: [String(id)], nextActionDate, reason };
+  return axios.put(`${baseUrl}/bulk/reschedule`, payload, authConfig());
+}
+
+export function isFollowUpDone(item: FollowUp) {
+  return String(item.status ?? '').toLowerCase() === 'done' || Number(item.statusId) === 1;
+}

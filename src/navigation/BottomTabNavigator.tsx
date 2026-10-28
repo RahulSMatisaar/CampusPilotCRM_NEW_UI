@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { TouchableOpacity } from 'react-native';
+import { TouchableOpacity, View, Text, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -11,6 +11,7 @@ import LeadsScreen from '../modules/leads/screens/LeadsScreen';
 import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
 import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
 import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
+import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -74,6 +75,10 @@ export default function BottomTabNavigator() {
               iconName = 'event-note';
               break;
 
+            case 'FollowUps':
+              iconName = 'event-available';
+              break;
+
             case 'Analytics':
               iconName = 'analytics';
               break;
@@ -104,12 +109,11 @@ export default function BottomTabNavigator() {
         component={LeadsScreen}
       />
 
-      {/*
       <Tab.Screen
-        name="Activities"
-        component={ActivitiesScreen}
+        name="FollowUps"
+        component={FollowUpsScreen}
+        options={{ tabBarLabel: 'Follow-ups' }}
       />
-      */}
 
       <Tab.Screen
         name="WhatsApp"

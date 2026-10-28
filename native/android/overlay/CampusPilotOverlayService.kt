@@ -21,6 +21,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.CallLog
 import android.provider.Settings
+import android.telephony.PhoneStateListener
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -70,6 +73,8 @@ class CampusPilotOverlayService : Service() {
         private const val CHANNEL_ID = "campuspilot_overlay_channel"
         private const val NOTIFICATION_ID = 2025
 
+        const val ACTION_START = "com.matisaar.campuspilotcrm.START_OVERLAY_SERVICE"
+        const val ACTION_STOP = "com.matisaar.campuspilotcrm.STOP_OVERLAY_SERVICE"
         const val ACTION_SHOW = "com.matisaar.campuspilotcrm.SHOW_OVERLAY"
         const val ACTION_HIDE = "com.matisaar.campuspilotcrm.HIDE_OVERLAY"
         const val ACTION_UPDATE_STATE = "com.matisaar.campuspilotcrm.UPDATE_CALL_STATE"
@@ -88,6 +93,26 @@ class CampusPilotOverlayService : Service() {
         const val PREF_USER_ID = "user_id"
         const val DEFAULT_API_URL = "http://114.143.208.204:9094/api"
 
+        fun isUserLoggedIn(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
+            if (token.isNotBlank()) return true
+
+            try {
+                @Suppress("DEPRECATION")
+                val defPrefs = android.preference.PreferenceManager.getDefaultSharedPreferences(context)
+                val defToken = defPrefs.getString(PREF_ACCESS_TOKEN, "")
+                    ?: defPrefs.getString("accessToken", "")
+                    ?: ""
+                if (defToken.isNotBlank()) {
+                    prefs.edit().putString(PREF_ACCESS_TOKEN, defToken).apply()
+                    return true
+                }
+            } catch (_: Exception) {}
+
+            return false
+        }
+
         fun extractUserIdFromToken(token: String): String? {
             if (token.isBlank()) return null
             return try {
@@ -105,8 +130,12 @@ class CampusPilotOverlayService : Service() {
         }
 
         @Volatile
+        var instance: CampusPilotOverlayService? = null
+            internal set
+
+        @Volatile
         var isServiceRunning: Boolean = false
-            private set
+            internal set
 
         private var lastKnownNumber: String? = null
         private var lastKnownTimestamp: Long = 0L
@@ -115,6 +144,44 @@ class CampusPilotOverlayService : Service() {
         fun getLastKnownTimestamp(): Long = lastKnownTimestamp
 
         fun isShowing(): Boolean = isServiceRunning
+
+        fun start(context: Context) {
+            if (!isUserLoggedIn(context)) {
+                Log.i(TAG, "Cannot start overlay service: user not logged in")
+                return
+            }
+            if (isServiceRunning && instance != null) return
+
+            val intent = Intent(context, CampusPilotOverlayService::class.java).apply {
+                action = ACTION_START
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start overlay service: ${e.message}", e)
+            }
+        }
+
+        fun stop(context: Context) {
+            val running = instance
+            if (running != null) {
+                running.mainHandler.post {
+                    running.removeOverlayView()
+                    running.stopSelf()
+                }
+                return
+            }
+            val intent = Intent(context, CampusPilotOverlayService::class.java).apply {
+                action = ACTION_STOP
+            }
+            try {
+                context.startService(intent)
+            } catch (_: Exception) {}
+        }
 
         fun show(
             context: Context,
@@ -127,6 +194,19 @@ class CampusPilotOverlayService : Service() {
         ) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
                 Log.w(TAG, "SYSTEM_ALERT_WINDOW permission not granted; skipping overlay show")
+                return
+            }
+
+            if (!isUserLoggedIn(context)) {
+                Log.i(TAG, "User not logged in; skipping overlay show")
+                return
+            }
+
+            val running = instance
+            if (running != null && isServiceRunning) {
+                running.mainHandler.post {
+                    running.handleShowAction(phone, callType, leadName, leadId, leadEmail, leadStatus)
+                }
                 return
             }
 
@@ -152,6 +232,13 @@ class CampusPilotOverlayService : Service() {
         }
 
         fun updateCallState(context: Context, callState: String) {
+            val running = instance
+            if (running != null && isServiceRunning) {
+                running.mainHandler.post {
+                    running.handleUpdateStateAction(callState)
+                }
+                return
+            }
             if (!isServiceRunning) return
             val intent = Intent(context, CampusPilotOverlayService::class.java).apply {
                 action = ACTION_UPDATE_STATE
@@ -165,6 +252,13 @@ class CampusPilotOverlayService : Service() {
         }
 
         fun hide(context: Context) {
+            val running = instance
+            if (running != null) {
+                running.mainHandler.post {
+                    running.removeOverlayView()
+                }
+                return
+            }
             if (!isServiceRunning) return
             val intent = Intent(context, CampusPilotOverlayService::class.java).apply {
                 action = ACTION_HIDE
@@ -353,6 +447,11 @@ class CampusPilotOverlayService : Service() {
 
     private var currentNameDraft: String = ""
 
+    private var telephonyCallback: TelephonyCallback? = null
+    @Suppress("DEPRECATION")
+    private var legacyPhoneStateListener: PhoneStateListener? = null
+    private var lastTelephonyState: Int = TelephonyManager.CALL_STATE_IDLE
+
     private var callLogObserver: ContentObserver? = null
 
     private var overlayView: View? = null
@@ -367,10 +466,12 @@ class CampusPilotOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         isServiceRunning = true
         createNotificationChannel()
-        registerCallLogObserver()
         startForegroundSafe()
+        registerTelephonyListener()
+        registerCallLogObserver()
         fetchCourses()
     }
 
@@ -389,11 +490,113 @@ class CampusPilotOverlayService : Service() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "startForeground error: ${e.message}", e)
+            try {
+                val notification = buildForegroundNotification()
+                startForeground(NOTIFICATION_ID, notification)
+            } catch (e2: Exception) {
+                Log.e(TAG, "Fallback startForeground error: ${e2.message}", e2)
+            }
+        }
+    }
+
+    fun handleShowAction(
+        incomingPhone: String,
+        callType: String,
+        leadName: String?,
+        leadId: String?,
+        leadEmail: String?,
+        leadStatus: String?,
+    ) {
+        val cleanIncoming = incomingPhone.replace(Regex("[^0-9]"), "")
+        val cleanCurrent = currentPhone.replace(Regex("[^0-9]"), "")
+        val isDifferentPhone = if (cleanIncoming.isNotBlank() && cleanCurrent.isNotBlank()) {
+            val suffIncoming = if (cleanIncoming.length >= 10) cleanIncoming.takeLast(10) else cleanIncoming
+            val suffCurrent = if (cleanCurrent.length >= 10) cleanCurrent.takeLast(10) else cleanCurrent
+            suffIncoming != suffCurrent
+        } else {
+            false
+        }
+
+        if (isDifferentPhone) {
+            matchedLeadName = null
+            matchedLeadId = null
+            matchedLeadEmail = null
+            matchedLeadStatus = null
+            currentNameDraft = ""
+            selectedCourseId = null
+            selectedCourseName = null
+            isCourseDropdownOpen = false
+        }
+
+        var phone = incomingPhone
+        if (phone.isNotBlank()) {
+            if (!callType.equals("incoming", ignoreCase = true)) {
+                setLastKnownNumber(phone)
+            }
+        } else {
+            phone = if (currentPhone.isNotBlank()) {
+                currentPhone
+            } else if (callType.equals("outgoing", ignoreCase = true)) {
+                getBestOutgoingNumber(this)
+            } else {
+                queryLatestIncomingCallLog(this).orEmpty()
+            }
+        }
+
+        currentPhone = phone
+        currentCallType = callType
+
+        if (callType.equals("outgoing", ignoreCase = true)) {
+            if (currentCallState != "ongoing" && currentCallState != "ended") {
+                currentCallState = "dialing"
+            }
+        } else {
+            if (currentCallState != "ongoing" && currentCallState != "ended") {
+                currentCallState = "ringing"
+            }
+        }
+
+        if (!leadName.isNullOrBlank()) matchedLeadName = leadName
+        if (!leadId.isNullOrBlank()) matchedLeadId = leadId
+        if (!leadEmail.isNullOrBlank()) matchedLeadEmail = leadEmail
+        if (!leadStatus.isNullOrBlank()) matchedLeadStatus = leadStatus
+
+        displayOverlay()
+
+        if (currentPhone.isBlank()) {
+            if (callType.equals("outgoing", ignoreCase = true)) {
+                startOutgoingNumberDetection()
+            } else if (callType.equals("incoming", ignoreCase = true)) {
+                startIncomingNumberDetection()
+            }
+        }
+    }
+
+    fun handleUpdateStateAction(state: String) {
+        if (state.isNotBlank()) {
+            when (state.lowercase()) {
+                "ongoing" -> setCallStateOngoing()
+                "ended" -> setCallStateEnded()
+                else -> {
+                    currentCallState = state
+                    updateStatusBadge()
+                }
+            }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!isUserLoggedIn(this)) {
+            Log.i(TAG, "User not logged in; stopping overlay service")
+            removeOverlayView()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         when (intent?.action) {
+            ACTION_START, null -> {
+                Log.i(TAG, "CampusPilotOverlayService active in background (persistent)")
+            }
             ACTION_SHOW -> {
                 val incomingPhone = intent.getStringExtra(EXTRA_PHONE).orEmpty()
                 val callType = intent.getStringExtra(EXTRA_CALL_TYPE).orEmpty()
@@ -401,99 +604,103 @@ class CampusPilotOverlayService : Service() {
                 val leadId = intent.getStringExtra(EXTRA_LEAD_ID)
                 val leadEmail = intent.getStringExtra(EXTRA_LEAD_EMAIL)
                 val leadStatus = intent.getStringExtra(EXTRA_LEAD_STATUS)
-
-                val cleanIncoming = incomingPhone.replace(Regex("[^0-9]"), "")
-                val cleanCurrent = currentPhone.replace(Regex("[^0-9]"), "")
-                val isDifferentPhone = if (cleanIncoming.isNotBlank() && cleanCurrent.isNotBlank()) {
-                    val suffIncoming = if (cleanIncoming.length >= 10) cleanIncoming.takeLast(10) else cleanIncoming
-                    val suffCurrent = if (cleanCurrent.length >= 10) cleanCurrent.takeLast(10) else cleanCurrent
-                    suffIncoming != suffCurrent
-                } else {
-                    false
-                }
-
-                if (isDifferentPhone) {
-                    matchedLeadName = null
-                    matchedLeadId = null
-                    matchedLeadEmail = null
-                    matchedLeadStatus = null
-                    currentNameDraft = ""
-                    selectedCourseId = null
-                    selectedCourseName = null
-                    isCourseDropdownOpen = false
-                }
-
-                var phone = incomingPhone
-                if (phone.isNotBlank()) {
-                    if (!callType.equals("incoming", ignoreCase = true)) {
-                        setLastKnownNumber(phone)
-                    }
-                } else {
-                    phone = if (currentPhone.isNotBlank()) {
-                        currentPhone
-                    } else if (callType.equals("outgoing", ignoreCase = true)) {
-                        getBestOutgoingNumber(this)
-                    } else {
-                        ""
-                    }
-                }
-
-                currentPhone = phone
-                currentCallType = callType
-
-                if (callType.equals("outgoing", ignoreCase = true)) {
-                    if (currentCallState != "ongoing" && currentCallState != "ended") {
-                        currentCallState = "dialing"
-                    }
-                } else {
-                    if (currentCallState != "ongoing" && currentCallState != "ended") {
-                        currentCallState = "ringing"
-                    }
-                }
-
-                if (!leadName.isNullOrBlank()) matchedLeadName = leadName
-                if (!leadId.isNullOrBlank()) matchedLeadId = leadId
-                if (!leadEmail.isNullOrBlank()) matchedLeadEmail = leadEmail
-                if (!leadStatus.isNullOrBlank()) matchedLeadStatus = leadStatus
-
-                displayOverlay()
-
-                if (currentPhone.isBlank()) {
-                    if (callType.equals("outgoing", ignoreCase = true)) {
-                        startOutgoingNumberDetection()
-                    } else if (callType.equals("incoming", ignoreCase = true)) {
-                        startIncomingNumberDetection()
-                    }
-                }
+                handleShowAction(incomingPhone, callType, leadName, leadId, leadEmail, leadStatus)
             }
-
             ACTION_UPDATE_STATE -> {
                 val state = intent.getStringExtra(EXTRA_CALL_STATE).orEmpty()
-                if (state.isNotBlank()) {
-                    when (state.lowercase()) {
-                        "ongoing" -> setCallStateOngoing()
-                        "ended" -> setCallStateEnded()
-                        else -> {
-                            currentCallState = state
-                            updateStatusBadge()
-                        }
-                    }
-                }
+                handleUpdateStateAction(state)
             }
-
             ACTION_HIDE -> {
                 removeOverlayView()
-                stopSelf()
             }
+            ACTION_STOP -> {
+                removeOverlayView()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
+        return START_STICKY
+    }
 
-            else -> {
-                // If started with unknown or null action, keep running if overlay is visible
-                if (!isViewAttached) {
-                    stopSelf()
+    private fun registerTelephonyListener() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "READ_PHONE_STATE not granted; relying on PhoneStateReceiver")
+            return
+        }
+
+        val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val cb = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+                    override fun onCallStateChanged(state: Int) {
+                        handleInternalCallState(state, null)
+                    }
+                }
+                telephonyCallback = cb
+                tm.registerTelephonyCallback(backgroundExecutor, cb)
+            } else {
+                @Suppress("DEPRECATION")
+                val listener = object : PhoneStateListener() {
+                    @Deprecated("Deprecated in Java")
+                    override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                        handleInternalCallState(state, phoneNumber)
+                    }
+                }
+                legacyPhoneStateListener = listener
+                @Suppress("DEPRECATION")
+                tm.listen(listener, PhoneStateListener.LISTEN_CALL_STATE)
+            }
+            Log.i(TAG, "TelephonyListener registered in CampusPilotOverlayService")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to register TelephonyListener: ${e.message}", e)
+        }
+    }
+
+    private fun unregisterTelephonyListener() {
+        val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                telephonyCallback?.let { tm.unregisterTelephonyCallback(it) }
+            } else {
+                legacyPhoneStateListener?.let {
+                    @Suppress("DEPRECATION")
+                    tm.listen(it, PhoneStateListener.LISTEN_NONE)
+                }
+            }
+        } catch (_: Exception) {}
+        telephonyCallback = null
+        legacyPhoneStateListener = null
+    }
+
+    private fun handleInternalCallState(state: Int, incomingNumber: String?) {
+        mainHandler.post {
+            if (!isUserLoggedIn(this)) return@post
+            val canDraw = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+            if (!canDraw) return@post
+
+            when (state) {
+                TelephonyManager.CALL_STATE_RINGING -> {
+                    lastTelephonyState = TelephonyManager.CALL_STATE_RINGING
+                    val phone = incomingNumber?.takeIf { it.isNotBlank() } ?: queryLatestIncomingCallLog(this).orEmpty()
+                    handleShowAction(phone, "incoming", null, null, null, null)
+                }
+                TelephonyManager.CALL_STATE_OFFHOOK -> {
+                    if (lastTelephonyState == TelephonyManager.CALL_STATE_RINGING) {
+                        handleUpdateStateAction("ongoing")
+                    } else if (lastTelephonyState == TelephonyManager.CALL_STATE_IDLE) {
+                        val phone = getBestOutgoingNumber(this)
+                        handleShowAction(phone, "outgoing", null, null, null, null)
+                    }
+                    lastTelephonyState = TelephonyManager.CALL_STATE_OFFHOOK
+                }
+                TelephonyManager.CALL_STATE_IDLE -> {
+                    if (lastTelephonyState != TelephonyManager.CALL_STATE_IDLE && isViewAttached) {
+                        handleUpdateStateAction("ended")
+                    }
+                    lastTelephonyState = TelephonyManager.CALL_STATE_IDLE
                 }
             }
         }
-        return START_NOT_STICKY
     }
 
     private fun registerCallLogObserver() {
@@ -629,17 +836,18 @@ class CampusPilotOverlayService : Service() {
 
     private fun displayOverlay() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            Log.w(TAG, "SYSTEM_ALERT_WINDOW permission not granted")
-            stopSelf()
+            Log.w(TAG, "SYSTEM_ALERT_WINDOW permission not granted; cannot display overlay")
+            return
+        }
+
+        if (!isUserLoggedIn(this)) {
+            Log.i(TAG, "User not logged in; skipping overlay display")
             return
         }
 
         if (isViewAttached && overlayView != null) {
             updateStatusBadge()
-            // If we have a phone number but haven't queried lead yet, query now
-            if (currentPhone.isNotBlank() && matchedLeadName.isNullOrBlank()) {
-                updateOverlayUI()
-            }
+            updateOverlayUI()
             return
         }
 
@@ -659,8 +867,11 @@ class CampusPilotOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
 
+        val screenWidth = resources.displayMetrics.widthPixels
+        val cardWidth = minOf(screenWidth - dpToPx(24), dpToPx(360))
+
         val params = WindowManager.LayoutParams(
-            dpToPx(350),
+            cardWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             layoutType,
             flags,
@@ -674,6 +885,11 @@ class CampusPilotOverlayService : Service() {
         currentParams = params
 
         try {
+            if (view.parent != null) {
+                try {
+                    windowManager?.removeViewImmediate(view)
+                } catch (_: Exception) {}
+            }
             windowManager?.addView(view, params)
             isViewAttached = true
             updateOverlayUI()
@@ -729,7 +945,6 @@ class CampusPilotOverlayService : Service() {
             setPadding(dpToPx(10), dpToPx(4), dpToPx(8), dpToPx(8))
             setOnClickListener {
                 removeOverlayView()
-                stopSelf()
             }
         }
 
@@ -1501,7 +1716,6 @@ class CampusPilotOverlayService : Service() {
                 courseId = courseId?.toString(),
             )
             removeOverlayView()
-            stopSelf()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(44), 1.0f)
         }
@@ -1514,20 +1728,32 @@ class CampusPilotOverlayService : Service() {
     // =========================================================================
     // FOCUS MANAGEMENT FOR SOFT KEYBOARD
     // =========================================================================
-    private fun setupFocusListener(editText: EditText) {
-        editText.setOnFocusChangeListener { _, hasFocus ->
-            val params = currentParams ?: return@setOnFocusChangeListener
-            if (!isViewAttached || overlayView == null) return@setOnFocusChangeListener
+    private fun makeWindowFocusable(focusable: Boolean) {
+        val params = currentParams ?: return
+        val wm = windowManager ?: return
+        val view = overlayView ?: return
+        if (focusable) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        try {
+            wm.updateViewLayout(view, params)
+        } catch (_: Exception) {}
+    }
 
-            if (hasFocus) {
-                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-            } else {
-                params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+    private fun setupFocusListener(editText: EditText) {
+        editText.setOnTouchListener { v, event ->
+            if (event.action == MotionEvent.ACTION_DOWN) {
+                makeWindowFocusable(true)
+                v.requestFocus()
             }
-            try {
-                windowManager?.updateViewLayout(overlayView, params)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to update layout flags on focus change: ${e.message}")
+            false
+        }
+
+        editText.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                makeWindowFocusable(false)
             }
         }
     }
@@ -2229,6 +2455,16 @@ class CampusPilotOverlayService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val showIntent = Intent(this, CampusPilotOverlayService::class.java).apply {
+            action = ACTION_SHOW
+        }
+        val showPending = PendingIntent.getService(
+            this,
+            1,
+            showIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -2236,13 +2472,23 @@ class CampusPilotOverlayService : Service() {
             Notification.Builder(this)
         }
 
-        return builder
-            .setContentTitle("LeadNest")
-            .setContentText("Call overlay active")
+        builder
+            .setContentTitle("LeadNest Call Assistant")
+            .setContentText("Overlay active - tap to open anytime")
             .setSmallIcon(android.R.drawable.ic_menu_call)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(showPending)
             .setOngoing(true)
-            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            val action = Notification.Action.Builder(
+                null,
+                "Open Over-Screen",
+                showPending,
+            ).build()
+            builder.addAction(action)
+        }
+
+        return builder.build()
     }
 
     private fun dpToPx(dp: Int): Int {
@@ -2250,7 +2496,10 @@ class CampusPilotOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        instance = null
         isServiceRunning = false
+        unregisterTelephonyListener()
+        unregisterCallLogObserver()
         removeOverlayView()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
