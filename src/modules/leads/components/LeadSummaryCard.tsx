@@ -29,6 +29,7 @@ interface Props {
   authUserId?: number;
   onStatusChanged?: () => void;
   onAgePress?: () => void;
+  onOwnerPress?: () => void; // 👈 ADDED
 }
 
 export default function LeadSummaryCard({
@@ -36,6 +37,7 @@ export default function LeadSummaryCard({
   authUserId,
   onStatusChanged,
   onAgePress,
+  onOwnerPress, // 👈 ADDED
 }: Props) {
   /* =======================================================
      STATE
@@ -421,7 +423,12 @@ export default function LeadSummaryCard({
 
       {/* FOOTER INFO */}
       <View style={styles.footer}>
-        <View style={styles.footerItem}>
+        {/* 👇 CLICKABLE LEAD OWNER 👇 */}
+        <TouchableOpacity 
+          style={styles.footerItem} 
+          activeOpacity={0.7} 
+          onPress={onOwnerPress}
+        >
           <View style={styles.footerIcon}>
             <MaterialIcons name="person-outline" size={15} color="#596AF0" />
           </View>
@@ -431,7 +438,7 @@ export default function LeadSummaryCard({
               {lead?.leadJourney?.leadOwnerName || '--'}
             </Text>
           </View>
-        </View>
+        </TouchableOpacity>
 
         <View style={styles.footerItem}>
           <View style={styles.footerIcon}>
