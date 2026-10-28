@@ -1,5 +1,5 @@
 import { PermissionsAndroid, Platform } from 'react-native';
-import notifee, { AndroidImportance, EventType } from '@notifee/react-native';
+import notifee, { AndroidImportance, AndroidStyle, EventType } from '@notifee/react-native';
 import {
   AuthorizationStatus,
   FirebaseMessagingTypes,
@@ -14,6 +14,10 @@ import {
   subscribeToTopic as fcmSubscribeToTopic,
   unsubscribeFromTopic as fcmUnsubscribeFromTopic,
 } from '@react-native-firebase/messaging';
+import {
+  parseRemoteCallRequest,
+  remoteCallService,
+} from '../modules/calling/services/remoteCallService';
 
 type RemoteMessage = FirebaseMessagingTypes.RemoteMessage;
 
@@ -28,7 +32,8 @@ const getMessagingInstance = (): FirebaseMessagingTypes.Module | null => {
 
 /**
  * Creates the default notification channel required for Android 8.0+ (API 26+)
- * with HIGH importance so that notifications display as a heads-up banner with sound.
+ * with HIGH importance so that notifications display in the notification bar
+ * as a heads-up banner with sound and vibration.
  */
 export const createDefaultNotificationChannel = async () => {
   try {
@@ -46,39 +51,89 @@ export const createDefaultNotificationChannel = async () => {
 };
 
 /**
- * Displays an incoming message as a native heads-up drop-down banner in the
- * Android status bar / notification shade when the app is in the foreground.
+ * Displays an incoming Firebase message in the mobile's notification bar
+ * (Android status bar / notification drawer / heads-up banner).
  */
-export const displayForegroundNotification = async (message: RemoteMessage) => {
+export const displayNotification = async (message: RemoteMessage) => {
   try {
+    // 1. Ensure notification channel exists on Android 8+
+    await createDefaultNotificationChannel();
+
+    // 2. Skip remote call triggers - handled by remoteCallService with heads-up "Tap to call"
+    if (message.data?.type === 'call.trigger') {
+      return;
+    }
+
+    const data = message.data || {};
+
+    // Extract title from notification payload or custom data fields
     const title =
       message.notification?.title ||
-      (message.data?.title as string | undefined) ||
+      (data.title as string | undefined) ||
+      (data.notification_title as string | undefined) ||
+      (data.subject as string | undefined) ||
       'LeadNest Notification';
+
+    // Extract body from notification payload or custom data fields
     const body =
       message.notification?.body ||
-      (message.data?.body as string | undefined) ||
+      (data.body as string | undefined) ||
+      (data.message as string | undefined) ||
+      (data.description as string | undefined) ||
+      (data.text as string | undefined) ||
       '';
+
+    // Skip silent background data pings that have no title, body, or notification content
+    if (
+      !message.notification &&
+      !data.title &&
+      !data.body &&
+      !data.message &&
+      !data.text &&
+      !data.description
+    ) {
+      return;
+    }
+
+    const imageUrl =
+      message.notification?.android?.imageUrl ||
+      (data.imageUrl as string | undefined) ||
+      (data.image as string | undefined);
 
     await notifee.displayNotification({
       id: message.messageId || String(Date.now()),
       title,
       body,
-      data: message.data || {},
+      data: data as { [key: string]: string | number | object },
       android: {
         channelId: 'default',
         smallIcon: 'ic_notification',
         color: '#023c69',
         importance: AndroidImportance.HIGH,
+        sound: 'default',
         pressAction: {
           id: 'default',
         },
+        style: imageUrl
+          ? {
+              type: AndroidStyle.BIGPICTURE,
+              picture: imageUrl,
+            }
+          : body
+          ? {
+              type: AndroidStyle.BIGTEXT,
+              text: body,
+            }
+          : undefined,
       },
     });
   } catch (error) {
-    console.warn('[Notifications] Failed to display foreground notification:', error);
+    console.warn('[Notifications] Failed to display notification in mobile notification bar:', error);
   }
 };
+
+/** Backwards-compatibility alias for displayNotification */
+export const displayForegroundNotification = displayNotification;
 
 /**
  * Subscribe device to an FCM topic (e.g. "all", "leads", "campaigns").
@@ -114,7 +169,10 @@ export const unsubscribeFromTopic = async (topic: string): Promise<boolean> => {
 
 /**
  * Must be called from index.ts, before the root component is registered,
- * so FCM data messages are handled while the app is in the background/killed.
+ * so FCM messages are handled while the app is in the background or killed.
+ * Dispatches remote call requests and displays data-only notifications in
+ * the mobile's notification bar (FCM native SDK displays messages with
+ * a `notification` payload automatically).
  */
 export const registerBackgroundMessageHandler = () => {
   try {
@@ -122,7 +180,20 @@ export const registerBackgroundMessageHandler = () => {
     if (!messaging) return;
 
     setBackgroundMessageHandler(messaging, async remoteMessage => {
-      console.log('[FCM] Background message:', remoteMessage.messageId);
+      console.log('[FCM] Background message received:', remoteMessage.messageId);
+
+      // 1. Handle remote call requests from web CRM
+      const request = parseRemoteCallRequest(remoteMessage.data);
+      if (request) {
+        await remoteCallService.handleIncoming(request, 'background');
+        return;
+      }
+
+      // 2. If it is a data-only FCM message, Android FCM SDK will not display it automatically.
+      // We display it in the mobile notification bar.
+      if (!remoteMessage.notification) {
+        await displayNotification(remoteMessage);
+      }
     });
   } catch (error) {
     console.warn('[FCM] Failed to register background message handler:', error);
@@ -133,7 +204,7 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
   try {
     if (Platform.OS === 'android') {
       // Android 12 and below grant notifications at install time.
-      if (Platform.Version < 33) return true;
+      if (Number(Platform.Version) < 33) return true;
 
       const result = await PermissionsAndroid.request(
         PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
@@ -170,7 +241,7 @@ interface NotificationHandlers {
   /** Called when the FCM registration token is available or rotated. */
   onToken: (token: string) => void;
   /** Called for messages received while the app is in the foreground. */
-  onForegroundMessage: (message: RemoteMessage) => void;
+  onForegroundMessage?: (message: RemoteMessage) => void;
   /** Called when the user taps a notification (background or killed state). */
   onNotificationOpened: (message: RemoteMessage) => void;
 }
@@ -214,9 +285,9 @@ export const initNotifications = ({
 
       // 6. Check if app was launched by tapping a Notifee local notification (killed state)
       const initialNotifee = await notifee.getInitialNotification();
-      if (initialNotifee?.notification?.data) {
+      if (initialNotifee?.notification) {
         onNotificationOpened({
-          data: initialNotifee.notification.data,
+          data: initialNotifee.notification.data || {},
           messageId: initialNotifee.notification.id,
         } as RemoteMessage);
       }
@@ -232,10 +303,18 @@ export const initNotifications = ({
 
   // Listen for FCM messages while app is in foreground
   const unsubscribeMessage = onMessage(messaging, async message => {
-    // Post native heads-up system banner
-    void displayForegroundNotification(message);
-    // Forward to app-level handler (e.g. In-app toast)
-    onForegroundMessage(message);
+    // 1. Check if it's a remote call trigger
+    const request = parseRemoteCallRequest(message.data);
+    if (request) {
+      await remoteCallService.handleIncoming(request, 'foreground');
+      return;
+    }
+
+    // 2. Display in the mobile's notification bar
+    void displayNotification(message);
+
+    // 3. Forward to app-level handler if provided
+    onForegroundMessage?.(message);
   });
 
   // Listen for user tapping an FCM notification while app was in background
@@ -246,9 +325,9 @@ export const initNotifications = ({
 
   // Listen for user tapping a foreground Notifee notification banner
   const unsubscribeNotifeeForeground = notifee.onForegroundEvent(({ type, detail }) => {
-    if (type === EventType.PRESS && detail.notification?.data) {
+    if (type === EventType.PRESS && detail.notification) {
       onNotificationOpened({
-        data: detail.notification.data,
+        data: detail.notification.data || {},
         messageId: detail.notification.id,
       } as RemoteMessage);
     }

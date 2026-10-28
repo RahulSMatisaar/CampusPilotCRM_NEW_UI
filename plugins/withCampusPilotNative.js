@@ -128,6 +128,27 @@ const RECEIVERS = [
   },
 ];
 
+const FIREBASE_METADATA = [
+  {
+    $: {
+      'android:name': 'com.google.firebase.messaging.default_notification_channel_id',
+      'android:value': 'default',
+    },
+  },
+  {
+    $: {
+      'android:name': 'com.google.firebase.messaging.default_notification_icon',
+      'android:resource': '@drawable/ic_notification',
+    },
+  },
+  {
+    $: {
+      'android:name': 'com.google.firebase.messaging.default_notification_color',
+      'android:resource': '@color/colorPrimary',
+    },
+  },
+];
+
 // Replaces entries with the same android:name, so running prebuild twice never duplicates them.
 const upsert = (list = [], entries) => {
   const names = new Set(entries.map((e) => e.$['android:name']));
@@ -142,6 +163,7 @@ const withNativeManifest = (config) =>
     app.$['android:usesCleartextTraffic'] = 'true';
     app.service = upsert(app.service, SERVICES);
     app.receiver = upsert(app.receiver, RECEIVERS);
+    app['meta-data'] = upsert(app['meta-data'], FIREBASE_METADATA);
 
     return modConfig;
   });

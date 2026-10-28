@@ -33,9 +33,9 @@ export const initCrashlytics = async () => {
 
 export const setCrashlyticsUser = async (
   user: {
-    loginId: number;
-    username: string;
-    organizationId: number;
+    loginId?: number | string | null;
+    username?: string | null;
+    organizationId?: number | null;
   } | null,
 ) => {
   try {
@@ -47,11 +47,16 @@ export const setCrashlyticsUser = async (
       return;
     }
 
-    await setUserId(crashlytics, String(user.loginId));
-    await setAttributes(crashlytics, {
-      username: user.username,
-      organizationId: String(user.organizationId),
-    });
+    if (user.loginId != null) {
+      await setUserId(crashlytics, String(user.loginId));
+    }
+
+    const attributes: Record<string, string> = {};
+    if (user.username) attributes.username = user.username;
+    if (user.organizationId != null) attributes.organizationId = String(user.organizationId);
+    if (Object.keys(attributes).length > 0) {
+      await setAttributes(crashlytics, attributes);
+    }
   } catch (error) {
     console.warn('[Crashlytics] Failed to set user:', error);
   }

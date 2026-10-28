@@ -12,7 +12,6 @@ import {
   refreshAuthSession,
   handleSessionExpired,
 } from '../api/setupAuthInterceptors';
-import { showToast } from '../components/Toast';
 import RootNavigator from '../navigation/RootNavigator';
 import { navigationRef, navigate } from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
@@ -67,8 +66,6 @@ function AuthSessionWatcher() {
           console.log('⏰ [AuthSessionWatcher] Both access and refresh tokens expired. Logging out.');
           handleSessionExpired();
         }
-
-
       }
     };
 
@@ -109,15 +106,15 @@ const handleOverlayAction = (event: any) => {
   if (!event?.action) return;
   console.log('[App] Handling navigation action:', event);
 
-      switch (event.action) {
-  case 'AddLead':
-    navigate('AddLead', {
-      phone: event.phone || '',
-      name: event.name || '',
-      email: event.email || '',
-      courseId: event.courseId ? Number(event.courseId) : undefined,
-    });
-    break;
+  switch (event.action) {
+    case 'AddLead':
+      navigate('AddLead', {
+        phone: event.phone || '',
+        name: event.name || '',
+        email: event.email || '',
+        courseId: event.courseId ? Number(event.courseId) : undefined,
+      });
+      break;
 
     case 'LeadDetails':
       navigate('LeadDetails', {
@@ -147,15 +144,15 @@ const handleOverlayAction = (event: any) => {
       });
       break;
 
-  case 'RemoteCall':
-    // "Tap to call" notification for a call requested from the web CRM.
-    void remoteCallService.handleNotificationTap(event);
-    break;
+    case 'RemoteCall':
+      // "Tap to call" notification for a call requested from the web CRM.
+      void remoteCallService.handleNotificationTap(event);
+      break;
 
-  default:
-    break;
-}
-    };
+    default:
+      break;
+  }
+};
 
 function FirebaseMonitor() {
   useEffect(() => {
@@ -165,12 +162,8 @@ function FirebaseMonitor() {
         // endpoint exists, so the server can target this device.
         console.log('[FCM] Token:', token);
       },
-      onForegroundMessage: message => {
-        // FCM does not display notifications while the app is in the foreground
-        const title = message.notification?.title;
-        const body = message.notification?.body;
-        const text = [title, body].filter(Boolean).join(': ');
-        if (text) showToast(text);
+      onForegroundMessage: _message => {
+        // Firebase notifications are displayed directly in the mobile's notification bar
       },
       onNotificationOpened: message => {
         handleOverlayAction(message.data);
