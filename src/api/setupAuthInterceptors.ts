@@ -1,17 +1,40 @@
 // src/api/setupAuthInterceptors.ts
 
-import axios from 'axios';
+import axios, { InternalAxiosRequestConfig } from 'axios';
 import baseApi from './baseApi';
 import { store } from '../store';
-import { logout } from '../store/slices/authSlice';
+import { logout, tokenRefreshed } from '../store/slices/authSlice';
+import { AuthSessionManager, isRefreshTokenExpired } from '../services/cache/authSession';
+import { refreshTokenApi } from './authApi';
 import { showToast } from '../components/Toast';
 
 let isInterceptorSetUp = false;
+let isRefreshing = false;
+let refreshPromise: Promise<string> | null = null;
 
-const isAuthEndpoint = (url?: string): boolean => {
+interface QueueItem {
+  resolve: (token: string) => void;
+  reject: (error: any) => void;
+}
+let failedQueue: QueueItem[] = [];
+
+const processQueue = (error: any, token: string | null = null) => {
+  failedQueue.forEach((promise) => {
+    if (error) {
+      promise.reject(error);
+    } else if (token) {
+      promise.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
+export const isAuthEndpoint = (url?: string): boolean => {
   if (!url) return false;
   return (
     url.includes('/Auth/login') ||
+    url.includes('/Auth/refresh-token') ||
+    url.includes('/Auth/logout') ||
     url.includes('/Auth/forgot-password') ||
     url.includes('/Auth/send-otp') ||
     url.includes('/Auth/verify-otp') ||
@@ -19,16 +42,151 @@ const isAuthEndpoint = (url?: string): boolean => {
   );
 };
 
-const handle401Error = (error: any) => {
-  if (error?.response?.status === 401) {
-    const url = error.config?.url;
-    if (!isAuthEndpoint(url) && store.getState().auth.isAuthenticated) {
-      console.warn('🔒 [AuthInterceptor] 401 Unauthorized received. JWT session has expired on server.');
-      store.dispatch(logout());
-      showToast('Your session has expired. Please log in again.');
-    }
+/**
+ * Handles clearing session, state, and cache when authentication is completely unrecoverable.
+ */
+export const handleSessionExpired = (
+  message: string = 'Your session has expired. Please log in again.',
+) => {
+  console.warn('🔒 [AuthInterceptor] Session expired. Logging out and clearing cache.');
+  store.dispatch(logout());
+  showToast(message);
+};
+
+/**
+ * Executes a token refresh with full concurrency protection.
+ * If multiple callers invoke this simultaneously, only one network request is made.
+ */
+export async function refreshAuthSession(): Promise<string> {
+  // If a refresh is already in-flight, return the existing promise
+  if (isRefreshing && refreshPromise) {
+    return refreshPromise;
   }
-  return Promise.reject(error);
+
+  const state = store.getState().auth;
+  const currentRefreshToken =
+    state.refreshToken || AuthSessionManager.getStoredSession()?.refreshToken;
+  const refreshTokenExpiry =
+    state.user?.refreshTokenExpiry ||
+    AuthSessionManager.getStoredSession()?.user?.refreshTokenExpiry;
+
+  if (!currentRefreshToken) {
+    handleSessionExpired();
+    return Promise.reject(new Error('No refresh token available.'));
+  }
+
+  if (isRefreshTokenExpired(currentRefreshToken, refreshTokenExpiry)) {
+    console.warn('🔒 [AuthInterceptor] Refresh token has expired.');
+    handleSessionExpired();
+    return Promise.reject(new Error('Refresh token has expired.'));
+  }
+
+  isRefreshing = true;
+
+  refreshPromise = (async () => {
+    try {
+      console.log('🔄 [AuthInterceptor] Refreshing token with API...');
+      const response = await refreshTokenApi(currentRefreshToken);
+
+      const payload = response.data?.data || (response.data as any);
+      const newAccessToken: string | undefined = payload?.accessToken;
+      const newRefreshToken: string = payload?.refreshToken || currentRefreshToken;
+      const newAccessTokenExpiry: string | undefined = payload?.accessTokenExpiry;
+      const newRefreshTokenExpiry: string | undefined = payload?.refreshTokenExpiry;
+
+      if (!newAccessToken) {
+        throw new Error('Refresh token response did not include a valid access token.');
+      }
+
+      console.log('✅ [AuthInterceptor] Access token refreshed successfully.');
+
+      // Update Redux state and MMKV cache
+      store.dispatch(
+        tokenRefreshed({
+          accessToken: newAccessToken,
+          refreshToken: newRefreshToken,
+          accessTokenExpiry: newAccessTokenExpiry,
+          refreshTokenExpiry: newRefreshTokenExpiry,
+          user: payload,
+        }),
+      );
+
+      // Unblock all queued requests waiting for new token
+      processQueue(null, newAccessToken);
+
+      return newAccessToken;
+    } catch (error: any) {
+      console.warn('❌ [AuthInterceptor] Failed to refresh token:', error?.response?.data || error.message);
+      processQueue(error, null);
+      handleSessionExpired();
+      throw error;
+    } finally {
+      isRefreshing = false;
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+const executeRequest = (requestConfig: any) => {
+  return requestConfig.baseURL ? baseApi.request(requestConfig) : axios.request(requestConfig);
+};
+
+const handle401Error = async (error: any) => {
+  const originalRequest = error?.config;
+
+  // If not a 401 error or no config available, pass through
+  if (error?.response?.status !== 401 || !originalRequest) {
+    return Promise.reject(error);
+  }
+
+  const url = originalRequest.url;
+
+  // If this is an auth endpoint, reject immediately without refreshing
+  if (isAuthEndpoint(url)) {
+    return Promise.reject(error);
+  }
+
+  // If this request was already retried with a new token and still failed, do not loop
+  if (originalRequest._retry) {
+    return Promise.reject(error);
+  }
+
+  // If user is not logged in according to state and cache, pass error through
+  const isAuthenticated =
+    store.getState().auth.isAuthenticated || AuthSessionManager.hasValidSession();
+  if (!isAuthenticated) {
+    return Promise.reject(error);
+  }
+
+  // If a refresh is already in-flight, enqueue this request until the token arrives
+  if (isRefreshing) {
+    return new Promise<string>((resolve, reject) => {
+      failedQueue.push({ resolve, reject });
+    })
+      .then((token) => {
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${token}`;
+        originalRequest._retry = true;
+        return executeRequest(originalRequest);
+      })
+      .catch((queueErr) => Promise.reject(queueErr));
+  }
+
+  // First request encountering 401: initiate refresh
+  originalRequest._retry = true;
+
+  try {
+    const newAccessToken = await refreshAuthSession();
+
+    originalRequest.headers = originalRequest.headers || {};
+    originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+
+    return executeRequest(originalRequest);
+  } catch (refreshError) {
+    return Promise.reject(refreshError);
+  }
 };
 
 export function setupAuthInterceptors(): void {

@@ -3,10 +3,11 @@ import { ENV } from './env';
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: `${ENV.AUTH_API_URL}/Auth/login`,
+    REFRESH_TOKEN: `${ENV.AUTH_API_URL}/Auth/refresh-token`,
     LOGOUT: `${ENV.AUTH_API_URL}/Auth/logout`,
     FORGOT_PASSWORD: `${ENV.AUTH_API_URL}/Auth/forgot-password`,
-    VERIFY_OTP: `${ENV.AUTH_API_URL}/Auth/verify-otp`,
-    RESET_PASSWORD: `${ENV.AUTH_API_URL}/Auth/reset-password`,
+    VERIFY_OTP: `${ENV.AUTH_API_URL}/Auth/verify-otp?tenantId=${ENV.TENANT_ID}`,
+    RESET_PASSWORD: `${ENV.AUTH_API_URL}/Auth/reset-password?tenantId=${ENV.TENANT_ID}`,
     SEND_OTP: `${ENV.AUTH_API_URL}/Auth/send-otp`,
   },
   LEADS: {

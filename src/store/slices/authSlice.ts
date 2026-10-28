@@ -1,18 +1,22 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { AuthSessionManager } from '../../services/cache/authSession';
+import { CacheManager } from '../../services/cache/cacheManager';
 
 export interface User {
   loginId: number;
-  personId: number;
-  organizationId: number;
+  personId?: number | null;
+  organizationId?: number | null;
+  tenantId?: number;
   username: string;
   fullName: string;
   email: string;
+  isDraft?: boolean;
+  draftId?: number | null;
 
-  accessToken: string;
-  refreshToken: string;
-  accessTokenExpiry: string;
-  refreshTokenExpiry: string;
+  accessToken?: string;
+  refreshToken?: string;
+  accessTokenExpiry?: string;
+  refreshTokenExpiry?: string;
 
   roles: string[];
   userTypes: string[];
@@ -53,7 +57,7 @@ const authSlice = createSlice({
         accessToken: string;
         refreshToken: string;
         user: User;
-      }>
+      }>,
     ) => {
       state.isAuthenticated = true;
       state.accessToken = action.payload.accessToken;
@@ -62,16 +66,55 @@ const authSlice = createSlice({
       AuthSessionManager.saveSession(action.payload);
     },
 
+    tokenRefreshed: (
+      state,
+      action: PayloadAction<{
+        accessToken: string;
+        refreshToken?: string;
+        accessTokenExpiry?: string;
+        refreshTokenExpiry?: string;
+        user?: Partial<User>;
+      }>,
+    ) => {
+      state.accessToken = action.payload.accessToken;
+      if (action.payload.refreshToken) {
+        state.refreshToken = action.payload.refreshToken;
+      }
+      if (state.user) {
+        state.user = {
+          ...state.user,
+          accessToken: action.payload.accessToken,
+          ...(action.payload.refreshToken
+            ? { refreshToken: action.payload.refreshToken }
+            : {}),
+          ...(action.payload.accessTokenExpiry
+            ? { accessTokenExpiry: action.payload.accessTokenExpiry }
+            : {}),
+          ...(action.payload.refreshTokenExpiry
+            ? { refreshTokenExpiry: action.payload.refreshTokenExpiry }
+            : {}),
+          ...(action.payload.user || {}),
+        };
+      }
+      AuthSessionManager.updateTokens({
+        accessToken: action.payload.accessToken,
+        refreshToken: action.payload.refreshToken || state.refreshToken || undefined,
+        accessTokenExpiry: action.payload.accessTokenExpiry,
+        refreshTokenExpiry: action.payload.refreshTokenExpiry,
+      });
+    },
+
     logout: (state) => {
       state.isAuthenticated = false;
       state.accessToken = null;
       state.refreshToken = null;
       state.user = null;
       AuthSessionManager.clearSession();
+      CacheManager.clearAll();
     },
   },
 });
 
-export const { loginSuccess, logout } = authSlice.actions;
+export const { loginSuccess, tokenRefreshed, logout } = authSlice.actions;
 
-export default authSlice.reducer;
+export default authSlice.reducer;

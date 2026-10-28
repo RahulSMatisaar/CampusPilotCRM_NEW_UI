@@ -1,17 +1,22 @@
 import React, { useEffect } from 'react';
-import { View, AppState, type AppStateStatus } from 'react-native';
+import { View, AppState, Alert, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { store, type RootState } from '../store';
 import { logout } from '../store/slices/authSlice';
-import { isJwtSessionExpired } from '../services/cache/authSession';
-import { setupAuthInterceptors } from '../api/setupAuthInterceptors';
+import { isJwtSessionExpired, isRefreshTokenExpired } from '../services/cache/authSession';
+import {
+  setupAuthInterceptors,
+  refreshAuthSession,
+  handleSessionExpired,
+} from '../api/setupAuthInterceptors';
 import { showToast } from '../components/Toast';
 import RootNavigator from '../navigation/RootNavigator';
 import { navigationRef, navigate } from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
+import { callSyncService } from '../modules/calling/services/callSyncService';
 import { recordingDetector } from '../modules/calling/services/recordingDetector';
 import { dialerService } from '../modules/calling/services/dialerService';
 import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
@@ -33,18 +38,35 @@ function AuthSessionWatcher() {
   const accessToken = useSelector(
     (state: RootState) => state.auth.accessToken,
   );
+  const refreshToken = useSelector(
+    (state: RootState) => state.auth.refreshToken,
+  );
+  const refreshTokenExpiry = useSelector(
+    (state: RootState) => state.auth.user?.refreshTokenExpiry,
+  );
   const accessTokenExpiry = useSelector(
     (state: RootState) => state.auth.user?.accessTokenExpiry,
   );
 
   useEffect(() => {
-    const checkSession = () => {
+    const checkSession = async () => {
       if (!isAuthenticated || !accessToken) return;
 
       if (isJwtSessionExpired(accessToken, accessTokenExpiry)) {
-        console.log('⏰ [AuthSessionWatcher] JWT session expired. Logging out.');
-        dispatch(logout());
-        showToast('Your session has expired. Please log in again.');
+        console.log('⏰ [AuthSessionWatcher] Access token expired. Checking refresh token...');
+        if (refreshToken && !isRefreshTokenExpired(refreshToken, refreshTokenExpiry)) {
+          try {
+            console.log('🔄 [AuthSessionWatcher] Proactively refreshing expired access token...');
+            await refreshAuthSession();
+          } catch (error) {
+            console.warn('[AuthSessionWatcher] Proactive token refresh failed:', error);
+          }
+        } else {
+          console.log('⏰ [AuthSessionWatcher] Both access and refresh tokens expired. Logging out.');
+          handleSessionExpired();
+        }
+
+
       }
     };
 
@@ -52,9 +74,20 @@ function AuthSessionWatcher() {
     checkSession();
 
     // Check on every transition to active (reopening from background)
-    const handleAppStateChange = (nextState: AppStateStatus) => {
+    const handleAppStateChange = async (nextState: AppStateStatus) => {
       if (nextState === 'active') {
         checkSession();
+        callSyncService.retryAllPendingOrFailed();
+
+        const isAuth = store.getState().auth.isAuthenticated;
+        if (isAuth) {
+          try {
+            const canDraw = await dialerService.canDrawOverlays();
+            if (canDraw) {
+              void dialerService.startOverlayService();
+            }
+          } catch {}
+        }
       }
     };
 
@@ -62,7 +95,7 @@ function AuthSessionWatcher() {
     return () => {
       subscription.remove();
     };
-  }, [isAuthenticated, accessToken, accessTokenExpiry, dispatch]);
+  }, [isAuthenticated, accessToken, refreshToken, accessTokenExpiry, refreshTokenExpiry, dispatch]);
 
   return null;
 }
@@ -79,6 +112,7 @@ function PhoneCallMonitor() {
       phone: event.phone || '',
       name: event.name || '',
       email: event.email || '',
+      courseId: event.courseId ? Number(event.courseId) : undefined,
     });
     break;
 
@@ -127,11 +161,33 @@ function PhoneCallMonitor() {
 
         // Sync initial auth token if present
         const initialToken = store.getState().auth.accessToken;
+        const initialUser = store.getState().auth.user;
         if (initialToken) {
           await dialerService.syncAuthCredentials(
             initialToken,
             ENV.LEAD_API_URL,
+            initialUser?.loginId ? String(initialUser.loginId) : undefined,
           );
+          void dialerService.startOverlayService();
+
+          try {
+            const canDraw = await dialerService.canDrawOverlays();
+            if (!canDraw) {
+              Alert.alert(
+                'Caller ID & Over-Screen Permission',
+                'Enable "Display over other apps" so LeadNest can show caller details and register leads during calls (like Truecaller).',
+                [
+                  { text: 'Later', style: 'cancel' },
+                  {
+                    text: 'Enable Now',
+                    onPress: () => {
+                      void dialerService.requestOverlayPermission();
+                    },
+                  },
+                ],
+              );
+            }
+          } catch {}
         }
 
         // Check if opened via overlay intent on launch
@@ -154,12 +210,20 @@ function PhoneCallMonitor() {
     let currentToken = store.getState().auth.accessToken;
     const unsubscribeStore = store.subscribe(() => {
       const nextToken = store.getState().auth.accessToken;
-      if (nextToken && nextToken !== currentToken) {
+      const nextUser = store.getState().auth.user;
+      if (nextToken !== currentToken) {
         currentToken = nextToken;
-        void dialerService.syncAuthCredentials(
-          nextToken,
-          ENV.LEAD_API_URL,
-        );
+        if (nextToken) {
+          void dialerService.syncAuthCredentials(
+            nextToken,
+            ENV.LEAD_API_URL,
+            nextUser?.loginId ? String(nextUser.loginId) : undefined,
+          );
+          void dialerService.startOverlayService();
+        } else {
+          void dialerService.clearAuthCredentials();
+          void dialerService.stopOverlayService();
+        }
       }
     });
 

@@ -31,6 +31,8 @@ class CallingHubClient {
 
   private stopped = true;
 
+  private isConnecting = false;
+
   private options: CallingHubOptions | null = null;
 
   get isConnected(): boolean {
@@ -57,7 +59,22 @@ class CallingHubClient {
           accessTokenFactory: () => options.getAccessToken() ?? '',
         })
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-        .configureLogging(LogLevel.Warning)
+        .configureLogging({
+          log: (level: LogLevel, message: string) => {
+            // Suppress benign connection aborts during negotiation or app background
+            if (
+              message.includes('stopped during negotiation') ||
+              message.includes('The connection was stopped')
+            ) {
+              return;
+            }
+            if (level === LogLevel.Error) {
+              console.warn('[CallingHub]', message);
+            } else if (level === LogLevel.Warning) {
+              console.warn('[CallingHub]', message);
+            }
+          },
+        })
         .build();
 
     connection.on('TriggerCall', options.onTriggerCall);
@@ -90,12 +107,17 @@ class CallingHubClient {
    * out its back-off. Start a fresh connection right away instead of waiting.
    */
   async reconnectNow(): Promise<void> {
-    if (this.stopped || !this.options) {
+    if (this.stopped || !this.options || this.isConnecting) {
       return;
     }
 
     const state = this.connection?.state;
     if (state === HubConnectionState.Connected || state === HubConnectionState.Connecting) {
+      return;
+    }
+
+    if (this.connection && state === HubConnectionState.Disconnected) {
+      await this.connect();
       return;
     }
 
@@ -129,15 +151,27 @@ class CallingHubClient {
 
   private async connect(): Promise<void> {
     const connection = this.connection;
-    if (!connection || connection.state !== HubConnectionState.Disconnected) {
+    if (this.stopped || !connection || connection.state !== HubConnectionState.Disconnected) {
       return;
     }
 
+    if (this.isConnecting) {
+      return;
+    }
+
+    this.isConnecting = true;
     try {
       await connection.start();
-    } catch (error) {
+    } catch (error: any) {
+      const msg = error?.message || String(error);
+      if (this.stopped || msg.includes('stopped during negotiation')) {
+        // Expected when connection is stopped or app transitions; do not log or retry
+        return;
+      }
       console.warn('[CallingHub] Connection failed; retrying:', error);
       this.scheduleRetry();
+    } finally {
+      this.isConnecting = false;
     }
   }
 

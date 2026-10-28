@@ -1,5 +1,6 @@
 package com.matisaar.campuspilotcrm.overlay
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,14 +8,12 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.Manifest
-import android.content.pm.PackageManager
-import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -22,22 +21,24 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.CallLog
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
+import android.util.Base64
 import android.util.Log
-import androidx.core.content.ContextCompat
-import java.util.Locale
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import com.matisaar.campuspilotcrm.MainActivity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,11 +55,13 @@ import java.util.concurrent.Executors
  * Renders on top of the OEM/default phone dialer during incoming/outgoing calls:
  * - State 1: Lead exists -> Displays Lead Name, Phone, Email, Status, and 4 icon buttons
  *            (Edit, Details, Activity, WhatsApp).
- * - State 2: Lead does not exist -> Displays detected Phone, Lead Name input, Email input,
- *            Quick Save, Add Lead buttons.
- * - Quick Save: Calls POST /api/Leads/QuickLead with studentName, studentMobile, email.
- * - Add Lead: Opens CampusPilotCRM directly on AddLeadScreen with pre-filled phone number.
- * - Remains visible during and after call disconnect until explicitly closed by the user via (X) button.
+ * - State 2: Lead does not exist -> Displays detected Phone, Student Name input, Preferred Course dropdown,
+ *            Register Lead, Add Lead buttons.
+ * - Preferred Course: Fetched dynamically from GET /api/Dropdown/GetMultiple?keys=course.
+ * - Register Lead: Calls POST /api/Leads/Create with studentName, studentMobile, and preferences[].courseId.
+ * - Add Lead: Opens CampusPilotCRM directly on AddLeadScreen with pre-filled phone number, name, and course.
+ * - Non-intrusive: Starts with FLAG_NOT_FOCUSABLE so dialer keys and in-call buttons are never blocked.
+ * - Remains visible during and after call disconnect until closed by the user via (X) button.
  */
 class CampusPilotOverlayService : Service() {
 
@@ -82,11 +85,36 @@ class CampusPilotOverlayService : Service() {
         const val PREFS_NAME = "campuspilot_auth"
         const val PREF_ACCESS_TOKEN = "access_token"
         const val PREF_API_URL = "api_url"
+        const val PREF_USER_ID = "user_id"
         const val DEFAULT_API_URL = "http://114.143.208.204:9094/api"
 
-        private var overlayView: View? = null
-        private var windowManager: WindowManager? = null
-        private var currentParams: WindowManager.LayoutParams? = null
+        fun extractUserIdFromToken(token: String): String? {
+            if (token.isBlank()) return null
+            return try {
+                val parts = token.split(".")
+                if (parts.size >= 2) {
+                    val decoded = Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                    val json = String(decoded, Charsets.UTF_8)
+                    val obj = JSONObject(json)
+                    val id = obj.optString("loginId", obj.optString("nameid", obj.optString("sub", "")))
+                    if (id.isNotBlank() && id != "0") id else null
+                } else null
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        @Volatile
+        var isServiceRunning: Boolean = false
+            private set
+
+        private var lastKnownNumber: String? = null
+        private var lastKnownTimestamp: Long = 0L
+
+        fun getLastKnownNumber(): String? = lastKnownNumber
+        fun getLastKnownTimestamp(): Long = lastKnownTimestamp
+
+        fun isShowing(): Boolean = isServiceRunning
 
         fun show(
             context: Context,
@@ -97,6 +125,11 @@ class CampusPilotOverlayService : Service() {
             leadEmail: String? = null,
             leadStatus: String? = null,
         ) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                Log.w(TAG, "SYSTEM_ALERT_WINDOW permission not granted; skipping overlay show")
+                return
+            }
+
             val intent = Intent(context, CampusPilotOverlayService::class.java).apply {
                 action = ACTION_SHOW
                 putExtra(EXTRA_PHONE, phone)
@@ -106,6 +139,7 @@ class CampusPilotOverlayService : Service() {
                 if (!leadEmail.isNullOrBlank()) putExtra(EXTRA_LEAD_EMAIL, leadEmail)
                 if (!leadStatus.isNullOrBlank()) putExtra(EXTRA_LEAD_STATUS, leadStatus)
             }
+
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
@@ -118,6 +152,7 @@ class CampusPilotOverlayService : Service() {
         }
 
         fun updateCallState(context: Context, callState: String) {
+            if (!isServiceRunning) return
             val intent = Intent(context, CampusPilotOverlayService::class.java).apply {
                 action = ACTION_UPDATE_STATE
                 putExtra(EXTRA_CALL_STATE, callState)
@@ -130,6 +165,7 @@ class CampusPilotOverlayService : Service() {
         }
 
         fun hide(context: Context) {
+            if (!isServiceRunning) return
             val intent = Intent(context, CampusPilotOverlayService::class.java).apply {
                 action = ACTION_HIDE
             }
@@ -139,9 +175,6 @@ class CampusPilotOverlayService : Service() {
                 Log.w(TAG, "Failed to stop overlay service: ${e.message}")
             }
         }
-
-        private var lastKnownNumber: String? = null
-        private var lastKnownTimestamp: Long = 0L
 
         fun setLastKnownNumber(phone: String) {
             val cleaned = phone.trim()
@@ -171,7 +204,6 @@ class CampusPilotOverlayService : Service() {
                     Manifest.permission.READ_CALL_LOG,
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                Log.w(TAG, "READ_CALL_LOG permission not granted")
                 return null
             }
             return try {
@@ -211,7 +243,6 @@ class CampusPilotOverlayService : Service() {
                             val diff = Math.abs(System.currentTimeMillis() - callDate)
 
                             if (!num.isNullOrBlank() && callType == CallLog.Calls.OUTGOING_TYPE && diff < 1_800_000L) {
-                                Log.i(TAG, "Found recent outgoing call in CallLog: $num (diff=${diff}ms)")
                                 return num
                             }
 
@@ -220,11 +251,7 @@ class CampusPilotOverlayService : Service() {
                             }
                         }
                     }
-                    if (!fallbackNum.isNullOrBlank()) {
-                        Log.i(TAG, "Using fallback recent call in CallLog: $fallbackNum")
-                        return fallbackNum
-                    }
-                    null
+                    fallbackNum
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to query CallLog: ${e.message}", e)
@@ -238,7 +265,6 @@ class CampusPilotOverlayService : Service() {
                     Manifest.permission.READ_CALL_LOG,
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                Log.w(TAG, "READ_CALL_LOG permission not granted")
                 return null
             }
             return try {
@@ -277,8 +303,7 @@ class CampusPilotOverlayService : Service() {
                             val callType = if (typeIndex >= 0) cursor.getInt(typeIndex) else -1
                             val diff = Math.abs(System.currentTimeMillis() - callDate)
 
-                            if (!num.isNullOrBlank() && (callType == CallLog.Calls.INCOMING_TYPE || callType == CallLog.Calls.MISSED_TYPE) && diff < 1_800_000L) {
-                                Log.i(TAG, "Found recent incoming/missed call in CallLog: $num (diff=${diff}ms)")
+                            if (!num.isNullOrBlank() && (callType == CallLog.Calls.INCOMING_TYPE || callType == CallLog.Calls.MISSED_TYPE || callType == 5 || callType == 6) && diff < 1_800_000L) {
                                 return num
                             }
 
@@ -287,11 +312,7 @@ class CampusPilotOverlayService : Service() {
                             }
                         }
                     }
-                    if (!fallbackNum.isNullOrBlank()) {
-                        Log.i(TAG, "Using fallback incoming call in CallLog: $fallbackNum")
-                        return fallbackNum
-                    }
-                    null
+                    fallbackNum
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to query incoming CallLog: ${e.message}", e)
@@ -311,152 +332,64 @@ class CampusPilotOverlayService : Service() {
     private var matchedLeadEmail: String? = null
     private var matchedLeadStatus: String? = null
 
+    data class CourseOption(
+        val id: Int,
+        val name: String,
+    )
+
+    @Volatile
+    private var cachedCourses: List<CourseOption>? = null
+    private var isLoadingCourses: Boolean = false
+    private var courseLoadError: String? = null
+    private var selectedCourseId: Int? = null
+    private var selectedCourseName: String? = null
+    private var isCourseDropdownOpen: Boolean = false
+    private var isSubmittingLead: Boolean = false
+
+    @Volatile
+    private var defaultStatusId: Int? = null
+    @Volatile
+    private var defaultSubStatusId: Int? = null
+
     private var currentNameDraft: String = ""
-    private var currentEmailDraft: String = ""
 
     private var callLogObserver: ContentObserver? = null
 
-    private fun registerCallLogObserver() {
-        if (callLogObserver != null) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return
+    private var overlayView: View? = null
+    private var windowManager: WindowManager? = null
+    private var currentParams: WindowManager.LayoutParams? = null
+    private var isViewAttached = false
 
-        try {
-            val observer = object : ContentObserver(mainHandler) {
-                override fun onChange(selfChange: Boolean, uri: Uri?) {
-                    super.onChange(selfChange, uri)
-                    if (currentPhone.isBlank()) {
-                        backgroundExecutor.execute {
-                            val num = if (currentCallType.equals("incoming", ignoreCase = true)) {
-                                queryLatestIncomingCallLog(applicationContext)
-                            } else {
-                                queryLatestOutgoingCallLog(applicationContext)
-                            }
-                            if (!num.isNullOrBlank()) {
-                                mainHandler.post {
-                                    if (currentPhone.isBlank()) {
-                                        Log.i(TAG, "ContentObserver detected number: $num")
-                                        currentPhone = num
-                                        if (!currentCallType.equals("incoming", ignoreCase = true)) {
-                                            setLastKnownNumber(num)
-                                        }
-                                        updateOverlayUI()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
-            callLogObserver = observer
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to register CallLog ContentObserver: ${e.message}")
-        }
-    }
-
-    private fun unregisterCallLogObserver() {
-        callLogObserver?.let {
-            try {
-                contentResolver.unregisterContentObserver(it)
-            } catch (_: Exception) {}
-        }
-        callLogObserver = null
-    }
-
-    private fun setCallStateOngoing() {
-        currentCallState = "ongoing"
-        updateStatusBadge()
-    }
-
-    private fun setCallStateEnded() {
-        currentCallState = "ended"
-        updateStatusBadge()
-
-        if (currentPhone.isBlank()) {
-            val delays = longArrayOf(0L, 250L, 600L, 1200L, 2500L, 4500L)
-            for (delay in delays) {
-                mainHandler.postDelayed({
-                    if (currentPhone.isBlank()) {
-                        backgroundExecutor.execute {
-                            val num = if (currentCallType.equals("incoming", ignoreCase = true)) {
-                                queryLatestIncomingCallLog(applicationContext)
-                            } else {
-                                queryLatestOutgoingCallLog(applicationContext)
-                            }
-                            if (!num.isNullOrBlank()) {
-                                mainHandler.post {
-                                    if (currentPhone.isBlank()) {
-                                        Log.i(TAG, "setCallStateEnded resolved number from CallLog: $num (delay=${delay}ms)")
-                                        currentPhone = num
-                                        if (!currentCallType.equals("incoming", ignoreCase = true)) {
-                                            setLastKnownNumber(num)
-                                        }
-                                        updateOverlayUI()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }, delay)
-            }
-        }
-    }
-
-    private fun startOutgoingNumberDetection() {
-        val delays = longArrayOf(200L, 500L, 1000L, 2000L, 3500L, 6000L)
-        for (delay in delays) {
-            mainHandler.postDelayed({
-                if (currentPhone.isBlank()) {
-                    backgroundExecutor.execute {
-                        val num = queryLatestOutgoingCallLog(applicationContext)
-                        if (!num.isNullOrBlank()) {
-                            mainHandler.post {
-                                if (currentPhone.isBlank()) {
-                                    Log.i(TAG, "startOutgoingNumberDetection detected: $num")
-                                    currentPhone = num
-                                    setLastKnownNumber(num)
-                                    updateOverlayUI()
-                                }
-                            }
-                        }
-                    }
-                }
-            }, delay)
-        }
-    }
-
-    private fun startIncomingNumberDetection() {
-        val delays = longArrayOf(200L, 500L, 1000L, 2000L, 3500L, 6000L)
-        for (delay in delays) {
-            mainHandler.postDelayed({
-                if (currentPhone.isBlank()) {
-                    backgroundExecutor.execute {
-                        val num = queryLatestIncomingCallLog(applicationContext)
-                        if (!num.isNullOrBlank()) {
-                            mainHandler.post {
-                                if (currentPhone.isBlank()) {
-                                    Log.i(TAG, "startIncomingNumberDetection detected: $num")
-                                    currentPhone = num
-                                    updateOverlayUI()
-                                }
-                            }
-                        }
-                    }
-                }
-            }, delay)
-        }
-    }
-
-    // UI elements
+    // UI element references
     private var statusBadge: TextView? = null
     private var contentContainer: LinearLayout? = null
     private var loadingProgressBar: ProgressBar? = null
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning = true
         createNotificationChannel()
         registerCallLogObserver()
-        startForeground(NOTIFICATION_ID, buildForegroundNotification())
+        startForegroundSafe()
+        fetchCourses()
+    }
+
+    private fun startForegroundSafe() {
+        try {
+            val notification = buildForegroundNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                } else {
+                    0
+                }
+                startForeground(NOTIFICATION_ID, notification, fgsType)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "startForeground error: ${e.message}", e)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -484,6 +417,10 @@ class CampusPilotOverlayService : Service() {
                     matchedLeadId = null
                     matchedLeadEmail = null
                     matchedLeadStatus = null
+                    currentNameDraft = ""
+                    selectedCourseId = null
+                    selectedCourseName = null
+                    isCourseDropdownOpen = false
                 }
 
                 var phone = incomingPhone
@@ -505,7 +442,7 @@ class CampusPilotOverlayService : Service() {
                 currentCallType = callType
 
                 if (callType.equals("outgoing", ignoreCase = true)) {
-                    if (currentCallState != "ongoing") {
+                    if (currentCallState != "ongoing" && currentCallState != "ended") {
                         currentCallState = "dialing"
                     }
                 } else {
@@ -550,10 +487,144 @@ class CampusPilotOverlayService : Service() {
             }
 
             else -> {
-                stopSelf()
+                // If started with unknown or null action, keep running if overlay is visible
+                if (!isViewAttached) {
+                    stopSelf()
+                }
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun registerCallLogObserver() {
+        if (callLogObserver != null) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return
+
+        try {
+            val observer = object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    super.onChange(selfChange, uri)
+                    if (currentPhone.isBlank() && isViewAttached) {
+                        backgroundExecutor.execute {
+                            val num = if (currentCallType.equals("incoming", ignoreCase = true)) {
+                                queryLatestIncomingCallLog(applicationContext)
+                            } else {
+                                queryLatestOutgoingCallLog(applicationContext)
+                            }
+                            if (!num.isNullOrBlank()) {
+                                mainHandler.post {
+                                    if (currentPhone.isBlank() && isViewAttached) {
+                                        Log.i(TAG, "ContentObserver detected number: $num")
+                                        currentPhone = num
+                                        if (!currentCallType.equals("incoming", ignoreCase = true)) {
+                                            setLastKnownNumber(num)
+                                        }
+                                        updateOverlayUI()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
+            callLogObserver = observer
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register CallLog ContentObserver: ${e.message}")
+        }
+    }
+
+    private fun unregisterCallLogObserver() {
+        callLogObserver?.let {
+            try {
+                contentResolver.unregisterContentObserver(it)
+            } catch (_: Exception) {}
+        }
+        callLogObserver = null
+    }
+
+    private fun setCallStateOngoing() {
+        currentCallState = "ongoing"
+        updateStatusBadge()
+    }
+
+    private fun setCallStateEnded() {
+        currentCallState = "ended"
+        updateStatusBadge()
+
+        if (currentPhone.isBlank() && isViewAttached) {
+            val delays = longArrayOf(150L, 500L, 1200L, 2500L)
+            for (delay in delays) {
+                mainHandler.postDelayed({
+                    if (currentPhone.isBlank() && isViewAttached) {
+                        backgroundExecutor.execute {
+                            val num = if (currentCallType.equals("incoming", ignoreCase = true)) {
+                                queryLatestIncomingCallLog(applicationContext)
+                            } else {
+                                queryLatestOutgoingCallLog(applicationContext)
+                            }
+                            if (!num.isNullOrBlank()) {
+                                mainHandler.post {
+                                    if (currentPhone.isBlank() && isViewAttached) {
+                                        Log.i(TAG, "Resolved number after call end: $num")
+                                        currentPhone = num
+                                        if (!currentCallType.equals("incoming", ignoreCase = true)) {
+                                            setLastKnownNumber(num)
+                                        }
+                                        updateOverlayUI()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }, delay)
+            }
+        }
+    }
+
+    private fun startOutgoingNumberDetection() {
+        val delays = longArrayOf(300L, 800L, 1800L, 3500L)
+        for (delay in delays) {
+            mainHandler.postDelayed({
+                if (currentPhone.isBlank() && isViewAttached) {
+                    backgroundExecutor.execute {
+                        val num = queryLatestOutgoingCallLog(applicationContext)
+                        if (!num.isNullOrBlank()) {
+                            mainHandler.post {
+                                if (currentPhone.isBlank() && isViewAttached) {
+                                    Log.i(TAG, "Outgoing number detected: $num")
+                                    currentPhone = num
+                                    setLastKnownNumber(num)
+                                    updateOverlayUI()
+                                }
+                            }
+                        }
+                    }
+                }
+            }, delay)
+        }
+    }
+
+    private fun startIncomingNumberDetection() {
+        val delays = longArrayOf(300L, 800L, 1800L, 3500L)
+        for (delay in delays) {
+            mainHandler.postDelayed({
+                if (currentPhone.isBlank() && isViewAttached) {
+                    backgroundExecutor.execute {
+                        val num = queryLatestIncomingCallLog(applicationContext)
+                        if (!num.isNullOrBlank()) {
+                            mainHandler.post {
+                                if (currentPhone.isBlank() && isViewAttached) {
+                                    Log.i(TAG, "Incoming number detected: $num")
+                                    currentPhone = num
+                                    updateOverlayUI()
+                                }
+                            }
+                        }
+                    }
+                }
+            }, delay)
+        }
     }
 
     private fun displayOverlay() {
@@ -563,9 +634,12 @@ class CampusPilotOverlayService : Service() {
             return
         }
 
-        if (overlayView != null) {
+        if (isViewAttached && overlayView != null) {
             updateStatusBadge()
-            updateOverlayUI()
+            // If we have a phone number but haven't queried lead yet, query now
+            if (currentPhone.isNotBlank() && matchedLeadName.isNullOrBlank()) {
+                updateOverlayUI()
+            }
             return
         }
 
@@ -580,12 +654,16 @@ class CampusPilotOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        // IMPORTANT: Start with FLAG_NOT_FOCUSABLE so the dialer / in-call screen retains full key focus.
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+
         val params = WindowManager.LayoutParams(
             dpToPx(350),
             WindowManager.LayoutParams.WRAP_CONTENT,
             layoutType,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            flags,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -597,9 +675,11 @@ class CampusPilotOverlayService : Service() {
 
         try {
             windowManager?.addView(view, params)
+            isViewAttached = true
             updateOverlayUI()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to add overlay view: ${e.message}", e)
+            isViewAttached = false
             overlayView = null
         }
     }
@@ -657,7 +737,6 @@ class CampusPilotOverlayService : Service() {
         header.addView(closeButton)
 
         setupDragListener(header)
-
         root.addView(header)
 
         val divider = View(this).apply {
@@ -700,6 +779,8 @@ class CampusPilotOverlayService : Service() {
 
         dragView.setOnTouchListener { _, event ->
             val params = currentParams ?: return@setOnTouchListener false
+            if (!isViewAttached || overlayView == null) return@setOnTouchListener false
+
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
@@ -711,7 +792,11 @@ class CampusPilotOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     params.x = initialX + (event.rawX - initialTouchX).toInt()
                     params.y = initialY + (event.rawY - initialTouchY).toInt()
-                    windowManager?.updateViewLayout(overlayView, params)
+                    try {
+                        windowManager?.updateViewLayout(overlayView, params)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to update layout during drag: ${e.message}")
+                    }
                     true
                 }
                 else -> false
@@ -739,12 +824,12 @@ class CampusPilotOverlayService : Service() {
 
     private fun updateOverlayUI() {
         val container = contentContainer ?: return
+        if (!isViewAttached) return
 
         saveDraftsFromContainer(container)
 
-        container.removeAllViews()
-
         if (!matchedLeadName.isNullOrBlank()) {
+            container.removeAllViews()
             renderMatchedLeadView(container, matchedLeadName!!, currentPhone, matchedLeadId.orEmpty())
 
             if (matchedLeadEmail.isNullOrBlank() || matchedLeadStatus.isNullOrBlank()) {
@@ -760,6 +845,7 @@ class CampusPilotOverlayService : Service() {
 
                     if (details != null) {
                         mainHandler.post {
+                            if (!isViewAttached || contentContainer == null) return@post
                             var changed = false
                             if (matchedLeadEmail.isNullOrBlank() && details.first.isNotBlank()) {
                                 matchedLeadEmail = details.first
@@ -781,6 +867,7 @@ class CampusPilotOverlayService : Service() {
         }
 
         if (currentPhone.isBlank()) {
+            container.removeAllViews()
             renderNewLeadForm(container, "")
             return
         }
@@ -790,14 +877,17 @@ class CampusPilotOverlayService : Service() {
             val lead = queryLeadByPhone(currentPhone)
             mainHandler.post {
                 loadingProgressBar?.visibility = View.GONE
+                if (!isViewAttached || contentContainer == null) return@post
+
+                contentContainer?.removeAllViews()
                 if (lead != null) {
                     matchedLeadName = lead.name
                     matchedLeadId = lead.id
                     matchedLeadEmail = lead.email
                     matchedLeadStatus = lead.status
-                    renderMatchedLeadView(container, lead.name, lead.phone, lead.id)
+                    renderMatchedLeadView(contentContainer!!, lead.name, lead.phone, lead.id)
                 } else {
-                    renderNewLeadForm(container, currentPhone)
+                    renderNewLeadForm(contentContainer!!, currentPhone)
                 }
             }
         }
@@ -808,8 +898,7 @@ class CampusPilotOverlayService : Service() {
             val child = container.getChildAt(i)
             if (child is EditText) {
                 when (child.hint?.toString()) {
-                    "Lead Name *" -> currentNameDraft = child.text.toString()
-                    "Email Address" -> currentEmailDraft = child.text.toString()
+                    "Student Name *", "Lead Name *" -> currentNameDraft = child.text.toString()
                 }
             }
         }
@@ -874,6 +963,7 @@ class CampusPilotOverlayService : Service() {
         }
         container.addView(statusLabel)
         container.addView(statusValue)
+
         val iconsDivider = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1)).apply {
                 bottomMargin = dpToPx(10)
@@ -993,7 +1083,7 @@ class CampusPilotOverlayService : Service() {
         container.addView(phoneDisplay)
 
         val nameInput = EditText(this).apply {
-            hint = "Lead Name *"
+            hint = "Student Name *"
             textSize = 14f
             setTextColor(Color.parseColor("#252A3A"))
             setHintTextColor(Color.parseColor("#A0A9AE"))
@@ -1005,7 +1095,7 @@ class CampusPilotOverlayService : Service() {
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
                 bottomMargin = dpToPx(8)
             }
@@ -1013,62 +1103,383 @@ class CampusPilotOverlayService : Service() {
         }
         container.addView(nameInput)
 
-        val emailInput = EditText(this).apply {
-            hint = "Email Address"
-            textSize = 14f
-            setTextColor(Color.parseColor("#252A3A"))
-            setHintTextColor(Color.parseColor("#A0A9AE"))
-            background = createInputDrawable()
-            setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            if (currentEmailDraft.isNotBlank()) {
-                setText(currentEmailDraft)
-            }
+        // -----------------------------------------------------------------
+        // Preferred Course Dropdown (replaces Email)
+        // -----------------------------------------------------------------
+        val dropdownWrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
                 bottomMargin = dpToPx(12)
             }
-            setupFocusListener(this)
         }
-        container.addView(emailInput)
+
+        val selectorBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = createInputDrawable()
+            setPadding(dpToPx(12), dpToPx(11), dpToPx(12), dpToPx(11))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(44),
+            )
+        }
+
+        val selectorText = TextView(this).apply {
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+            when {
+                !selectedCourseName.isNullOrBlank() -> {
+                    text = selectedCourseName
+                    setTextColor(Color.parseColor("#252A3A"))
+                }
+                isLoadingCourses -> {
+                    text = "Loading courses..."
+                    setTextColor(Color.parseColor("#9CA3AF"))
+                }
+                courseLoadError != null -> {
+                    text = "Tap to retry loading courses"
+                    setTextColor(Color.parseColor("#EF4444"))
+                }
+                else -> {
+                    text = "Preferred Course *"
+                    setTextColor(Color.parseColor("#A0A9AE"))
+                }
+            }
+        }
+        selectorBox.addView(selectorText)
+
+        val selectorArrow = TextView(this).apply {
+            text = if (isCourseDropdownOpen) "▲" else "▼"
+            textSize = 11f
+            setTextColor(Color.parseColor("#858A98"))
+            setPadding(dpToPx(4), 0, dpToPx(2), 0)
+        }
+        selectorBox.addView(selectorArrow)
+
+        dropdownWrapper.addView(selectorBox)
+
+        val dropdownListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = createDropdownContainerDrawable()
+            elevation = dpToPx(4).toFloat()
+            visibility = if (isCourseDropdownOpen) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dpToPx(4)
+            }
+        }
+        dropdownWrapper.addView(dropdownListContainer)
+        container.addView(dropdownWrapper)
+
+        fun filterCourseListItems(query: String) {
+            val itemsContainer = dropdownListContainer.findViewWithTag<LinearLayout>("course_items_container") ?: return
+            itemsContainer.removeAllViews()
+            val courses = cachedCourses ?: return
+            val filtered = if (query.isBlank()) courses else courses.filter { it.name.lowercase().contains(query) }
+            if (filtered.isEmpty()) {
+                val noMatch = TextView(this).apply {
+                    text = "No matching courses"
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#858A98"))
+                    setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
+                }
+                itemsContainer.addView(noMatch)
+                return
+            }
+
+            for (idx in filtered.indices) {
+                val course = filtered[idx]
+                val isSelected = course.id == selectedCourseId
+
+                val itemRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
+                    setBackgroundColor(if (isSelected) Color.parseColor("#EEF2FF") else Color.TRANSPARENT)
+                    setOnClickListener {
+                        selectedCourseId = course.id
+                        selectedCourseName = course.name
+                        selectorText.text = course.name
+                        selectorText.setTextColor(Color.parseColor("#252A3A"))
+                        isCourseDropdownOpen = false
+                        dropdownListContainer.visibility = View.GONE
+                        selectorArrow.text = "▼"
+                    }
+                }
+
+                val itemText = TextView(this).apply {
+                    text = course.name
+                    textSize = 13.5f
+                    typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    setTextColor(if (isSelected) Color.parseColor("#596AF0") else Color.parseColor("#252A3A"))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+                }
+                itemRow.addView(itemText)
+
+                if (isSelected) {
+                    val check = TextView(this).apply {
+                        text = "✓"
+                        textSize = 14f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.parseColor("#596AF0"))
+                    }
+                    itemRow.addView(check)
+                }
+
+                itemsContainer.addView(itemRow)
+
+                if (idx < filtered.size - 1) {
+                    val sep = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1))
+                        setBackgroundColor(Color.parseColor("#F1F5F9"))
+                    }
+                    itemsContainer.addView(sep)
+                }
+            }
+        }
+
+        fun updateDropdownOptions(filter: String) {
+            dropdownListContainer.removeAllViews()
+
+            if (isLoadingCourses) {
+                val loadingRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12))
+                }
+                val spinner = ProgressBar(this).apply {
+                    isIndeterminate = true
+                    layoutParams = LinearLayout.LayoutParams(dpToPx(20), dpToPx(20)).apply {
+                        marginEnd = dpToPx(10)
+                    }
+                }
+                val lbl = TextView(this).apply {
+                    text = "Loading courses..."
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#858A98"))
+                }
+                loadingRow.addView(spinner)
+                loadingRow.addView(lbl)
+                dropdownListContainer.addView(loadingRow)
+                return
+            }
+
+            if (courseLoadError != null) {
+                val errorRow = TextView(this).apply {
+                    text = "${courseLoadError} — Tap to retry"
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#EF4444"))
+                    setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12))
+                    setOnClickListener {
+                        selectorText.text = "Loading courses..."
+                        selectorText.setTextColor(Color.parseColor("#9CA3AF"))
+                        fetchCourses(forceRefresh = true) {
+                            if (!isViewAttached || contentContainer == null) return@fetchCourses
+                            updateOverlayUI()
+                        }
+                    }
+                }
+                dropdownListContainer.addView(errorRow)
+                return
+            }
+
+            val courses = cachedCourses
+            if (courses.isNullOrEmpty()) {
+                val emptyRow = TextView(this).apply {
+                    text = "No courses available"
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#858A98"))
+                    setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12))
+                }
+                dropdownListContainer.addView(emptyRow)
+                return
+            }
+
+            if (courses.size > 5) {
+                val searchBox = EditText(this).apply {
+                    hint = "Search courses..."
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#252A3A"))
+                    setHintTextColor(Color.parseColor("#9CA3AF"))
+                    background = createSearchInputDrawable()
+                    setPadding(dpToPx(10), dpToPx(8), dpToPx(10), dpToPx(8))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        setMargins(dpToPx(8), dpToPx(8), dpToPx(8), dpToPx(4))
+                    }
+                    if (filter.isNotBlank()) {
+                        setText(filter)
+                        setSelection(filter.length)
+                    }
+                    addTextChangedListener(object : TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                        override fun afterTextChanged(s: Editable?) {
+                            val query = s?.toString().orEmpty().trim().lowercase()
+                            filterCourseListItems(query)
+                        }
+                    })
+                    setupFocusListener(this)
+                }
+                dropdownListContainer.addView(searchBox)
+            }
+
+            val scroll = ScrollView(this).apply {
+                val maxHeight = if (courses.size > 4) dpToPx(160) else LinearLayout.LayoutParams.WRAP_CONTENT
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, maxHeight)
+                isFillViewport = true
+            }
+
+            val itemsContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                tag = "course_items_container"
+            }
+
+            scroll.addView(itemsContainer)
+            dropdownListContainer.addView(scroll)
+            filterCourseListItems(filter)
+        }
+
+        selectorBox.setOnClickListener {
+            if (courseLoadError != null) {
+                selectorText.text = "Loading courses..."
+                selectorText.setTextColor(Color.parseColor("#9CA3AF"))
+                fetchCourses(forceRefresh = true) {
+                    if (!isViewAttached || contentContainer == null) return@fetchCourses
+                    updateOverlayUI()
+                }
+                return@setOnClickListener
+            }
+
+            if (isLoadingCourses) {
+                Toast.makeText(applicationContext, "Loading courses, please wait...", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            isCourseDropdownOpen = !isCourseDropdownOpen
+            selectorArrow.text = if (isCourseDropdownOpen) "▲" else "▼"
+            dropdownListContainer.visibility = if (isCourseDropdownOpen) View.VISIBLE else View.GONE
+            if (isCourseDropdownOpen) {
+                updateDropdownOptions("")
+            }
+        }
+
+        nameInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && isCourseDropdownOpen) {
+                isCourseDropdownOpen = false
+                dropdownListContainer.visibility = View.GONE
+                selectorArrow.text = "▼"
+            }
+            val params = currentParams ?: return@setOnFocusChangeListener
+            if (!isViewAttached || overlayView == null) return@setOnFocusChangeListener
+
+            if (hasFocus) {
+                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            } else {
+                params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            }
+            try {
+                windowManager?.updateViewLayout(overlayView, params)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to update layout flags on focus change: ${e.message}")
+            }
+        }
+
+        if (cachedCourses == null && !isLoadingCourses) {
+            fetchCourses {
+                if (!isViewAttached || contentContainer == null) return@fetchCourses
+                if (!selectedCourseName.isNullOrBlank()) {
+                    selectorText.text = selectedCourseName
+                    selectorText.setTextColor(Color.parseColor("#252A3A"))
+                } else if (courseLoadError != null) {
+                    selectorText.text = "Tap to retry loading courses"
+                    selectorText.setTextColor(Color.parseColor("#EF4444"))
+                } else {
+                    selectorText.text = "Preferred Course *"
+                    selectorText.setTextColor(Color.parseColor("#A0A9AE"))
+                }
+                if (isCourseDropdownOpen) {
+                    updateDropdownOptions("")
+                }
+            }
+        }
 
         val buttonsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.WRAP_CONTENT,
             )
         }
 
-        val quickSaveBtn = createActionButton("Quick Save", "#FFFFFF", "#252A3A") {
-            val name = nameInput.text.toString().trim()
-            val email = emailInput.text.toString().trim()
-            val phone = detectedPhone.ifBlank { currentPhone.ifBlank { if (!currentCallType.equals("incoming", ignoreCase = true)) getBestOutgoingNumber(this) else "" } }
+        val registerLeadBtn = createActionButton("Quick Save", "#FFFFFF", "#000000") {
+            if (isSubmittingLead) return@createActionButton
 
-            if (phone.isBlank()) {
-                Toast.makeText(this, "Detecting phone number... please wait a moment.", Toast.LENGTH_SHORT).show()
+            val name = nameInput.text.toString().trim()
+            val phone = detectedPhone.ifBlank { currentPhone.ifBlank { if (!currentCallType.equals("incoming", ignoreCase = true)) getBestOutgoingNumber(this) else "" } }
+            val cleanPhone = phone.replace(Regex("[^0-9]"), "")
+
+            if (cleanPhone.isBlank()) {
+                Toast.makeText(applicationContext, "Detecting phone number... please wait a moment.", Toast.LENGTH_SHORT).show()
+                return@createActionButton
+            }
+
+            if (cleanPhone.length < 10) {
+                Toast.makeText(applicationContext, "Please enter a valid 10-digit mobile number", Toast.LENGTH_SHORT).show()
                 return@createActionButton
             }
 
             if (name.isBlank()) {
-                Toast.makeText(this, "Please enter a lead name", Toast.LENGTH_SHORT).show()
+                Toast.makeText(applicationContext, "Please enter student name", Toast.LENGTH_SHORT).show()
+                nameInput.requestFocus()
                 return@createActionButton
             }
 
+            val courseId = selectedCourseId
+            if (courseId == null || courseId <= 0) {
+                Toast.makeText(applicationContext, "Please select a preferred course", Toast.LENGTH_SHORT).show()
+                if (!isCourseDropdownOpen) {
+                    isCourseDropdownOpen = true
+                    selectorArrow.text = "▲"
+                    dropdownListContainer.visibility = View.VISIBLE
+                    updateDropdownOptions("")
+                }
+                return@createActionButton
+            }
+
+            isSubmittingLead = true
             loadingProgressBar?.visibility = View.VISIBLE
+
             backgroundExecutor.execute {
-                val success = executeQuickSave(name, phone, email)
+                val result = executeCreateLead(name, phone, courseId)
                 mainHandler.post {
+                    isSubmittingLead = false
                     loadingProgressBar?.visibility = View.GONE
-                    if (success) {
-                        Toast.makeText(this, "Lead saved successfully!", Toast.LENGTH_SHORT).show()
-                        matchedLeadName = name
-                        currentPhone = phone
-                        renderMatchedLeadView(container, name, phone, "")
-                    } else {
-                        Toast.makeText(this, "Quick Save failed. Please try again.", Toast.LENGTH_SHORT).show()
+                    if (!isViewAttached || contentContainer == null) return@post
+
+                    when (result) {
+                        is CreateLeadResult.Success -> {
+                            Toast.makeText(applicationContext, result.message, Toast.LENGTH_SHORT).show()
+                            matchedLeadName = name
+                            currentPhone = phone
+                            matchedLeadId = result.leadId
+                            currentNameDraft = ""
+                            selectedCourseId = null
+                            selectedCourseName = null
+                            isCourseDropdownOpen = false
+                            contentContainer?.removeAllViews()
+                            renderMatchedLeadView(contentContainer!!, name, phone, result.leadId.orEmpty())
+                        }
+                        is CreateLeadResult.Error -> {
+                            Toast.makeText(applicationContext, result.message, Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }
@@ -1080,14 +1491,14 @@ class CampusPilotOverlayService : Service() {
 
         val addLeadBtn = createActionButton("Add Lead", "#596AF0", "#FFFFFF") {
             val name = nameInput.text.toString().trim()
-            val email = emailInput.text.toString().trim()
             val phone = detectedPhone.ifBlank { currentPhone.ifBlank { if (!currentCallType.equals("incoming", ignoreCase = true)) getBestOutgoingNumber(this) else "" } }
+            val courseId = selectedCourseId
 
             launchMainActivity(
                 route = "AddLead",
                 phone = phone,
                 name = name,
-                email = email,
+                courseId = courseId?.toString(),
             )
             removeOverlayView()
             stopSelf()
@@ -1095,7 +1506,7 @@ class CampusPilotOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(0, dpToPx(44), 1.0f)
         }
 
-        buttonsRow.addView(quickSaveBtn)
+        buttonsRow.addView(registerLeadBtn)
         buttonsRow.addView(addLeadBtn)
         container.addView(buttonsRow)
     }
@@ -1106,12 +1517,18 @@ class CampusPilotOverlayService : Service() {
     private fun setupFocusListener(editText: EditText) {
         editText.setOnFocusChangeListener { _, hasFocus ->
             val params = currentParams ?: return@setOnFocusChangeListener
+            if (!isViewAttached || overlayView == null) return@setOnFocusChangeListener
+
             if (hasFocus) {
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
             } else {
                 params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             }
-            windowManager?.updateViewLayout(overlayView, params)
+            try {
+                windowManager?.updateViewLayout(overlayView, params)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to update layout flags on focus change: ${e.message}")
+            }
         }
     }
 
@@ -1125,6 +1542,7 @@ class CampusPilotOverlayService : Service() {
         name: String? = null,
         email: String? = null,
         initialTab: String? = null,
+        courseId: String? = null,
     ) {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -1134,24 +1552,12 @@ class CampusPilotOverlayService : Service() {
             if (!name.isNullOrBlank()) putExtra("name", name)
             if (!email.isNullOrBlank()) putExtra("email", email)
             if (!initialTab.isNullOrBlank()) putExtra("initialTab", initialTab)
+            if (!courseId.isNullOrBlank()) putExtra("courseId", courseId)
         }
         try {
             startActivity(intent)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start MainActivity: ${e.message}", e)
-        }
-    }
-
-    private fun openWhatsApp(phone: String) {
-        val cleanPhone = phone.replace(Regex("[^0-9]"), "")
-        val uri = Uri.parse("https://api.whatsapp.com/send?phone=$cleanPhone")
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        try {
-            startActivity(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "WhatsApp is not installed", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1311,30 +1717,320 @@ class CampusPilotOverlayService : Service() {
         )
     }
 
-    private fun executeQuickSave(name: String, phone: String, email: String): Boolean {
+    sealed class CreateLeadResult {
+        data class Success(val leadId: String?, val message: String) : CreateLeadResult()
+        data class Error(val message: String, val isAuthExpired: Boolean = false) : CreateLeadResult()
+    }
+
+    private fun fetchCourses(forceRefresh: Boolean = false, onLoaded: (() -> Unit)? = null) {
+        if (!forceRefresh && cachedCourses != null && cachedCourses!!.isNotEmpty()) {
+            onLoaded?.invoke()
+            return
+        }
+
+        if (isLoadingCourses) return
+        isLoadingCourses = true
+        courseLoadError = null
+
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
         val baseUrl = prefs.getString(PREF_API_URL, DEFAULT_API_URL).orEmpty().trimEnd('/')
 
-        val urlString = "$baseUrl/Leads/QuickLead"
+        backgroundExecutor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("$baseUrl/Dropdown/GetMultiple?keys=course,LeadStatus,SubStatus")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept", "application/json")
+                    if (token.isNotBlank()) {
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                }
+
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                    val root = JSONObject(responseStr)
+                    val courseObj = root.optJSONObject("course")
+                        ?: root.optJSONObject("Course")
+                        ?: root
+
+                    val dataArray = courseObj.optJSONArray("data")
+                        ?: root.optJSONArray("data")
+
+                    val list = mutableListOf<CourseOption>()
+                    if (dataArray != null) {
+                        for (i in 0 until dataArray.length()) {
+                            val item = dataArray.optJSONObject(i) ?: continue
+                            val id = item.optInt("id", item.optInt("courseId", item.optString("id", "0").toIntOrNull() ?: 0))
+                            val name = item.optString("name", item.optString("courseName", "")).trim()
+                            if (id > 0 && name.isNotBlank()) {
+                                list.add(CourseOption(id, name))
+                            }
+                        }
+                    }
+                    cachedCourses = list
+                    courseLoadError = null
+
+                    // Background fetch first elements of status and sub-status arrays
+                    fetchStatusAndSubStatusInBackground(baseUrl, token, root)
+                } else if (code == 401) {
+                    courseLoadError = "Session expired. Please open the app."
+                } else {
+                    courseLoadError = "Failed to load courses (HTTP $code)"
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error fetching courses: ${e.message}", e)
+                courseLoadError = "Network error loading courses"
+            } finally {
+                conn?.disconnect()
+                isLoadingCourses = false
+                mainHandler.post {
+                    onLoaded?.invoke()
+                }
+            }
+        }
+    }
+
+    private fun fetchStatusAndSubStatusInBackground(baseUrl: String, token: String, root: JSONObject? = null) {
+        try {
+            var statusId: Int? = defaultStatusId
+            var subStatusId: Int? = defaultSubStatusId
+
+            // 1. Inspect passed root JSON from GetMultiple if available
+            if (root != null) {
+                val statusObj = root.optJSONObject("LeadStatus")
+                    ?: root.optJSONObject("leadStatus")
+                    ?: root.optJSONObject("Status")
+                    ?: root.optJSONObject("status")
+
+                val statusArray = statusObj?.optJSONArray("data")
+                    ?: statusObj?.optJSONArray("list")
+                    ?: root.optJSONArray("LeadStatus")
+                    ?: root.optJSONArray("leadStatus")
+
+                if (statusArray != null && statusArray.length() > 0) {
+                    val first = statusArray.optJSONObject(0)
+                    if (first != null) {
+                        val id = first.optInt("id", first.optInt("leadStatusMasterId", first.optInt("statusId", first.optString("id", "0").toIntOrNull() ?: 0)))
+                        if (id > 0) {
+                            statusId = id
+                            defaultStatusId = id
+                            Log.d(TAG, "First status element ID from GetMultiple: $id")
+                        }
+                    }
+                }
+
+                val subStatusObj = root.optJSONObject("SubStatus")
+                    ?: root.optJSONObject("subStatus")
+                    ?: root.optJSONObject("Substatus")
+                    ?: root.optJSONObject("substatus")
+
+                val subStatusArray = subStatusObj?.optJSONArray("data")
+                    ?: subStatusObj?.optJSONArray("list")
+                    ?: root.optJSONArray("SubStatus")
+                    ?: root.optJSONArray("subStatus")
+
+                if (subStatusArray != null && subStatusArray.length() > 0) {
+                    val firstSub = subStatusArray.optJSONObject(0)
+                    if (firstSub != null) {
+                        val id = firstSub.optInt("id", firstSub.optInt("subStatusId", firstSub.optString("id", "0").toIntOrNull() ?: 0))
+                        if (id > 0) {
+                            subStatusId = id
+                            defaultSubStatusId = id
+                            Log.d(TAG, "First sub-status element ID from GetMultiple: $id")
+                        }
+                    }
+                }
+            }
+
+            // 2. If statusId is still null, fetch from GetMultiple?keys=LeadStatus
+            if (statusId == null) {
+                var sConn: HttpURLConnection? = null
+                try {
+                    val sUrl = URL("$baseUrl/Dropdown/GetMultiple?keys=LeadStatus")
+                    sConn = (sUrl.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Accept", "application/json")
+                        if (token.isNotBlank()) {
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                    }
+                    if (sConn.responseCode in 200..299) {
+                        val sResp = BufferedReader(InputStreamReader(sConn.inputStream)).use { it.readText() }
+                        val sRoot = JSONObject(sResp)
+                        val sObj = sRoot.optJSONObject("LeadStatus") ?: sRoot.optJSONObject("leadStatus") ?: sRoot
+                        val sArray = sObj.optJSONArray("data") ?: sRoot.optJSONArray("data")
+                        if (sArray != null && sArray.length() > 0) {
+                            val first = sArray.optJSONObject(0)
+                            if (first != null) {
+                                val id = first.optInt("id", first.optInt("leadStatusMasterId", first.optInt("statusId", first.optString("id", "0").toIntOrNull() ?: 0)))
+                                if (id > 0) {
+                                    statusId = id
+                                    defaultStatusId = id
+                                    Log.d(TAG, "First status element ID from dedicated call: $id")
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error fetching LeadStatus: ${e.message}")
+                } finally {
+                    sConn?.disconnect()
+                }
+            }
+
+            // 3. If subStatusId is still null, fetch cascading sub-statuses using statusId
+            if (subStatusId == null) {
+                val targetStatusId = statusId ?: 23
+                var subConn: HttpURLConnection? = null
+                try {
+                    val subUrl = URL("$baseUrl/Dropdown/lookup/SubStatus?parentId=$targetStatusId")
+                    subConn = (subUrl.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Accept", "application/json")
+                        if (token.isNotBlank()) {
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                    }
+                    if (subConn.responseCode in 200..299) {
+                        val subResp = BufferedReader(InputStreamReader(subConn.inputStream)).use { it.readText() }
+                        val trimmed = subResp.trim()
+                        val subArray = if (trimmed.startsWith("[")) {
+                            JSONArray(trimmed)
+                        } else {
+                            val subJson = JSONObject(trimmed)
+                            subJson.optJSONArray("data") ?: subJson.optJSONArray("list")
+                        }
+                        if (subArray != null && subArray.length() > 0) {
+                            val firstSub = subArray.optJSONObject(0)
+                            if (firstSub != null) {
+                                val id = firstSub.optInt("id", firstSub.optInt("subStatusId", firstSub.optString("id", "0").toIntOrNull() ?: 0))
+                                if (id > 0) {
+                                    defaultSubStatusId = id
+                                    Log.d(TAG, "First sub-status element ID from lookup: $id")
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error looking up SubStatus: ${e.message}")
+                } finally {
+                    subConn?.disconnect()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in fetchStatusAndSubStatusInBackground: ${e.message}", e)
+        }
+    }
+
+    private fun executeCreateLead(
+        name: String,
+        phone: String,
+        courseId: Int,
+    ): CreateLeadResult {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
+        val baseUrl = prefs.getString(PREF_API_URL, DEFAULT_API_URL).orEmpty().trimEnd('/')
+
+        // Ensure status and substatus are populated in background if not already loaded
+        if (defaultStatusId == null || defaultSubStatusId == null) {
+            fetchStatusAndSubStatusInBackground(baseUrl, token)
+        }
+        val statusId = defaultStatusId ?: 23
+        val subStatusId = defaultSubStatusId ?: 2
+
+        val urlString = "$baseUrl/Leads/Create"
         var conn: HttpURLConnection? = null
         try {
             val url = URL(urlString)
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 6000
-                readTimeout = 6000
+                connectTimeout = 8000
+                readTimeout = 8000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
                 if (token.isNotBlank()) {
                     setRequestProperty("Authorization", "Bearer $token")
                 }
             }
 
+            val userIdStr = prefs.getString(PREF_USER_ID, null) ?: extractUserIdFromToken(token)
+            val userId = userIdStr?.toIntOrNull() ?: 0
+
             val body = JSONObject().apply {
                 put("studentName", name)
                 put("studentMobile", phone)
-                put("email", email)
+                put("parentMobile", JSONObject.NULL)
+                put("email", JSONObject.NULL)
+                put("stateId", JSONObject.NULL)
+                put("cityId", JSONObject.NULL)
+                put("districtId", JSONObject.NULL)
+                put("talukaId", JSONObject.NULL)
+                put("casteId", JSONObject.NULL)
+                put("gender", JSONObject.NULL)
+                put("remarks", "Registered via Over-Screen")
+
+                val academicObj = JSONObject().apply {
+                    put("tenthPercentage", JSONObject.NULL)
+                    put("twelthPercentage", JSONObject.NULL)
+                    put("diplomaPercentage", JSONObject.NULL)
+                    put("graduationPercentage", JSONObject.NULL)
+                    put("hscPcmTotal", JSONObject.NULL)
+                    put("hscPmsTotal", JSONObject.NULL)
+                    put("jeeScore", JSONObject.NULL)
+                    put("cetPcmScore", JSONObject.NULL)
+                    put("diplomaStreamId", JSONObject.NULL)
+                    put("entranceExamId", JSONObject.NULL)
+                    put("entranceExamPercentile", JSONObject.NULL)
+                    put("lastInstitute", "")
+                    put("comment", "")
+                }
+                put("academic", academicObj)
+
+                val prefArray = JSONArray().apply {
+                    val prefObj = JSONObject().apply {
+                        put("preferenceId", JSONObject.NULL)
+                        put("courseId", courseId)
+                        put("programIds", JSONArray())
+                        put("shiftId", JSONObject.NULL)
+                        put("admissionTypeId", JSONObject.NULL)
+                        put("admissionCategoryId", JSONObject.NULL)
+                        put("escalationCallId", JSONObject.NULL)
+                    }
+                    put(prefObj)
+                }
+                put("preferences", prefArray)
+
+                val journeyObj = JSONObject().apply {
+                    put("channelId", JSONObject.NULL)
+                    put("sourceIds", JSONArray())
+                    put("leadStatusMasterId", statusId)
+                    put("subStatusId", subStatusId)
+                    if (userId > 0) {
+                        put("leadOwnerId", userId)
+                    } else {
+                        put("leadOwnerId", JSONObject.NULL)
+                    }
+                    put("sendEmail", false)
+                    put("sendSms", false)
+                    put("enquiredForId", JSONObject.NULL)
+                    put("notes", "Registered via Over-Screen")
+                    put("uniqueSourceId", JSONObject.NULL)
+                    put("nextActionAt", JSONObject.NULL)
+                }
+                put("leadJourney", journeyObj)
+
+                put("leadDocuments", JSONArray())
+                put("submittedDocumentTypeIds", JSONArray())
             }
 
             OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
@@ -1343,10 +2039,52 @@ class CampusPilotOverlayService : Service() {
             }
 
             val code = conn.responseCode
-            return code in 200..299
+            if (code in 200..299) {
+                val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                var leadId: String? = null
+                var successMsg = "Lead registered successfully!"
+                try {
+                    val resObj = JSONObject(responseStr)
+                    val dataObj = resObj.optJSONObject("data")
+                    leadId = dataObj?.optString("id", "") ?: resObj.optString("id", "")
+                    val msg = resObj.optString("message", "")
+                    if (msg.isNotBlank()) successMsg = msg
+                } catch (_: Exception) {}
+                return CreateLeadResult.Success(leadId, successMsg)
+            } else if (code == 401) {
+                return CreateLeadResult.Error("Session expired. Please open the app and log in.", isAuthExpired = true)
+            } else {
+                val errorStream = conn.errorStream
+                var errorMsg = "Registration failed (HTTP $code)"
+                if (errorStream != null) {
+                    try {
+                        val errStr = BufferedReader(InputStreamReader(errorStream)).use { it.readText() }
+                        val errObj = JSONObject(errStr)
+                        val msg = errObj.optString("message", errObj.optString("error", ""))
+                        if (msg.isNotBlank()) {
+                            errorMsg = msg
+                        } else {
+                            val errors = errObj.optJSONObject("errors")
+                            if (errors != null && errors.length() > 0) {
+                                val firstKey = errors.keys().next()
+                                val firstArr = errors.optJSONArray(firstKey)
+                                if (firstArr != null && firstArr.length() > 0) {
+                                    errorMsg = firstArr.getString(0)
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {}
+                }
+                return CreateLeadResult.Error(errorMsg)
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "Quick save error: ${e.message}", e)
-            return false
+            Log.e(TAG, "Create lead error: ${e.message}", e)
+            val msg = if (e is java.net.UnknownHostException || e is java.net.SocketTimeoutException) {
+                "Network error. Please check your internet connection."
+            } else {
+                "Unable to register lead: ${e.message ?: "Unknown error"}"
+            }
+            return CreateLeadResult.Error(msg)
         } finally {
             conn?.disconnect()
         }
@@ -1370,6 +2108,24 @@ class CampusPilotOverlayService : Service() {
             setColor(Color.parseColor("#F8FAFB"))
             cornerRadius = dpToPx(8).toFloat()
             setStroke(dpToPx(1), Color.parseColor("#E3E8EA"))
+        }
+    }
+
+    private fun createDropdownContainerDrawable(): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.WHITE)
+            cornerRadius = dpToPx(8).toFloat()
+            setStroke(dpToPx(1), Color.parseColor("#D9DEE3"))
+        }
+    }
+
+    private fun createSearchInputDrawable(): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.parseColor("#F3F4F6"))
+            cornerRadius = dpToPx(6).toFloat()
+            setStroke(dpToPx(1), Color.parseColor("#E5E7EB"))
         }
     }
 
@@ -1432,27 +2188,33 @@ class CampusPilotOverlayService : Service() {
     }
 
     private fun removeOverlayView() {
+        mainHandler.removeCallbacksAndMessages(null)
         unregisterCallLogObserver()
+
         val view = overlayView
-        if (view != null) {
+        if (view != null && isViewAttached) {
             try {
                 windowManager?.removeView(view)
             } catch (e: Exception) {
                 Log.w(TAG, "Error removing overlay view: ${e.message}")
             }
         }
+        isViewAttached = false
         overlayView = null
         currentParams = null
+        statusBadge = null
+        contentContainer = null
+        loadingProgressBar = null
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "LeadNest Call Overlay",
+                "CampusPilot Call Overlay",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "LeadNest Call Overlay Service"
+                description = "CampusPilot Call Overlay Service"
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
@@ -1488,8 +2250,16 @@ class CampusPilotOverlayService : Service() {
     }
 
     override fun onDestroy() {
-        unregisterCallLogObserver()
+        isServiceRunning = false
         removeOverlayView()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (_: Exception) {}
         super.onDestroy()
     }
 

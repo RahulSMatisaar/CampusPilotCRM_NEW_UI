@@ -7,10 +7,17 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { WhatsAppDispatchMode } from '../utils/whatsappDispatchPreference';
 
 export default function WhatsAppHeader({
   navigation,
-}: any) {
+  dispatchMode,
+  onToggleDispatchMode,
+}: {
+  navigation: any;
+  dispatchMode: WhatsAppDispatchMode;
+  onToggleDispatchMode: (mode: WhatsAppDispatchMode) => void;
+}) {
   return (
     <View style={styles.container}>
       <View style={styles.leftSection}>
@@ -35,6 +42,27 @@ export default function WhatsAppHeader({
             Communication Center
           </Text>
         </View>
+      </View>
+
+      <View style={styles.modeToggle}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Use direct sending"
+          onPress={() => onToggleDispatchMode('direct')}
+          style={[styles.modeOption, dispatchMode === 'direct' && styles.modeOptionActive]}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.modeText, dispatchMode === 'direct' && styles.modeTextActive]}>Direct</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Use personal sending"
+          onPress={() => onToggleDispatchMode('personal')}
+          style={[styles.modeOption, dispatchMode === 'personal' && styles.modeOptionActive]}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.modeText, dispatchMode === 'personal' && styles.modeTextActive]}>Personal</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -69,6 +97,40 @@ const styles = StyleSheet.create({
 
   titleContainer: {
     marginLeft: 9,
+    flex: 1,
+  },
+
+  modeToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF0F3',
+    borderRadius: 10,
+    padding: 3,
+    marginLeft: 8,
+  },
+
+  modeOption: {
+    minHeight: 30,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  modeOptionActive: {
+    backgroundColor: '#FFFFFF',
+    elevation: 1,
+  },
+
+  modeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+
+  modeTextActive: {
+    color: '#128C7E',
+    fontWeight: '700',
   },
 
   title: {
