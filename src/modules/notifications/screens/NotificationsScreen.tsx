@@ -12,10 +12,11 @@ import {
 import NotificationItem from '../components/NotificationItem';
 import { notificationsMockData } from '../mock/notificationsMockData';
 import { NotificationItemData } from '../types/notification.types';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 const BLUE = '#344DB5';
 
-export default function NotificationsScreen() {
+export default function NotificationsScreen({ navigation }: any) {
   const [notifications, setNotifications] =
     useState<NotificationItemData[]>(notificationsMockData);
 
@@ -38,7 +39,16 @@ export default function NotificationsScreen() {
       <View style={styles.container}>
         {/* Separate Alerts header bar */}
         <View style={styles.headerBar}>
-          <View>
+          <TouchableOpacity
+            style={styles.menuButton}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Open navigation menu"
+            onPress={() => navigation.openDrawer()}
+          >
+            <MaterialIcons name="menu" size={23} color="#374151" />
+          </TouchableOpacity>
+          <View style={styles.titleContainer}>
             <Text style={styles.headerTitle}>Alerts</Text>
             <Text style={styles.unreadCount}>
               {unreadCount} unread
@@ -102,10 +112,25 @@ const styles = StyleSheet.create({
 
   headerBar: {
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#E6EAF2',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  menuButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F5F6FA',
+  },
+
+  titleContainer: {
+    marginLeft: 9,
   },
 
   headerTitle: {

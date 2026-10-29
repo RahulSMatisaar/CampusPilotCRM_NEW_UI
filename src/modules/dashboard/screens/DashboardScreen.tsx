@@ -62,7 +62,7 @@ export default function DashboardScreen({ navigation }: any) {
 
   return (
     <View style={styles.screen}>
-      <DashboardHeader />
+      <DashboardHeader navigation={navigation} />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
