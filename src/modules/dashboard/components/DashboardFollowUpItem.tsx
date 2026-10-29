@@ -8,6 +8,7 @@ interface Props {
   item: FollowUp;
   busy?: boolean;
   onToggle: (item: FollowUp) => void;
+  onLeadPress: (item: FollowUp) => void;
 }
 
 const formatTime = (value?: string) => {
@@ -20,16 +21,24 @@ const formatTime = (value?: string) => {
   return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 };
 
-export default function DashboardFollowUpItem({ item, busy = false, onToggle }: Props) {
+export default function DashboardFollowUpItem({ item, busy = false, onToggle, onLeadPress }: Props) {
   const done = isFollowUpDone(item);
   const name = item.lead?.studentName?.trim() || `Lead #${item.leadId}`;
   return (
     <View style={styles.row}>
-      <Text style={styles.time}>{formatTime(item.scheduledTime)}</Text>
-      <View style={styles.details}>
-        <Text numberOfLines={1} style={[styles.name, done && styles.doneText]}>{name}</Text>
-        <Text numberOfLines={1} style={[styles.remark, done && styles.doneText]}>{item.remark || 'Follow-up'}</Text>
-      </View>
+      <TouchableOpacity
+        style={styles.leadInfo}
+        onPress={() => onLeadPress(item)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`Open lead details for ${name}`}
+      >
+        <Text style={styles.time}>{formatTime(item.scheduledTime)}</Text>
+        <View style={styles.details}>
+          <Text numberOfLines={1} style={[styles.name, done && styles.doneText]}>{name}</Text>
+          <Text numberOfLines={1} style={[styles.remark, done && styles.doneText]}>{item.remark || 'Follow-up'}</Text>
+        </View>
+      </TouchableOpacity>
       <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: done, disabled: busy }} disabled={busy} onPress={() => onToggle(item)} style={styles.check} activeOpacity={0.7}>
         {busy ? <ActivityIndicator size="small" color="#596AF0" /> : done ? <MaterialIcons name="check-circle" size={27} color="#596AF0" /> : <View style={styles.circle} />}
       </TouchableOpacity>
@@ -49,6 +58,14 @@ const styles = StyleSheet.create({
     borderTopColor: '#EEF1F6',
     gap: 12,
     backgroundColor: '#FFFFFF',
+  },
+
+  leadInfo: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
 
   time: {

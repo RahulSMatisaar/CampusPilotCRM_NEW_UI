@@ -58,6 +58,7 @@ export default function DashboardScreen({ navigation }: any) {
   const openHotLeads = () => navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
   const openFollowUps = () => navigation.navigate('FollowUps');
   const openAddLead = () => navigation.navigate('AddLead');
+  const openLeadDetails = (item: FollowUp) => navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
   const visibleFollowUps = data.todayFollowUps.slice(0, 4);
 
   return (
@@ -91,7 +92,7 @@ export default function DashboardScreen({ navigation }: any) {
           {loading && data.todayFollowUps.length === 0 ? (
             <View style={styles.stateRow}><ActivityIndicator color="#596AF0" /><Text style={styles.stateText}>Loading follow-ups…</Text></View>
           ) : visibleFollowUps.length ? (
-            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} busy={busyId === item.id} onToggle={toggleFollowUp} />)
+            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} busy={busyId === item.id} onToggle={toggleFollowUp} onLeadPress={openLeadDetails} />)
           ) : (
             <View style={styles.stateRow}><MaterialIcons name="event-available" size={18} color="#98A2B3" /><Text style={styles.stateText}>No follow-ups scheduled for today.</Text></View>
           )}
