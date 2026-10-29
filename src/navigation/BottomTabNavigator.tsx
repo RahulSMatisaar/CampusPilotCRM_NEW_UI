@@ -12,6 +12,7 @@ import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
 import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
 import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
 import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
+import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -79,6 +80,10 @@ export default function BottomTabNavigator() {
               iconName = 'event-available';
               break;
 
+            case 'Alerts':
+              iconName = 'notifications-none';
+              break;
+
             case 'Analytics':
               iconName = 'analytics';
               break;
@@ -112,6 +117,12 @@ export default function BottomTabNavigator() {
         name="FollowUps"
         component={FollowUpsScreen}
         options={{ tabBarLabel: 'Follow-ups' }}
+      />
+
+      <Tab.Screen
+        name="Alerts"
+        component={NotificationsScreen}
+        options={{ tabBarLabel: 'Alerts' }}
       />
 
       <Tab.Screen
