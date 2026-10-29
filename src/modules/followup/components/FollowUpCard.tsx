@@ -82,5 +82,15 @@ const styles = StyleSheet.create({
         fontSize: 11, 
         fontWeight: '800', 
         color: BLUE },
-    type: { fontSize: 9, color: '#596579', backgroundColor: '#F0F3F9', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 3 }, status: { fontSize: 9, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' }, doneStatus: { color: '#07865A', backgroundColor: '#DDF8EC' }, dueStatus: { color: '#2449C4', backgroundColor: '#E8EEFF' }, upcomingStatus: { color: '#8A5B00', backgroundColor: '#FFF3D7' }, name: { color: '#263248', fontSize: 12, fontWeight: '800', marginTop: 5 }, muted: { color: '#9AA3B2' }, meta: { color: '#8992A5', fontSize: 10, marginTop: 2 }, remark: { color: '#657086', fontSize: 11, marginTop: 6, backgroundColor: '#F7F9FC', borderRadius: 7, padding: 8 }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, marginLeft: 27 }, action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 7, paddingHorizontal: 8, paddingVertical: 7 }, primary: { backgroundColor: BLUE, borderColor: BLUE }, actionText: { fontSize: 10, color: '#475569', fontWeight: '600' }, primaryText: { color: '#fff' }, busy: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' },
+    type: { 
+      fontSize: 9,
+      color: '#596579',
+      backgroundColor: '#F0F3F9', 
+      borderRadius: 5, 
+      overflow: 'hidden', 
+      paddingHorizontal: 6, 
+      paddingVertical: 3 
+    }, 
+    status: { 
+      fontSize: 9, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' }, doneStatus: { color: '#07865A', backgroundColor: '#DDF8EC' }, dueStatus: { color: '#2449C4', backgroundColor: '#E8EEFF' }, upcomingStatus: { color: '#8A5B00', backgroundColor: '#FFF3D7' }, name: { color: '#263248', fontSize: 12, fontWeight: '800', marginTop: 5 }, muted: { color: '#9AA3B2' }, meta: { color: '#8992A5', fontSize: 10, marginTop: 2 }, remark: { color: '#657086', fontSize: 11, marginTop: 6, backgroundColor: '#F7F9FC', borderRadius: 7, padding: 8 }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, marginLeft: 27 }, action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 7, paddingHorizontal: 8, paddingVertical: 7 }, primary: { backgroundColor: BLUE, borderColor: BLUE }, actionText: { fontSize: 10, color: '#475569', fontWeight: '600' }, primaryText: { color: '#fff' }, busy: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' },
 });

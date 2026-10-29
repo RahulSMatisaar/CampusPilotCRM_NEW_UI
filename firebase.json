@@ -5,6 +5,8 @@
     "crashlytics_ndk_enabled": true,
     "crashlytics_is_error_generation_on_js_crash_enabled": true,
     "crashlytics_javascript_exception_handler_chaining_enabled": true,
-    "messaging_auto_init_enabled": true
+    "messaging_auto_init_enabled": true,
+    "messaging_android_notification_channel_id": "default",
+    "messaging_android_notification_color": "@color/colorPrimary"
   }
 }

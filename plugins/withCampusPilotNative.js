@@ -133,6 +133,7 @@ const FIREBASE_METADATA = [
     $: {
       'android:name': 'com.google.firebase.messaging.default_notification_channel_id',
       'android:value': 'default',
+      'tools:replace': 'android:value',
     },
   },
   {
@@ -145,6 +146,7 @@ const FIREBASE_METADATA = [
     $: {
       'android:name': 'com.google.firebase.messaging.default_notification_color',
       'android:resource': '@color/colorPrimary',
+      'tools:replace': 'android:resource',
     },
   },
 ];
@@ -157,6 +159,10 @@ const upsert = (list = [], entries) => {
 
 const withNativeManifest = (config) =>
   withAndroidManifest(config, (modConfig) => {
+    modConfig.modResults.manifest.$ = {
+      ...modConfig.modResults.manifest.$,
+      'xmlns:tools': 'http://schemas.android.com/tools',
+    };
     const app = AndroidConfig.Manifest.getMainApplicationOrThrow(modConfig.modResults);
 
     // The API servers used by the app are plain http (config/env.ts).
