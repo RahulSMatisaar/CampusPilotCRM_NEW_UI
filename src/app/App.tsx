@@ -22,6 +22,8 @@ import { mobileCallingSession } from '../modules/calling/services/mobileCallingS
 import { remoteCallService } from '../modules/calling/services/remoteCallService';
 import { ENV } from '../../config/env';
 import { initNotifications } from '../firebase/notifications';
+import { notificationInbox } from '../modules/notifications/services/notificationInbox';
+import { openNotificationTarget } from '../modules/notifications/services/notificationLinks';
 import { setCrashlyticsUser } from '../firebase/crashlytics';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
@@ -103,6 +105,12 @@ function AuthSessionWatcher() {
 // deep-link by sending the same fields in their `data` payload,
 // e.g. { action: 'LeadDetails', leadId: '123' }.
 const handleOverlayAction = (event: any) => {
+  // CRM notifications (Settings > Notification Settings) open their lead, else the Alerts tab.
+  if (event?.type === 'notification') {
+    void notificationInbox.refresh();
+    openNotificationTarget({ entityType: event.entityType, leadId: event.leadId });
+    return;
+  }
   if (!event?.action) return;
   console.log('[App] Handling navigation action:', event);
 
@@ -162,8 +170,10 @@ function FirebaseMonitor() {
         // endpoint exists, so the server can target this device.
         console.log('[FCM] Token:', token);
       },
-      onForegroundMessage: _message => {
-        // Firebase notifications are displayed directly in the mobile's notification bar
+      onForegroundMessage: message => {
+        // Firebase notifications are displayed directly in the mobile's notification bar;
+        // a CRM notification also bumps the Alerts badge.
+        if (message.data?.type === 'notification') void notificationInbox.refresh();
       },
       onNotificationOpened: message => {
         handleOverlayAction(message.data);
