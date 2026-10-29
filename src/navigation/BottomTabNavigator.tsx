@@ -12,6 +12,7 @@ import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
 import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
 import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
 import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
+import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -20,7 +21,7 @@ export default function BottomTabNavigator() {
 
   return (
     <Tab.Navigator
-      initialRouteName="Leads"
+      initialRouteName="Dashboard"
       screenOptions={({ route }) => ({
         headerShown: false,
 
@@ -64,7 +65,7 @@ export default function BottomTabNavigator() {
 
           switch (route.name) {
             case 'Dashboard':
-              iconName = 'dashboard';
+              iconName = 'home';
               break;
 
             case 'Leads':
@@ -77,6 +78,10 @@ export default function BottomTabNavigator() {
 
             case 'FollowUps':
               iconName = 'event-available';
+              break;
+
+            case 'Alerts':
+              iconName = 'notifications-none';
               break;
 
             case 'Analytics':
@@ -97,12 +102,11 @@ export default function BottomTabNavigator() {
         },
       })}
     >
-      {/*
       <Tab.Screen
         name="Dashboard"
         component={DashboardScreen}
+        options={{ tabBarLabel: 'Home' }}
       />
-      */}
 
       <Tab.Screen
         name="Leads"
@@ -113,6 +117,12 @@ export default function BottomTabNavigator() {
         name="FollowUps"
         component={FollowUpsScreen}
         options={{ tabBarLabel: 'Follow-ups' }}
+      />
+
+      <Tab.Screen
+        name="Alerts"
+        component={NotificationsScreen}
+        options={{ tabBarLabel: 'Alerts' }}
       />
 
       <Tab.Screen

@@ -193,7 +193,7 @@ export default function FollowUpsScreen() {
   const renderCard = (item: FollowUp) => <FollowUpCard key={String(item.id)} item={item} busy={actionBusyId === item.id} onDone={doDone} onReopen={doReopen} onReschedule={beginReschedule} onOpenLead={followUp => navigation.navigate('LeadDetails', { leadId: followUp.leadId })} />;
 
   return <View style={styles.screen}>
-    <FollowUpHeader viewMode={viewMode} onChangeView={setViewMode} />
+    <FollowUpHeader navigation={navigation} viewMode={viewMode} onChangeView={setViewMode} />
     <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />} contentContainerStyle={styles.content}>
       {viewMode === 'calendar' && (
         <View style={styles.calendarCard}>
