@@ -1,3 +1,5 @@
+// api/leadApi.ts
+
 import axios from 'axios';
 import { store } from '../store';
 import { API_ENDPOINTS } from '../../config/endpoints';
@@ -1175,6 +1177,10 @@ const buildAssignedLeadFilterQuery = (
     query.AssignedTo = params.LeadOwnerId;
   }
 
+  // The web CRM sends the owner ONLY as AssignedTo (never as LeadOwnerId).
+  // Drop the extra copy so the request is identical to the web's.
+  delete query.LeadOwnerId;
+
   if (params.SourceId !== undefined && params.SourceId !== null) {
     query.SourceIds = [params.SourceId];
   }
@@ -1587,4 +1593,3 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
     return null;
   }
 };
- 
