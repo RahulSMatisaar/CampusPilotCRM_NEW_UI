@@ -1,5 +1,3 @@
-// api/leadApi.ts
-
 import axios from 'axios';
 import { store } from '../store';
 import { API_ENDPOINTS } from '../../config/endpoints';
@@ -83,6 +81,13 @@ export const normalizeDropdown = (
   } else if (Array.isArray(raw?.items)) {
     items = raw.items;
   } else if (typeof raw === 'object') {
+    // An API envelope such as { success: false, error: '...', data: null }
+    // is NOT a list of options. Without this guard it was turned into fake
+    // options ("false", "provider source not found", "null").
+    if ('success' in raw || 'error' in raw || 'data' in raw) {
+      return [];
+    }
+
     items = Object.entries(raw).map(
       ([k, v]) => ({
         id: k,
@@ -1582,3 +1587,4 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
     return null;
   }
 };
+ 
