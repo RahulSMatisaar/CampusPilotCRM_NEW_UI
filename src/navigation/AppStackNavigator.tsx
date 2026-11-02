@@ -13,6 +13,7 @@ import CalendarScreen from '../modules/calendar/screens/CalendarScreen';
 import WhatsAppSendScreen from '../modules/whatsapp/screens/WhatsAppSendScreen';
 import EmailScreen from '../modules/email/screens/EmailScreen';
 import EmailPreviewScreen from '../modules/email/screens/EmailPreviewScreen';
+import SmsSendScreen from '../modules/sms/screens/SmsSendScreen';
 
 export type AppStackParamList = {
   Main: undefined;
@@ -29,6 +30,12 @@ export type AppStackParamList = {
 
   WhatsAppSend: {
     leadId: string;
+  };
+
+  SmsSend: {
+    leadId: string | number;
+    leadMobile?: string;
+    leadName?: string;
   };
 
   Email: {
@@ -129,6 +136,11 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="Email"
         component={EmailScreen}
+      />
+
+      <Stack.Screen
+        name="SmsSend"
+        component={SmsSendScreen}
       />
 
       <Stack.Screen
