@@ -26,9 +26,25 @@ export const initCrashlytics = async () => {
     const crashlytics = getCrashlyticsInstance();
     if (!crashlytics) return;
     await setCrashlyticsCollectionEnabled(crashlytics, !__DEV__);
+    trackUnhandledRejections();
   } catch (error) {
     console.warn('[Crashlytics] Failed to initialize:', error);
   }
+};
+
+/**
+ * Release builds drop unhandled promise rejections silently (React Native only tracks them in development,
+ * for LogBox), so report them as non-fatals. Left alone in development to keep the LogBox warnings.
+ */
+const trackUnhandledRejections = () => {
+  if (__DEV__) return;
+  const hermes = (globalThis as any).HermesInternal;
+  hermes?.enablePromiseRejectionTracker?.({
+    allRejections: true,
+    onUnhandled: (_id: number, rejection: unknown) => {
+      reportError(rejection, '[Crashlytics] Unhandled promise rejection');
+    },
+  });
 };
 
 export const setCrashlyticsUser = async (
@@ -44,6 +60,7 @@ export const setCrashlyticsUser = async (
 
     if (!user) {
       await setUserId(crashlytics, '');
+      await setAttributes(crashlytics, { username: '', organizationId: '' });
       return;
     }
 

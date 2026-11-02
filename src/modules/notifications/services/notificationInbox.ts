@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-import { getUnreadNotificationCountApi } from '../../../api/notificationsApi';
+import { getUnreadNotificationCountApi, markNotificationReadApi } from '../../../api/notificationsApi';
 
 /**
  * The unread notification count shared by the Alerts tab badge and the Alerts screen. Refreshed when the screen
@@ -28,6 +28,22 @@ export const notificationInbox = {
     } catch (error) {
       console.warn('[Notifications] Could not refresh the unread count:', error);
     }
+  },
+
+  /**
+   * A tapped CRM push carries its inbox row's id (`notificationId`): mark that row read, then re-read the count.
+   * Without an id (older server, or in-app turned off for the event) only the count is refreshed.
+   */
+  async markReadFromPush(notificationId: unknown) {
+    const id = Number(notificationId);
+    if (Number.isInteger(id) && id > 0) {
+      try {
+        await markNotificationReadApi(id);
+      } catch (error) {
+        console.warn('[Notifications] Could not mark the tapped notification read:', error);
+      }
+    }
+    await notificationInbox.refresh();
   },
 
   subscribe(listener: () => void) {

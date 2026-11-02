@@ -237,6 +237,41 @@ export const getFcmToken = async (): Promise<string | null> => {
   }
 };
 
+/**
+ * One tap can arrive through several paths (FCM getInitialNotification, Notifee getInitialNotification,
+ * Notifee background/foreground PRESS), so taps are de-duplicated by message id. A tap that arrives before
+ * initNotifications has registered the app's handler (Notifee background event on cold start) is kept and
+ * handed over on registration.
+ */
+const handledOpenIds = new Set<string>();
+let openedHandler: ((message: RemoteMessage) => void) | null = null;
+let pendingOpened: RemoteMessage | null = null;
+
+const dispatchNotificationOpened = (message: RemoteMessage) => {
+  const id = message.messageId;
+  if (id) {
+    if (handledOpenIds.has(id)) return;
+    handledOpenIds.add(id);
+  }
+  if (openedHandler) openedHandler(message);
+  else pendingOpened = message;
+};
+
+const fromNotifeeNotification = (notification: { id?: string; data?: { [key: string]: unknown } }) =>
+  ({ data: notification.data || {}, messageId: notification.id }) as RemoteMessage;
+
+/**
+ * Must be called from index.ts before the root component is registered. Handles taps on notifications that
+ * Notifee displayed (all data-only CRM pushes) while the app is in the background or killed.
+ */
+export const registerNotifeeBackgroundHandler = () => {
+  notifee.onBackgroundEvent(async ({ type, detail }) => {
+    if (type === EventType.PRESS && detail.notification) {
+      dispatchNotificationOpened(fromNotifeeNotification(detail.notification));
+    }
+  });
+};
+
 interface NotificationHandlers {
   /** Called when the FCM registration token is available or rotated. */
   onToken: (token: string) => void;
@@ -261,6 +296,13 @@ export const initNotifications = ({
     return () => {};
   }
 
+  openedHandler = onNotificationOpened;
+  if (pendingOpened) {
+    const message = pendingOpened;
+    pendingOpened = null;
+    onNotificationOpened(message);
+  }
+
   const init = async () => {
     try {
       // 1. Ensure Android 8+ notification channel exists
@@ -281,15 +323,12 @@ export const initNotifications = ({
 
       // 5. Check if app was launched by tapping an FCM notification (killed state)
       const initialMessage = await getInitialNotification(messaging);
-      if (initialMessage) onNotificationOpened(initialMessage);
+      if (initialMessage) dispatchNotificationOpened(initialMessage);
 
       // 6. Check if app was launched by tapping a Notifee local notification (killed state)
       const initialNotifee = await notifee.getInitialNotification();
       if (initialNotifee?.notification) {
-        onNotificationOpened({
-          data: initialNotifee.notification.data || {},
-          messageId: initialNotifee.notification.id,
-        } as RemoteMessage);
+        dispatchNotificationOpened(fromNotifeeNotification(initialNotifee.notification));
       }
     } catch (error) {
       console.warn('[FCM] Failed to initialize notifications:', error);
@@ -320,20 +359,18 @@ export const initNotifications = ({
   // Listen for user tapping an FCM notification while app was in background
   const unsubscribeOpened = onNotificationOpenedApp(
     messaging,
-    onNotificationOpened,
+    dispatchNotificationOpened,
   );
 
   // Listen for user tapping a foreground Notifee notification banner
   const unsubscribeNotifeeForeground = notifee.onForegroundEvent(({ type, detail }) => {
     if (type === EventType.PRESS && detail.notification) {
-      onNotificationOpened({
-        data: detail.notification.data || {},
-        messageId: detail.notification.id,
-      } as RemoteMessage);
+      dispatchNotificationOpened(fromNotifeeNotification(detail.notification));
     }
   });
 
   return () => {
+    openedHandler = null;
     unsubscribeToken();
     unsubscribeMessage();
     unsubscribeOpened();

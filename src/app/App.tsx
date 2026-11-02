@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, AppState, Alert, type AppStateStatus } from 'react-native';
+import { View, AppState, Alert, Linking, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -13,7 +13,12 @@ import {
   handleSessionExpired,
 } from '../api/setupAuthInterceptors';
 import RootNavigator from '../navigation/RootNavigator';
-import { navigationRef, navigate } from '../navigation/navigationService';
+import {
+  navigationRef,
+  navigate,
+  flushPendingNavigation,
+  getCurrentRouteName,
+} from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
 import { callSyncService } from '../modules/calling/services/callSyncService';
 import { recordingDetector } from '../modules/calling/services/recordingDetector';
@@ -23,8 +28,9 @@ import { remoteCallService } from '../modules/calling/services/remoteCallService
 import { ENV } from '../../config/env';
 import { initNotifications } from '../firebase/notifications';
 import { notificationInbox } from '../modules/notifications/services/notificationInbox';
-import { openNotificationTarget } from '../modules/notifications/services/notificationLinks';
-import { setCrashlyticsUser } from '../firebase/crashlytics';
+import { openDeepLink, openPushTarget } from '../modules/notifications/services/notificationLinks';
+import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
+import AppErrorBoundary from '../components/AppErrorBoundary';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
 setupAuthInterceptors();
@@ -105,10 +111,15 @@ function AuthSessionWatcher() {
 // deep-link by sending the same fields in their `data` payload,
 // e.g. { action: 'LeadDetails', leadId: '123' }.
 const handleOverlayAction = (event: any) => {
-  // CRM notifications (Settings > Notification Settings) open their lead, else the Alerts tab.
+  // CRM notifications (Settings > Notification Settings) open their `link`, else their lead, else the Alerts tab.
   if (event?.type === 'notification') {
-    void notificationInbox.refresh();
-    openNotificationTarget({ entityType: event.entityType, leadId: event.leadId });
+    void notificationInbox.markReadFromPush(event.notificationId);
+    openPushTarget(event);
+    return;
+  }
+  // Any other push may carry just a leadnest:// link.
+  if (!event?.action && typeof event?.link === 'string') {
+    openDeepLink(event.link);
     return;
   }
   if (!event?.action) return;
@@ -176,7 +187,11 @@ function FirebaseMonitor() {
         if (message.data?.type === 'notification') void notificationInbox.refresh();
       },
       onNotificationOpened: message => {
-        handleOverlayAction(message.data);
+        try {
+          handleOverlayAction(message.data);
+        } catch (error) {
+          reportError(error, '[Notifications] Opening a tapped notification failed');
+        }
       },
     });
 
@@ -286,6 +301,36 @@ function PhoneCallMonitor() {
   return null;
 }
 
+/**
+ * Opens leadnest:// links (app launched from a link, or a link opened while running). Links that arrive before
+ * sign-in are queued by navigationService and opened once the signed-in screens mount.
+ */
+function DeepLinkMonitor() {
+  useEffect(() => {
+    void Linking.getInitialURL()
+      .then(url => {
+        if (url) openDeepLink(url);
+      })
+      .catch(error => console.warn('[DeepLink] Could not read the launch link:', error));
+
+    const subscription = Linking.addEventListener('url', ({ url }) => openDeepLink(url));
+    return () => subscription.remove();
+  }, []);
+
+  return null;
+}
+
+/** Opens queued deep links once the signed-in screens exist and leaves a screen breadcrumb in crash reports. */
+let lastRouteName: string | undefined;
+const handleNavigationStateChange = () => {
+  flushPendingNavigation();
+  const routeName = getCurrentRouteName();
+  if (routeName && routeName !== lastRouteName) {
+    lastRouteName = routeName;
+    logCrashlytics(`[Screen] ${routeName}`);
+  }
+};
+
 /** Keeps this phone available for Click-to-Call from the web CRM while the user is logged in. */
 function MobileCallingBridge() {
   const isAuthenticated = useSelector(
@@ -313,25 +358,32 @@ function MobileCallingBridge() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <Provider store={store}>
-        <AuthSessionWatcher />
-        <PhoneCallMonitor />
-        <MobileCallingBridge />
-        <FirebaseMonitor />
+      <AppErrorBoundary>
+        <Provider store={store}>
+          <AuthSessionWatcher />
+          <PhoneCallMonitor />
+          <MobileCallingBridge />
+          <FirebaseMonitor />
+          <DeepLinkMonitor />
 
-        <NavigationContainer ref={navigationRef}>
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: '#596AF0',
-            }}
+          <NavigationContainer
+            ref={navigationRef}
+            onReady={handleNavigationStateChange}
+            onStateChange={handleNavigationStateChange}
           >
-            <StatusBar style="light" />
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: '#596AF0',
+              }}
+            >
+              <StatusBar style="light" />
 
-            <RootNavigator />
-          </View>
-        </NavigationContainer>
-      </Provider>
+              <RootNavigator />
+            </View>
+          </NavigationContainer>
+        </Provider>
+      </AppErrorBoundary>
     </SafeAreaProvider>
   );
 }
