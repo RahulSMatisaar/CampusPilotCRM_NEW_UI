@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "LeadNest",
     "slug": "CampusPilotCRM",
@@ -17,6 +17,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.matisaar.campuspilotcrm",
+      "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.INTERNET",
@@ -43,6 +44,9 @@
       "favicon": "./assets/appicon.png"
     },
     "plugins": [
+      "@react-native-firebase/app",
+      "@react-native-firebase/crashlytics",
+      "@react-native-firebase/messaging",
       "expo-secure-store",
       "@react-native-community/datetimepicker",
       "expo-audio",
@@ -59,5 +63,3 @@
     }
   }
 }
-
-

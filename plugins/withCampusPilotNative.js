@@ -26,6 +26,7 @@ const {
   withAndroidManifest,
   withDangerousMod,
   withMainApplication,
+  withProjectBuildGradle,
 } = require('expo/config-plugins');
 
 const SOURCE_PACKAGE = 'com.matisaar.campuspilotcrm';
@@ -136,7 +137,7 @@ const RECEIVERS = [
   },
 ];
 
-const META_DATA = [
+const FIREBASE_METADATA = [
   {
     $: {
       'android:name': 'com.google.firebase.messaging.default_notification_channel_id',
@@ -167,13 +168,17 @@ const upsert = (list = [], entries) => {
 
 const withNativeManifest = (config) =>
   withAndroidManifest(config, (modConfig) => {
+    modConfig.modResults.manifest.$ = {
+      ...modConfig.modResults.manifest.$,
+      'xmlns:tools': 'http://schemas.android.com/tools',
+    };
     const app = AndroidConfig.Manifest.getMainApplicationOrThrow(modConfig.modResults);
 
     // The API servers used by the app are plain http (config/env.ts).
     app.$['android:usesCleartextTraffic'] = 'true';
     app.service = upsert(app.service, SERVICES);
     app.receiver = upsert(app.receiver, RECEIVERS);
-    app['meta-data'] = upsert(app['meta-data'] || [], META_DATA);
+    app['meta-data'] = upsert(app['meta-data'], FIREBASE_METADATA);
 
     return modConfig;
   });
@@ -198,6 +203,22 @@ const withDialerPackage = (config) =>
     return modConfig;
   });
 
+// ----- Root build.gradle repositories -----
+
+const withNotifeeMaven = (config) =>
+  withProjectBuildGradle(config, (modConfig) => {
+    const notifeeMaven = 'maven { url "$rootDir/../node_modules/@notifee/react-native/android/libs" }';
+    let contents = modConfig.modResults.contents;
+    if (!contents.includes('@notifee/react-native/android/libs')) {
+      contents = contents.replace(
+        /maven\s*\{\s*url\s*['"]https:\/\/www\.jitpack\.io['"]\s*\}/,
+        `maven { url 'https://www.jitpack.io' }\n    ${notifeeMaven}`,
+      );
+      modConfig.modResults.contents = contents;
+    }
+    return modConfig;
+  });
+
 module.exports = function withCampusPilotNative(config) {
-  return withDialerPackage(withNativeManifest(withNativeSources(config)));
+  return withNotifeeMaven(withDialerPackage(withNativeManifest(withNativeSources(config))));
 };

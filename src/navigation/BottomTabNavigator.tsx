@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { TouchableOpacity } from 'react-native';
+import { TouchableOpacity, View, Text, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -11,6 +11,8 @@ import LeadsScreen from '../modules/leads/screens/LeadsScreen';
 import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
 import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
 import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
+import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
+import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -19,7 +21,7 @@ export default function BottomTabNavigator() {
 
   return (
     <Tab.Navigator
-      initialRouteName="Leads"
+      initialRouteName="Dashboard"
       screenOptions={({ route }) => ({
         headerShown: false,
 
@@ -63,7 +65,7 @@ export default function BottomTabNavigator() {
 
           switch (route.name) {
             case 'Dashboard':
-              iconName = 'dashboard';
+              iconName = 'home';
               break;
 
             case 'Leads':
@@ -72,6 +74,14 @@ export default function BottomTabNavigator() {
 
             case 'Activities':
               iconName = 'event-note';
+              break;
+
+            case 'FollowUps':
+              iconName = 'event-available';
+              break;
+
+            case 'Alerts':
+              iconName = 'notifications-none';
               break;
 
             case 'Analytics':
@@ -92,24 +102,28 @@ export default function BottomTabNavigator() {
         },
       })}
     >
-      {/*
       <Tab.Screen
         name="Dashboard"
         component={DashboardScreen}
+        options={{ tabBarLabel: 'Home' }}
       />
-      */}
 
       <Tab.Screen
         name="Leads"
         component={LeadsScreen}
       />
 
-      {/*
       <Tab.Screen
-        name="Activities"
-        component={ActivitiesScreen}
+        name="FollowUps"
+        component={FollowUpsScreen}
+        options={{ tabBarLabel: 'Follow-ups' }}
       />
-      */}
+
+      <Tab.Screen
+        name="Alerts"
+        component={NotificationsScreen}
+        options={{ tabBarLabel: 'Alerts' }}
+      />
 
       <Tab.Screen
         name="WhatsApp"
