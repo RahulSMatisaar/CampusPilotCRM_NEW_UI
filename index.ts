@@ -2,17 +2,18 @@ import { registerRootComponent } from 'expo';
 
 import App from './App';
 import { initCrashlytics } from './src/firebase/crashlytics';
-import { registerBackgroundMessageHandler } from './src/firebase/notifications';
-
-import notifee from '@notifee/react-native';
+import {
+  registerBackgroundMessageHandler,
+  registerNotifeeBackgroundHandler,
+} from './src/firebase/notifications';
 
 // Firebase and notification handlers must be registered before the app component mounts.
 // Background handler takes care of remote call requests and displaying data messages
-// in the mobile's notification bar.
+// in the mobile's notification bar; the Notifee handler takes taps on those notifications.
 try {
   void initCrashlytics();
   registerBackgroundMessageHandler();
-  notifee.onBackgroundEvent(async () => {});
+  registerNotifeeBackgroundHandler();
 } catch (error) {
   console.warn('[Firebase] Pre-mount initialization failed:', error);
 }

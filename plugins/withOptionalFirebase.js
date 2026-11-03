@@ -1,9 +1,10 @@
 /**
- * Expo config plugin: enable React Native Firebase (app + messaging) only when the Firebase config file
- * is present, so `expo prebuild` and builds keep working before a Firebase project is set up.
+ * Expo config plugin: enable React Native Firebase (app + messaging + crashlytics) only when the Firebase
+ * config file is present, so `expo prebuild` and builds keep working before a Firebase project is set up.
  *
- * Firebase is used for push delivery of the mobile call trigger (web CRM "Call" -> this app).
- * Without it, call requests still arrive over SignalR while the app is open.
+ * Firebase is used for push delivery (CRM notifications and the mobile call trigger: web CRM "Call" -> this
+ * app) and for Crashlytics crash reports. Without it, call requests still arrive over SignalR while the app
+ * is open, and src/firebase/* no-ops.
  *
  *   Android: put the Firebase console's google-services.json at the project root.
  *   iOS:     put GoogleService-Info.plist at the project root (and enable Push + Background Modes).
@@ -18,6 +19,7 @@ const path = require('path');
 const interop = (mod) => mod.default || mod;
 const withFirebaseApp = interop(require('@react-native-firebase/app/app.plugin.js'));
 const withFirebaseMessaging = interop(require('@react-native-firebase/messaging/app.plugin.js'));
+const withFirebaseCrashlytics = interop(require('@react-native-firebase/crashlytics/app.plugin.js'));
 
 module.exports = withOptionalFirebase;
 
@@ -51,5 +53,5 @@ function withOptionalFirebase(config, options = {}) {
     config.ios = { ...config.ios, googleServicesFile: iosFile };
   }
 
-  return withFirebaseMessaging(withFirebaseApp(config));
+  return withFirebaseCrashlytics(withFirebaseMessaging(withFirebaseApp(config)));
 }

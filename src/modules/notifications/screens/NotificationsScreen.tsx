@@ -1,37 +1,137 @@
-
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
   SafeAreaView,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import NotificationItem from '../components/NotificationItem';
-import { notificationsMockData } from '../mock/notificationsMockData';
-import { NotificationItemData } from '../types/notification.types';
+import {
+  NotificationInboxItem,
+  NotificationItemData,
+  NotificationKind,
+} from '../types/notification.types';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import {
+  getNotificationsApi,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+} from '../../../api/notificationsApi';
+import {
+  notificationInbox,
+  useUnreadNotificationCount,
+} from '../services/notificationInbox';
+import { openNotificationTarget } from '../services/notificationLinks';
 
 const BLUE = '#344DB5';
+const PAGE_SIZE = 20;
 
+const kindOf = (item: NotificationInboxItem): NotificationKind =>
+  item.entityType === 'followUp' ? 'followUp'
+    : item.entityType === 'lead' ? 'lead'
+    : 'other';
+
+/** "8:05 AM" today, else "29 Oct". */
+const timeLabelOf = (createdAt: string) => {
+  const at = new Date(createdAt);
+  if (Number.isNaN(at.getTime())) return '';
+  return at.toDateString() === new Date().toDateString()
+    ? at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : at.toLocaleDateString([], { day: 'numeric', month: 'short' });
+};
+
+const toItemData = (item: NotificationInboxItem): NotificationItemData => ({
+  id: String(item.id),
+  kind: kindOf(item),
+  title: item.title,
+  message: item.message,
+  timeLabel: timeLabelOf(item.createdAt),
+  isRead: item.isRead,
+});
+
+/** Alerts tab: the signed-in user's notifications from the API, newest first, with paging and pull to refresh. */
 export default function NotificationsScreen({ navigation }: any) {
-  const [notifications, setNotifications] =
-    useState<NotificationItemData[]>(notificationsMockData);
+  const [notifications, setNotifications] = useState<NotificationInboxItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const pageRef = useRef(1);
+  const loadingMoreRef = useRef(false);
+  const unreadCount = useUnreadNotificationCount();
 
-  const unreadCount = useMemo(
-    () => notifications.filter((item) => !item.isRead).length,
-    [notifications],
+  const loadFirstPage = useCallback(async () => {
+    try {
+      const result = await getNotificationsApi(1, PAGE_SIZE);
+      pageRef.current = 1;
+      setNotifications(result.items ?? []);
+      setTotal(result.total ?? 0);
+      notificationInbox.setUnreadCount(result.unreadCount ?? 0);
+      setError('');
+    } catch (loadError) {
+      console.warn('[Notifications] Could not load notifications:', loadError);
+      setError('Could not load notifications. Pull down to try again.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadFirstPage();
+    }, [loadFirstPage]),
   );
 
+  const handleRefresh = () => {
+    setRefreshing(true);
+    void loadFirstPage();
+  };
+
+  const handleLoadMore = async () => {
+    if (loadingMoreRef.current || notifications.length >= total) return;
+    loadingMoreRef.current = true;
+    try {
+      const result = await getNotificationsApi(pageRef.current + 1, PAGE_SIZE);
+      pageRef.current += 1;
+      setNotifications(current => [
+        ...current,
+        ...(result.items ?? []).filter(item => !current.some(existing => existing.id === item.id)),
+      ]);
+      setTotal(result.total ?? 0);
+    } catch (loadError) {
+      console.warn('[Notifications] Could not load more notifications:', loadError);
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  };
+
+  const handleOpen = (item: NotificationInboxItem) => {
+    if (!item.isRead) {
+      setNotifications(current =>
+        current.map(n => (n.id === item.id ? { ...n, isRead: true } : n)),
+      );
+      notificationInbox.setUnreadCount(unreadCount - 1);
+      markNotificationReadApi(item.id).catch(() => notificationInbox.refresh());
+    }
+    if (item.leadId) openNotificationTarget(item);
+  };
+
   const handleMarkAllRead = () => {
-    setNotifications((current) =>
-      current.map((notification) => ({
+    setNotifications(current =>
+      current.map(notification => ({
         ...notification,
         isRead: true,
       })),
     );
+    notificationInbox.setUnreadCount(0);
+    markAllNotificationsReadApi().catch(() => notificationInbox.refresh());
   };
 
   return (
@@ -60,40 +160,54 @@ export default function NotificationsScreen({ navigation }: any) {
         <View style={styles.markAllReadRow}>
           <TouchableOpacity
             onPress={handleMarkAllRead}
+            disabled={unreadCount === 0}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Mark all notifications as read"
           >
-            <Text style={styles.markAllReadText}>
+            <Text style={[styles.markAllReadText, unreadCount === 0 && styles.disabledText]}>
               Mark all read
             </Text>
           </TouchableOpacity>
         </View>
 
         {/* Notification cards */}
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {notifications.map((item) => (
-            <NotificationItem
-              key={item.id}
-              item={item}
-            />
-          ))}
-
-          {notifications.length === 0 && (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyTitle}>
-                No notifications
-              </Text>
-              <Text style={styles.emptyMessage}>
-                You're all caught up.
-              </Text>
-            </View>
-          )}
-        </ScrollView>
+        {loading ? (
+          <ActivityIndicator style={styles.loader} color={BLUE} />
+        ) : (
+          <FlatList
+            style={styles.scrollView}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            data={notifications}
+            keyExtractor={item => String(item.id)}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.isRead ? '' : 'Unread. '}${item.title}. ${item.message}`}
+                onPress={() => handleOpen(item)}
+              >
+                <NotificationItem item={toItemData(item)} />
+              </TouchableOpacity>
+            )}
+            onEndReached={() => void handleLoadMore()}
+            onEndReachedThreshold={0.4}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[BLUE]} />
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyTitle}>
+                  {error ? 'Something went wrong' : 'No notifications'}
+                </Text>
+                <Text style={styles.emptyMessage}>
+                  {error || "You're all caught up."}
+                </Text>
+              </View>
+            }
+          />
+        )}
       </View>
     </SafeAreaView>
   );
@@ -156,6 +270,14 @@ const styles = StyleSheet.create({
     color: BLUE,
     fontSize: 11,
     fontWeight: '600',
+  },
+
+  disabledText: {
+    color: '#9AA3B5',
+  },
+
+  loader: {
+    marginTop: 40,
   },
 
   scrollView: {
