@@ -1,6 +1,6 @@
 import { getAssignedLeadsCount, getLeadStatusCounts } from '../../../api/leadApi';
 import { getFollowUps, isFollowUpDone } from '../../followup/services/followUpApi';
-import type { FollowUp } from '../../followup/types/followUp.types';
+import type { FollowUp, FollowUpPage } from '../../followup/types/followUp.types';
 
 export interface DashboardData {
   myLeads: number;
@@ -39,6 +39,26 @@ export const isScheduledToday = (item: FollowUp, today = new Date()) => {
   return dateKey(item.scheduledDate) === key;
 };
 
+// Follow-up statuses that count toward the dashboard's "Overdue - needs attention" card.
+// The API marks a follow-up past its due time as "Overdue" and one that stayed overdue
+// long enough as "Escalated". Remove 'escalated' if the card should count "Overdue" only.
+const OVERDUE_STATUSES = ['overdue', 'escalated'];
+
+const isOverdueStatus = (status?: string | null) =>
+  OVERDUE_STATUSES.includes(String(status ?? '').trim().toLowerCase());
+
+// Prefers the server-side meta.statusCounts (accurate even if there are more rows than the
+// page size); falls back to counting the returned rows when meta is missing.
+export const getOverdueCount = (page: FollowUpPage): number => {
+  const statusCounts = page.meta?.statusCounts;
+  if (Array.isArray(statusCounts) && statusCounts.length > 0) {
+    return statusCounts
+      .filter(entry => isOverdueStatus(entry.status))
+      .reduce((sum, entry) => sum + (Number(entry.count) || 0), 0);
+  }
+  return page.data.filter(item => !isFollowUpDone(item) && isOverdueStatus(item.status)).length;
+};
+
 export async function getDashboardData(): Promise<DashboardData> {
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -60,7 +80,9 @@ export async function getDashboardData(): Promise<DashboardData> {
   }
 
   let todayFollowUps: FollowUp[] = [];
+  let overdue = 0;
   if (followUpsResult.status === 'fulfilled') {
+    overdue = getOverdueCount(followUpsResult.value);
     todayFollowUps = followUpsResult.value.data
       .filter(item => dateKey(item.scheduledDate) === todayKey)
       .sort((a, b) => `${a.scheduledTime ?? ''}`.localeCompare(`${b.scheduledTime ?? ''}`));
@@ -69,8 +91,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   return {
     myLeads,
     dueToday: todayFollowUps.filter(item => !isFollowUpDone(item)).length,
-    // Backend overdue count is not available yet; keep the card connected to a future implementation.
-    overdue: 0,
+    overdue,
     hotLeads,
     todayFollowUps,
   };
