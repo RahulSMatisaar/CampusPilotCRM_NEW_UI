@@ -20,6 +20,7 @@ const ICONS: Record<
   followUp: 'calendar-today',
   whatsapp: 'chat-bubble-outline',
   lead: 'person-add-alt',
+  other: 'notifications-none',
 };
 
 const ICON_BACKGROUNDS: Record<
@@ -29,6 +30,7 @@ const ICON_BACKGROUNDS: Record<
   followUp: '#EEF2FF',
   whatsapp: '#EEF2FF',
   lead: '#F0F2F7',
+  other: '#F0F2F7',
 };
 
 export default function NotificationItem({ item }: Props) {

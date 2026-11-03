@@ -1,20 +1,22 @@
 import { registerRootComponent } from 'expo';
 
 import App from './App';
-import { pushNotificationService } from './src/modules/calling/services/pushNotificationService';
+import { initCrashlytics } from './src/firebase/crashlytics';
 import {
-  parseRemoteCallRequest,
-  remoteCallService,
-} from './src/modules/calling/services/remoteCallService';
+  registerBackgroundMessageHandler,
+  registerNotifeeBackgroundHandler,
+} from './src/firebase/notifications';
 
-// Call requests from the web CRM that arrive while the app is in the background or closed.
-// Registered here, outside React, because Android runs it in a headless JS task.
-pushNotificationService.registerBackgroundHandler(async data => {
-  const request = parseRemoteCallRequest(data);
-  if (request) {
-    await remoteCallService.handleIncoming(request, 'background');
-  }
-});
+// Firebase and notification handlers must be registered before the app component mounts.
+// Background handler takes care of remote call requests and displaying data messages
+// in the mobile's notification bar; the Notifee handler takes taps on those notifications.
+try {
+  void initCrashlytics();
+  registerBackgroundMessageHandler();
+  registerNotifeeBackgroundHandler();
+} catch (error) {
+  console.warn('[Firebase] Pre-mount initialization failed:', error);
+}
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,

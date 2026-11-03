@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, AppState, Alert, type AppStateStatus } from 'react-native';
+import { View, AppState, Alert, Linking, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,9 +12,13 @@ import {
   refreshAuthSession,
   handleSessionExpired,
 } from '../api/setupAuthInterceptors';
-import { showToast } from '../components/Toast';
 import RootNavigator from '../navigation/RootNavigator';
-import { navigationRef, navigate } from '../navigation/navigationService';
+import {
+  navigationRef,
+  navigate,
+  flushPendingNavigation,
+  getCurrentRouteName,
+} from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
 import { callSyncService } from '../modules/calling/services/callSyncService';
 import { recordingDetector } from '../modules/calling/services/recordingDetector';
@@ -22,6 +26,11 @@ import { dialerService } from '../modules/calling/services/dialerService';
 import { mobileCallingSession } from '../modules/calling/services/mobileCallingSession';
 import { remoteCallService } from '../modules/calling/services/remoteCallService';
 import { ENV } from '../../config/env';
+import { initNotifications } from '../firebase/notifications';
+import { notificationInbox } from '../modules/notifications/services/notificationInbox';
+import { openDeepLink, openPushTarget } from '../modules/notifications/services/notificationLinks';
+import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
+import AppErrorBoundary from '../components/AppErrorBoundary';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
 setupAuthInterceptors();
@@ -65,8 +74,6 @@ function AuthSessionWatcher() {
           console.log('⏰ [AuthSessionWatcher] Both access and refresh tokens expired. Logging out.');
           handleSessionExpired();
         }
-
-
       }
     };
 
@@ -100,60 +107,116 @@ function AuthSessionWatcher() {
   return null;
 }
 
-function PhoneCallMonitor() {
+// Shared by the call overlay and push notification taps. Notifications
+// deep-link by sending the same fields in their `data` payload,
+// e.g. { action: 'LeadDetails', leadId: '123' }.
+const handleOverlayAction = (event: any) => {
+  // CRM notifications (Settings > Notification Settings) open their `link`, else their lead, else the Alerts tab.
+  if (event?.type === 'notification') {
+    void notificationInbox.markReadFromPush(event.notificationId);
+    openPushTarget(event);
+    return;
+  }
+  // Any other push may carry just a leadnest:// link.
+  if (!event?.action && typeof event?.link === 'string') {
+    openDeepLink(event.link);
+    return;
+  }
+  if (!event?.action) return;
+  console.log('[App] Handling navigation action:', event);
+
+  switch (event.action) {
+    case 'AddLead':
+      navigate('AddLead', {
+        phone: event.phone || '',
+        name: event.name || '',
+        email: event.email || '',
+        courseId: event.courseId ? Number(event.courseId) : undefined,
+      });
+      break;
+
+    case 'LeadDetails':
+      navigate('LeadDetails', {
+        leadId: event.leadId || '',
+        initialTab: event.initialTab || 'details',
+      });
+      break;
+
+    case 'EditLead':
+      navigate('EditLead', {
+        leadId: event.leadId || '',
+      });
+      break;
+
+    case 'Activities':
+      navigate('Main', {
+        screen: 'Home',
+        params: {
+          screen: 'Activities',
+        },
+      });
+      break;
+
+    case 'WhatsAppSend':
+      navigate('WhatsAppSend', {
+        leadId: event.leadId || '',
+      });
+      break;
+
+    case 'RemoteCall':
+      // "Tap to call" notification for a call requested from the web CRM.
+      void remoteCallService.handleNotificationTap(event);
+      break;
+
+    default:
+      break;
+  }
+};
+
+function FirebaseMonitor() {
   useEffect(() => {
-    const handleOverlayAction = (event: any) => {
-      if (!event?.action) return;
-      console.log('[PhoneCallMonitor] Handling overlay action:', event);
-
-      switch (event.action) {
-  case 'AddLead':
-    navigate('AddLead', {
-      phone: event.phone || '',
-      name: event.name || '',
-      email: event.email || '',
-      courseId: event.courseId ? Number(event.courseId) : undefined,
-    });
-    break;
-
-  case 'LeadDetails':
-    navigate('LeadDetails', {
-      leadId: event.leadId || '',
-      initialTab: event.initialTab || 'details',
-    });
-    break;
-
-  case 'EditLead':
-    navigate('EditLead', {
-      leadId: event.leadId || '',
-    });
-    break;
-
-  case 'Activities':
-    navigate('Main', {
-      screen: 'Home',
-      params: {
-        screen: 'Activities',
+    const unsubscribeNotifications = initNotifications({
+      onToken: token => {
+        // TODO: send the token to the backend once a device-registration
+        // endpoint exists, so the server can target this device.
+        console.log('[FCM] Token:', token);
+      },
+      onForegroundMessage: message => {
+        // Firebase notifications are displayed directly in the mobile's notification bar;
+        // a CRM notification also bumps the Alerts badge.
+        if (message.data?.type === 'notification') void notificationInbox.refresh();
+      },
+      onNotificationOpened: message => {
+        try {
+          handleOverlayAction(message.data);
+        } catch (error) {
+          reportError(error, '[Notifications] Opening a tapped notification failed');
+        }
       },
     });
-    break;
 
-  case 'WhatsAppSend':
-    navigate('WhatsAppSend', {
-      leadId: event.leadId || '',
+    // Tag crash reports with the signed-in user
+    let currentUser = store.getState().auth.user;
+    void setCrashlyticsUser(currentUser);
+    const unsubscribeStore = store.subscribe(() => {
+      const nextUser = store.getState().auth.user;
+      if (nextUser !== currentUser) {
+        currentUser = nextUser;
+        void setCrashlyticsUser(nextUser);
+      }
     });
-    break;
 
-  case 'RemoteCall':
-    // "Tap to call" notification for a call requested from the web CRM.
-    void remoteCallService.handleNotificationTap(event);
-    break;
-
-  default:
-    break;
-}
+    return () => {
+      unsubscribeNotifications();
+      unsubscribeStore();
     };
+  }, []);
 
+  return null;
+}
+
+function PhoneCallMonitor() {
+  useEffect(() => {
     const initialize = async () => {
       try {
         await phoneCallService.initialize();
@@ -238,6 +301,36 @@ function PhoneCallMonitor() {
   return null;
 }
 
+/**
+ * Opens leadnest:// links (app launched from a link, or a link opened while running). Links that arrive before
+ * sign-in are queued by navigationService and opened once the signed-in screens mount.
+ */
+function DeepLinkMonitor() {
+  useEffect(() => {
+    void Linking.getInitialURL()
+      .then(url => {
+        if (url) openDeepLink(url);
+      })
+      .catch(error => console.warn('[DeepLink] Could not read the launch link:', error));
+
+    const subscription = Linking.addEventListener('url', ({ url }) => openDeepLink(url));
+    return () => subscription.remove();
+  }, []);
+
+  return null;
+}
+
+/** Opens queued deep links once the signed-in screens exist and leaves a screen breadcrumb in crash reports. */
+let lastRouteName: string | undefined;
+const handleNavigationStateChange = () => {
+  flushPendingNavigation();
+  const routeName = getCurrentRouteName();
+  if (routeName && routeName !== lastRouteName) {
+    lastRouteName = routeName;
+    logCrashlytics(`[Screen] ${routeName}`);
+  }
+};
+
 /** Keeps this phone available for Click-to-Call from the web CRM while the user is logged in. */
 function MobileCallingBridge() {
   const isAuthenticated = useSelector(
@@ -265,24 +358,32 @@ function MobileCallingBridge() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <Provider store={store}>
-        <AuthSessionWatcher />
-        <PhoneCallMonitor />
-        <MobileCallingBridge />
+      <AppErrorBoundary>
+        <Provider store={store}>
+          <AuthSessionWatcher />
+          <PhoneCallMonitor />
+          <MobileCallingBridge />
+          <FirebaseMonitor />
+          <DeepLinkMonitor />
 
-        <NavigationContainer ref={navigationRef}>
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: '#596AF0',
-            }}
+          <NavigationContainer
+            ref={navigationRef}
+            onReady={handleNavigationStateChange}
+            onStateChange={handleNavigationStateChange}
           >
-            <StatusBar style="light" />
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: '#596AF0',
+              }}
+            >
+              <StatusBar style="light" />
 
-            <RootNavigator />
-          </View>
-        </NavigationContainer>
-      </Provider>
+              <RootNavigator />
+            </View>
+          </NavigationContainer>
+        </Provider>
+      </AppErrorBoundary>
     </SafeAreaProvider>
   );
-}
+}

@@ -31,6 +31,13 @@ export const API_ENDPOINTS = {
     UNREGISTER: `${ENV.LEAD_API_URL}/mobile-devices/unregister`,
     HEARTBEAT: `${ENV.LEAD_API_URL}/mobile-devices/heartbeat`,
   },
+  // The signed-in user's notification inbox (Alerts tab). Hosted by the Lead API.
+  NOTIFICATIONS: {
+    LIST: `${ENV.LEAD_API_URL}/notifications`,
+    UNREAD_COUNT: `${ENV.LEAD_API_URL}/notifications/unread-count`,
+    READ: (id: number) => `${ENV.LEAD_API_URL}/notifications/${id}/read`,
+    READ_ALL: `${ENV.LEAD_API_URL}/notifications/read-all`,
+  },
   MOBILE_CALLS: {
     ACK: (requestId: string) =>
       `${ENV.LEAD_API_URL}/mobile-calls/${encodeURIComponent(requestId)}/ack`,

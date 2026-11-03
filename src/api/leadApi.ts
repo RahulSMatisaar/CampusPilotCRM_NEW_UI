@@ -83,6 +83,13 @@ export const normalizeDropdown = (
   } else if (Array.isArray(raw?.items)) {
     items = raw.items;
   } else if (typeof raw === 'object') {
+    // An API envelope such as { success: false, error: '...', data: null }
+    // is NOT a list of options. Without this guard it was turned into fake
+    // options ("false", "provider source not found", "null").
+    if ('success' in raw || 'error' in raw || 'data' in raw) {
+      return [];
+    }
+
     items = Object.entries(raw).map(
       ([k, v]) => ({
         id: k,
@@ -1169,6 +1176,10 @@ const buildAssignedLeadFilterQuery = (
   if (params.LeadOwnerId !== undefined && params.LeadOwnerId !== null) {
     query.AssignedTo = params.LeadOwnerId;
   }
+
+  // The web CRM sends the owner ONLY as AssignedTo (never as LeadOwnerId).
+  // Drop the extra copy so the request is identical to the web's.
+  delete query.LeadOwnerId;
 
   if (params.SourceId !== undefined && params.SourceId !== null) {
     query.SourceIds = [params.SourceId];

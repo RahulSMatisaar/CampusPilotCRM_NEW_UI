@@ -5,7 +5,8 @@
 | Source (tracked) | Applied by | Ends up in (generated) |
 |---|---|---|
 | `native/android/dialer/*.kt`, `native/android/overlay/*.kt` | `plugins/withCampusPilotNative.js` | `android/app/src/main/java/<android.package>/dialer`, `/overlay` |
-| Telecom services, overlay service, phone-state receiver, `usesCleartextTraffic` | `plugins/withCampusPilotNative.js` | `android/app/src/main/AndroidManifest.xml` |
+| `native/android/res/*` | `plugins/withCampusPilotNative.js` | `android/app/src/main/res/` |
+| Telecom services, overlay service, phone-state receiver, notification meta-data, `usesCleartextTraffic` | `plugins/withCampusPilotNative.js` | `android/app/src/main/AndroidManifest.xml` |
 | `DialerPackage` registration | `plugins/withCampusPilotNative.js` | `MainApplication.kt` |
 | Permissions | `app.json` → `expo.android.permissions` | `AndroidManifest.xml` |
 | Firebase (google-services) | `plugins/withOptionalFirebase.js` | Gradle files, `android/app/google-services.json` |

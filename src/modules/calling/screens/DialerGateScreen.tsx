@@ -523,40 +523,7 @@ const [
             </Text>
           </View>
         )}
-
-        {isOverlayMissing && (
-          <View style={styles.restrictedHelpCard}>
-            <View style={styles.restrictedHelpHeader}>
-              <MaterialIcons name="security" size={18} color="#EA580C" />
-              <Text style={styles.restrictedHelpTitle}>
-                If Android blocked permission (Preview APK):
-              </Text>
-            </View>
-            <Text style={styles.restrictedHelpStep}>
-              1. Tap the button below to open App Info
-            </Text>
-            <Text style={styles.restrictedHelpStep}>
-              2. Tap the three dots (⋮) in the top-right corner
-            </Text>
-            <Text style={styles.restrictedHelpStep}>
-              3. Tap &quot;Allow restricted settings&quot; &amp; confirm PIN
-            </Text>
-            <Text style={styles.restrictedHelpStep}>
-              4. Return here and tap Continue
-            </Text>
-
-            <TouchableOpacity
-              style={styles.restrictedButton}
-              onPress={() => dialerService.openAppDetailsSettings()}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons name="settings" size={15} color="#FFFFFF" />
-              <Text style={styles.restrictedButtonText}>
-                Open App Info (Three Dots Menu)
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
+    
 
         {/* =====================================================
             CHANGE PHONE APP
@@ -986,53 +953,5 @@ const styles =
       lineHeight: 16,
       color: '#A0A5B2',
       textAlign: 'center',
-    },
-
-    restrictedHelpCard: {
-      width: '100%',
-      backgroundColor: '#FFF7ED',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: '#FDBA74',
-      padding: 12,
-      marginBottom: 12,
-    },
-
-    restrictedHelpHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 6,
-    },
-
-    restrictedHelpTitle: {
-      marginLeft: 6,
-      fontSize: 12,
-      fontWeight: '700',
-      color: '#9A3412',
-    },
-
-    restrictedHelpStep: {
-      fontSize: 11,
-      color: '#7C2D12',
-      lineHeight: 16,
-      marginLeft: 4,
-    },
-
-    restrictedButton: {
-      marginTop: 8,
-      backgroundColor: '#EA580C',
-      borderRadius: 8,
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-
-    restrictedButtonText: {
-      color: '#FFFFFF',
-      fontSize: 11.5,
-      fontWeight: '700',
-      marginLeft: 6,
-    },
+    },   
   });

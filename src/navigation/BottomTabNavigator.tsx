@@ -1,6 +1,6 @@
 
-import React from 'react';
-import { TouchableOpacity, View, Text, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
+import { AppState, TouchableOpacity, View, Text, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -13,10 +13,21 @@ import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
 import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
 import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
 import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
+import { notificationInbox, useUnreadNotificationCount } from '../modules/notifications/services/notificationInbox';
 
 const Tab = createBottomTabNavigator();
 
 export default function BottomTabNavigator() {
+  const unreadNotifications = useUnreadNotificationCount();
+
+  // Alerts badge: read when the tabs open (signed in) and whenever the app comes back to the foreground.
+  useEffect(() => {
+    void notificationInbox.refresh();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void notificationInbox.refresh();
+    });
+    return () => subscription.remove();
+  }, []);
   const insets = useSafeAreaInsets();
 
   return (
@@ -122,7 +133,10 @@ export default function BottomTabNavigator() {
       <Tab.Screen
         name="Alerts"
         component={NotificationsScreen}
-        options={{ tabBarLabel: 'Alerts' }}
+        options={{
+          tabBarLabel: 'Alerts',
+          tabBarBadge: unreadNotifications > 0 ? (unreadNotifications > 99 ? '99+' : unreadNotifications) : undefined,
+        }}
       />
 
       <Tab.Screen
