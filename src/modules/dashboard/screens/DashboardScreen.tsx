@@ -56,7 +56,7 @@ export default function DashboardScreen({ navigation }: any) {
 
   const openLeads = () => navigation.navigate('Leads');
   const openHotLeads = () => navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
-  const openFollowUps = () => navigation.navigate('FollowUps');
+  const openFollowUps = () => navigation.navigate('FollowUps', { tab: 'overdue' });
   const openOverdue = () => navigation.navigate('FollowUps', { tab: 'overdue' });
   const openAddLead = () => navigation.navigate('AddLead');
   const openLeadDetails = (item: FollowUp) => navigation.navigate('LeadDetails', { leadId: String(item.leadId) });

@@ -1,33 +1,21 @@
 
-import React, { useEffect } from 'react';
-import { AppState, TouchableOpacity, View, Text, StyleSheet } from 'react-native';
+import React from 'react';
+import { TouchableOpacity, View, Text, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import DashboardScreen from '../modules/dashboard/screens/DashboardScreen';
 import LeadsScreen from '../modules/leads/screens/LeadsScreen';
 import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
-import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
-import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
 import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
 import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
-import { notificationInbox, useUnreadNotificationCount } from '../modules/notifications/services/notificationInbox';
+import ReportsScreen from '../modules/reports/screens/ReportsScreen';
+import ProfileScreen from '../modules/profile/screens/ProfileScreen';
 
 const Tab = createBottomTabNavigator();
 
 export default function BottomTabNavigator() {
-  const unreadNotifications = useUnreadNotificationCount();
-
-  // Alerts badge: read when the tabs open (signed in) and whenever the app comes back to the foreground.
-  useEffect(() => {
-    void notificationInbox.refresh();
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void notificationInbox.refresh();
-    });
-    return () => subscription.remove();
-  }, []);
   const insets = useSafeAreaInsets();
 
   return (
@@ -58,18 +46,6 @@ export default function BottomTabNavigator() {
         },
 
         tabBarIcon: ({ color, size }) => {
-          // WhatsApp uses MaterialCommunityIcons
-          if (route.name === 'WhatsApp') {
-            return (
-              <MaterialCommunityIcons
-                name="whatsapp"
-                size={size}
-                color={color}
-              />
-            );
-          }
-
-          // All other tabs use MaterialIcons
           let iconName: React.ComponentProps<
             typeof MaterialIcons
           >['name'];
@@ -91,12 +67,12 @@ export default function BottomTabNavigator() {
               iconName = 'event-available';
               break;
 
-            case 'Alerts':
-              iconName = 'notifications-none';
+            case 'Reports':
+              iconName = 'analytics';
               break;
 
-            case 'Analytics':
-              iconName = 'analytics';
+            case 'Profile':
+              iconName = 'person';
               break;
 
             default:
@@ -131,25 +107,27 @@ export default function BottomTabNavigator() {
       />
 
       <Tab.Screen
-        name="Alerts"
-        component={NotificationsScreen}
-        options={{
-          tabBarLabel: 'Alerts',
-          tabBarBadge: unreadNotifications > 0 ? (unreadNotifications > 99 ? '99+' : unreadNotifications) : undefined,
-        }}
+        name="Reports"
+        component={ReportsScreen}
       />
 
       <Tab.Screen
-        name="WhatsApp"
-        component={WhatsAppScreen}
+        name="Profile"
+        component={ProfileScreen}
       />
 
       {/*
+       * Alerts is opened from the bell in the top bar, so it has no tab button.
+       * It stays inside the tab navigator so its own header (menu button) keeps working.
+       */}
       <Tab.Screen
-        name="Analytics"
-        component={AnalyticsScreen}
+        name="Alerts"
+        component={NotificationsScreen}
+        options={{
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: 'none' },
+        }}
       />
-      */}
     </Tab.Navigator>
   );
 }

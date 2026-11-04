@@ -1,0 +1,127 @@
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSelector } from 'react-redux';
+
+import type { RootState } from '../../../store';
+import AppHeader from '../../../components/AppHeader';
+import { getInitials } from '../../../utils/getInitials';
+import { getCounselorProfile } from '../services/profileApi';
+import type { CounselorProfile } from '../types/profile.types';
+import ProfileDetails from '../components/ProfileDetails';
+import LeadStatusOverview from '../components/LeadStatusOverview';
+import DeviceSettings from '../components/DeviceSettings';
+
+export default function ProfileScreen() {
+  const user = useSelector((state: RootState) => state.auth.user);
+  const loginId = user?.loginId;
+
+  const [profile, setProfile] = useState<CounselorProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshSignal, setRefreshSignal] = useState(0);
+
+  const loadProfile = useCallback(async () => {
+    if (loginId === undefined || loginId === null) {
+      setError('Your profile could not be found. Please sign in again.');
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    try {
+      const result = await getCounselorProfile(loginId);
+      setProfile(result);
+      setError(null);
+    } catch (e: any) {
+      setError(e?.response?.data?.message ?? 'Could not load your profile details.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [loginId]);
+
+  useFocusEffect(useCallback(() => {
+    void loadProfile();
+  }, [loadProfile]));
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    setRefreshSignal(current => current + 1);
+    void loadProfile();
+  };
+
+  // Details come from the profile API; the signed-in user is the fallback while loading or on error.
+  const displayName =
+    [profile?.firstName, profile?.middleName, profile?.lastName]
+      .map(part => (part ?? '').trim())
+      .filter(Boolean)
+      .join(' ') ||
+    user?.fullName ||
+    user?.username ||
+    'Counsellor';
+  const roleLabel = profile?.roleType || user?.roles?.[0] || '';
+
+  return (
+    <View style={styles.container}>
+      <AppHeader title="Profile" subtitle={roleLabel || undefined} hideProfile />
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      >
+        <View style={styles.card}>
+          <View style={styles.identityRow}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{getInitials(displayName, '?')}</Text>
+            </View>
+            <View style={styles.identityText}>
+              <Text style={styles.name} numberOfLines={2}>{displayName}</Text>
+              {!!roleLabel && (
+                <View style={styles.roleTag}>
+                  <Text style={styles.roleTagText} numberOfLines={1}>{roleLabel}</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </View>
+
+        {loading ? (
+          <View style={styles.card}>
+            <ActivityIndicator color="#596AF0" />
+          </View>
+        ) : error && !profile ? (
+          <View style={styles.card}>
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity style={styles.retry} activeOpacity={0.8} onPress={() => { setLoading(true); void loadProfile(); }}>
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : profile ? (
+          <ProfileDetails profile={profile} />
+        ) : null}
+
+        <LeadStatusOverview refreshSignal={refreshSignal} />
+        <DeviceSettings />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F5F6FA' },
+  scroll: { flex: 1 },
+  content: { padding: 16 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#EEF0F3' },
+  identityRow: { flexDirection: 'row', alignItems: 'center' },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#596AF0', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 20, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.5 },
+  identityText: { flex: 1, marginLeft: 14 },
+  name: { fontSize: 17, fontWeight: '700', color: '#222738' },
+  roleTag: { alignSelf: 'flex-start', backgroundColor: '#EEF2FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, marginTop: 6 },
+  roleTagText: { fontSize: 11, fontWeight: '600', color: '#4F46E5' },
+  errorText: { fontSize: 13, color: '#555', lineHeight: 18 },
+  retry: { backgroundColor: '#596AF0', borderRadius: 8, paddingVertical: 10, alignItems: 'center', marginTop: 12 },
+  retryText: { color: '#fff', fontWeight: '600' },
+});

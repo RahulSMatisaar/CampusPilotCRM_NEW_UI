@@ -139,15 +139,6 @@ export default function NotificationsScreen({ navigation }: any) {
       <View style={styles.container}>
         {/* Separate Alerts header bar */}
         <View style={styles.headerBar}>
-          <TouchableOpacity
-            style={styles.menuButton}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Open navigation menu"
-            onPress={() => navigation.openDrawer()}
-          >
-            <MaterialIcons name="menu" size={23} color="#374151" />
-          </TouchableOpacity>
           <View style={styles.titleContainer}>
             <Text style={styles.headerTitle}>Alerts</Text>
             <Text style={styles.unreadCount}>
@@ -244,7 +235,7 @@ const styles = StyleSheet.create({
   },
 
   titleContainer: {
-    marginLeft: 9,
+    marginLeft: 0,
   },
 
   headerTitle: {
