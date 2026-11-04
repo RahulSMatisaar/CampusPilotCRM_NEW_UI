@@ -1,19 +1,28 @@
 import React, { useCallback, useState } from 'react';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 import type { RootState } from '../../../store';
 import AppHeader from '../../../components/AppHeader';
 import { getInitials } from '../../../utils/getInitials';
-import { getCounselorProfile } from '../services/profileApi';
+import { getCounselorCapacity, getCounselorProfile } from '../services/profileApi';
 import type { CounselorProfile } from '../types/profile.types';
 import ProfileDetails from '../components/ProfileDetails';
 import LeadStatusOverview from '../components/LeadStatusOverview';
 import DeviceSettings from '../components/DeviceSettings';
+import LogoutSheet from '../../auth/screens/LogoutSheet';
+import { logoutApi } from '../../../api/authApi';
+import { mobileCallingSession } from '../../calling/services/mobileCallingSession';
+import { dialerService } from '../../calling/services/dialerService';
+import { CacheManager } from '../../../services/cache';
+import { logout } from '../../../store/slices/authSlice';
 
 export default function ProfileScreen() {
+  const dispatch = useDispatch<any>();
   const user = useSelector((state: RootState) => state.auth.user);
+  const refreshToken = useSelector((state: RootState) => state.auth.refreshToken);
   const loginId = user?.loginId;
 
   const [profile, setProfile] = useState<CounselorProfile | null>(null);
@@ -21,6 +30,8 @@ export default function ProfileScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [settingsExpanded, setSettingsExpanded] = useState(false);
+  const [logoutVisible, setLogoutVisible] = useState(false);
 
   const loadProfile = useCallback(async () => {
     if (loginId === undefined || loginId === null) {
@@ -31,7 +42,13 @@ export default function ProfileScreen() {
     }
     try {
       const result = await getCounselorProfile(loginId);
-      setProfile(result);
+      let capacity = result.capacity ?? null;
+      try {
+        capacity = await getCounselorCapacity(loginId, result.id) ?? capacity;
+      } catch (capacityError) {
+        console.warn('[Profile] Could not load counselor capacity:', capacityError);
+      }
+      setProfile({ ...result, capacity });
       setError(null);
     } catch (e: any) {
       setError(e?.response?.data?.message ?? 'Could not load your profile details.');
@@ -44,6 +61,21 @@ export default function ProfileScreen() {
   useFocusEffect(useCallback(() => {
     void loadProfile();
   }, [loadProfile]));
+
+  const handleLogout = async () => {
+    try {
+      await mobileCallingSession.stop({ unregister: true });
+      if (refreshToken) await logoutApi(refreshToken);
+    } catch (error) {
+      console.log('Logout API Error:', error);
+    } finally {
+      void dialerService.clearAuthCredentials();
+      void dialerService.stopOverlayService();
+      CacheManager.clearAll();
+      setLogoutVisible(false);
+      dispatch(logout());
+    }
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -83,6 +115,7 @@ export default function ProfileScreen() {
                   <Text style={styles.roleTagText} numberOfLines={1}>{roleLabel}</Text>
                 </View>
               )}
+              <Text style={styles.codeText}>Code: {profile?.id ?? loginId ?? '—'}</Text>
             </View>
           </View>
         </View>
@@ -103,8 +136,19 @@ export default function ProfileScreen() {
         ) : null}
 
         <LeadStatusOverview refreshSignal={refreshSignal} />
-        <DeviceSettings />
+        <View style={styles.settingsCard}>
+          <TouchableOpacity style={styles.settingsToggle} activeOpacity={0.75} accessibilityRole="button" accessibilityState={{ expanded: settingsExpanded }} onPress={() => setSettingsExpanded(value => !value)}>
+            <View><Text style={styles.settingsTitle}>Settings</Text><Text style={styles.settingsSubtitle}>Permissions, over-screen and storage/cache</Text></View>
+            <MaterialIcons name={settingsExpanded ? 'expand-less' : 'expand-more'} size={24} color="#596AF0" />
+          </TouchableOpacity>
+          {settingsExpanded && <DeviceSettings />}
+        </View>
+        <TouchableOpacity style={styles.signOutButton} activeOpacity={0.8} onPress={() => setLogoutVisible(true)}>
+          <MaterialIcons name="logout" size={18} color="#DC2626" />
+          <Text style={styles.signOutText}>Sign out</Text>
+        </TouchableOpacity>
       </ScrollView>
+      <LogoutSheet visible={logoutVisible} onCancel={() => setLogoutVisible(false)} onLogout={handleLogout} />
     </View>
   );
 }
@@ -121,6 +165,13 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, fontWeight: '700', color: '#222738' },
   roleTag: { alignSelf: 'flex-start', backgroundColor: '#EEF2FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, marginTop: 6 },
   roleTagText: { fontSize: 11, fontWeight: '600', color: '#4F46E5' },
+  codeText: { fontSize: 11, color: '#7B8498', marginTop: 6 },
+  settingsCard: { backgroundColor: '#FFFFFF', borderRadius: 12, marginBottom: 16, borderWidth: 1, borderColor: '#EEF0F3', overflow: 'hidden' },
+  settingsToggle: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  settingsTitle: { fontSize: 16, fontWeight: '700', color: '#1F2937' },
+  settingsSubtitle: { fontSize: 11, color: '#7B8498', marginTop: 3 },
+  signOutButton: { minHeight: 48, backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#FEE2E2', marginBottom: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  signOutText: { color: '#DC2626', fontSize: 14, fontWeight: '700' },
   errorText: { fontSize: 13, color: '#555', lineHeight: 18 },
   retry: { backgroundColor: '#596AF0', borderRadius: 8, paddingVertical: 10, alignItems: 'center', marginTop: 12 },
   retryText: { color: '#fff', fontWeight: '600' },

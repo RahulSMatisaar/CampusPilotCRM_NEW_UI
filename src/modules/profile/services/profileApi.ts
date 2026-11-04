@@ -18,3 +18,27 @@ export async function getCounselorProfile(id: number | string): Promise<Counselo
   }
   return root as CounselorProfile;
 }
+
+
+type CounselorDirectoryItem = {
+  loginId?: number | string;
+  personId?: number | string;
+  id?: number | string;
+  capacity?: number | string | null;
+};
+
+/** Fetches the counselor directory and returns capacity for the exact signed-in counselor. */
+export async function getCounselorCapacity(...counselorIds: Array<number | string>): Promise<number | string | null> {
+  const response = await axios.get(`${ENV.LEAD_API_URL}/Counselor/counselors`, {
+    params: { PageNumber: 1, PageSize: 100 },
+    ...authConfig(),
+  });
+  const body = response?.data;
+  const candidates = [body?.data?.data, body?.data?.items, body?.data, body?.items];
+  const items = candidates.find(Array.isArray) ?? [];
+  const idSet = new Set(counselorIds.filter(id => id !== null && id !== undefined).map(String));
+  const target = items.find((item: CounselorDirectoryItem) =>
+    [item.loginId, item.personId, item.id].some(id => id !== null && id !== undefined && idSet.has(String(id))),
+  );
+  return target?.capacity ?? null;
+}

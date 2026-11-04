@@ -104,7 +104,6 @@ export default function DeviceSettings() {
 
   return (
     <View>
-      <Text style={styles.sectionTitle}>Settings</Text>
       {/* Storage & Cache */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Storage & Cache</Text>

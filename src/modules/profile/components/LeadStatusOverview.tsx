@@ -30,12 +30,12 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
   const [loadingCounts, setLoadingCounts] = useState(true);
   const [countsFailed, setCountsFailed] = useState(false);
 
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>('All');
   const [previewLeads, setPreviewLeads] = useState<Lead[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
 
-  const selectedRef = useRef<string | null>(null);
+  const selectedRef = useRef<string | null>('All');
   const requestRef = useRef(0);
   const cacheRef = useRef<Record<string, Lead[]>>({});
 
@@ -84,7 +84,7 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
   useFocusEffect(useCallback(() => {
     void loadCounts();
     cacheRef.current = {};
-    if (selectedRef.current) void loadPreview(selectedRef.current, true);
+    void loadPreview(selectedRef.current ?? 'All', true);
   }, [loadCounts, loadPreview]));
 
   // Pull-to-refresh on the Profile screen.
@@ -92,7 +92,7 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
     if (refreshSignal === 0) return;
     void loadCounts(true);
     cacheRef.current = {};
-    if (selectedRef.current) void loadPreview(selectedRef.current, true);
+    void loadPreview(selectedRef.current ?? 'All', true);
   }, [refreshSignal, loadCounts, loadPreview]);
 
   const total = counts.reduce((sum, item) => sum + (Number(item?.count) || 0), 0);
@@ -104,18 +104,12 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
   ];
 
   const onSelect = (status: string) => {
-    if (selectedRef.current === status) {
-      selectedRef.current = null;
-      requestRef.current += 1;
-      setSelected(null);
-      return;
-    }
     selectedRef.current = status;
     setSelected(status);
     void loadPreview(status);
   };
 
-  const selectedTile = tiles.find(tile => tile.status === selected);
+  const selectedTile = tiles.find(tile => tile.status === selected) ?? tiles[0];
 
   return (
     <View style={styles.card}>
@@ -151,7 +145,7 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
             })}
           </View>
 
-          {selected && selectedTile ? (
+          {selectedTile ? (
             <View style={styles.preview}>
               <Text style={styles.previewTitle}>{`${selectedTile.label} · ${formatCount(selectedTile.count)}`}</Text>
 
@@ -160,7 +154,7 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
               ) : previewFailed ? (
                 <View>
                   <Text style={styles.muted}>Could not load these leads.</Text>
-                  <TouchableOpacity style={styles.retry} activeOpacity={0.8} onPress={() => void loadPreview(selected, true)}>
+                  <TouchableOpacity style={styles.retry} activeOpacity={0.8} onPress={() => void loadPreview(selected ?? 'All', true)}>
                     <Text style={styles.retryText}>Try again</Text>
                   </TouchableOpacity>
                 </View>
@@ -188,13 +182,13 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
                 style={styles.seeAll}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                onPress={() => navigation.navigate('Leads', { initialStatus: selected })}
+                onPress={() => navigation.navigate('Leads', selected && selected !== 'All' ? { initialStatus: selected } : undefined)}
               >
-                <Text style={styles.seeAllText}>See all</Text>
+                <Text style={styles.seeAllText}>View all leads</Text>
               </TouchableOpacity>
             </View>
           ) : (
-            <Text style={styles.hint}>Tap a status to preview your leads.</Text>
+            <Text style={styles.hint}>Your five most recent leads are shown below.</Text>
           )}
         </>
       )}

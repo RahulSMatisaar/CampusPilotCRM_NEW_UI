@@ -137,10 +137,10 @@ export default function NotificationsScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
-        {/* Separate Alerts header bar */}
+        {/* Notifications header bar */}
         <View style={styles.headerBar}>
           <View style={styles.titleContainer}>
-            <Text style={styles.headerTitle}>Alerts</Text>
+            <Text style={styles.headerTitle}>Notifications</Text>
             <Text style={styles.unreadCount}>
               {unreadCount} unread
             </Text>
