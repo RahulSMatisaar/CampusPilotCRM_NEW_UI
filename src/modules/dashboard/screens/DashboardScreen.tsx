@@ -6,8 +6,6 @@ import DashboardHeader from '../components/DashboardHeader';
 import StatCard from '../components/StatCard';
 import DashboardFollowUpItem from '../components/DashboardFollowUpItem';
 import { getDashboardData, type DashboardData } from '../services/dashboardService';
-import { markFollowUpDone, reopenFollowUp } from '../../followup/services/followUpApi';
-import type { FollowUp } from '../../followup/types/followUp.types';
 import { showToast } from '../../../components/Toast';
 
 const EMPTY_DATA: DashboardData = { myLeads: 0, dueToday: 0, overdue: 0, hotLeads: 0, overdueFollowUps: [], todayFollowUps: [] };
@@ -16,7 +14,6 @@ export default function DashboardScreen({ navigation }: any) {
   const [data, setData] = useState<DashboardData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyId, setBusyId] = useState<string | number | null>(null);
 
   const loadDashboard = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true);
@@ -35,31 +32,12 @@ export default function DashboardScreen({ navigation }: any) {
     void loadDashboard(false);
   }, [loadDashboard]));
 
-  const toggleFollowUp = async (item: FollowUp) => {
-    setBusyId(item.id);
-    try {
-      const done = String(item.status ?? '').toLowerCase() === 'done' || Number(item.statusId) === 1;
-      if (done) {
-        await reopenFollowUp(item.id);
-        showToast('Follow-up reopened');
-      } else {
-        await markFollowUpDone(item.id, item.remark ?? '');
-        showToast('Follow-up marked as done');
-      }
-      await loadDashboard(false);
-    } catch (error: any) {
-      showToast(error?.response?.data?.message ?? 'Could not update follow-up');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const openLeads = () => navigation.navigate('Leads');
   const openHotLeads = () => navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
   const openFollowUps = () => navigation.navigate('FollowUps', { tab: 'overdue' });
   const openOverdue = () => navigation.navigate('FollowUps', { tab: 'overdue' });
   const openAddLead = () => navigation.navigate('AddLead');
-  const openLeadDetails = (item: FollowUp) => navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
+  const openLeadDetails = (item: any) => navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
   // Overdue first, then today's follow-ups.
   const cardItems = [...data.overdueFollowUps, ...data.todayFollowUps];
   const overdueIds = new Set(data.overdueFollowUps.map(item => String(item.id)));
@@ -96,7 +74,7 @@ export default function DashboardScreen({ navigation }: any) {
           {loading && cardItems.length === 0 ? (
             <View style={styles.stateRow}><ActivityIndicator color="#596AF0" /><Text style={styles.stateText}>Loading follow-ups…</Text></View>
           ) : visibleFollowUps.length ? (
-            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} busy={busyId === item.id} overdue={overdueIds.has(String(item.id))} onToggle={toggleFollowUp} onLeadPress={openLeadDetails} />)
+            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} overdue={overdueIds.has(String(item.id))} onLeadPress={openLeadDetails} />)
           ) : (
             <View style={styles.stateRow}><MaterialIcons name="event-available" size={18} color="#98A2B3" /><Text style={styles.stateText}>No follow-ups scheduled for today.</Text></View>
           )}

@@ -1,14 +1,12 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { FollowUp } from '../../followup/types/followUp.types';
-import { isFollowUpDone } from '../../followup/services/followUpApi';
+import { useSimCall } from '../../calling/hooks/useSimCall';
 
 interface Props {
   item: FollowUp;
-  busy?: boolean;
   overdue?: boolean;
-  onToggle: (item: FollowUp) => void;
   onLeadPress: (item: FollowUp) => void;
 }
 
@@ -22,8 +20,8 @@ const formatTime = (value?: string) => {
   return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 };
 
-export default function DashboardFollowUpItem({ item, busy = false, overdue = false, onToggle, onLeadPress }: Props) {
-  const done = isFollowUpDone(item);
+export default function DashboardFollowUpItem({ item, overdue = false, onLeadPress }: Props) {
+  const { startCallWithSimCheck, SimPickerModalComponent } = useSimCall();
   const name = item.lead?.studentName?.trim() || `Lead #${item.leadId}`;
   return (
     <View style={styles.row}>
@@ -36,13 +34,25 @@ export default function DashboardFollowUpItem({ item, busy = false, overdue = fa
       >
         <Text style={styles.time}>{overdue ? 'Overdue' : formatTime(item.scheduledTime)}</Text>
         <View style={styles.details}>
-          <Text numberOfLines={1} style={[styles.name, done && styles.doneText]}>{name}</Text>
-          <Text numberOfLines={1} style={[styles.remark, done && styles.doneText]}>{item.remark || 'Follow-up'}</Text>
+          <Text numberOfLines={1} style={styles.name}>{name}</Text>
+          <Text numberOfLines={1} style={styles.remark}>{item.lead?.status || item.remark || 'Follow-up'}</Text>
         </View>
       </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: done, disabled: busy }} disabled={busy} onPress={() => onToggle(item)} style={styles.check} activeOpacity={0.7}>
-        {busy ? <ActivityIndicator size="small" color="#596AF0" /> : done ? <MaterialIcons name="check-circle" size={27} color="#596AF0" /> : <View style={styles.circle} />}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`Call ${name}`}
+        disabled={!item.lead?.studentMobile}
+        onPress={() => item.lead?.studentMobile && void startCallWithSimCheck({
+          id: String(item.leadId),
+          studentName: name,
+          studentMobile: item.lead.studentMobile,
+        })}
+        style={[styles.callButton, !item.lead?.studentMobile && styles.callButtonDisabled]}
+        activeOpacity={0.75}
+      >
+        <MaterialIcons name="call" size={19} color={item.lead?.studentMobile ? '#596AF0' : '#AAB2C2'} />
       </TouchableOpacity>
+      <SimPickerModalComponent />
     </View>
   );
 }
@@ -93,22 +103,18 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
-  doneText: {
-    color: '#98A2B3',
-  },
-
-  check: {
-    width: 36,
+  callButton: {
+    width: 38,
     height: 38,
+    borderRadius: 19,
+    backgroundColor: '#EEF2FF',
+    borderWidth: 1,
+    borderColor: '#DCE4FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  circle: {
-    width: 27,
-    height: 27,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-    borderRadius: 14,
+  callButtonDisabled: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#E7EAF0',
   },
 });

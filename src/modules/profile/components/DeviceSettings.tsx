@@ -188,84 +188,19 @@ export default function DeviceSettings() {
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#9CA3AF',
-    letterSpacing: 0.7,
-    marginBottom: 8,
-    paddingHorizontal: 4,
-  },
-  explanation: {
-    fontSize: 13,
-    color: '#555',
-    marginBottom: 12,
-    lineHeight: 18,
-  },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#EEF0F3',
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#1F2937',
-    marginBottom: 8,
-  },
-  permissionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F3F4F6',
-  },
-  permissionLabel: {
-    fontSize: 13,
-    color: '#374151',
-  },
-  granted: {
-    fontSize: 13,
-    color: '#16A34A',
-    fontWeight: '600',
-  },
-  notGranted: {
-    fontSize: 13,
-    color: '#9CA3AF',
-  },
-  cacheCountText: {
-    fontSize: 13,
-    color: '#596AF0',
-    fontWeight: '700',
-  },
-  button: {
-    backgroundColor: '#596AF0',
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 12,
-  },
-  buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  clearCacheButton: {
-    backgroundColor: '#DC2626',
-    marginTop: 12,
-  },
-  clearCacheButtonText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  testOverlayButton: {
-    backgroundColor: '#10B981',
-    marginTop: 10,
-  },
-  testOverlayButtonText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
+  sectionTitle: { fontSize: 10, fontWeight: '900', color: '#8992A5', letterSpacing: 1, marginBottom: 8, paddingHorizontal: 4, textTransform: 'uppercase' },
+  explanation: { fontSize: 12, color: '#74819A', marginBottom: 13, lineHeight: 19 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: '#DCE3F2', borderLeftWidth: 3, borderLeftColor: '#596AF0', shadowColor: '#24366B', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.045, shadowRadius: 7, elevation: 2 },
+  cardTitle: { fontSize: 11, fontWeight: '900', color: '#3447C5', marginBottom: 10, letterSpacing: 1, textTransform: 'uppercase' },
+  permissionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#EDF0F7' },
+  permissionLabel: { flex: 1, fontSize: 12, color: '#3F4B63', paddingRight: 8, fontWeight: '600' },
+  granted: { fontSize: 10, color: '#128451', fontWeight: '800', backgroundColor: '#E7F7EF', paddingHorizontal: 9, paddingVertical: 5, overflow: 'hidden', borderRadius: 12 },
+  notGranted: { fontSize: 10, color: '#8791A5', fontWeight: '700', backgroundColor: '#F1F3F7', paddingHorizontal: 9, paddingVertical: 5, overflow: 'hidden', borderRadius: 12 },
+  cacheCountText: { fontSize: 12, color: '#4054D6', fontWeight: '900', backgroundColor: '#EEF0FF', paddingHorizontal: 10, paddingVertical: 5, overflow: 'hidden', borderRadius: 10 },
+  button: { backgroundColor: '#596AF0', borderRadius: 11, paddingVertical: 13, alignItems: 'center', marginTop: 14, borderWidth: 1, borderColor: '#4D5FDF', shadowColor: '#596AF0', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.16, shadowRadius: 5, elevation: 2 },
+  buttonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12, letterSpacing: 0.35 },
+  clearCacheButton: { backgroundColor: '#FFF1F1', borderColor: '#F2CACA', marginTop: 14, shadowOpacity: 0 },
+  clearCacheButtonText: { color: '#C93636', fontWeight: '800', fontSize: 12 },
+  testOverlayButton: { backgroundColor: '#EEF0FF', borderColor: '#D4DAFF', marginTop: 10, shadowOpacity: 0 },
+  testOverlayButtonText: { color: '#4054D6', fontWeight: '800', fontSize: 12 },
 });

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
 import { getAssignedLeads, getLeadStatusCounts } from '../../../api/leadApi';
@@ -147,8 +148,6 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
 
           {selectedTile ? (
             <View style={styles.preview}>
-              <Text style={styles.previewTitle}>{`${selectedTile.label} · ${formatCount(selectedTile.count)}`}</Text>
-
               {previewLoading ? (
                 <ActivityIndicator color="#596AF0" style={styles.spinner} />
               ) : previewFailed ? (
@@ -163,6 +162,7 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
               ) : (
                 previewLeads.map(lead => {
                   const name = lead.studentName || (lead as any).name || 'Unnamed lead';
+                  const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || '?';
                   const meta = [lead.subStatus, lead.programs?.[0]].filter(Boolean).join(' · ');
                   return (
                     <TouchableOpacity
@@ -171,8 +171,13 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
                       activeOpacity={0.7}
                       onPress={() => navigation.navigate('LeadDetails', { leadId: lead.id })}
                     >
-                      <Text style={styles.leadName} numberOfLines={1}>{name}</Text>
-                      {!!meta && <Text style={styles.leadMeta} numberOfLines={1}>{meta}</Text>}
+                      <View style={styles.leadAvatar}><Text style={styles.leadAvatarText}>{initials}</Text></View>
+                      <View style={styles.leadInfo}>
+                        <Text style={styles.leadName} numberOfLines={1}>{name}</Text>
+                        {!!meta && <Text style={styles.leadMeta} numberOfLines={1}>{meta}</Text>}
+                      </View>
+                      {!!lead.status && <View style={styles.leadStatusBadge}><Text style={styles.leadStatusText} numberOfLines={1}>{lead.status}</Text></View>}
+                      <MaterialIcons name="chevron-right" size={18} color="#A0A9BA" />
                     </TouchableOpacity>
                   );
                 })
@@ -197,24 +202,28 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#EEF0F3' },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: '#1F2937', marginBottom: 12 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 17, padding: 16, marginBottom: 15, borderWidth: 1, borderColor: '#DCE3F2', shadowColor: '#24366B', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.055, shadowRadius: 9, elevation: 2 },
+  cardTitle: { fontSize: 11, fontWeight: '900', color: '#3447C5', marginBottom: 13, letterSpacing: 1.05, textTransform: 'uppercase' },
   spinner: { paddingVertical: 16 },
-  muted: { fontSize: 13, color: '#555', paddingVertical: 8 },
-  hint: { fontSize: 12, color: '#7B8498', marginTop: 12 },
+  muted: { fontSize: 12, color: '#8791A5', paddingVertical: 9 },
+  hint: { fontSize: 11, color: '#8791A5', marginTop: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  tile: { width: '48.5%', backgroundColor: '#F5F6FA', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8, borderWidth: 1, borderColor: '#F5F6FA' },
-  tileActive: { backgroundColor: '#F0F3FF', borderColor: '#596AF0' },
-  tileLabel: { fontSize: 11, color: '#7B8498' },
-  tileCount: { fontSize: 18, fontWeight: '700', color: '#1F2937', marginTop: 2 },
-  tileCountActive: { color: '#344DB5' },
-  preview: { marginTop: 8, borderTopWidth: 1, borderTopColor: '#EEF0F3', paddingTop: 12 },
-  previewTitle: { fontSize: 13, fontWeight: '700', color: '#1F2937', marginBottom: 4 },
-  leadRow: { paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F3F4F6' },
-  leadName: { fontSize: 14, fontWeight: '600', color: '#1F2937' },
-  leadMeta: { fontSize: 11, color: '#7B8498', marginTop: 2 },
-  seeAll: { backgroundColor: '#596AF0', borderRadius: 8, paddingVertical: 11, alignItems: 'center', marginTop: 12 },
-  seeAllText: { color: '#fff', fontWeight: '600' },
-  retry: { backgroundColor: '#596AF0', borderRadius: 8, paddingVertical: 10, alignItems: 'center', marginTop: 4 },
-  retryText: { color: '#fff', fontWeight: '600' },
+  tile: { width: '48.5%', backgroundColor: '#F4F6FC', borderRadius: 13, paddingVertical: 13, paddingHorizontal: 13, marginBottom: 9, borderWidth: 1, borderColor: '#E0E6F3' },
+  tileActive: { backgroundColor: '#E9EDFF', borderColor: '#596AF0', borderWidth: 1.5 },
+  tileLabel: { fontSize: 10, color: '#66738D', fontWeight: '700', letterSpacing: 0.25 },
+  tileCount: { fontSize: 22, fontWeight: '900', color: '#24324D', marginTop: 5 },
+  tileCountActive: { color: '#4054D6' },
+  preview: { marginTop: 9, borderTopWidth: 1.5, borderTopColor: '#E5EAF6', paddingTop: 13 },
+  leadRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#EDF0F7', gap: 10 },
+  leadAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#EEF0FF', alignItems: 'center', justifyContent: 'center' },
+  leadAvatarText: { color: '#596AF0', fontSize: 11, fontWeight: '800' },
+  leadInfo: { flex: 1, minWidth: 0 },
+  leadName: { fontSize: 13, fontWeight: '800', color: '#26334D' },
+  leadMeta: { fontSize: 10, color: '#8490A6', marginTop: 4 },
+  leadStatusBadge: { maxWidth: 86, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9, backgroundColor: '#EEF2FF' },
+  leadStatusText: { fontSize: 9, fontWeight: '700', color: '#4B5FD1' },
+  seeAll: { backgroundColor: '#596AF0', borderRadius: 11, paddingVertical: 13, alignItems: 'center', marginTop: 13, shadowColor: '#596AF0', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 2 },
+  seeAllText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12, letterSpacing: 0.45 },
+  retry: { backgroundColor: '#596AF0', borderRadius: 10, paddingVertical: 11, alignItems: 'center', marginTop: 5 },
+  retryText: { color: '#FFFFFF', fontWeight: '800' },
 });
