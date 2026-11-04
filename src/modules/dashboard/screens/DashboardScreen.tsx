@@ -10,7 +10,7 @@ import { markFollowUpDone, reopenFollowUp } from '../../followup/services/follow
 import type { FollowUp } from '../../followup/types/followUp.types';
 import { showToast } from '../../../components/Toast';
 
-const EMPTY_DATA: DashboardData = { myLeads: 0, dueToday: 0, overdue: 0, hotLeads: 0, todayFollowUps: [] };
+const EMPTY_DATA: DashboardData = { myLeads: 0, dueToday: 0, overdue: 0, hotLeads: 0, overdueFollowUps: [], todayFollowUps: [] };
 
 export default function DashboardScreen({ navigation }: any) {
   const [data, setData] = useState<DashboardData>(EMPTY_DATA);
@@ -57,9 +57,13 @@ export default function DashboardScreen({ navigation }: any) {
   const openLeads = () => navigation.navigate('Leads');
   const openHotLeads = () => navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
   const openFollowUps = () => navigation.navigate('FollowUps');
+  const openOverdue = () => navigation.navigate('FollowUps', { tab: 'overdue' });
   const openAddLead = () => navigation.navigate('AddLead');
   const openLeadDetails = (item: FollowUp) => navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
-  const visibleFollowUps = data.todayFollowUps.slice(0, 4);
+  // Overdue first, then today's follow-ups.
+  const cardItems = [...data.overdueFollowUps, ...data.todayFollowUps];
+  const overdueIds = new Set(data.overdueFollowUps.map(item => String(item.id)));
+  const visibleFollowUps = cardItems.slice(0, 4);
 
   return (
     <View style={styles.screen}>
@@ -73,7 +77,7 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={styles.statsGrid}>
           <StatCard title="My leads" value={loading ? '—' : data.myLeads} subtitle="assigned to you" onPress={openLeads} />
           <StatCard title="Due today" value={loading ? '—' : data.dueToday} subtitle="follow-ups pending" onPress={openFollowUps} />
-          <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openFollowUps} />
+          <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openOverdue} />
           <StatCard title="Hot leads" value={loading ? '—' : data.hotLeads} subtitle="ready to convert" onPress={openHotLeads} />
         </View>
 
@@ -89,16 +93,16 @@ export default function DashboardScreen({ navigation }: any) {
               <Text style={styles.seeAll}>See all</Text>
             </TouchableOpacity>
           </View>
-          {loading && data.todayFollowUps.length === 0 ? (
+          {loading && cardItems.length === 0 ? (
             <View style={styles.stateRow}><ActivityIndicator color="#596AF0" /><Text style={styles.stateText}>Loading follow-ups…</Text></View>
           ) : visibleFollowUps.length ? (
-            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} busy={busyId === item.id} onToggle={toggleFollowUp} onLeadPress={openLeadDetails} />)
+            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} busy={busyId === item.id} overdue={overdueIds.has(String(item.id))} onToggle={toggleFollowUp} onLeadPress={openLeadDetails} />)
           ) : (
             <View style={styles.stateRow}><MaterialIcons name="event-available" size={18} color="#98A2B3" /><Text style={styles.stateText}>No follow-ups scheduled for today.</Text></View>
           )}
-          {!loading && data.todayFollowUps.length > visibleFollowUps.length && (
+          {!loading && cardItems.length > visibleFollowUps.length && (
             <TouchableOpacity style={styles.moreRow} onPress={openFollowUps}>
-              <Text style={styles.moreText}>View {data.todayFollowUps.length - visibleFollowUps.length} more follow-ups</Text>
+              <Text style={styles.moreText}>View {cardItems.length - visibleFollowUps.length} more follow-ups</Text>
               <MaterialIcons name="chevron-right" size={17} color="#596AF0" />
             </TouchableOpacity>
           )}

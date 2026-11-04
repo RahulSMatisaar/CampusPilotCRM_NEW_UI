@@ -5,13 +5,13 @@ import {
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { getAssignedLeads } from '../../../api/leadApi';
 import { FollowUp } from '../types/followUp.types';
 import FollowUpHeader from '../components/FollowUpHeader';
 import FollowUpCard from '../components/FollowUpCard';
 import { showToast } from '../../../components/Toast';
-import { createFollowUp, getFollowUps, isFollowUpDone, markFollowUpDone, reopenFollowUp, rescheduleFollowUp } from '../services/followUpApi';
+import { createFollowUp, getFollowUps, isFollowUpDone, isOverdueFollowUp, markFollowUpDone, reopenFollowUp, rescheduleFollowUp } from '../services/followUpApi';
 
 type LeadOption = { id: number | string; studentName: string; studentMobile?: string; preferredCourse?: string; leadOwner?: string };
 type CommOption = { id: number; label: string; icon: string };
@@ -19,6 +19,12 @@ const COMMUNICATIONS: CommOption[] = [
   { id: 4, label: 'Call', icon: 'call' },
   { id: 3, label: 'WhatsApp', icon: 'chat' },
   { id: 2, label: 'SMS', icon: 'sms' },
+];
+type ListTab = 'overdue' | 'today' | 'upcoming';
+const LIST_TABS: Array<{ key: ListTab; label: string }> = [
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'today', label: 'Today' },
+  { key: 'upcoming', label: 'Upcoming' },
 ];
 const BLUE = '#344DB5';
 const todayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -47,6 +53,7 @@ const responseLeads = (response: any): LeadOption[] => {
 
 export default function FollowUpsScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const [items, setItems] = useState<FollowUp[]>([]);
   const [dateCounts, setDateCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -54,6 +61,7 @@ export default function FollowUpsScreen() {
   const [selectedDate, setSelectedDate] = useState(todayKey(new Date()));
   const [monthDate, setMonthDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
+  const [listTab, setListTab] = useState<ListTab>('today');
   const [sheetVisible, setSheetVisible] = useState(false);
   const [leads, setLeads] = useState<LeadOption[]>([]);
   const [selectedLead, setSelectedLead] = useState<LeadOption | null>(null);
@@ -89,6 +97,16 @@ export default function FollowUpsScreen() {
   }, [notify]);
 
   useFocusEffect(useCallback(() => { load(true); }, [load]));
+
+  // The dashboard's Overdue card opens this screen with { tab: 'overdue' }.
+  useFocusEffect(useCallback(() => {
+    const requested = route.params?.tab as ListTab | undefined;
+    if (requested && LIST_TABS.some(tab => tab.key === requested)) {
+      setViewMode('list');
+      setListTab(requested);
+      navigation.setParams({ tab: undefined });
+    }
+  }, [route.params?.tab, navigation]));
 
   const openSchedule = async () => {
     setScheduledDate(dateFromKey(selectedDate));
@@ -173,17 +191,28 @@ export default function FollowUpsScreen() {
     }
   };
 
-  // Both modes show only the selected day's follow-ups.
-  // The toggle only changes which date picker is shown (month grid vs week strip).
-  const visibleItems = useMemo(() => items
-    .filter(item => normalizeDateKey(item.scheduledDate) === selectedDate)
-    .sort((a, b) => `${a.scheduledTime ?? ''}`.localeCompare(`${b.scheduledTime ?? ''}`)),
-    [items, selectedDate]);
+  // List view: Overdue / Today / Upcoming tabs. Overdue follows the API status (same rule as the
+  // dashboard card); Today and Upcoming go by date. Nothing is listed in two tabs.
+  const tabGroups = useMemo(() => {
+    const today = todayKey(new Date());
+    const timeKey = (item: FollowUp) => `${normalizeDateKey(item.scheduledDate)} ${item.scheduledTime ?? ''}`;
+    const byTime = (a: FollowUp, b: FollowUp) => timeKey(a).localeCompare(timeKey(b));
+    const rest = items.filter(item => !isOverdueFollowUp(item));
+    return {
+      overdue: items.filter(isOverdueFollowUp).sort(byTime),
+      today: rest.filter(item => normalizeDateKey(item.scheduledDate) === today).sort(byTime),
+      upcoming: rest.filter(item => normalizeDateKey(item.scheduledDate) > today).sort(byTime),
+    } as Record<ListTab, FollowUp[]>;
+  }, [items]);
 
-  const weekDays = useMemo(() => {
-    const selected = dateFromKey(selectedDate); const start = new Date(selected); start.setDate(start.getDate() - 2);
-    return Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
-  }, [selectedDate]);
+  // Calendar view: only the selected day's follow-ups (today by default).
+  const visibleItems = useMemo(() => viewMode === 'list'
+    ? tabGroups[listTab]
+    : items
+        .filter(item => normalizeDateKey(item.scheduledDate) === selectedDate)
+        .sort((a, b) => `${a.scheduledTime ?? ''}`.localeCompare(`${b.scheduledTime ?? ''}`)),
+    [viewMode, tabGroups, listTab, items, selectedDate]);
+
   const monthDays = useMemo(() => {
     const first = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
     const start = new Date(first); start.setDate(first.getDate() - ((first.getDay() + 6) % 7));
@@ -191,6 +220,28 @@ export default function FollowUpsScreen() {
   }, [monthDate]);
 
   const renderCard = (item: FollowUp) => <FollowUpCard key={String(item.id)} item={item} busy={actionBusyId === item.id} onDone={doDone} onReopen={doReopen} onReschedule={beginReschedule} onOpenLead={followUp => navigation.navigate('LeadDetails', { leadId: followUp.leadId })} />;
+
+  // Overdue and Upcoming span several dates, so each date gets a small heading above its cards.
+  const renderList = () => {
+    if (viewMode === 'calendar' || listTab === 'today') return visibleItems.map(renderCard);
+    let lastKey = '';
+    return visibleItems.map(item => {
+      const key = normalizeDateKey(item.scheduledDate);
+      const heading = key !== lastKey
+        ? <Text style={styles.groupTitle}>{formatDate(dateFromKey(key), { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</Text>
+        : null;
+      lastKey = key;
+      return <React.Fragment key={String(item.id)}>{heading}{renderCard(item)}</React.Fragment>;
+    });
+  };
+
+  const emptyTitle = viewMode === 'calendar' ? 'No follow-ups for this day'
+    : listTab === 'overdue' ? 'No overdue follow-ups'
+    : listTab === 'today' ? 'No follow-ups for today'
+    : 'No upcoming follow-ups';
+  const emptyBody = viewMode === 'list' && listTab === 'overdue'
+    ? 'You are all caught up.'
+    : 'Plan ahead by scheduling a call, meeting or message.';
 
   return <View style={styles.screen}>
     <FollowUpHeader navigation={navigation} viewMode={viewMode} onChangeView={setViewMode} />
@@ -224,19 +275,17 @@ export default function FollowUpsScreen() {
       )}
 
       {viewMode === 'list' && (
-        <View style={styles.weekStrip}>
-          {weekDays.map(day => {
-            const key = todayKey(day);
-            const active = key === selectedDate;
+        <View style={styles.listTabs}>
+          {LIST_TABS.map(tab => {
+            const active = tab.key === listTab;
             return (
               <TouchableOpacity
-                key={key}
-                onPress={() => { setSelectedDate(key); setMonthDate(day); }}
-                style={[styles.weekDay, active && styles.weekDayActive]}
+                key={tab.key}
+                accessibilityRole="button"
+                onPress={() => setListTab(tab.key)}
+                style={[styles.listTab, active && styles.toggleActive]}
               >
-                <Text style={[styles.weekName, active && styles.weekNameActive]}>{formatDate(day, { weekday: 'short' })}</Text>
-                <Text style={[styles.weekNumber, active && styles.weekNumberActive]}>{day.getDate()}</Text>
-                {!!dateCounts[key] && <View style={[styles.weekDot, active && styles.weekDotActive]} />}
+                <Text style={[styles.listTabText, active && styles.toggleTextActive]}>{`${tab.label} ${tabGroups[tab.key].length}`}</Text>
               </TouchableOpacity>
             );
           })}
@@ -245,7 +294,7 @@ export default function FollowUpsScreen() {
 
       <View style={styles.dayHeader}>
         <View>
-          <Text style={styles.dayTitle}>{`${selectedDate === todayKey(new Date()) ? 'Today' : formatDate(dateFromKey(selectedDate), { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(dateFromKey(selectedDate), { day: '2-digit', month: 'short', year: 'numeric' })}`}</Text>
+          <Text style={styles.dayTitle}>{viewMode === 'list' ? LIST_TABS.find(tab => tab.key === listTab)?.label : `${selectedDate === todayKey(new Date()) ? 'Today' : formatDate(dateFromKey(selectedDate), { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(dateFromKey(selectedDate), { day: '2-digit', month: 'short', year: 'numeric' })}`}</Text>
           <Text style={styles.daySubtitle}>{visibleItems.length} follow-up{visibleItems.length === 1 ? '' : 's'} · {visibleItems.filter(isFollowUpDone).length} done</Text>
         </View>
         <TouchableOpacity style={styles.addButton} onPress={openSchedule}>
@@ -253,11 +302,11 @@ export default function FollowUpsScreen() {
         </TouchableOpacity>
       </View>
 
-      {loading && items.length === 0 ? <ActivityIndicator color={BLUE} style={{ marginTop: 36 }} /> : visibleItems.length ? visibleItems.map(renderCard) : (
+      {loading && items.length === 0 ? <ActivityIndicator color={BLUE} style={{ marginTop: 36 }} /> : visibleItems.length ? renderList() : (
         <View style={styles.empty}>
           <MaterialIcons name="event-available" size={32} color="#9AA8D5" />
-          <Text style={styles.emptyTitle}>No follow-ups for this day</Text>
-          <Text style={styles.emptyText}>Plan ahead by scheduling a call, meeting or message.</Text>
+          <Text style={styles.emptyTitle}>{emptyTitle}</Text>
+          <Text style={styles.emptyText}>{emptyBody}</Text>
           <TouchableOpacity onPress={openSchedule} style={styles.emptyAdd}><Text style={styles.emptyAddText}>+ Add follow-up</Text></TouchableOpacity>
         </View>
       )}
@@ -292,5 +341,6 @@ const styles = StyleSheet.create({
   weekStrip: { flexDirection: 'row', gap: 5, marginBottom: 13 }, weekDay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, borderRadius: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#EDF0F6' }, weekDayActive: { backgroundColor: BLUE, borderColor: BLUE }, weekName: { fontSize: 9, color: '#737D91', fontWeight: '600' }, weekNameActive: { color: '#DDE5FF' }, weekNumber: { fontSize: 14, fontWeight: '800', color: '#263248', marginTop: 3 }, weekNumberActive: { color: '#fff' }, weekDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#F59E0B', marginTop: 3 }, weekDotActive: { backgroundColor: '#fff' },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, dayTitle: { fontSize: 13, fontWeight: '800', color: '#253047' }, daySubtitle: { fontSize: 10, color: '#8992A5', marginTop: 2 }, addButton: { backgroundColor: BLUE, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 3 }, addButtonText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   followCard: { backgroundColor: '#fff', borderRadius: 12, padding: 11, borderWidth: 1, borderColor: '#E8ECF4', marginBottom: 8, overflow: 'hidden' }, doneCard: { backgroundColor: '#FBFCFE' }, cardTop: { flexDirection: 'row', gap: 9 }, statusDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: '#D6DDEB', alignItems: 'center', justifyContent: 'center', marginTop: 1 }, statusDotDone: { backgroundColor: '#13A66A', borderColor: '#13A66A' }, cardBody: { flex: 1 }, timeLine: { flexDirection: 'row', alignItems: 'center', gap: 6 }, timeText: { fontSize: 11, fontWeight: '800', color: BLUE }, typeChip: { fontSize: 9, color: '#596579', backgroundColor: '#F0F3F9', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 3 }, statusChip: { fontSize: 9, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' }, doneChip: { color: '#07865A', backgroundColor: '#DDF8EC' }, dueChip: { color: '#2449C4', backgroundColor: '#E8EEFF' }, upcomingChip: { color: '#8A5B00', backgroundColor: '#FFF3D7' }, leadName: { color: '#263248', fontSize: 12, fontWeight: '800', marginTop: 5 }, mutedText: { color: '#9AA3B2' }, leadMeta: { color: '#8992A5', fontSize: 10, marginTop: 2 }, remark: { color: '#657086', fontSize: 11, marginTop: 6, backgroundColor: '#F7F9FC', borderRadius: 7, padding: 8 }, cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, marginLeft: 27 }, actionButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 7, paddingHorizontal: 8, paddingVertical: 7 }, actionPrimary: { backgroundColor: BLUE, borderColor: BLUE }, actionText: { fontSize: 10, color: '#475569', fontWeight: '600' }, actionTextPrimary: { color: '#fff' }, cardBusy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' }, empty: { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 22, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E8ECF4' }, emptyTitle: { fontSize: 13, fontWeight: '800', color: '#344054', marginTop: 10 }, emptyText: { fontSize: 11, color: '#8992A5', textAlign: 'center', lineHeight: 17, marginTop: 5 }, emptyAdd: { marginTop: 13, backgroundColor: '#EEF2FF', paddingHorizontal: 13, paddingVertical: 8, borderRadius: 8 }, emptyAddText: { color: BLUE, fontWeight: '700', fontSize: 11 }, listHint: { fontSize: 10, color: '#8992A5', textAlign: 'center', marginTop: 10 },
+  listTabs: { flexDirection: 'row', backgroundColor: '#E9EDF6', padding: 3, borderRadius: 10, marginTop: 10, marginBottom: 13 }, listTab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 7 }, listTabText: { color: '#7B8498', fontSize: 11, fontWeight: '600' }, groupTitle: { fontSize: 11, fontWeight: '800', color: '#253047', marginTop: 4, marginBottom: 6 },
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(16,24,40,0.48)', justifyContent: 'flex-end' }, sheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 9, paddingBottom: Platform.OS === 'ios' ? 22 : 14, maxHeight: '88%' }, sheetHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: '#D0D5DD', alignSelf: 'center', marginBottom: 14 }, sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }, sheetTitle: { fontSize: 18, fontWeight: '800', color: '#1D2939' }, sheetSubtitle: { fontSize: 11, color: '#8992A5', marginTop: 3 }, closeButton: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F2F4F7', alignItems: 'center', justifyContent: 'center' }, fieldLabel: { fontSize: 11, fontWeight: '800', color: '#344054', marginTop: 9, marginBottom: 6 }, selectField: { minHeight: 43, borderWidth: 1, borderColor: '#DDE3EF', borderRadius: 9, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 8 }, selectText: { flex: 1, fontSize: 12, color: '#344054' }, placeholder: { color: '#98A2B3' }, chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, choiceChip: { borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 18, paddingHorizontal: 11, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' }, choiceChipActive: { backgroundColor: '#EEF2FF', borderColor: BLUE }, choiceText: { fontSize: 11, color: '#475569', fontWeight: '600' }, choiceTextActive: { fontSize: 11, color: BLUE, fontWeight: '700' }, noteInput: { minHeight: 42, borderWidth: 1, borderColor: '#DDE3EF', borderRadius: 9, paddingHorizontal: 11, paddingVertical: 10, fontSize: 12, color: '#344054', textAlignVertical: 'top' }, saveButton: { backgroundColor: BLUE, borderRadius: 10, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 14 }, saveButtonText: { color: '#fff', fontSize: 13, fontWeight: '800' }, pickerBackdrop: { flex: 1, backgroundColor: 'rgba(16,24,40,0.48)', justifyContent: 'center', padding: 22 }, leadPicker: { backgroundColor: '#fff', borderRadius: 18, maxHeight: '75%', padding: 16 }, leadOption: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F2F7' }, leadOptionName: { color: '#263248', fontSize: 13, fontWeight: '700' }, toast: { position: 'absolute', bottom: 75, alignSelf: 'center', backgroundColor: '#1D2939', borderRadius: 9, paddingHorizontal: 14, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 8, elevation: 8, maxWidth: '88%' }, toastText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 });

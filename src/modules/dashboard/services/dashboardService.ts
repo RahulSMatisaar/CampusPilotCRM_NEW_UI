@@ -1,5 +1,5 @@
 import { getAssignedLeadsCount, getLeadStatusCounts } from '../../../api/leadApi';
-import { getFollowUps, isFollowUpDone } from '../../followup/services/followUpApi';
+import { getFollowUps, isFollowUpDone, isOverdueFollowUp, OVERDUE_STATUSES } from '../../followup/services/followUpApi';
 import type { FollowUp, FollowUpPage } from '../../followup/types/followUp.types';
 
 export interface DashboardData {
@@ -7,6 +7,7 @@ export interface DashboardData {
   dueToday: number;
   overdue: number;
   hotLeads: number;
+  overdueFollowUps: FollowUp[];
   todayFollowUps: FollowUp[];
 }
 
@@ -39,24 +40,16 @@ export const isScheduledToday = (item: FollowUp, today = new Date()) => {
   return dateKey(item.scheduledDate) === key;
 };
 
-// Follow-up statuses that count toward the dashboard's "Overdue - needs attention" card.
-// The API marks a follow-up past its due time as "Overdue" and one that stayed overdue
-// long enough as "Escalated". Remove 'escalated' if the card should count "Overdue" only.
-const OVERDUE_STATUSES = ['overdue', 'escalated'];
-
-const isOverdueStatus = (status?: string | null) =>
-  OVERDUE_STATUSES.includes(String(status ?? '').trim().toLowerCase());
-
 // Prefers the server-side meta.statusCounts (accurate even if there are more rows than the
 // page size); falls back to counting the returned rows when meta is missing.
 export const getOverdueCount = (page: FollowUpPage): number => {
   const statusCounts = page.meta?.statusCounts;
   if (Array.isArray(statusCounts) && statusCounts.length > 0) {
     return statusCounts
-      .filter(entry => isOverdueStatus(entry.status))
+      .filter(entry => OVERDUE_STATUSES.includes(String(entry.status ?? '').trim().toLowerCase()))
       .reduce((sum, entry) => sum + (Number(entry.count) || 0), 0);
   }
-  return page.data.filter(item => !isFollowUpDone(item) && isOverdueStatus(item.status)).length;
+  return page.data.filter(isOverdueFollowUp).length;
 };
 
 export async function getDashboardData(): Promise<DashboardData> {
@@ -80,11 +73,18 @@ export async function getDashboardData(): Promise<DashboardData> {
   }
 
   let todayFollowUps: FollowUp[] = [];
+  let overdueFollowUps: FollowUp[] = [];
   let overdue = 0;
   if (followUpsResult.status === 'fulfilled') {
+    const rows = followUpsResult.value.data;
     overdue = getOverdueCount(followUpsResult.value);
-    todayFollowUps = followUpsResult.value.data
-      .filter(item => dateKey(item.scheduledDate) === todayKey)
+    // Oldest overdue first.
+    overdueFollowUps = rows
+      .filter(isOverdueFollowUp)
+      .sort((a, b) => `${dateKey(a.scheduledDate)} ${a.scheduledTime ?? ''}`.localeCompare(`${dateKey(b.scheduledDate)} ${b.scheduledTime ?? ''}`));
+    // Today's list excludes overdue ones, so nothing appears twice on the dashboard.
+    todayFollowUps = rows
+      .filter(item => dateKey(item.scheduledDate) === todayKey && !isOverdueFollowUp(item))
       .sort((a, b) => `${a.scheduledTime ?? ''}`.localeCompare(`${b.scheduledTime ?? ''}`));
   }
 
@@ -93,6 +93,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     dueToday: todayFollowUps.filter(item => !isFollowUpDone(item)).length,
     overdue,
     hotLeads,
+    overdueFollowUps,
     todayFollowUps,
   };
 }

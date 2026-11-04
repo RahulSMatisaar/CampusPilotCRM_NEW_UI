@@ -7,6 +7,7 @@ import { isFollowUpDone } from '../../followup/services/followUpApi';
 interface Props {
   item: FollowUp;
   busy?: boolean;
+  overdue?: boolean;
   onToggle: (item: FollowUp) => void;
   onLeadPress: (item: FollowUp) => void;
 }
@@ -21,7 +22,7 @@ const formatTime = (value?: string) => {
   return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 };
 
-export default function DashboardFollowUpItem({ item, busy = false, onToggle, onLeadPress }: Props) {
+export default function DashboardFollowUpItem({ item, busy = false, overdue = false, onToggle, onLeadPress }: Props) {
   const done = isFollowUpDone(item);
   const name = item.lead?.studentName?.trim() || `Lead #${item.leadId}`;
   return (
@@ -33,7 +34,7 @@ export default function DashboardFollowUpItem({ item, busy = false, onToggle, on
         accessibilityRole="button"
         accessibilityLabel={`Open lead details for ${name}`}
       >
-        <Text style={styles.time}>{formatTime(item.scheduledTime)}</Text>
+        <Text style={styles.time}>{overdue ? 'Overdue' : formatTime(item.scheduledTime)}</Text>
         <View style={styles.details}>
           <Text numberOfLines={1} style={[styles.name, done && styles.doneText]}>{name}</Text>
           <Text numberOfLines={1} style={[styles.remark, done && styles.doneText]}>{item.remark || 'Follow-up'}</Text>
@@ -111,5 +112,3 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
 });
-
-
