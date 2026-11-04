@@ -64,10 +64,6 @@ const [
   setIsGoogleDialer,
 ] = useState<boolean>(false);
 
-  const [
-    isOverlayMissing,
-    setIsOverlayMissing,
-  ] = useState<boolean>(false);
 
   const [
     errorMessage,
@@ -98,29 +94,9 @@ const [
           const canOverlay =
             await dialerService.canDrawOverlays();
 
-          if (!canOverlay) {
-            setIsOverlayMissing(true);
-            setErrorMessage(
-              'Please grant "Display over other apps" permission so LeadNest can show caller ID over your phone dialer.',
-            );
-            setStep(
-              'needsSwitch',
-            );
-            await dialerService.requestOverlayPermission();
-            return;
-          }
+        
 
-          setIsOverlayMissing(false);
-
-          const started =
-            await dialerService
-              .startPhoneStateObserver();
-
-          if (!started) {
-            throw new Error(
-              'Phone-state observer could not be started.',
-            );
-          }
+        
 
           navigation.reset({
             index: 0,
@@ -162,10 +138,7 @@ const [
       setStep('checking');
       setErrorMessage(null);
 
-      try {
-        const canOverlay =
-          await dialerService.canDrawOverlays();
-        setIsOverlayMissing(!canOverlay);
+      try {     
 
         const defaultPackage =
           await dialerService.getDefaultDialerPackage();
