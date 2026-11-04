@@ -567,7 +567,7 @@ export default function EditLeadScreen() {
       <View
         style={[
           styles.footer,
-          { paddingBottom: Math.max(insets.bottom, 14) },
+          { paddingBottom: Math.max(insets.bottom, 16) + 12 },
         ]}
       >
         <TouchableOpacity

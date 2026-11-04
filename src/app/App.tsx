@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { View, AppState, Alert, Linking, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { store, type RootState } from '../store';
 import { logout } from '../store/slices/authSlice';
@@ -357,7 +357,7 @@ function MobileCallingBridge() {
 
 export default function App() {
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AppErrorBoundary>
         <Provider store={store}>
           <AuthSessionWatcher />

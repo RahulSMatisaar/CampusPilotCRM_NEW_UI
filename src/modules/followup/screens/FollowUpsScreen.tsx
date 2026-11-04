@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { getAssignedLeads } from '../../../api/leadApi';
 import { FollowUp } from '../types/followUp.types';
@@ -46,6 +47,7 @@ const responseLeads = (response: any): LeadOption[] => {
 };
 
 export default function FollowUpsScreen() {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const [items, setItems] = useState<FollowUp[]>([]);
   const [dateCounts, setDateCounts] = useState<Record<string, number>>({});
@@ -194,7 +196,7 @@ export default function FollowUpsScreen() {
 
   return <View style={styles.screen}>
     <FollowUpHeader navigation={navigation} viewMode={viewMode} onChangeView={setViewMode} />
-    <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />} contentContainerStyle={styles.content}>
+    <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />} contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
       {viewMode === 'calendar' && (
         <View style={styles.calendarCard}>
           <View style={styles.monthHeader}>
@@ -264,7 +266,7 @@ export default function FollowUpsScreen() {
     </ScrollView>
 
     <Modal visible={sheetVisible} transparent animationType="slide" onRequestClose={() => setSheetVisible(false)}>
-      <View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setSheetVisible(false)} /><View style={styles.sheet}>
+      <View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setSheetVisible(false)} /><View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
         <View style={styles.sheetHandle} /><View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Add follow-up</Text><Text style={styles.sheetSubtitle}>Pick a lead and schedule</Text></View><TouchableOpacity onPress={() => setSheetVisible(false)} style={styles.closeButton}><MaterialIcons name="close" size={20} color="#667085" /></TouchableOpacity></View>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Text style={styles.fieldLabel}>Lead</Text><TouchableOpacity style={styles.selectField} onPress={() => setLeadPickerVisible(true)}><Text style={[styles.selectText, !selectedLead && styles.placeholder]} numberOfLines={1}>{selectedLead?.studentName ?? 'Select a lead'}</Text><MaterialIcons name="keyboard-arrow-down" size={22} color="#475569" /></TouchableOpacity>
@@ -281,7 +283,7 @@ export default function FollowUpsScreen() {
 
     <Modal visible={leadPickerVisible} transparent animationType="fade" onRequestClose={() => setLeadPickerVisible(false)}><View style={styles.pickerBackdrop}><View style={styles.leadPicker}><View style={styles.sheetHeader}><Text style={styles.sheetTitle}>Select lead</Text><TouchableOpacity onPress={() => setLeadPickerVisible(false)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View>{leads.length === 0 ? <Text style={styles.emptyText}>No leads available</Text> : <FlatList data={leads} keyExtractor={item => String(item.id)} renderItem={({ item }) => <TouchableOpacity style={styles.leadOption} onPress={() => { setSelectedLead(item); setLeadPickerVisible(false); }}><Text style={styles.leadOptionName}>{item.studentName}</Text><Text style={styles.leadMeta}>{item.studentMobile ?? ''}</Text></TouchableOpacity>} />}</View></View></Modal>
 
-    <Modal visible={!!rescheduleTarget} transparent animationType="slide" onRequestClose={() => setRescheduleTarget(null)}><View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} /><View style={styles.sheet}><View style={styles.sheetHandle} /><View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Reschedule follow-up</Text><Text style={styles.sheetSubtitle}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text></View><TouchableOpacity onPress={() => setRescheduleTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View><Text style={styles.fieldLabel}>New date</Text><TouchableOpacity style={styles.selectField} onPress={() => setReschedulePicker('date')}><Text style={styles.selectText}>{formatDate(rescheduleDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text><MaterialIcons name="calendar-today" size={18} color={BLUE} /></TouchableOpacity><Text style={styles.fieldLabel}>New time</Text><TouchableOpacity style={styles.selectField} onPress={() => setReschedulePicker('time')}><Text style={styles.selectText}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`)}</Text><MaterialIcons name="schedule" size={18} color={BLUE} /></TouchableOpacity>{reschedulePicker && <DateTimePicker value={reschedulePicker === 'date' ? rescheduleDate : rescheduleTime} mode={reschedulePicker} display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(event, value) => { if (Platform.OS !== 'ios') setReschedulePicker(null); if (value) reschedulePicker === 'date' ? setRescheduleDate(value) : setRescheduleTime(value); }} />}<Text style={styles.fieldLabel}>Reason</Text><TextInput value={rescheduleReason} onChangeText={setRescheduleReason} placeholder="Reason for rescheduling" placeholderTextColor="#98A2B3" style={styles.noteInput} /><TouchableOpacity style={styles.saveButton} onPress={saveReschedule}><Text style={styles.saveButtonText}>Save new schedule</Text></TouchableOpacity></View></View></Modal>
+    <Modal visible={!!rescheduleTarget} transparent animationType="slide" onRequestClose={() => setRescheduleTarget(null)}><View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} /><View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}><View style={styles.sheetHandle} /><View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Reschedule follow-up</Text><Text style={styles.sheetSubtitle}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text></View><TouchableOpacity onPress={() => setRescheduleTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View><Text style={styles.fieldLabel}>New date</Text><TouchableOpacity style={styles.selectField} onPress={() => setReschedulePicker('date')}><Text style={styles.selectText}>{formatDate(rescheduleDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text><MaterialIcons name="calendar-today" size={18} color={BLUE} /></TouchableOpacity><Text style={styles.fieldLabel}>New time</Text><TouchableOpacity style={styles.selectField} onPress={() => setReschedulePicker('time')}><Text style={styles.selectText}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`)}</Text><MaterialIcons name="schedule" size={18} color={BLUE} /></TouchableOpacity>{reschedulePicker && <DateTimePicker value={reschedulePicker === 'date' ? rescheduleDate : rescheduleTime} mode={reschedulePicker} display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(event, value) => { if (Platform.OS !== 'ios') setReschedulePicker(null); if (value) reschedulePicker === 'date' ? setRescheduleDate(value) : setRescheduleTime(value); }} />}<Text style={styles.fieldLabel}>Reason</Text><TextInput value={rescheduleReason} onChangeText={setRescheduleReason} placeholder="Reason for rescheduling" placeholderTextColor="#98A2B3" style={styles.noteInput} /><TouchableOpacity style={styles.saveButton} onPress={saveReschedule}><Text style={styles.saveButtonText}>Save new schedule</Text></TouchableOpacity></View></View></Modal>
 
   </View>;
 }

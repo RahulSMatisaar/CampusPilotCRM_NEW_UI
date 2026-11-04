@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dialerService } from '../../calling/services/dialerService';
 import { CacheManager } from '../../../services/cache';
@@ -18,6 +19,7 @@ const PERMISSION_LABELS: Record<string, string> = {
 };
 
 export default function SettingsScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const [permissionGrants, setPermissionGrants] = useState<Record<string, boolean>>({});
   const [overlayGranted, setOverlayGranted] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -127,7 +129,7 @@ export default function SettingsScreen({ navigation }: any) {
         </View>
       </View>
 
-      <ScrollView style={styles.scrollContainer} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scrollContainer} contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 20 }]}>
         {/* Storage & Cache */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Storage & Cache</Text>

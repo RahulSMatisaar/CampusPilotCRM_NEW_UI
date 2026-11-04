@@ -1241,7 +1241,7 @@ export default function LeadFilterScreen({
       <View
         style={[
           styles.bottomActions,
-          { paddingBottom: Math.max(insets.bottom, 16) },
+          { paddingBottom: Math.max(insets.bottom, 16) + 12 },
         ]}
       >
         <TouchableOpacity

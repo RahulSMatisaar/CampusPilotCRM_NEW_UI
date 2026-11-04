@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type {
   NativeStackNavigationProp,
@@ -49,6 +50,7 @@ type Step =
   | 'proceeding';
 
 export default function DialerGateScreen() {
+  const insets = useSafeAreaInsets();
   const navigation =
     useNavigation<Nav>();
 
@@ -274,7 +276,7 @@ const [
     >
       <View
         style={
-          styles.content
+          [styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]
         }
       >
 
