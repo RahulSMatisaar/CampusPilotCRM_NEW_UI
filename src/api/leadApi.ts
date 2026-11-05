@@ -307,12 +307,40 @@ export const createLead = (payload: CreateLeadPayload) => {
     });
 };
 
-export const updateLead = (leadId: string | number, payload: UpdateLeadPayload) =>
-  axios.put(`${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`, payload, { headers: getAuthHeaders() })
+export const updateLead = (
+  leadId: string | number,
+  payload: UpdateLeadPayload,
+) => {
+  const body = {
+    ...payload,
+    preferences: Array.isArray(payload.preferences)
+      ? payload.preferences.map((p) => ({
+          preferenceId: p.preferenceId ?? null,
+          programId: p.programId ?? p.programIds?.[0] ?? null,
+          courseIds: p.courseIds?.length
+            ? p.courseIds
+            : p.courseId
+              ? [p.courseId]
+              : [],
+          shiftId: p.shiftId || null,
+          admissionTypeId: p.admissionTypeId || null,
+          admissionCategoryId: p.admissionCategoryId || null,
+          escalationCallId: p.escalationCallId || null,
+        }))
+      : [],
+  };
+
+  return axios
+    .put(
+      `${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`,
+      body,
+      { headers: getAuthHeaders() },
+    )
     .then((res) => {
       CacheManager.invalidateLead(leadId);
       return res;
     });
+};
 
 /* =========================================================
    EXISTING APIs
