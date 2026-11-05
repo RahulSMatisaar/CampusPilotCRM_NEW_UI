@@ -376,6 +376,91 @@ export const getAssignedLeadsCount = (params: GetLeadsParams = {}) => {
   });
 };
 
+/* =========================================================
+   FILTERED LEADS (used by LeadsScreen when filters are applied)
+========================================================= */
+
+export type LeadFilterParams = Record<string, any> & {
+  signal?: AbortSignal;
+};
+
+const buildAssignedLeadFilterQuery = (
+  params: Record<string, any>,
+): Record<string, any> => {
+  const loginId = store.getState().auth.user?.loginId;
+
+  if (loginId === undefined || loginId === null) {
+    throw new Error('Authenticated user login ID is unavailable.');
+  }
+
+  const query: Record<string, any> = {
+    ...params,
+    UserId: loginId,
+    ...(!isCurrentUserAdmin() && params.LeadOwnerId == null
+      ? { AssignedTo: loginId }
+      : {}),
+    ...(isCurrentUserAdmin()
+      ? { IsAdmin: true }
+      : { AssignmentStatus: 'Assigned' }),
+  };
+
+  if (params.LeadOwnerId != null) {
+    query.AssignedTo = params.LeadOwnerId;
+  }
+  delete query.LeadOwnerId;
+
+  if (params.PreferredCourseId != null) {
+    query.PreferredCourseIds = [params.PreferredCourseId];
+    query.PreferredCourseOperator =
+      params.PreferredCourseOperator ?? 'Equal To';
+  }
+
+  if (params.SourceId != null) {
+    query.SourceIds = [params.SourceId];
+  }
+
+  // Remove empty values but preserve false and 0.
+  Object.keys(query).forEach((key) => {
+    if (query[key] === undefined || query[key] === null || query[key] === '') {
+      delete query[key];
+    }
+  });
+
+  return query;
+};
+
+export const getFilteredLeads = (params: LeadFilterParams) => {
+  const { signal, ...filterParams } = params;
+
+  return axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, {
+    params: buildAssignedLeadFilterQuery(filterParams),
+    headers: getAuthHeaders(),
+    signal,
+    paramsSerializer: { indexes: null },
+  });
+};
+
+export const getFilteredLeadsCount = (params: LeadFilterParams) => {
+  const { signal: _signal, ...filterParams } = params;
+
+  return axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`,
+    {
+      params: {
+        ...buildAssignedLeadFilterQuery(filterParams),
+        PageNumber: filterParams.PageNumber ?? 1,
+        PageSize: filterParams.PageSize ?? 100,
+      },
+      headers: getAuthHeaders(),
+      paramsSerializer: { indexes: null },
+    },
+  );
+};
+
+/* =========================================================
+   OTHER EXISTING APIs
+========================================================= */
+
 export interface SearchLeadsParams { search?: string; status?: string; fromDate?: string; toDate?: string; courseId?: number; programId?: number; counsellorId?: number; pageNumber?: number; pageSize?: number; sortBy?: string; sortOrder?: 'asc' | 'desc'; signal?: AbortSignal; }
 
 export const searchLeads = (params: SearchLeadsParams) => {
@@ -452,3 +537,30 @@ export const getOwnershipHistory = async (leadId: string | number): Promise<Owne
   const raw = response.data?.data ?? response.data ?? {};
   return { currentOwner: raw?.currentOwner ?? null, previousOwners: Array.isArray(raw?.previousOwners) ? raw.previousOwners : [] };
 };
+
+/* =========================================================
+   SAVED FILTERS
+========================================================= */
+
+export const createSavedFilter = (payload: {
+  filterName: string;
+  visibleUserIds: number[];
+  filter: Record<string, any>;
+}) =>
+  axios.post(
+    `${ENV.LEAD_API_URL}/Leads/CreateSavedFilter/saved-filters`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+
+export const getSavedFilters = () =>
+  axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetLoadSavedFilters/saved-filters/load`,
+    { headers: getAuthHeaders() },
+  );
+
+export const getSavedFilterById = (id: string | number) =>
+  axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetSavedFilterById/saved-filters/${id}`,
+    { headers: getAuthHeaders() },
+  );
