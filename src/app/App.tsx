@@ -111,6 +111,7 @@ function AuthSessionWatcher() {
 // deep-link by sending the same fields in their `data` payload,
 // e.g. { action: 'LeadDetails', leadId: '123' }.
 const handleOverlayAction = (event: any) => {
+  console.log('[App] Received notification/overlay action:', event);
   // CRM notifications (Settings > Notification Settings) open their `link`, else their lead, else the Alerts tab.
   if (event?.type === 'notification') {
     void notificationInbox.markReadFromPush(event.notificationId);
