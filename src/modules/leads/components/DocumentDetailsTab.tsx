@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-
 import {
   View,
   Text,
   StyleSheet,
+  TextInput,
+  TouchableOpacity,
 } from 'react-native';
 
 import LeadDropdown from './LeadDropdown';
-
 import SelectionModal, {
   SelectionOption,
 } from './SelectionModal';
@@ -22,9 +22,7 @@ import { LeadFormState } from '../types/leadForm';
 interface Props {
   form: LeadFormState;
   dropdowns: DropdownResponse;
-
   updateDocuments: (ids: number[]) => void;
-
   updateForm: (patch: Partial<LeadFormState>) => void;
 }
 
@@ -34,291 +32,185 @@ export default function DocumentDetailsTab({
   updateDocuments,
   updateForm,
 }: Props) {
-  const [modal, setModal] =
-    useState<string | null>(null);
+  const [modal, setModal] = useState<string | null>(null);
 
   /* =========================================================
      DROPDOWN OPTIONS
   ========================================================= */
 
-  const getOptions = (
-    providerKey: string,
-  ): SelectionOption[] => {
-    const provider =
-      dropdowns?.[providerKey];
-
-    const rawData =
-      provider?.data ??
-      normalizeDropdown(provider);
-
-    return (rawData as any[]).map(
-      (item) => ({
-        id: item.id,
-        label: item.name,
-      }),
-    );
+  const getOptions = (providerKey: string): SelectionOption[] => {
+    const provider = dropdowns?.[providerKey];
+    const rawData = provider?.data ?? normalizeDropdown(provider);
+    return (rawData as any[]).map((item) => ({
+      id: item.id,
+      label: item.name,
+    }));
   };
 
-  const documentOptions =
-    getOptions('DocumentSubmitted');
-
-  const admissionCategoryOptions =
-    getOptions('AdmissionCategory');
-
-  const admissionTypeOptions =
-    getOptions('AdmissionType');
-
-  const uniqueSourceOptions =
-    getOptions('UniqueSource');
+  const documentOptions = getOptions('DocumentSubmitted');
+  const admissionCategoryOptions = getOptions('AdmissionCategory');
+  const admissionTypeOptions = getOptions('AdmissionType');
+  const uniqueSourceOptions = getOptions('UniqueSource');
 
   /* =========================================================
      CURRENT VALUES
   ========================================================= */
 
-  const selectedDocumentId =
-    form.submittedDocumentTypeIds?.[0] || 0;
+  const selectedDocumentId = form.submittedDocumentTypeIds?.[0] || 0;
+  const selectedAdmissionCategoryId = form.preferences?.[0]?.admissionCategoryId || 0;
+  const selectedAdmissionTypeId = form.preferences?.[0]?.admissionTypeId || 0;
+  const selectedUniqueSourceId = form.leadJourney?.uniqueSourceId || 0;
 
-  const selectedAdmissionCategoryId =
-    form.preferences?.[0]?.admissionCategoryId || 0;
-
-  const selectedAdmissionTypeId =
-    form.preferences?.[0]?.admissionTypeId || 0;
-
-  const selectedUniqueSourceId =
-    form.leadJourney?.uniqueSourceId || 0;
-
-  /* =========================================================
-     LABEL HELPER
-  ========================================================= */
-
-  const getSelectedLabel = (
-    options: SelectionOption[],
-    selectedId: number,
-  ) => {
-    return (
-      options.find(
-        (option) =>
-          String(option.id) ===
-          String(selectedId),
-      )?.label || ''
-    );
+  const getSelectedLabel = (options: SelectionOption[], selectedId: number) => {
+    return options.find((option) => String(option.id) === String(selectedId))?.label || '';
   };
 
-  const selectedDocumentLabel =
-    getSelectedLabel(
-      documentOptions,
-      selectedDocumentId,
-    );
-
-  const selectedAdmissionCategoryLabel =
-    getSelectedLabel(
-      admissionCategoryOptions,
-      selectedAdmissionCategoryId,
-    );
-
-  const selectedAdmissionTypeLabel =
-    getSelectedLabel(
-      admissionTypeOptions,
-      selectedAdmissionTypeId,
-    );
-
-  const selectedUniqueSourceLabel =
-    getSelectedLabel(
-      uniqueSourceOptions,
-      selectedUniqueSourceId,
-    );
-
   /* =========================================================
-     RENDER
+     MODAL OPENER
   ========================================================= */
+  // Prevents the modal from opening if there are no options
+  const openModal = (key: string, options: SelectionOption[]) => {
+    if (options.length === 0) {
+      // Optionally you could show a Toast here saying "No options available"
+      return;
+    }
+    setModal(key);
+  };
 
   return (
     <View style={styles.container}>
+      
+      {/* HEADER SECTION */}
+      <View style={styles.headerContainer}>
+        <View style={styles.headerIcon}>
+          <Text style={{ fontSize: 20 }}>📄</Text>
+        </View>
+        <View>
+          <Text style={styles.headerTitle}>Document Details</Text>
+          <Text style={styles.headerSubtitle}>
+            Admission categories, documents submitted and unique source tracking
+          </Text>
+        </View>
+      </View>
 
-      <Text style={styles.sectionTitle}>
-        Document Details
-      </Text>
+      {/* SINGLE COLUMN LAYOUT */}
+      <View style={styles.gridContainer}>
+        
+        {/* Category of Admission */}
+        {admissionCategoryOptions.length > 0 && (
+          <LeadDropdown
+            label="Category of Admission"
+            value={getSelectedLabel(admissionCategoryOptions, selectedAdmissionCategoryId)}
+            onPress={() => openModal('admissionCategory', admissionCategoryOptions)}
+          />
+        )}
 
-      {/* =====================================================
-          ADMISSION CATEGORY
-      ===================================================== */}
+        {/* Type of Admission */}
+        {admissionTypeOptions.length > 0 && (
+          <LeadDropdown
+            label="Type of Admission"
+            value={getSelectedLabel(admissionTypeOptions, selectedAdmissionTypeId)}
+            onPress={() => openModal('admissionType', admissionTypeOptions)}
+          />
+        )}
 
-      <LeadDropdown
-        label="Category of Admission"
-        value={
-          selectedAdmissionCategoryLabel
-        }
-        onPress={() =>
-          setModal('admissionCategory')
-        }
-      />
+        {/* Documents Submitted */}
+        {/* Note: Backend currently returns [] for this, so we give it a fallback option */}
+        <LeadDropdown
+          label="Documents Submitted"
+          value={getSelectedLabel(
+            documentOptions.length > 0
+              ? documentOptions
+              : [{ id: 'none', label: 'No documents available' }],
+            selectedDocumentId,
+          )}
+          onPress={() =>
+            openModal(
+              'document',
+              documentOptions.length > 0
+                ? documentOptions
+                : [{ id: 'none', label: 'No documents available' }],
+            )
+          }
+        />
 
-      {/* =====================================================
-          ADMISSION TYPE
-      ===================================================== */}
+        {/* Unique Source */}
+        {uniqueSourceOptions.length > 0 && (
+          <LeadDropdown
+            label="Unique Source"
+            value={getSelectedLabel(uniqueSourceOptions, selectedUniqueSourceId)}
+            onPress={() => openModal('uniqueSource', uniqueSourceOptions)}
+          />
+        )}
+      </View>
 
-      <LeadDropdown
-        label="Type of Admission"
-        value={
-          selectedAdmissionTypeLabel
-        }
-        onPress={() =>
-          setModal('admissionType')
-        }
-      />
+      {/* REMARKS */}
+      <View style={styles.fieldContainer}>
+        <Text style={styles.label}>Remarks</Text>
+        <TextInput
+          value={form.remarks}
+          onChangeText={(v) => updateForm({ remarks: v })}
+          placeholder="Remarks"
+          placeholderTextColor="#A0A9AE"
+          multiline
+          style={styles.input}
+        />
+      </View>
 
-      {/* =====================================================
-          DOCUMENT SUBMITTED
-      ===================================================== */}
-
-      <LeadDropdown
-        label="Document Submitted"
-        value={
-          selectedDocumentLabel
-        }
-        onPress={() =>
-          setModal('document')
-        }
-      />
-
-      {/* =====================================================
-          UNIQUE SOURCE
-      ===================================================== */}
-
-      <LeadDropdown
-        label="Unique Source"
-        value={
-          selectedUniqueSourceLabel
-        }
-        onPress={() =>
-          setModal('uniqueSource')
-        }
-      />
-
-      {/* =====================================================
-          ADMISSION CATEGORY MODAL
-      ===================================================== */}
-
+      {/* MODALS */}
       <SelectionModal
-        visible={
-          modal === 'admissionCategory'
-        }
+        visible={modal === 'admissionCategory'}
         title="Select Category of Admission"
-        options={
-          admissionCategoryOptions
-        }
-        selectedId={
-          selectedAdmissionCategoryId
-        }
-        onClose={() =>
-          setModal(null)
-        }
+        options={admissionCategoryOptions}
+        selectedId={selectedAdmissionCategoryId}
+        onClose={() => setModal(null)}
         onSelect={(option) => {
           updateForm({
-            preferences: [
-              {
-                ...form.preferences[0],
-                admissionCategoryId:
-                  Number(option.id),
-              },
-            ],
+            preferences: [{ ...form.preferences[0], admissionCategoryId: Number(option.id) }],
           });
-
           setModal(null);
         }}
       />
 
-      {/* =====================================================
-          ADMISSION TYPE MODAL
-      ===================================================== */}
-
       <SelectionModal
-        visible={
-          modal === 'admissionType'
-        }
+        visible={modal === 'admissionType'}
         title="Select Type of Admission"
-        options={
-          admissionTypeOptions
-        }
-        selectedId={
-          selectedAdmissionTypeId
-        }
-        onClose={() =>
-          setModal(null)
-        }
+        options={admissionTypeOptions}
+        selectedId={selectedAdmissionTypeId}
+        onClose={() => setModal(null)}
         onSelect={(option) => {
           updateForm({
-            preferences: [
-              {
-                ...form.preferences[0],
-                admissionTypeId:
-                  Number(option.id),
-              },
-            ],
+            preferences: [{ ...form.preferences[0], admissionTypeId: Number(option.id) }],
           });
-
           setModal(null);
         }}
       />
 
-      {/* =====================================================
-          DOCUMENT MODAL
-      ===================================================== */}
-
       <SelectionModal
-        visible={
-          modal === 'document'
-        }
+        visible={modal === 'document'}
         title="Select Document Submitted"
-        options={
-          documentOptions
-        }
-        selectedId={
-          selectedDocumentId
-        }
-        onClose={() =>
-          setModal(null)
-        }
+        options={documentOptions.length > 0 ? documentOptions : [{ id: 'none', label: 'No documents available' }]}
+        selectedId={selectedDocumentId}
+        onClose={() => setModal(null)}
         onSelect={(option) => {
-          updateDocuments([
-            Number(option.id),
-          ]);
-
+          updateDocuments([Number(option.id)]);
           setModal(null);
         }}
       />
-
-      {/* =====================================================
-          UNIQUE SOURCE MODAL
-      ===================================================== */}
 
       <SelectionModal
-        visible={
-          modal === 'uniqueSource'
-        }
+        visible={modal === 'uniqueSource'}
         title="Select Unique Source"
-        options={
-          uniqueSourceOptions
-        }
-        selectedId={
-          selectedUniqueSourceId
-        }
-        onClose={() =>
-          setModal(null)
-        }
+        options={uniqueSourceOptions}
+        selectedId={selectedUniqueSourceId}
+        onClose={() => setModal(null)}
         onSelect={(option) => {
           updateForm({
-            leadJourney: {
-              ...form.leadJourney,
-              uniqueSourceId:
-                Number(option.id),
-            },
+            leadJourney: { ...form.leadJourney, uniqueSourceId: Number(option.id) },
           });
-
           setModal(null);
         }}
       />
-
     </View>
   );
 }
@@ -326,18 +218,57 @@ export default function DocumentDetailsTab({
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 16,
-    paddingTop: 4,
+    paddingTop: 14,
     paddingBottom: 35,
   },
-
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+  headerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  headerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: '#E6F8EF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
     color: '#172126',
-    marginTop: 14,
-    marginBottom: 15,
-    paddingLeft: 11,
-    borderLeftWidth: 3,
-    borderLeftColor: '#596AF0',
+  },
+  headerSubtitle: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  gridContainer: {
+    marginBottom: 8,
+    gap: 12,
+  },
+  fieldContainer: {
+    marginTop: 10,
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4F5A60',
+    marginBottom: 6,
+  },
+  input: {
+    minHeight: 80,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E3E8EA',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
+    color: '#172126',
+    fontSize: 13,
+    textAlignVertical: 'top',
   },
 });
