@@ -65,9 +65,7 @@ const getStudentStepError = (form: LeadFormState): string | null => {
 
 const isStudentStepValid = (form: LeadFormState): boolean => getStudentStepError(form) === null;
 
-const getAcademicStepIssue = (
-  form: LeadFormState,
-): { field: string; message: string } | null => {
+const getAcademicStepIssue = (form: LeadFormState): { field: string; message: string } | null => {
   const a = form.academic;
   const fields = [
     { field: 'tenthPercentage', label: '10th Percentage', value: a.tenthPercentage, type: 'percent' },
@@ -102,8 +100,7 @@ export default function EditLeadScreen() {
   const leadId = route.params?.leadId;
 
   const [activeTab, setActiveTab] = useState('student');
-  const loggedInUserId =
-    Number(store.getState().auth.user?.loginId) || 0;
+  const loggedInUserId = Number(store.getState().auth.user?.loginId) || 0;
   const scrollViewRef = useRef<ScrollView | null>(null);
   
   const preferredCourseOffset = useRef<number | null>(null);
@@ -116,8 +113,7 @@ export default function EditLeadScreen() {
   const [dropdowns, setDropdowns] = useState<DropdownResponse>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [showValidationErrors, setShowValidationErrors] =
-    useState(false);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   useEffect(() => { if (leadId) loadScreen(); }, [leadId]);
 
@@ -132,10 +128,7 @@ export default function EditLeadScreen() {
       const apiLead = leadResponse.data?.data ?? leadResponse.data;
       setForm(mapApiLeadToForm(apiLead));
     } catch (error: any) {
-      console.error(
-        'Load edit lead error:',
-        error?.response?.data || error,
-      );
+      console.error('Load edit lead error:', error?.response?.data || error);
       showToast('Unable to load lead details.');
       setTimeout(() => navigation.goBack(), 2000);
     } finally {
@@ -318,6 +311,22 @@ function mapApiLeadToForm(lead: any): LeadFormState {
   const academic = lead?.academic || {};
   const journey = lead?.leadJourney || {};
 
+  // Safely extract programId from all possible backend formats
+  let programIds: number[] = [];
+  if (preference?.programId !== undefined && preference?.programId !== null) {
+    programIds = [Number(preference.programId)];
+  } else if (Array.isArray(preference?.programIds) && preference.programIds.length > 0) {
+    programIds = preference.programIds.map(Number);
+  }
+
+  // Safely extract courseId from all possible backend formats
+  let courseId = 0;
+  if (Array.isArray(preference?.courseIds) && preference.courseIds.length > 0) {
+    courseId = Number(preference.courseIds[0]);
+  } else if (preference?.courseId !== undefined && preference?.courseId !== null) {
+    courseId = Number(preference.courseId);
+  }
+
   return {
     studentName: lead?.studentName ?? '', studentMobile: lead?.studentMobile ?? '', parentMobile: lead?.parentMobile ?? '', email: lead?.email ?? '',
     stateId: Number(lead?.stateId ?? 0), cityId: Number(lead?.cityId ?? 0), districtId: Number(lead?.districtId ?? 0), talukaId: Number(lead?.talukaId ?? 0), casteId: Number(lead?.casteId ?? 0), gender: Number(lead?.genderId ?? lead?.gender ?? 0),
@@ -329,8 +338,8 @@ function mapApiLeadToForm(lead: any): LeadFormState {
     },
     preferences: [{
       preferenceId: preference?.preferenceId ?? createPreferenceId(),
-      courseId: Number(preference?.courseIds?.[0] ?? preference?.courseId ?? 0),
-      programIds: preference?.programId ? [Number(preference.programId)] : (Array.isArray(preference?.programIds) ? preference.programIds.map(Number) : []),
+      courseId: courseId,
+      programIds: programIds,
       shiftId: Number(preference?.shiftId ?? 0), admissionTypeId: Number(preference?.admissionTypeId ?? 0), admissionCategoryId: Number(preference?.admissionCategoryId ?? 0), escalationCallId: Number(preference?.escalationCallId ?? 0),
     }],
     leadJourney: {
