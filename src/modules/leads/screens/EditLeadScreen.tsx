@@ -9,11 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 
-import {
-  useNavigation,
-  useRoute,
-} from '@react-navigation/native';
-
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -104,9 +100,6 @@ const emptyForm: LeadFormState = {
 
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^\d{10}$/;
-// EMAIL_REGEX removed — using validateEmail() from utils
-
-/* ---- VALIDATION (matches web) ---- */
 
 const getStudentStepError = (form: LeadFormState): string | null => {
   const name = (form.studentName || '').trim();
@@ -125,12 +118,16 @@ const getStudentStepError = (form: LeadFormState): string | null => {
   if (parentMobile && !/^\d{10}$/.test(parentMobile))
     return 'Parent mobile must be a valid 10-digit number.';
 
-  // ─── STRICT EMAIL VALIDATION ───
   const email = (form.email || '').trim();
   if (email) {
     const emailError = validateEmail(email);
     if (emailError) return emailError;
   }
+
+  // Program is required (parent of Course)
+  const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
+  if (!programId)
+    return 'Program is required. Please select a program.';
 
   const courseId = form.preferences?.[0]?.courseId ?? 0;
   if (!courseId)
@@ -147,9 +144,16 @@ const getStudentStepError = (form: LeadFormState): string | null => {
 const isStudentStepValid = (form: LeadFormState): boolean =>
   getStudentStepError(form) === null;
 
-const getAcademicStepIssue = (form: LeadFormState): { field: string; message: string } | null => {
+const getAcademicStepIssue = (
+  form: LeadFormState,
+): { field: string; message: string } | null => {
   const a = form.academic;
-  const fields: Array<{ field: string; label: string; value: number | null | undefined; type: 'percent' | 'score' }> = [
+  const fields: Array<{
+    field: string;
+    label: string;
+    value: number | null | undefined;
+    type: 'percent' | 'score';
+  }> = [
     { field: 'tenthPercentage', label: '10th Percentage', value: a.tenthPercentage, type: 'percent' },
     { field: 'twelthPercentage', label: 'HSC Percentage', value: a.twelthPercentage, type: 'percent' },
     { field: 'diplomaPercentage', label: 'Diploma Percentage', value: a.diplomaPercentage, type: 'percent' },
@@ -175,9 +179,6 @@ const getAcademicStepIssue = (form: LeadFormState): { field: string; message: st
     if (item.type === 'score' && value > 999)
       return { field: item.field, message: `${item.label} must be 999 or less.` };
   }
-  const percentile = a.entranceExamPercentile;
-  if (percentile !== null && percentile !== undefined && percentile > 100)
-    return { field: 'entranceExamPercentile', message: 'Entrance Exam Percentile must be between 0 and 100%.' };
   return null;
 };
 
@@ -194,7 +195,8 @@ export default function EditLeadScreen() {
   const leadId = route.params?.leadId;
 
   const [activeTab, setActiveTab] = useState('student');
-  const loggedInUserId = Number(store.getState().auth.user?.loginId) || 0;
+  const loggedInUserId =
+    Number(store.getState().auth.user?.loginId) || 0;
   const scrollViewRef = useRef<ScrollView | null>(null);
   const preferredCourseOffset = useRef<number | null>(null);
   const subStatusOffset = useRef<number | null>(null);
@@ -205,7 +207,8 @@ export default function EditLeadScreen() {
   const [dropdowns, setDropdowns] = useState<DropdownResponse>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [showValidationErrors, setShowValidationErrors] = useState(false);
+  const [showValidationErrors, setShowValidationErrors] =
+    useState(false);
 
   useEffect(() => {
     if (leadId) {
@@ -224,13 +227,15 @@ export default function EditLeadScreen() {
 
       setDropdowns(dropdownResponse);
 
-      const apiLead = leadResponse.data?.data ?? leadResponse.data;
-
-      console.log('EDIT LEAD RESPONSE:', JSON.stringify(apiLead, null, 2));
+      const apiLead =
+        leadResponse.data?.data ?? leadResponse.data;
 
       setForm(mapApiLeadToForm(apiLead));
     } catch (error: any) {
-      console.error('Load edit lead error:', error?.response?.data || error);
+      console.error(
+        'Load edit lead error:',
+        error?.response?.data || error,
+      );
       showToast('Unable to load lead details.');
       setTimeout(() => navigation.goBack(), 2000);
     } finally {
@@ -242,14 +247,18 @@ export default function EditLeadScreen() {
     setForm((previous) => ({ ...previous, ...patch }));
   };
 
-  const updateAcademic = (patch: Partial<LeadFormState['academic']>) => {
+  const updateAcademic = (
+    patch: Partial<LeadFormState['academic']>,
+  ) => {
     setForm((previous) => ({
       ...previous,
       academic: { ...previous.academic, ...patch },
     }));
   };
 
-  const updateJourney = (patch: Partial<LeadFormState['leadJourney']>) => {
+  const updateJourney = (
+    patch: Partial<LeadFormState['leadJourney']>,
+  ) => {
     setForm((previous) => ({
       ...previous,
       leadJourney: { ...previous.leadJourney, ...patch },
@@ -328,7 +337,10 @@ export default function EditLeadScreen() {
     const offset = studentFieldOffsets.current[field];
     if (offset === undefined) return;
     requestAnimationFrame(() =>
-      scrollViewRef.current?.scrollTo({ y: Math.max(0, offset - 12), animated: true }),
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, offset - 12),
+        animated: true,
+      }),
     );
   };
 
@@ -336,7 +348,10 @@ export default function EditLeadScreen() {
     const offset = academicFieldOffsets.current[field];
     if (offset === undefined) return;
     requestAnimationFrame(() =>
-      scrollViewRef.current?.scrollTo({ y: Math.max(0, offset - 12), animated: true }),
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, offset - 12),
+        animated: true,
+      }),
     );
   };
 
@@ -346,7 +361,10 @@ export default function EditLeadScreen() {
     const message = getStudentStepError(form);
     if (message) showToast(message);
 
-    if (message?.startsWith('Preferred Course is required.')) {
+    if (
+      message?.startsWith('Program is required.') ||
+      message?.startsWith('Preferred Course is required.')
+    ) {
       scrollToPreferredCourse();
     } else if (message?.startsWith('Lead Status is required.')) {
       scrollToStatus();
@@ -359,7 +377,6 @@ export default function EditLeadScreen() {
     } else if (message?.startsWith('Parent mobile')) {
       scrollToStudentField('parentMobile');
     } else if (validateEmail(form.email.trim())) {
-      // Any email validation message from validateEmail() → scroll to email field.
       scrollToStudentField('email');
     }
   };
@@ -411,8 +428,6 @@ export default function EditLeadScreen() {
       setSaving(true);
 
       const payload: any = {
-        id: leadId,
-        submitDraft: false,
         leadBasic: {
           studentName: form.studentName.trim(),
           studentMobile: form.studentMobile.trim(),
@@ -428,40 +443,49 @@ export default function EditLeadScreen() {
         },
         academic: {
           ...form.academic,
-          diplomaStreamId: form.academic.diplomaStreamId || null,
-          entranceExamId: form.academic.entranceExamId || null,
+          diplomaStreamId:
+            form.academic.diplomaStreamId || null,
+          entranceExamId:
+            form.academic.entranceExamId || null,
           entranceExamPercentile:
             form.academic.entranceExamPercentile || null,
         },
-        preferences: form.preferences.map((p) => ({
-          ...p,
-          shiftId: p.shiftId || null,
-          admissionTypeId: p.admissionTypeId || null,
-          admissionCategoryId: p.admissionCategoryId || null,
-          escalationCallId: p.escalationCallId || null,
-        })),
+        preferences: form.preferences.map((p) => {
+          const programId = p.programIds?.[0] ?? null;
+          return {
+            ...p,
+            programIds: p.programIds ?? [],
+            programId,
+            shiftId: p.shiftId || null,
+            admissionTypeId: p.admissionTypeId || null,
+            admissionCategoryId: p.admissionCategoryId || null,
+            escalationCallId: p.escalationCallId || null,
+          };
+        }),
         leadJourney: {
           ...form.leadJourney,
           channelId: form.leadJourney.channelId || null,
           enquiredForId: form.leadJourney.enquiredForId || null,
           uniqueSourceId: form.leadJourney.uniqueSourceId || null,
-          leadOwnerId: form.leadJourney.leadOwnerId || loggedInUserId,
-          leadStatusMasterId: form.leadJourney.leadStatusMasterId || 23,
-          subStatusId: form.leadJourney.subStatusId || 2,
+          leadOwnerId:
+            form.leadJourney.leadOwnerId || loggedInUserId,
+          leadStatusMasterId: form.leadJourney.leadStatusMasterId,
+          subStatusId: form.leadJourney.subStatusId,
           nextActionAt: null,
         },
         leadDocuments: form.leadDocuments,
         submittedDocumentTypeIds: form.submittedDocumentTypeIds,
       };
 
-      console.log('UPDATE LEAD PAYLOAD:', JSON.stringify(payload, null, 2));
-
       await updateLead(String(leadId), payload);
 
       showToast('Lead updated successfully.');
       setTimeout(() => navigation.goBack(), 2000);
     } catch (error: any) {
-      console.error('Update lead error:', error?.response?.data || error);
+      console.error(
+        'Update lead error:',
+        error?.response?.data || error,
+      );
       const message =
         error?.response?.data?.message ||
         error?.response?.data?.error ||
@@ -500,7 +524,6 @@ export default function EditLeadScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header draft/save shortcut disabled; use the form's main action instead. */}
       <EditLeadHeader title="Edit Lead" showSaveIcon={false} />
 
       <View style={styles.tabsWrapper}>
@@ -527,15 +550,9 @@ export default function EditLeadScreen() {
             updateJourney={updateJourney}
             updatePreference={updatePreference}
             showValidationErrors={showValidationErrors}
-            onStatusLayout={(y) => {
-              statusOffset.current = y;
-            }}
-            onPreferredCourseLayout={(y) => {
-              preferredCourseOffset.current = y;
-            }}
-            onSubStatusLayout={(y) => {
-              subStatusOffset.current = y;
-            }}
+            onStatusLayout={(y) => { statusOffset.current = y; }}
+            onPreferredCourseLayout={(y) => { preferredCourseOffset.current = y; }}
+            onSubStatusLayout={(y) => { subStatusOffset.current = y; }}
             onStudentFieldLayout={(field, y) => {
               studentFieldOffsets.current[field] = y;
             }}
@@ -587,7 +604,11 @@ export default function EditLeadScreen() {
           ) : (
             <>
               <MaterialIcons
-                name={isLastStep ? 'check-circle-outline' : 'arrow-forward'}
+                name={
+                  isLastStep
+                    ? 'check-circle-outline'
+                    : 'arrow-forward'
+                }
                 size={20}
                 color="#FFFFFF"
               />
@@ -633,22 +654,31 @@ function mapApiLeadToForm(lead: any): LeadFormState {
       cetPcmScore: Number(academic.cetPcmScore ?? 0),
       diplomaStreamId: Number(academic.diplomaStreamId ?? 0),
       entranceExamId: Number(academic.entranceExamId ?? 0),
-      entranceExamPercentile: Number(academic.entranceExamPercentile ?? 0),
+      entranceExamPercentile: Number(
+        academic.entranceExamPercentile ?? 0,
+      ),
       lastInstitute: academic.lastInstitute ?? '',
       comment: academic.comment ?? '',
     },
 
     preferences: [
       {
-        preferenceId: preference?.preferenceId ?? createPreferenceId(),
+        preferenceId:
+          preference?.preferenceId ?? createPreferenceId(),
         courseId: Number(preference?.courseId ?? 0),
         programIds: Array.isArray(preference?.programIds)
           ? preference.programIds.map(Number)
-          : [],
+          : preference?.programId
+            ? [Number(preference.programId)]
+            : [],
         shiftId: Number(preference?.shiftId ?? 0),
         admissionTypeId: Number(preference?.admissionTypeId ?? 0),
-        admissionCategoryId: Number(preference?.admissionCategoryId ?? 0),
-        escalationCallId: Number(preference?.escalationCallId ?? 0),
+        admissionCategoryId: Number(
+          preference?.admissionCategoryId ?? 0,
+        ),
+        escalationCallId: Number(
+          preference?.escalationCallId ?? 0,
+        ),
       },
     ],
 
@@ -657,20 +687,30 @@ function mapApiLeadToForm(lead: any): LeadFormState {
       sourceIds: Array.isArray(journey?.sourceIds)
         ? journey.sourceIds.map(Number)
         : [],
-      leadStatusMasterId: Number(journey?.leadStatusMasterId ?? 0),
+      leadStatusMasterId: Number(
+        journey?.leadStatusMasterId ?? 0,
+      ),
       subStatusId: Number(journey?.subStatusId ?? 0),
-      leadOwnerId: Number(journey?.leadOwnerId) || Number(store.getState().auth.user?.loginId) || 0,
+      leadOwnerId:
+        Number(journey?.leadOwnerId) ||
+        Number(store.getState().auth.user?.loginId) ||
+        0,
       sendEmail: Boolean(journey?.sendEmail),
       sendSms: Boolean(journey?.sendSms),
       enquiredForId: Number(journey?.enquiredForId ?? 0),
       notes: journey?.notes ?? '',
       uniqueSourceId: Number(journey?.uniqueSourceId ?? 0),
-      nextActionAt: journey?.nextActionAt ?? new Date().toISOString(),
+      nextActionAt:
+        journey?.nextActionAt ?? new Date().toISOString(),
     },
 
-    leadDocuments: Array.isArray(lead?.leadDocuments) ? lead.leadDocuments : [],
+    leadDocuments: Array.isArray(lead?.leadDocuments)
+      ? lead.leadDocuments
+      : [],
 
-    submittedDocumentTypeIds: Array.isArray(lead?.submittedDocumentTypeIds)
+    submittedDocumentTypeIds: Array.isArray(
+      lead?.submittedDocumentTypeIds,
+    )
       ? lead.submittedDocumentTypeIds.map(Number)
       : [],
   };
@@ -680,7 +720,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F7F6' },
   scrollView: { flex: 1 },
   scrollContent: { paddingTop: 8, paddingBottom: 24 },
-
   tabsWrapper: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
@@ -689,53 +728,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#E8ECEA',
   },
-
-  loader: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#F4F7F6',
-  },
-
-  loadingCard: {
-    width: '78%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    paddingVertical: 28,
-    paddingHorizontal: 24,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E5EBE8',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-
-  loadingIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: '#EEF0FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-
-  loadingTitle: {
-    marginTop: 10,
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#29332E',
-  },
-
-  loadingText: {
-    marginTop: 5,
-    fontSize: 10.5,
-    color: '#8B958F',
-  },
-
   footer: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
@@ -748,7 +740,6 @@ const styles = StyleSheet.create({
     shadowRadius: 9,
     elevation: 8,
   },
-
   saveButton: {
     height: 52,
     borderRadius: 14,
@@ -762,9 +753,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 4,
   },
-
   disabledButton: { opacity: 0.5 },
-
   saveButtonText: {
     marginLeft: 8,
     color: '#FFFFFF',
@@ -772,7 +761,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.2,
   },
-
   savingText: {
     marginLeft: 8,
     color: '#FFFFFF',

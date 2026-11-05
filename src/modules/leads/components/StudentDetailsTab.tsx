@@ -1,10 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  StyleSheet,
-  Text,
-  TextInput,
-} from 'react-native';
+import { View, StyleSheet, Text, TextInput } from 'react-native';
 
 import LeadDropdown from './LeadDropdown';
 import SelectionModal, {
@@ -38,15 +33,10 @@ interface Props {
   onStudentFieldLayout?: (field: string, y: number) => void;
 }
 
-/*
- * Gender options now come from the API (Dropdown key "Gender").
- * This list is ONLY a safety net used when the API returns no
- * genders, so the form is never blocked. IDs match the master table.
- */
 const FALLBACK_GENDER_OPTIONS: SelectionOption[] = [
-  { id: 1, label: 'Male' },
-  { id: 2, label: 'Female' },
-  { id: 3, label: 'Other' },
+  { id: 22, label: 'Male' },
+  { id: 23, label: 'Female' },
+  { id: 24, label: 'Other' },
 ];
 
 const toOptions = (list: any[]): SelectionOption[] =>
@@ -65,26 +55,21 @@ const getStaticOptions = (
   return toOptions(data as any[]);
 };
 
-/* =========================================================
-   VALIDATION HELPERS
-========================================================= */
-
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
-const MOBILE_REGEX = /^\d{10}$/;
-// EMAIL_REGEX removed — using validateEmail() from utils
 
 const getStudentNameError = (v: string): string | null => {
   const t = (v || '').trim();
   if (!t) return 'Student name is required.';
   if (!NAME_REGEX.test(t))
-    return 'Name can only contain letters, spaces, . \' -';
+    return "Name can only contain letters, spaces, . ' -";
   return null;
 };
 
 const getStudentMobileError = (v: string): string | null => {
   const t = (v || '').trim();
   if (!t) return 'Student mobile is required.';
-  if (!/^\d{10}$/.test(t)) return 'Mobile must be a valid 10-digit number.';
+  if (!/^\d{10}$/.test(t))
+    return 'Mobile must be a valid 10-digit number.';
   return null;
 };
 
@@ -102,11 +87,6 @@ const getEmailError = (v: string): string | null => {
   return validateEmail(t);
 };
 
-
-/* =========================================================
-   COMPONENT
-========================================================= */
-
 export default function StudentDetailsTab({
   form,
   dropdowns,
@@ -120,63 +100,48 @@ export default function StudentDetailsTab({
   onStudentFieldLayout,
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
+
   const apiGenderOptions = getStaticOptions(dropdowns, 'Gender');
   const genderOptions =
     apiGenderOptions.length > 0
       ? apiGenderOptions
       : FALLBACK_GENDER_OPTIONS;
 
-  /* ---- touched state (Option C) ---- */
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const markTouched = (key: string) =>
     setTouched((prev) => ({ ...prev, [key]: true }));
 
   /* ---- static from GetMultiple ---- */
-
   const casteOptions = getStaticOptions(dropdowns, 'Caste');
   const stateOptions = getStaticOptions(dropdowns, 'State');
-  const courseOptions = getStaticOptions(dropdowns, 'Course');
+  const programOptions = getStaticOptions(dropdowns, 'Program');
   const shiftOptions = getStaticOptions(dropdowns, 'Shift');
   const channelOptions = getStaticOptions(dropdowns, 'Channel');
   const statusOptions = getStaticOptions(dropdowns, 'LeadStatus');
   const ownerOptions = getStaticOptions(dropdowns, 'Users');
-  const enquiryOptions = getStaticOptions(dropdowns, 'Expertise');
 
   /* ---- cascading (local state) ---- */
-
   const [districtOptions, setDistrictOptions] = useState<SelectionOption[]>([]);
-  const [cityOptions, setCityOptions] = useState<SelectionOption[]>([]);
   const [talukaOptions, setTalukaOptions] = useState<SelectionOption[]>([]);
-  const [programOptions, setProgramOptions] = useState<SelectionOption[]>([]);
+  const [courseOptions, setCourseOptions] = useState<SelectionOption[]>([]);
   const [sourceOptions, setSourceOptions] = useState<SelectionOption[]>([]);
   const [subStatusOptions, setSubStatusOptions] = useState<SelectionOption[]>([]);
 
-  /* ---- cascading effects (unchanged) ---- */
-
+  /* State -> District */
   useEffect(() => {
     let cancel = false;
     (async () => {
       if (!form.stateId) {
-        if (!cancel) {
-          setDistrictOptions([]);
-          setCityOptions([]);
-        }
+        if (!cancel) setDistrictOptions([]);
         return;
       }
-      const [d, c] = await Promise.all([
-        getLookupDropdown('District', form.stateId),
-        getLookupDropdown('CityByState', form.stateId),
-      ]);
-      if (!cancel) {
-        setDistrictOptions(toOptions(d));
-        setCityOptions(toOptions(c));
-      }
+      const d = await getLookupDropdown('District', form.stateId);
+      if (!cancel) setDistrictOptions(toOptions(d));
     })();
-    return () => {
-      cancel = true;
-    };
+    return () => { cancel = true; };
   }, [form.stateId]);
 
+  /* District -> Taluka */
   useEffect(() => {
     let cancel = false;
     (async () => {
@@ -187,27 +152,25 @@ export default function StudentDetailsTab({
       const t = await getLookupDropdown('Taluka', form.districtId);
       if (!cancel) setTalukaOptions(toOptions(t));
     })();
-    return () => {
-      cancel = true;
-    };
+    return () => { cancel = true; };
   }, [form.districtId]);
 
-  const courseId = form.preferences?.[0]?.courseId ?? 0;
+  /* Program -> Course */
+  const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
   useEffect(() => {
     let cancel = false;
     (async () => {
-      if (!courseId) {
-        if (!cancel) setProgramOptions([]);
+      if (!programId) {
+        if (!cancel) setCourseOptions([]);
         return;
       }
-      const p = await getLookupDropdown('Program', courseId);
-      if (!cancel) setProgramOptions(toOptions(p));
+      const c = await getLookupDropdown('Course', programId);
+      if (!cancel) setCourseOptions(toOptions(c));
     })();
-    return () => {
-      cancel = true;
-    };
-  }, [courseId]);
+    return () => { cancel = true; };
+  }, [programId]);
 
+  /* Channel -> Source */
   const channelId = form.leadJourney?.channelId ?? 0;
   useEffect(() => {
     let cancel = false;
@@ -219,11 +182,10 @@ export default function StudentDetailsTab({
       const s = await getLookupDropdown('Source', channelId);
       if (!cancel) setSourceOptions(toOptions(s));
     })();
-    return () => {
-      cancel = true;
-    };
+    return () => { cancel = true; };
   }, [channelId]);
 
+  /* Status -> SubStatus */
   const statusId = form.leadJourney?.leadStatusMasterId ?? 0;
   useEffect(() => {
     let cancel = false;
@@ -232,27 +194,26 @@ export default function StudentDetailsTab({
         if (!cancel) setSubStatusOptions([]);
         return;
       }
-      console.log('[StudentDetailsTab] Fetching sub-statuses for statusId:', statusId);
       const ss = await getSubStatusesForStatus(statusId);
-      console.log(' [StudentDetailsTab] Sub-statuses received for statusId', statusId, ':', ss);
       if (!cancel) setSubStatusOptions(toOptions(ss));
     })();
-    return () => {
-      cancel = true;
-    };
+    return () => { cancel = true; };
   }, [statusId]);
 
-  /* ---- computed errors (only show after touched) ---- */
-
+  /* ---- computed errors ---- */
   const studentNameError = getStudentNameError(form.studentName);
   const studentMobileError = getStudentMobileError(form.studentMobile);
   const emailError = getEmailError(form.email);
   const parentMobileError = getParentMobileError(form.parentMobile);
 
-  const showStudentNameError = (touched.studentName || showValidationErrors) ? studentNameError : null;
-  const showStudentMobileError = (touched.studentMobile || showValidationErrors) ? studentMobileError : null;
-  const showEmailError = (touched.email || showValidationErrors) ? emailError : null;
-  const showParentMobileError = (touched.parentMobile || showValidationErrors) ? parentMobileError : null;
+  const showStudentNameError =
+    touched.studentName || showValidationErrors ? studentNameError : null;
+  const showStudentMobileError =
+    touched.studentMobile || showValidationErrors ? studentMobileError : null;
+  const showEmailError =
+    touched.email || showValidationErrors ? emailError : null;
+  const showParentMobileError =
+    touched.parentMobile || showValidationErrors ? parentMobileError : null;
 
   const preference = form.preferences?.[0];
 
@@ -263,7 +224,9 @@ export default function StudentDetailsTab({
     if (id === undefined || id === null || id === '' || Number(id) === 0) {
       return '';
     }
-    return options.find((item) => String(item.id) === String(id))?.label || '';
+    return (
+      options.find((item) => String(item.id) === String(id))?.label || ''
+    );
   };
 
   const selectOption = (option: SelectionOption) => {
@@ -274,13 +237,9 @@ export default function StudentDetailsTab({
       case 'state':
         updateForm({
           stateId: Number(option.id),
-          cityId: 0,
           districtId: 0,
           talukaId: 0,
         });
-        break;
-      case 'city':
-        updateForm({ cityId: Number(option.id) });
         break;
       case 'district':
         updateForm({ districtId: Number(option.id), talukaId: 0 });
@@ -291,12 +250,22 @@ export default function StudentDetailsTab({
       case 'caste':
         updateForm({ casteId: Number(option.id) });
         break;
-      case 'course':
-        updatePreference({ courseId: Number(option.id), programIds: [] });
+      case 'program': {
+        const id = Number(option.id);
+        console.log('[StudentDetailsTab] program picked →', id, option.label);
+        if (!Number.isFinite(id) || id <= 0) {
+          console.error('[StudentDetailsTab] Invalid program id:', option);
+          break;
+        }
+        updatePreference({ programIds: [id], courseId: 0 });
         break;
-      case 'program':
-        updatePreference({ programIds: [Number(option.id)] });
+      }
+      case 'course': {
+        const id = Number(option.id);
+        console.log('[StudentDetailsTab] course picked →', id, option.label);
+        updatePreference({ courseId: id });
         break;
+      }
       case 'shift':
         updatePreference({ shiftId: Number(option.id) });
         break;
@@ -308,11 +277,9 @@ export default function StudentDetailsTab({
         break;
       case 'status': {
         const newStatusId = Number(option.id);
-        const currentStatusId = Number(form.leadJourney.leadStatusMasterId || 0);
-        console.log(' [StudentDetailsTab] Status Selected:', {
-          id: newStatusId,
-          name: option.label,
-        });
+        const currentStatusId = Number(
+          form.leadJourney.leadStatusMasterId || 0,
+        );
         if (newStatusId !== currentStatusId) {
           updateJourney({
             leadStatusMasterId: newStatusId,
@@ -323,20 +290,11 @@ export default function StudentDetailsTab({
         }
         break;
       }
-      case 'subStatus': {
-        const newSubStatusId = Number(option.id);
-        console.log(' [StudentDetailsTab] SubStatus Selected:', {
-          id: newSubStatusId,
-          name: option.label,
-        });
-        updateJourney({ subStatusId: newSubStatusId });
+      case 'subStatus':
+        updateJourney({ subStatusId: Number(option.id) });
         break;
-      }
       case 'owner':
         updateJourney({ leadOwnerId: Number(option.id) });
-        break;
-      case 'enquiry':
-        updateJourney({ enquiredForId: Number(option.id) });
         break;
       default:
         break;
@@ -362,9 +320,6 @@ export default function StudentDetailsTab({
 
   return (
     <View style={styles.container}>
-
-      {/* STUDENT INFORMATION */}
-
       <Text style={styles.sectionTitle}>Student Information</Text>
 
       <Field
@@ -415,7 +370,6 @@ export default function StudentDetailsTab({
         label="Email"
         value={form.email}
         onChangeText={(v) =>
-          // Strip uppercase as the user types → strict lowercase-only email.
           updateForm({ email: v.replace(/[A-Z]/g, '') })
         }
         onBlur={() => markTouched('email')}
@@ -438,8 +392,6 @@ export default function StudentDetailsTab({
         onPress={() => setModal('caste')}
       />
 
-      {/* LOCATION */}
-
       <Text style={styles.sectionTitle}>Location</Text>
 
       <LeadDropdown
@@ -460,42 +412,43 @@ export default function StudentDetailsTab({
         onPress={() => setModal('taluka')}
       />
 
-      <LeadDropdown
-        label="City"
-        value={selectedName(cityOptions, form.cityId)}
-        onPress={() => setModal('city')}
-      />
-
       <View
         onLayout={(event) =>
           onPreferredCourseLayout?.(event.nativeEvent.layout.y)
         }
       >
+        <Text style={styles.sectionTitle}>Course Preference</Text>
 
-      <Text style={styles.sectionTitle}>Course Preference</Text>
+        <LeadDropdown
+          label="Program"
+          required
+          value={selectedName(programOptions, preference?.programIds?.[0])}
+          onPress={() => setModal('program')}
+          error={
+            showValidationErrors && !preference?.programIds?.[0]
+              ? 'Program is required.'
+              : null
+          }
+        />
 
-      <LeadDropdown
-        label="Preferred Course"
-        required
-        value={selectedName(courseOptions, preference?.courseId)}
-        onPress={() => setModal('course')}
-        error={(showValidationErrors || touched.preferredCourse) && !preference?.courseId ? 'Preferred course is required.' : null}
-      />
+        <LeadDropdown
+          label="Preferred Course"
+          required
+          value={selectedName(courseOptions, preference?.courseId)}
+          onPress={() => setModal('course')}
+          error={
+            showValidationErrors && !preference?.courseId
+              ? 'Preferred course is required.'
+              : null
+          }
+        />
 
-      <LeadDropdown
-        label="Program"
-        value={selectedName(programOptions, preference?.programIds?.[0])}
-        onPress={() => setModal('program')}
-      />
-
-      <LeadDropdown
-        label="Shift"
-        value={selectedName(shiftOptions, preference?.shiftId)}
-        onPress={() => setModal('shift')}
-      />
-
+        <LeadDropdown
+          label="Shift"
+          value={selectedName(shiftOptions, preference?.shiftId)}
+          onPress={() => setModal('shift')}
+        />
       </View>
-      {/* LEAD JOURNEY */}
 
       <Text style={styles.sectionTitle}>Lead Journey</Text>
 
@@ -519,7 +472,10 @@ export default function StudentDetailsTab({
         <LeadDropdown
           label="Status"
           required
-          value={selectedName(statusOptions, form.leadJourney.leadStatusMasterId)}
+          value={selectedName(
+            statusOptions,
+            form.leadJourney.leadStatusMasterId,
+          )}
           onPress={() => setModal('status')}
           error={
             showValidationErrors && !form.leadJourney.leadStatusMasterId
@@ -537,11 +493,13 @@ export default function StudentDetailsTab({
         <LeadDropdown
           label="Sub Status"
           required
-          value={selectedName(subStatusOptions, form.leadJourney.subStatusId)}
+          value={selectedName(
+            subStatusOptions,
+            form.leadJourney.subStatusId,
+          )}
           onPress={() => setModal('subStatus')}
           error={
-            showValidationErrors &&
-            !form.leadJourney.subStatusId
+            showValidationErrors && !form.leadJourney.subStatusId
               ? 'Sub-status is required.'
               : null
           }
@@ -552,12 +510,6 @@ export default function StudentDetailsTab({
         label="Lead Owner"
         value={selectedName(ownerOptions, form.leadJourney.leadOwnerId)}
         onPress={() => setModal('owner')}
-      />
-
-      <LeadDropdown
-        label="Enquired For"
-        value={selectedName(enquiryOptions, form.leadJourney.enquiredForId)}
-        onPress={() => setModal('enquiry')}
       />
 
       <Field
@@ -572,24 +524,18 @@ export default function StudentDetailsTab({
       {renderModal('state', 'Select State', stateOptions, form.stateId)}
       {renderModal('district', 'Select District', districtOptions, form.districtId)}
       {renderModal('taluka', 'Select Taluka', talukaOptions, form.talukaId)}
-      {renderModal('city', 'Select City', cityOptions, form.cityId)}
       {renderModal('caste', 'Select Caste', casteOptions, form.casteId)}
-      {renderModal('course', 'Select Course', courseOptions, preference?.courseId || 0)}
       {renderModal('program', 'Select Program', programOptions, preference?.programIds?.[0] || 0)}
+      {renderModal('course', 'Select Course', courseOptions, preference?.courseId || 0)}
       {renderModal('shift', 'Select Shift', shiftOptions, preference?.shiftId || 0)}
       {renderModal('channel', 'Select Channel', channelOptions, form.leadJourney.channelId)}
       {renderModal('source', 'Select Source', sourceOptions, form.leadJourney.sourceIds?.[0] || 0)}
       {renderModal('status', 'Select Status', statusOptions, form.leadJourney.leadStatusMasterId)}
       {renderModal('subStatus', 'Select Sub Status', subStatusOptions, form.leadJourney.subStatusId)}
       {renderModal('owner', 'Select Lead Owner', ownerOptions, form.leadJourney.leadOwnerId)}
-      {renderModal('enquiry', 'Select Enquired For', enquiryOptions, form.leadJourney.enquiredForId)}
     </View>
   );
 }
-
-/* =========================================================
-   FIELD — with error support
-========================================================= */
 
 interface FieldProps {
   label: string;
@@ -652,16 +598,10 @@ function Field({
         ]}
       />
 
-      {hasError && (
-        <Text style={styles.errorText}>{error}</Text>
-      )}
+      {hasError && <Text style={styles.errorText}>{error}</Text>}
     </View>
   );
 }
-
-/* =========================================================
-   STYLES
-========================================================= */
 
 const styles = StyleSheet.create({
   container: {
@@ -669,7 +609,6 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 35,
   },
-
   sectionTitle: {
     fontSize: 17,
     fontWeight: '800',
@@ -680,22 +619,14 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: '#596AF0',
   },
-
-  fieldContainer: {
-    marginBottom: 14,
-  },
-
+  fieldContainer: { marginBottom: 14 },
   label: {
     fontSize: 11,
     fontWeight: '700',
     color: '#4F5A60',
     marginBottom: 6,
   },
-
-  required: {
-    color: '#E05252',
-  },
-
+  required: { color: '#E05252' },
   input: {
     minHeight: 46,
     backgroundColor: '#F8FAFB',
@@ -706,19 +637,16 @@ const styles = StyleSheet.create({
     color: '#172126',
     fontSize: 13,
   },
-
   inputError: {
     borderColor: '#E05252',
     backgroundColor: '#FFF7F7',
   },
-
   errorText: {
     marginTop: 5,
     fontSize: 10.5,
     color: '#E05252',
     fontWeight: '600',
   },
-
   multiline: {
     minHeight: 100,
     paddingTop: 12,
