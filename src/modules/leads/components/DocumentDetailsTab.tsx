@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TextInput,
-  TouchableOpacity,
 } from 'react-native';
 
 import LeadDropdown from './LeadDropdown';
@@ -68,12 +67,8 @@ export default function DocumentDetailsTab({
   /* =========================================================
      MODAL OPENER
   ========================================================= */
-  // Prevents the modal from opening if there are no options
   const openModal = (key: string, options: SelectionOption[]) => {
-    if (options.length === 0) {
-      // Optionally you could show a Toast here saying "No options available"
-      return;
-    }
+    if (options.length === 0) return; // Don't open empty modals
     setModal(key);
   };
 
@@ -93,10 +88,10 @@ export default function DocumentDetailsTab({
         </View>
       </View>
 
-      {/* SINGLE COLUMN LAYOUT */}
+      {/* SINGLE COLUMN LAYOUT (One below another) */}
       <View style={styles.gridContainer}>
         
-        {/* Category of Admission */}
+        {/* 1. Category of Admission */}
         {admissionCategoryOptions.length > 0 && (
           <LeadDropdown
             label="Category of Admission"
@@ -105,7 +100,7 @@ export default function DocumentDetailsTab({
           />
         )}
 
-        {/* Type of Admission */}
+        {/* 2. Type of Admission */}
         {admissionTypeOptions.length > 0 && (
           <LeadDropdown
             label="Type of Admission"
@@ -114,8 +109,7 @@ export default function DocumentDetailsTab({
           />
         )}
 
-        {/* Documents Submitted */}
-        {/* Note: Backend currently returns [] for this, so we give it a fallback option */}
+        {/* 3. Documents Submitted */}
         <LeadDropdown
           label="Documents Submitted"
           value={getSelectedLabel(
@@ -134,7 +128,7 @@ export default function DocumentDetailsTab({
           }
         />
 
-        {/* Unique Source */}
+        {/* 4. Unique Source */}
         {uniqueSourceOptions.length > 0 && (
           <LeadDropdown
             label="Unique Source"
@@ -157,7 +151,10 @@ export default function DocumentDetailsTab({
         />
       </View>
 
-      {/* MODALS */}
+      {/* =========================================================
+          MODALS
+      ========================================================= */}
+      
       <SelectionModal
         visible={modal === 'admissionCategory'}
         title="Select Category of Admission"
@@ -193,6 +190,10 @@ export default function DocumentDetailsTab({
         selectedId={selectedDocumentId}
         onClose={() => setModal(null)}
         onSelect={(option) => {
+          if (option.id === 'none') {
+            setModal(null);
+            return;
+          }
           updateDocuments([Number(option.id)]);
           setModal(null);
         }}
@@ -247,7 +248,7 @@ const styles = StyleSheet.create({
   },
   gridContainer: {
     marginBottom: 8,
-    gap: 12,
+    gap: 12, // Adds spacing between the vertically stacked dropdowns
   },
   fieldContainer: {
     marginTop: 10,
