@@ -6,7 +6,11 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 import { StatusBar } from 'expo-status-bar';
 import { store, type RootState } from '../store';
 import { logout } from '../store/slices/authSlice';
-import { isJwtSessionExpired, isRefreshTokenExpired } from '../services/cache/authSession';
+import {
+  isJwtSessionExpired,
+  isRefreshTokenExpired,
+  AuthSessionManager,
+} from '../services/cache/authSession';
 import {
   setupAuthInterceptors,
   refreshAuthSession,
@@ -37,7 +41,8 @@ setupAuthInterceptors();
 
 /**
  * Monitors app state transitions (background -> active) and validates JWT session expiry.
- * Keeps the user logged in when app is backgrounded and reopened, and only logs out when the JWT session expires.
+ * Keeps users logged in continuously for 7 days via refresh token rotation, even after
+ * the 15-minute access token expires.
  */
 function AuthSessionWatcher() {
   const dispatch = useDispatch();
@@ -51,27 +56,51 @@ function AuthSessionWatcher() {
     (state: RootState) => state.auth.refreshToken,
   );
   const refreshTokenExpiry = useSelector(
-    (state: RootState) => state.auth.user?.refreshTokenExpiry,
+    (state: RootState) =>
+      state.auth.user?.refreshTokenExpiry ||
+      (state.auth.user as any)?.RefreshTokenExpiry,
   );
   const accessTokenExpiry = useSelector(
-    (state: RootState) => state.auth.user?.accessTokenExpiry,
+    (state: RootState) =>
+      state.auth.user?.accessTokenExpiry ||
+      (state.auth.user as any)?.AccessTokenExpiry,
   );
 
   useEffect(() => {
     const checkSession = async () => {
-      if (!isAuthenticated || !accessToken) return;
+      if (!isAuthenticated) return;
 
-      if (isJwtSessionExpired(accessToken, accessTokenExpiry)) {
-        console.log('⏰ [AuthSessionWatcher] Access token expired. Checking refresh token...');
-        if (refreshToken && !isRefreshTokenExpired(refreshToken, refreshTokenExpiry)) {
+      const storedSession = AuthSessionManager.getStoredSession();
+      const effectiveRefreshToken =
+        refreshToken ||
+        storedSession?.refreshToken ||
+        (storedSession?.user as any)?.refreshToken ||
+        (storedSession?.user as any)?.RefreshToken;
+
+      const effectiveAccessToken = accessToken || storedSession?.accessToken;
+      const savedAt = storedSession?.savedAt;
+
+      // When the 15-minute access token has expired (or is expiring):
+      if (isJwtSessionExpired(effectiveAccessToken, accessTokenExpiry)) {
+        console.log('⏰ [AuthSessionWatcher] Access token expired (15m). Validating 7-day refresh token...');
+
+        if (
+          effectiveRefreshToken &&
+          !isRefreshTokenExpired(effectiveRefreshToken, refreshTokenExpiry, savedAt)
+        ) {
           try {
-            console.log('🔄 [AuthSessionWatcher] Proactively refreshing expired access token...');
+            console.log('🔄 [AuthSessionWatcher] Proactively refreshing expired access token with server...');
             await refreshAuthSession();
-          } catch (error) {
-            console.warn('[AuthSessionWatcher] Proactive token refresh failed:', error);
+          } catch (error: any) {
+            // If offline, radio sleeping, or server transient error: do NOT log out!
+            // The session remains valid for 7 days and will retry on the next network request.
+            console.warn('[AuthSessionWatcher] Proactive refresh deferred (session retained):', error?.message || error);
           }
+        } else if (!effectiveRefreshToken) {
+          console.log('⏰ [AuthSessionWatcher] No refresh token available. Logging out.');
+          handleSessionExpired();
         } else {
-          console.log('⏰ [AuthSessionWatcher] Both access and refresh tokens expired. Logging out.');
+          console.log('⏰ [AuthSessionWatcher] Refresh token has exceeded the 7-day lifetime. Logging out.');
           handleSessionExpired();
         }
       }

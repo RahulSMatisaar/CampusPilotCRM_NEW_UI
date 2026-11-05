@@ -56,6 +56,7 @@ export const handleSessionExpired = (
 /**
  * Executes a token refresh with full concurrency protection.
  * If multiple callers invoke this simultaneously, only one network request is made.
+ * Guaranteed 7-day session lifecycle with resilience against network glitches.
  */
 export async function refreshAuthSession(): Promise<string> {
   // If a refresh is already in-flight, return the existing promise
@@ -64,21 +65,35 @@ export async function refreshAuthSession(): Promise<string> {
   }
 
   const state = store.getState().auth;
+  const storedSession = AuthSessionManager.getStoredSession();
   const currentRefreshToken =
-    state.refreshToken || AuthSessionManager.getStoredSession()?.refreshToken;
+    state.refreshToken ||
+    storedSession?.refreshToken ||
+    (storedSession?.user as any)?.refreshToken ||
+    (storedSession?.user as any)?.RefreshToken;
+
+  const currentAccessToken =
+    state.accessToken ||
+    storedSession?.accessToken;
+
   const refreshTokenExpiry =
     state.user?.refreshTokenExpiry ||
-    AuthSessionManager.getStoredSession()?.user?.refreshTokenExpiry;
+    (state.user as any)?.RefreshTokenExpiry ||
+    storedSession?.user?.refreshTokenExpiry ||
+    (storedSession?.user as any)?.RefreshTokenExpiry;
+
+  const savedAt = storedSession?.savedAt;
 
   if (!currentRefreshToken) {
+    console.warn('🔒 [AuthInterceptor] No refresh token available. Logging out.');
     handleSessionExpired();
     return Promise.reject(new Error('No refresh token available.'));
   }
 
-  if (isRefreshTokenExpired(currentRefreshToken, refreshTokenExpiry)) {
-    console.warn('🔒 [AuthInterceptor] Refresh token has expired.');
+  if (isRefreshTokenExpired(currentRefreshToken, refreshTokenExpiry, savedAt)) {
+    console.warn('🔒 [AuthInterceptor] Refresh token has exceeded the 7-day lifetime.');
     handleSessionExpired();
-    return Promise.reject(new Error('Refresh token has expired.'));
+    return Promise.reject(new Error('Refresh token has expired (7 days).'));
   }
 
   isRefreshing = true;
@@ -86,13 +101,39 @@ export async function refreshAuthSession(): Promise<string> {
   refreshPromise = (async () => {
     try {
       console.log('🔄 [AuthInterceptor] Refreshing token with API...');
-      const response = await refreshTokenApi(currentRefreshToken);
+      const response = await refreshTokenApi(currentRefreshToken, currentAccessToken);
 
-      const payload = response.data?.data || (response.data as any);
-      const newAccessToken: string | undefined = payload?.accessToken;
-      const newRefreshToken: string = payload?.refreshToken || currentRefreshToken;
-      const newAccessTokenExpiry: string | undefined = payload?.accessTokenExpiry;
-      const newRefreshTokenExpiry: string | undefined = payload?.refreshTokenExpiry;
+      const rawData: any = response.data;
+      const payload: any = rawData?.data || rawData || {};
+
+      const newAccessToken: string | undefined =
+        payload?.accessToken ||
+        payload?.AccessToken ||
+        payload?.token ||
+        payload?.Token ||
+        rawData?.accessToken ||
+        rawData?.AccessToken ||
+        rawData?.token ||
+        rawData?.Token;
+
+      const newRefreshToken: string =
+        payload?.refreshToken ||
+        payload?.RefreshToken ||
+        rawData?.refreshToken ||
+        rawData?.RefreshToken ||
+        currentRefreshToken;
+
+      const newAccessTokenExpiry: string | undefined =
+        payload?.accessTokenExpiry ||
+        payload?.AccessTokenExpiry ||
+        rawData?.accessTokenExpiry ||
+        rawData?.AccessTokenExpiry;
+
+      const newRefreshTokenExpiry: string | undefined =
+        payload?.refreshTokenExpiry ||
+        payload?.RefreshTokenExpiry ||
+        rawData?.refreshTokenExpiry ||
+        rawData?.RefreshTokenExpiry;
 
       if (!newAccessToken) {
         throw new Error('Refresh token response did not include a valid access token.');
@@ -118,7 +159,32 @@ export async function refreshAuthSession(): Promise<string> {
     } catch (error: any) {
       console.warn('❌ [AuthInterceptor] Failed to refresh token:', error?.response?.data || error.message);
       processQueue(error, null);
-      handleSessionExpired();
+
+      const status = error?.response?.status;
+      const errorMsg = String(
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
+        '',
+      ).toLowerCase();
+
+      const isExplicitAuthRejection =
+        status === 401 ||
+        status === 403 ||
+        (status === 400 &&
+          (errorMsg.includes('token') ||
+           errorMsg.includes('expired') ||
+           errorMsg.includes('invalid')));
+
+      // ONLY log out if the backend server explicitly rejected the credentials.
+      // NEVER log out on temporary network issues, timeouts, or 5xx errors!
+      if (isExplicitAuthRejection) {
+        console.warn('🔒 [AuthInterceptor] Refresh token was rejected by server. Logging out.');
+        handleSessionExpired('Your session has expired. Please log in again.');
+      } else {
+        console.warn('⚠️ [AuthInterceptor] Transient network/server error during refresh. Retaining 7-day session.');
+      }
+
       throw error;
     } finally {
       isRefreshing = false;
@@ -166,8 +232,12 @@ const handle401Error = async (error: any) => {
       failedQueue.push({ resolve, reject });
     })
       .then((token) => {
-        originalRequest.headers = originalRequest.headers || {};
-        originalRequest.headers.Authorization = `Bearer ${token}`;
+        if (originalRequest.headers?.set) {
+          originalRequest.headers.set('Authorization', `Bearer ${token}`);
+        } else {
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Bearer ${token}`;
+        }
         originalRequest._retry = true;
         return executeRequest(originalRequest);
       })
@@ -180,8 +250,12 @@ const handle401Error = async (error: any) => {
   try {
     const newAccessToken = await refreshAuthSession();
 
-    originalRequest.headers = originalRequest.headers || {};
-    originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+    if (originalRequest.headers?.set) {
+      originalRequest.headers.set('Authorization', `Bearer ${newAccessToken}`);
+    } else {
+      originalRequest.headers = originalRequest.headers || {};
+      originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+    }
 
     return executeRequest(originalRequest);
   } catch (refreshError) {
