@@ -9,7 +9,11 @@ type NotificationTarget = {
   leadId?: number | string | null;
 };
 
-const openTab = (screen: string) => navigate('Main', { screen: 'Home', params: { screen } });
+const openTab = (screen: string) => {
+  // Navigate directly to the tab name (Leads, Alerts, FollowUps, Dashboard) so BottomTabNavigator
+  // switches tabs immediately even if Main and Home are already the focused screens.
+  navigate(screen);
+};
 
 /**
  * Opens what a notification is about: its lead (lead and follow-up notifications), otherwise the Alerts tab.
