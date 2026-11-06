@@ -175,13 +175,10 @@ export interface AcademicPayload {
 
 export interface PreferencePayload {
   preferenceId: string | null;
-  // Web format
   programId?: number | null;
   courseIds?: number[];
-  // Mobile format (to stop TypeScript errors)
   programIds?: number[];
   courseId?: number;
-  
   shiftId: number | null;
   admissionTypeId: number | null;
   admissionCategoryId: number | null;
@@ -260,7 +257,6 @@ export interface UpdateLeadPayload {
 ========================================================= */
 
 export const createLead = (payload: CreateLeadPayload) => {
-  // The web app uses courseIds and programId. We map the mobile format to the web format here.
   const cleanedPreferences = Array.isArray(payload.preferences)
     ? payload.preferences.map((p) => ({
         preferenceId: null,
@@ -377,7 +373,7 @@ export const getAssignedLeadsCount = (params: GetLeadsParams = {}) => {
 };
 
 /* =========================================================
-   FILTERED LEADS (used by LeadsScreen when filters are applied)
+   FILTERED LEADS
 ========================================================= */
 
 export type LeadFilterParams = Record<string, any> & {
@@ -419,7 +415,6 @@ const buildAssignedLeadFilterQuery = (
     query.SourceIds = [params.SourceId];
   }
 
-  // Remove empty values but preserve false and 0.
   Object.keys(query).forEach((key) => {
     if (query[key] === undefined || query[key] === null || query[key] === '') {
       delete query[key];
@@ -458,7 +453,7 @@ export const getFilteredLeadsCount = (params: LeadFilterParams) => {
 };
 
 /* =========================================================
-   OTHER EXISTING APIs
+   SEARCH / STATUS COUNTS
 ========================================================= */
 
 export interface SearchLeadsParams { search?: string; status?: string; fromDate?: string; toDate?: string; courseId?: number; programId?: number; counsellorId?: number; pageNumber?: number; pageSize?: number; sortBy?: string; sortOrder?: 'asc' | 'desc'; signal?: AbortSignal; }
@@ -492,6 +487,10 @@ export const getLeadStatusCounts = async (params: GetLeadsParams = {}, options?:
   }
 };
 
+/* =========================================================
+   LEAD DETAIL / TIMELINE
+========================================================= */
+
 export const getLeadById = async (leadId: string, options?: { forceRefresh?: boolean }) => {
   const cacheKey = CACHE_KEYS.leadDetail(leadId);
   if (!options?.forceRefresh) {
@@ -508,6 +507,35 @@ export const getLeadById = async (leadId: string, options?: { forceRefresh?: boo
     throw error;
   }
 };
+
+export interface GetLeadTimelineParams {
+  leadId: string | number;
+  startDate?: string;
+  endDate?: string;
+  activityTypes?: string;
+}
+
+export const getLeadTimeline = ({
+  leadId,
+  startDate,
+  endDate,
+  activityTypes,
+}: GetLeadTimelineParams) =>
+  axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetTimeline/GetTimeline/${leadId}`,
+    {
+      params: {
+        ...(startDate ? { startDate } : {}),
+        ...(endDate ? { endDate } : {}),
+        ...(activityTypes ? { activityTypes } : {}),
+      },
+      headers: getAuthHeaders(),
+    },
+  );
+
+/* =========================================================
+   STATUS UPDATE / COUNSELLOR / REFER / OWNERSHIP
+========================================================= */
 
 export interface UpdateLeadStatusRequest { leadId: string; leadStatusId: number; subStatusId: number; changedBy: number; nextActionAt?: string | null; remarks: string; }
 
