@@ -470,6 +470,75 @@ export const searchLeads = (params: SearchLeadsParams) => {
   return axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`, { params: cleanParams, headers: getAuthHeaders(), signal: params.signal });
 };
 
+/* =========================================================
+   SEARCH LEAD BY PHONE (For In-Call Identification & Sync)
+========================================================= */
+
+export const searchLeadByPhone = async (phoneNumber: string) => {
+  const cleanNumber = phoneNumber.replace(/\D/g, '');
+  if (!cleanNumber) return null;
+
+  const searchNumber =
+    cleanNumber.length >= 10 ? cleanNumber.slice(-10) : cleanNumber;
+
+  const cacheKey = `crm_phone_${searchNumber}`;
+  const cached = CacheManager.get<any>(cacheKey);
+  if (cached.data && !cached.isStale) {
+    return cached.data;
+  }
+
+  try {
+    let response;
+    try {
+      response = await searchLeads({
+        search: searchNumber,
+        pageNumber: 1,
+        pageSize: 10,
+      });
+    } catch {
+      response = await getAssignedLeads({
+        search: searchNumber,
+        pageNumber: 1,
+        pageSize: 10,
+      });
+    }
+
+    const leads =
+      response.data?.data?.data ??
+      response.data?.data?.items ??
+      response.data?.data ??
+      response.data?.items ??
+      [];
+
+    if (Array.isArray(leads) && leads.length > 0) {
+      const match = leads.find((l: any) => {
+        const studentMobile = (l.studentMobile || '').replace(/\D/g, '');
+        const parentMobile = (l.parentMobile || '').replace(/\D/g, '');
+        return (
+          (studentMobile &&
+            (studentMobile.endsWith(searchNumber) ||
+              searchNumber.endsWith(studentMobile))) ||
+          (parentMobile &&
+            (parentMobile.endsWith(searchNumber) ||
+              searchNumber.endsWith(parentMobile)))
+        );
+      });
+      if (match) {
+        CacheManager.set(cacheKey, match, 300);
+        return match;
+      }
+      return null;
+    }
+    return null;
+  } catch (error) {
+    if (cached.data) {
+      return cached.data;
+    }
+    console.warn('[searchLeadByPhone] error:', error);
+    return null;
+  }
+};
+
 export const getLeadStatusCounts = async (params: GetLeadsParams = {}, options?: { forceRefresh?: boolean }) => {
   const cacheKey = CACHE_KEYS.statusCounts(params as any);
   if (!options?.forceRefresh) {

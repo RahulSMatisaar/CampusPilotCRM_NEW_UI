@@ -68,6 +68,9 @@ fun removeListeners(
         private const val REQUEST_CODE_SET_DEFAULT_DIALER =
             4271
 
+        private const val REQUEST_CODE_CALL_SCREENING_ROLE =
+            4273
+
         private const val EVENT_PHONE_STATE_CHANGED =
             "phone-state-changed"
 
@@ -79,6 +82,9 @@ fun removeListeners(
     }
 
     private var pendingPromise: Promise? =
+        null
+
+    private var pendingCallScreeningPromise: Promise? =
         null
 
     private val phoneStateObserver =
@@ -1290,6 +1296,18 @@ fun getRecentAudioRecordings(
         data: Intent?,
     ) {
 
+        if (requestCode == REQUEST_CODE_CALL_SCREENING_ROLE) {
+            val isHeld = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = reactContext.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+                roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+            } else {
+                false
+            }
+            pendingCallScreeningPromise?.resolve(isHeld)
+            pendingCallScreeningPromise = null
+            return
+        }
+
         if (
             requestCode !=
             REQUEST_CODE_SET_DEFAULT_DIALER
@@ -1762,6 +1780,11 @@ fun getRecentAudioRecordings(
     @ReactMethod
     fun getLatestCallNumber(promise: Promise) {
         try {
+            val lastKnown = CampusPilotOverlayService.getLastKnownNumber()
+            if (!lastKnown.isNullOrBlank()) {
+                promise.resolve(lastKnown)
+                return
+            }
             val incoming = CampusPilotOverlayService.queryLatestIncomingCallLog(reactContext)
             val outgoing = CampusPilotOverlayService.queryLatestOutgoingCallLog(reactContext)
             val best = incoming ?: outgoing ?: ""
@@ -1831,7 +1854,7 @@ fun getRecentAudioRecordings(
 
                     val callEndApprox = date + (duration * 1000L)
                     val diffFromEnd = Math.abs(now - callEndApprox)
-                    if (diffFromEnd > 900_000L) continue
+                    if (diffFromEnd > 120_000L) continue
 
                     val cleanNum = num.replace(Regex("[^0-9]"), "").let {
                         if (it.length >= 10) it.takeLast(10) else it
@@ -1842,18 +1865,15 @@ fun getRecentAudioRecordings(
                         else -> "incoming"
                     }
 
-                    val outcomeStatus = when (typeInt) {
-                        CallLog.Calls.OUTGOING_TYPE -> {
-                            if (duration > 0) "answered" else "unanswered"
+                    val outcomeStatus = when {
+                        typeInt == 5 || typeInt == 6 -> "rejected"
+                        typeInt == CallLog.Calls.MISSED_TYPE || typeInt == 4 -> "missed"
+                        direction == "outgoing" -> {
+                            if (duration > 4) "answered" else "unanswered"
                         }
-                        CallLog.Calls.INCOMING_TYPE -> {
+                        else -> {
                             if (duration > 0) "answered" else "missed"
                         }
-                        CallLog.Calls.MISSED_TYPE -> "missed"
-                        4 -> "missed"
-                        5 -> "rejected"
-                        6 -> "rejected"
-                        else -> if (duration > 0) "answered" else (if (direction == "outgoing") "unanswered" else "missed")
                     }
 
                     val typeStr = when (typeInt) {
@@ -1873,7 +1893,7 @@ fun getRecentAudioRecordings(
                         putString("callStatus", outcomeStatus)
                         putInt("rawType", typeInt)
                         putString("type", typeStr)
-                        putBoolean("isAnswered", duration > 0 && (typeInt == CallLog.Calls.INCOMING_TYPE || typeInt == CallLog.Calls.OUTGOING_TYPE))
+                        putBoolean("isAnswered", outcomeStatus == "answered")
                     }
 
                     val isPhoneMatch = targetDigits.isNotBlank() && cleanNum.isNotBlank() && (
@@ -1888,7 +1908,8 @@ fun getRecentAudioRecordings(
                         bestMatch = map
                     }
 
-                    if (bestMatch == null && diffFromEnd < 180_000L && isDirectionMatch) {
+                    // Only allow blind fallback if target phone number was not provided
+                    if (targetDigits.isBlank() && bestMatch == null && diffFromEnd < 60_000L && isDirectionMatch) {
                         bestMatch = map
                     }
                 }
@@ -1954,6 +1975,58 @@ fun getRecentAudioRecordings(
             }
         } catch (e: Exception) {
             promise.reject("GET_OVERLAY_ACTION_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun canRequestCallScreeningRole(promise: Promise) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = reactContext.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            val available = roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
+            promise.resolve(available)
+        } else {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun isCallScreeningRoleHeld(promise: Promise) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = reactContext.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            val held = roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+            promise.resolve(held)
+        } else {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun requestCallScreeningRole(promise: Promise) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val activity = reactContext.currentActivity
+            if (activity == null) {
+                promise.reject("ACTIVITY_NULL", "Current activity is null")
+                return
+            }
+            val roleManager = reactContext.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            if (roleManager == null || !roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                promise.resolve(false)
+                return
+            }
+            if (roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+                promise.resolve(true)
+                return
+            }
+            try {
+                pendingCallScreeningPromise = promise
+                val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+                activity.startActivityForResult(intent, REQUEST_CODE_CALL_SCREENING_ROLE)
+            } catch (e: Exception) {
+                pendingCallScreeningPromise = null
+                promise.reject("ROLE_REQUEST_FAILED", e.message)
+            }
+        } else {
+            promise.resolve(false)
         }
     }
 

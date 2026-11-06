@@ -548,9 +548,12 @@ class CallSyncService {
         if (resolvedCallType === 'incoming') {
           resolvedCallStatus = duration > 0 ? 'answered' : 'missed';
         } else {
-          resolvedCallStatus = duration > 0 ? 'answered' : 'unanswered';
+          resolvedCallStatus = duration > 4 ? 'answered' : 'unanswered';
         }
       }
+
+      // If call was unanswered, missed, cancelled, or rejected, actual conversation duration is 0
+      const finalDuration = resolvedCallStatus === 'answered' ? duration : 0;
 
       await createCallDetails({
         callId: existing.id,
@@ -560,7 +563,7 @@ class CallSyncService {
         callStartedAt: localCallStartedAt,
         callEndedAt: localCallEndedAt,
         callDateTime: localCallDateTime,
-        durationSeconds: duration,
+        durationSeconds: finalDuration,
         provider: 'native-dialer',
         metadata: JSON.stringify({
           callId: existing.id,
@@ -568,7 +571,7 @@ class CallSyncService {
           number: existing.phoneNumber,
           callType: resolvedCallType,
           callStatus: resolvedCallStatus,
-          duration,
+          duration: finalDuration,
           callDateTime: localCallDateTime,
           callStartedAt: localCallStartedAt,
           callEndedAt: localCallEndedAt ?? null,

@@ -115,6 +115,42 @@ class DialerService {
     return DialerModule.requestDefaultDialerRole();
   }
 
+  async requestCallScreeningRole(): Promise<boolean> {
+    if (!DialerModule?.requestCallScreeningRole) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.requestCallScreeningRole();
+    } catch {
+      return false;
+    }
+  }
+
+  async isCallScreeningRoleHeld(): Promise<boolean> {
+    if (!DialerModule?.isCallScreeningRoleHeld) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.isCallScreeningRoleHeld();
+    } catch {
+      return false;
+    }
+  }
+
+  async canRequestCallScreeningRole(): Promise<boolean> {
+    if (!DialerModule?.canRequestCallScreeningRole) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.canRequestCallScreeningRole();
+    } catch {
+      return false;
+    }
+  }
+
   async requestCallPermissions(): Promise<
     Record<string, boolean>
   > {

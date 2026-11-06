@@ -83,7 +83,7 @@ class RecordingDetector {
       return null;
     }
 
-    const delays = [0, 1000, 2200];
+    const delays = [500, 1500, 2500, 3500];
     for (const delay of delays) {
       if (delay > 0) {
         await new Promise(resolve => setTimeout(resolve, delay));

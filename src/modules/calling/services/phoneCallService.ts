@@ -2,6 +2,7 @@ import {
   dialerService,
   type PhoneState,
   type PhoneStateEvent,
+  type CallLogEntry,
 } from './dialerService';
 
 import {
@@ -51,12 +52,32 @@ class PhoneCallService {
     this.unsubscribePhoneState = dialerService.subscribePhoneState(event => {
       void this.handlePhoneState(event);
     });
+
+    await this.ensureObserverStarted();
+  }
+
+  async ensureObserverStarted(): Promise<boolean> {
+    try {
+      const isStarted = await dialerService.isPhoneStateObserverStarted();
+      if (!isStarted) {
+        const started = await dialerService.startPhoneStateObserver();
+        console.log('[PhoneCallService] Native PhoneStateObserver started:', started);
+        return started;
+      }
+      return true;
+    } catch (error) {
+      console.warn('[PhoneCallService] Failed to start native PhoneStateObserver:', error);
+      return false;
+    }
   }
 
   async dispose(): Promise<void> {
     this.unsubscribePhoneState?.();
     this.unsubscribePhoneState = null;
     this.initialized = false;
+    try {
+      await dialerService.stopPhoneStateObserver();
+    } catch {}
     this.resetCallState();
   }
 
@@ -283,17 +304,25 @@ class PhoneCallService {
     const expectedDirection =
       this.currentCallType === 'unknown' ? undefined : this.currentCallType;
 
-    let callLogEntry = await dialerService.getLatestCallLog(
-      this.currentPhone,
-      expectedDirection,
-    );
-    if (!callLogEntry) {
-      // Telephony provider can take ~350-400ms to insert the completed call into CallLog.Calls
-      await new Promise(resolve => setTimeout(resolve, 400));
-      callLogEntry = await dialerService.getLatestCallLog(
+    const callStartTime = this.callStartedAtEpochMs || Date.now();
+    const minCallDate = callStartTime - 10000; // allow up to 10s clock drift between system & app
+
+    let callLogEntry: CallLogEntry | null = null;
+    // Retry polling CallLog up to 3 times (0ms, 450ms, 950ms) to ensure Android Telecom has written the entry
+    const callLogDelays = [0, 450, 950];
+    for (const delay of callLogDelays) {
+      if (delay > 0) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+      const candidate = await dialerService.getLatestCallLog(
         this.currentPhone,
         expectedDirection,
       );
+      // Candidate must be for the call that just ended, NOT a stale call from earlier!
+      if (candidate && candidate.callDate >= minCallDate) {
+        callLogEntry = candidate;
+        break;
+      }
     }
 
     // 3. Resolve phone if missing from CallLog
@@ -312,74 +341,82 @@ class PhoneCallService {
     }
 
     // 4. Determine verified Call Direction and Call Outcome Status
-    let finalDirection: CallDirection;
+    const totalCallWindowSec = Math.max(
+      0,
+      Math.round((Date.now() - callStartTime) / 1000),
+    );
+
+    let finalDirection: CallDirection =
+      callLogEntry?.direction ||
+      (previousCallType === 'incoming' || this.lastState === 'ringing'
+        ? 'incoming'
+        : 'outgoing');
+
     let finalStatus: CallOutcomeStatus;
-    let durationSeconds = 0;
+    let durationSeconds = callLogEntry
+      ? Math.max(0, Math.round(callLogEntry.durationSeconds))
+      : 0;
 
-    if (callLogEntry) {
-      durationSeconds = Math.max(0, Math.round(callLogEntry.durationSeconds));
-      finalDirection = callLogEntry.direction; // Strictly 'incoming' or 'outgoing'
+    const isRejected =
+      callLogEntry?.rawType === 5 ||
+      callLogEntry?.rawType === 6 ||
+      callLogEntry?.callStatus === 'rejected' ||
+      callLogEntry?.type === 'rejected' ||
+      callLogEntry?.type === 'blocked';
 
-      if (finalDirection === 'incoming') {
-        if (durationSeconds > 0) {
-          finalStatus = 'answered';
-        } else if (
-          callLogEntry.rawType === 5 ||
-          callLogEntry.rawType === 6 ||
-          callLogEntry.callStatus === 'rejected'
-        ) {
-          finalStatus = 'rejected';
-        } else {
-          finalStatus = 'missed';
-        }
+    if (finalDirection === 'incoming') {
+      // INCOMING CALL CLASSIFICATION
+      if (isRejected) {
+        finalStatus = 'rejected';
+        durationSeconds = 0;
+      } else if (callLogEntry?.rawType === 3 || durationSeconds === 0) {
+        finalStatus = 'missed';
+        durationSeconds = 0;
+      } else if (durationSeconds > 0) {
+        finalStatus = 'answered';
       } else {
-        // Outgoing call
-        if (durationSeconds > 0) {
-          finalStatus = 'answered';
-        } else {
-          const callDurationWindow =
-            (Date.now() - (this.callStartedAtEpochMs || Date.now())) / 1000;
-          if (callDurationWindow < 5) {
-            finalStatus = 'cancelled';
-          } else {
-            finalStatus = 'unanswered';
-          }
-        }
+        finalStatus = this.isAnswered ? 'answered' : 'missed';
       }
-
-      console.log('[PhoneCallService] System CallLog classified:', {
-        phone: callLogEntry.phoneNumber,
-        direction: finalDirection,
-        status: finalStatus,
-        durationSeconds,
-        rawType: callLogEntry.rawType,
-      });
     } else {
-      // Fallback if CallLog was unavailable
-      finalDirection =
-        previousCallType === 'incoming' || this.lastState === 'ringing'
-          ? 'incoming'
-          : 'outgoing';
-
-      const startedAt = this.callStartedAtEpochMs || Date.now();
-      const endedAtMs = Date.now();
-      if (this.isAnswered && finalDirection === 'incoming') {
-        const connTime = this.callConnectedAtEpochMs || startedAt;
-        durationSeconds = Math.max(0, Math.round((endedAtMs - connTime) / 1000));
-      }
-
-      if (finalDirection === 'incoming') {
-        if (durationSeconds > 0) {
-          finalStatus = 'answered';
-        } else if (this.lastState === 'offhook') {
-          finalStatus = 'rejected';
-        } else {
-          finalStatus = 'missed';
-        }
+      // OUTGOING CALL CLASSIFICATION
+      if (isRejected) {
+        // Candidate actively rejected / declined the call
+        finalStatus = 'rejected';
+        durationSeconds = 0;
+      } else if (durationSeconds === 0) {
+        // Call was never answered
+        finalStatus = totalCallWindowSec <= 4 ? 'cancelled' : 'unanswered';
+      } else if (durationSeconds <= 4) {
+        // Short carrier announcement ("Number is busy", "Switched off", "Call declined")
+        // The candidate did NOT receive/answer the call.
+        finalStatus = totalCallWindowSec <= 5 ? 'cancelled' : 'unanswered';
+        durationSeconds = 0;
       } else {
-        finalStatus = durationSeconds > 0 ? 'answered' : 'unanswered';
+        // Real connected conversation (> 4 seconds)
+        finalStatus = 'answered';
       }
     }
+
+    // If CallLog was completely unavailable, fallback safely without assuming answered
+    if (!callLogEntry) {
+      if (finalDirection === 'incoming') {
+        finalStatus = this.isAnswered ? 'answered' : 'missed';
+      } else {
+        finalStatus = totalCallWindowSec <= 4 ? 'cancelled' : 'unanswered';
+        durationSeconds = 0;
+      }
+    }
+
+    console.log('[PhoneCallService] System CallLog classified:', {
+      phone: this.currentPhone,
+      direction: finalDirection,
+      status: finalStatus,
+      durationSeconds,
+      rawType: callLogEntry?.rawType,
+      callDate: callLogEntry?.callDate,
+      callStartTime,
+      totalCallWindowSec,
+    });
 
     // 5. Ensure pending record exists with the VERIFIED direction
     if (!this.currentCallId && this.currentPhone) {
@@ -420,7 +457,7 @@ class PhoneCallService {
 
       // 7. AUTOMATIC SYNCHRONIZATION
       const targetCallId = activeCall.id;
-      if (finalStatus === 'answered' && durationSeconds > 0) {
+      if (finalStatus === 'answered' && durationSeconds > 4) {
         void (async () => {
           try {
             const match = await recordingDetector.probeRecordingForCall(targetCallId);

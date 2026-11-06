@@ -114,6 +114,7 @@ function AuthSessionWatcher() {
       if (nextState === 'active') {
         checkSession();
         callSyncService.retryAllPendingOrFailed();
+        void phoneCallService.ensureObserverStarted();
 
         const isAuth = store.getState().auth.isAuthenticated;
         if (isAuth) {
@@ -253,6 +254,18 @@ function PhoneCallMonitor() {
         await phoneCallService.initialize();
         await recordingDetector.start();
 
+        // Check and request essential dialer and call recording permissions if missing
+        try {
+          const permStatus = await dialerService.getCallPermissionStatus();
+          const hasMissingPerms = Object.values(permStatus).some(granted => !granted);
+          if (hasMissingPerms) {
+            await dialerService.requestCallPermissions();
+            await phoneCallService.ensureObserverStarted();
+          }
+        } catch (e) {
+          console.warn('[App] Permission check/request error:', e);
+        }
+
         // Sync initial auth token if present
         const initialToken = store.getState().auth.accessToken;
         const initialUser = store.getState().auth.user;
@@ -280,6 +293,26 @@ function PhoneCallMonitor() {
                   },
                 ],
               );
+            } else {
+              const canScreen = await dialerService.canRequestCallScreeningRole();
+              if (canScreen) {
+                const isScreeningHeld = await dialerService.isCallScreeningRoleHeld();
+                if (!isScreeningHeld) {
+                  Alert.alert(
+                    'Caller ID & Spam Identification',
+                    'Set LeadNest as your Caller ID app to identify incoming callers instantly on screen, just like Truecaller.',
+                    [
+                      { text: 'Later', style: 'cancel' },
+                      {
+                        text: 'Enable',
+                        onPress: () => {
+                          void dialerService.requestCallScreeningRole();
+                        },
+                      },
+                    ],
+                  );
+                }
+              }
             }
           } catch {}
         }
