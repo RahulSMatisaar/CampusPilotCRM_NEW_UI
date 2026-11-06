@@ -175,13 +175,10 @@ export interface AcademicPayload {
 
 export interface PreferencePayload {
   preferenceId: string | null;
-  // Web format
   programId?: number | null;
   courseIds?: number[];
-  // Mobile format (to stop TypeScript errors)
   programIds?: number[];
   courseId?: number;
-  
   shiftId: number | null;
   admissionTypeId: number | null;
   admissionCategoryId: number | null;
@@ -260,7 +257,6 @@ export interface UpdateLeadPayload {
 ========================================================= */
 
 export const createLead = (payload: CreateLeadPayload) => {
-  // The web app uses courseIds and programId. We map the mobile format to the web format here.
   const cleanedPreferences = Array.isArray(payload.preferences)
     ? payload.preferences.map((p) => ({
         preferenceId: null,
@@ -307,12 +303,40 @@ export const createLead = (payload: CreateLeadPayload) => {
     });
 };
 
-export const updateLead = (leadId: string | number, payload: UpdateLeadPayload) =>
-  axios.put(`${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`, payload, { headers: getAuthHeaders() })
+export const updateLead = (
+  leadId: string | number,
+  payload: UpdateLeadPayload,
+) => {
+  const body = {
+    ...payload,
+    preferences: Array.isArray(payload.preferences)
+      ? payload.preferences.map((p) => ({
+          preferenceId: p.preferenceId ?? null,
+          programId: p.programId ?? p.programIds?.[0] ?? null,
+          courseIds: p.courseIds?.length
+            ? p.courseIds
+            : p.courseId
+              ? [p.courseId]
+              : [],
+          shiftId: p.shiftId || null,
+          admissionTypeId: p.admissionTypeId || null,
+          admissionCategoryId: p.admissionCategoryId || null,
+          escalationCallId: p.escalationCallId || null,
+        }))
+      : [],
+  };
+
+  return axios
+    .put(
+      `${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`,
+      body,
+      { headers: getAuthHeaders() },
+    )
     .then((res) => {
       CacheManager.invalidateLead(leadId);
       return res;
     });
+};
 
 /* =========================================================
    EXISTING APIs
@@ -348,6 +372,90 @@ export const getAssignedLeadsCount = (params: GetLeadsParams = {}) => {
   });
 };
 
+/* =========================================================
+   FILTERED LEADS
+========================================================= */
+
+export type LeadFilterParams = Record<string, any> & {
+  signal?: AbortSignal;
+};
+
+const buildAssignedLeadFilterQuery = (
+  params: Record<string, any>,
+): Record<string, any> => {
+  const loginId = store.getState().auth.user?.loginId;
+
+  if (loginId === undefined || loginId === null) {
+    throw new Error('Authenticated user login ID is unavailable.');
+  }
+
+  const query: Record<string, any> = {
+    ...params,
+    UserId: loginId,
+    ...(!isCurrentUserAdmin() && params.LeadOwnerId == null
+      ? { AssignedTo: loginId }
+      : {}),
+    ...(isCurrentUserAdmin()
+      ? { IsAdmin: true }
+      : { AssignmentStatus: 'Assigned' }),
+  };
+
+  if (params.LeadOwnerId != null) {
+    query.AssignedTo = params.LeadOwnerId;
+  }
+  delete query.LeadOwnerId;
+
+  if (params.PreferredCourseId != null) {
+    query.PreferredCourseIds = [params.PreferredCourseId];
+    query.PreferredCourseOperator =
+      params.PreferredCourseOperator ?? 'Equal To';
+  }
+
+  if (params.SourceId != null) {
+    query.SourceIds = [params.SourceId];
+  }
+
+  Object.keys(query).forEach((key) => {
+    if (query[key] === undefined || query[key] === null || query[key] === '') {
+      delete query[key];
+    }
+  });
+
+  return query;
+};
+
+export const getFilteredLeads = (params: LeadFilterParams) => {
+  const { signal, ...filterParams } = params;
+
+  return axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, {
+    params: buildAssignedLeadFilterQuery(filterParams),
+    headers: getAuthHeaders(),
+    signal,
+    paramsSerializer: { indexes: null },
+  });
+};
+
+export const getFilteredLeadsCount = (params: LeadFilterParams) => {
+  const { signal: _signal, ...filterParams } = params;
+
+  return axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`,
+    {
+      params: {
+        ...buildAssignedLeadFilterQuery(filterParams),
+        PageNumber: filterParams.PageNumber ?? 1,
+        PageSize: filterParams.PageSize ?? 100,
+      },
+      headers: getAuthHeaders(),
+      paramsSerializer: { indexes: null },
+    },
+  );
+};
+
+/* =========================================================
+   SEARCH / STATUS COUNTS
+========================================================= */
+
 export interface SearchLeadsParams { search?: string; status?: string; fromDate?: string; toDate?: string; courseId?: number; programId?: number; counsellorId?: number; pageNumber?: number; pageSize?: number; sortBy?: string; sortOrder?: 'asc' | 'desc'; signal?: AbortSignal; }
 
 export const searchLeads = (params: SearchLeadsParams) => {
@@ -379,6 +487,10 @@ export const getLeadStatusCounts = async (params: GetLeadsParams = {}, options?:
   }
 };
 
+/* =========================================================
+   LEAD DETAIL / TIMELINE
+========================================================= */
+
 export const getLeadById = async (leadId: string, options?: { forceRefresh?: boolean }) => {
   const cacheKey = CACHE_KEYS.leadDetail(leadId);
   if (!options?.forceRefresh) {
@@ -395,6 +507,35 @@ export const getLeadById = async (leadId: string, options?: { forceRefresh?: boo
     throw error;
   }
 };
+
+export interface GetLeadTimelineParams {
+  leadId: string | number;
+  startDate?: string;
+  endDate?: string;
+  activityTypes?: string;
+}
+
+export const getLeadTimeline = ({
+  leadId,
+  startDate,
+  endDate,
+  activityTypes,
+}: GetLeadTimelineParams) =>
+  axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetTimeline/GetTimeline/${leadId}`,
+    {
+      params: {
+        ...(startDate ? { startDate } : {}),
+        ...(endDate ? { endDate } : {}),
+        ...(activityTypes ? { activityTypes } : {}),
+      },
+      headers: getAuthHeaders(),
+    },
+  );
+
+/* =========================================================
+   STATUS UPDATE / COUNSELLOR / REFER / OWNERSHIP
+========================================================= */
 
 export interface UpdateLeadStatusRequest { leadId: string; leadStatusId: number; subStatusId: number; changedBy: number; nextActionAt?: string | null; remarks: string; }
 
@@ -424,3 +565,30 @@ export const getOwnershipHistory = async (leadId: string | number): Promise<Owne
   const raw = response.data?.data ?? response.data ?? {};
   return { currentOwner: raw?.currentOwner ?? null, previousOwners: Array.isArray(raw?.previousOwners) ? raw.previousOwners : [] };
 };
+
+/* =========================================================
+   SAVED FILTERS
+========================================================= */
+
+export const createSavedFilter = (payload: {
+  filterName: string;
+  visibleUserIds: number[];
+  filter: Record<string, any>;
+}) =>
+  axios.post(
+    `${ENV.LEAD_API_URL}/Leads/CreateSavedFilter/saved-filters`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+
+export const getSavedFilters = () =>
+  axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetLoadSavedFilters/saved-filters/load`,
+    { headers: getAuthHeaders() },
+  );
+
+export const getSavedFilterById = (id: string | number) =>
+  axios.get(
+    `${ENV.LEAD_API_URL}/Leads/GetSavedFilterById/saved-filters/${id}`,
+    { headers: getAuthHeaders() },
+  );

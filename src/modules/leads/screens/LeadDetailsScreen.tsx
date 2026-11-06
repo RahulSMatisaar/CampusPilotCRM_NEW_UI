@@ -520,24 +520,30 @@ export default function LeadDetailsScreen() {
         }
       >
         {activeTab === 'details' ? (
-          <LeadDetails
-            lead={lead}
-            authUserId={store.getState().auth.user?.loginId}
-            onStatusChanged={loadLead}
-            showAgeMetricsModal={showAgeMetricsModal}
-            onCloseAgeMetricsModal={() => setShowAgeMetricsModal(false)}
-            showOwnerHistoryModal={showOwnerHistoryModal} // 👈 ADDED
-            onCloseOwnerHistoryModal={() => setShowOwnerHistoryModal(false)} // 👈 ADDED
-          >
-            <SubmittedDocumentsCard 
-              leadDocuments={lead.leadDocuments || lead.documents || []} 
-              submittedDocumentTypeIds={lead.submittedDocumentTypeIds || lead.submittedDocumentIds || []} 
-            />
-          </LeadDetails>
+          <>
+            <LeadDetails
+              lead={lead}
+              authUserId={store.getState().auth.user?.loginId}
+              onStatusChanged={loadLead}
+              showAgeMetricsModal={showAgeMetricsModal}
+              onCloseAgeMetricsModal={() => setShowAgeMetricsModal(false)}
+              showOwnerHistoryModal={showOwnerHistoryModal}
+              onCloseOwnerHistoryModal={() => setShowOwnerHistoryModal(false)}
+            >
+              <SubmittedDocumentsCard
+                leadDocuments={lead.leadDocuments || lead.documents || []}
+                submittedDocumentTypeIds={
+                  lead.submittedDocumentTypeIds || lead.submittedDocumentIds || []
+                }
+              />
+            </LeadDetails>
+
+            <ActivityTimeline leadId={String(lead.id)} />
+          </>
         ) : activeTab === 'timeline' ? (
-          <ActivityTimeline leadId={lead.id} />
+          <ActivityTimeline leadId={String(lead.id)} />
         ) : (
-          <CallRecordings leadId={lead.id} />
+          <CallRecordings leadId={String(lead.id)} />
         )}
       </View>
 

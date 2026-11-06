@@ -255,6 +255,9 @@ export default function LeadFilterScreen({
   const [programOptions, setProgramOptions] =
     useState<Option[]>([]);
 
+  const [courseOptions, setCourseOptions] =
+    useState<Option[]>([]);
+
   const [sourceOptions, setSourceOptions] =
     useState<Option[]>([]);
 
@@ -355,16 +358,21 @@ export default function LeadFilterScreen({
       .catch(() => setSubStatuses([]));
   }, [filters.statusId]);
 
+  /*
+   * Program is the parent of Course:
+   * selecting a Program loads its Courses via
+   *   Dropdown/lookup/Course?parentId=<programId>
+   */
   useEffect(() => {
-    if (!filters.preferredCourseId) {
-      setProgramOptions([]);
+    if (!filters.programId) {
+      setCourseOptions([]);
       return;
     }
 
-    getLookupDropdown('Program', filters.preferredCourseId)
-      .then(result => setProgramOptions(result))
-      .catch(() => setProgramOptions([]));
-  }, [filters.preferredCourseId]);
+    getLookupDropdown('Course', filters.programId)
+      .then(result => setCourseOptions(result))
+      .catch(() => setCourseOptions([]));
+  }, [filters.programId]);
 
   const loadDropdowns = async () => {
     try {
@@ -394,7 +402,6 @@ export default function LeadFilterScreen({
   };
 
   const statusOptions = dropdowns['LeadStatus'] ?? [];
-  const courseOptions = dropdowns['Course'] ?? [];
   const channelOptions = dropdowns['Channel'] ?? [];
   const uniqueSourceOptions = dropdowns['UniqueSource'] ?? [];
   const ownerOptions = dropdowns['Users'] ?? [];
@@ -461,6 +468,7 @@ export default function LeadFilterScreen({
 
     setSubStatuses([]);
     setProgramOptions([]);
+    setCourseOptions([]);
     setOpenDropdown(null);
     setMultiModal(null);
     setDateModal(null);
@@ -521,43 +529,6 @@ export default function LeadFilterScreen({
 
       LeadAgeFrom: ageRange.from ?? undefined,
       LeadAgeTo: ageRange.to ?? undefined,
-
-      /*
-       * ====================================================
-       * ADVANCED FIELDS - DISABLED, do not send to backend.
-       * ====================================================
-       *
-       * isTouched: advanced.isTouched,
-       * isPrimaryEmailPresent: advanced.isPrimaryEmailPresent,
-       * isPrimaryMobilePresent: advanced.isPrimaryMobilePresent,
-       * isParentMobilePresent: advanced.isParentMobilePresent,
-       * preferredCourseOperator: advanced.preferredCourseOperator,
-       * programOperator: advanced.programOperator,
-       *
-       * fromCreationDate: advanced.creationFrom
-       *   ? `${advanced.creationFrom}T00:00:00` : undefined,
-       * toCreationDate: advanced.creationTo
-       *   ? `${advanced.creationTo}T23:59:59` : undefined,
-       * fromModificationDate: advanced.modificationFrom
-       *   ? `${advanced.modificationFrom}T00:00:00` : undefined,
-       * toModificationDate: advanced.modificationTo
-       *   ? `${advanced.modificationTo}T23:59:59` : undefined,
-       * fromNextActionDate: advanced.nextActionFrom
-       *   ? `${advanced.nextActionFrom}T00:00:00` : undefined,
-       * toNextActionDate: advanced.nextActionTo
-       *   ? `${advanced.nextActionTo}T23:59:59` : undefined,
-       *
-       * ====================================================
-       * MULTI SELECT - DISABLED
-       * ====================================================
-       *
-       * statusIds: multi.currentStatusIds.length ? multi.currentStatusIds : undefined,
-       * counselorIds: multi.counselorIds.length ? multi.counselorIds : undefined,
-       * channelIds: multi.channelIds.length ? multi.channelIds : undefined,
-       * sourceIds: filters.sourceId ? [filters.sourceId] : undefined,
-       * uniqueSourceIds: multi.uniqueSourceIds.length ? multi.uniqueSourceIds : undefined,
-       * communicationTypes: multi.communicationTypeIds.length ? multi.communicationTypeIds : undefined,
-       */
     };
 
     /* Strip empty values so backend doesn't filter on blanks */
@@ -1166,11 +1137,11 @@ export default function LeadFilterScreen({
 
             <View style={styles.fieldCol}>
               <FilterDropdown
-                label="Preferred Course"
-                placeholder="Select Course"
-                value={optionName(courseOptions, filters.preferredCourseId)}
+                label="Program"
+                placeholder="Select Program"
+                value={optionName(programOptions, filters.programId)}
                 loading={loadingDropdowns}
-                onPress={() => setOpenDropdown('preferredCourse')}
+                onPress={() => setOpenDropdown('program')}
               />
             </View>
           </View>
@@ -1178,12 +1149,12 @@ export default function LeadFilterScreen({
           <View style={styles.fieldRow}>
             <View style={styles.fieldCol}>
               <FilterDropdown
-                label="Program"
-                placeholder="Select Program"
-                value={optionName(programOptions, filters.programId)}
+                label="Preferred Course"
+                placeholder="Select Course"
+                value={optionName(courseOptions, filters.preferredCourseId)}
                 loading={loadingDropdowns}
-                disabled={!filters.preferredCourseId}
-                onPress={() => setOpenDropdown('program')}
+                disabled={!filters.programId}
+                onPress={() => setOpenDropdown('preferredCourse')}
               />
             </View>
 
@@ -1272,25 +1243,26 @@ export default function LeadFilterScreen({
       )}
 
       {renderDropdownModal(
-        'preferredCourse',
-        'Preferred Course',
-        withAll('Select Course', courseOptions),
-        filters.preferredCourseId ?? 0,
-        value =>
-          // Program depends on the course, so clear it when the course changes.
-          setFilters(previous => ({
-            ...previous,
-            preferredCourseId: toId(value),
-            programId: null,
-          })),
-      )}
-
-      {renderDropdownModal(
         'program',
         'Program',
         withAll('Select Program', programOptions),
         filters.programId ?? 0,
-        value => updateFilter('programId', toId(value)),
+        value =>
+          // Preferred Course depends on the program, so clear it when the
+          // program changes.
+          setFilters(previous => ({
+            ...previous,
+            programId: toId(value),
+            preferredCourseId: null,
+          })),
+      )}
+
+      {renderDropdownModal(
+        'preferredCourse',
+        'Preferred Course',
+        withAll('Select Course', courseOptions),
+        filters.preferredCourseId ?? 0,
+        value => updateFilter('preferredCourseId', toId(value)),
       )}
 
       {renderDropdownModal(
@@ -1859,7 +1831,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
 
-  // One field per line (stacked) so the full phone width is used.
   fieldRow: {
     flexDirection: 'column',
   },
