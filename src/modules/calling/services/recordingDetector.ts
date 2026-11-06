@@ -114,6 +114,9 @@ class RecordingDetector {
               name: match.displayName || match.fileName,
             });
 
+            // Small 800ms safety delay to ensure OEM dialer has flushed and closed file handle
+            await new Promise(resolve => setTimeout(resolve, 800));
+
             const oemName =
               match.fileName ||
               match.displayName ||

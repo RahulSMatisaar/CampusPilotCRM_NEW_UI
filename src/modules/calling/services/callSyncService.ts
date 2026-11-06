@@ -706,21 +706,25 @@ class CallSyncService {
         error instanceof Error ? error.message : 'Failed to sync call.';
 
       const retryCount = (existing.retryCount || 0) + 1;
-      this.updateStatus(id, 'failed', {
+      const willRetry = retryCount <= 3;
+
+      // Keep in 'uploading' state during automatic retries so UI doesn't flicker 'failed'
+      this.updateStatus(id, willRetry ? 'uploading' : 'failed', {
         errorMessage,
         retryCount,
       });
 
-      console.warn('[CallSyncService] Failed to sync call:', {
+      console.warn('[CallSyncService] Call sync attempt failed:', {
         callId: existing.id,
         error: errorMessage,
         retryCount,
+        willRetry,
       });
 
-      // Automatic retry with exponential backoff if failed (max 3 retries)
-      if (retryCount <= 3) {
+      // Automatic retry with exponential backoff (max 3 retries)
+      if (willRetry) {
         const delayMs = Math.min(30000, 3000 * Math.pow(2, retryCount - 1));
-        console.log(`[CallSyncService] Scheduling retry for callId=${id} in ${delayMs}ms`);
+        console.log(`[CallSyncService] Scheduling retry ${retryCount}/3 for callId=${id} in ${delayMs}ms`);
         const retryTimer = setTimeout(() => {
           void this.syncRecord(id);
         }, delayMs);

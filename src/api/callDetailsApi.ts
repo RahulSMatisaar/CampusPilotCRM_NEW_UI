@@ -162,11 +162,13 @@ export const createCallDetails =
     }
 
     const token = store.getState().auth.accessToken;
+    const hasRecordingFile = Boolean(params.recording);
 
     return baseApi.post(
       '/CallDetails/Create',
       formData,
       {
+        timeout: hasRecordingFile ? 90000 : 30000,
         headers: {
           Authorization: `Bearer ${token}`,
         },
