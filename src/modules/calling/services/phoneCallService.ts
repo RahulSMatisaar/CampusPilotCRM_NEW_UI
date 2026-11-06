@@ -256,11 +256,26 @@ class PhoneCallService {
       // For outgoing call placed from within app (leadCallService.startCall)
       const existingOutgoing = callSyncService.getActiveCall('outgoing');
       if (existingOutgoing) {
-        this.currentCallId = existingOutgoing.id;
-        this.currentLeadId = existingOutgoing.leadId;
-        this.currentCallType = 'outgoing';
-        if (!this.currentPhone) {
-          this.currentPhone = existingOutgoing.phoneNumber;
+        const cleanCurrent = this.currentPhone ? this.cleanPhoneNumber(this.currentPhone) : '';
+        const cleanOutgoing = this.cleanPhoneNumber(existingOutgoing.phoneNumber);
+        const startedAt = existingOutgoing.callStartedAtEpochMs ?? 0;
+        const isRecent = startedAt > 0 && Date.now() - startedAt < 60 * 1000;
+
+        // Adopt ONLY if phone numbers match, or if currentPhone was not known and call was initiated within 60s
+        const isMatch =
+          (cleanCurrent &&
+            (cleanCurrent === cleanOutgoing ||
+              cleanCurrent.endsWith(cleanOutgoing) ||
+              cleanOutgoing.endsWith(cleanCurrent))) ||
+          (!cleanCurrent && isRecent);
+
+        if (isMatch) {
+          this.currentCallId = existingOutgoing.id;
+          this.currentLeadId = existingOutgoing.leadId;
+          this.currentCallType = 'outgoing';
+          if (!this.currentPhone) {
+            this.currentPhone = existingOutgoing.phoneNumber;
+          }
         }
       }
     }
@@ -431,14 +446,32 @@ class PhoneCallService {
     const activeCall =
       (this.currentCallId ? callSyncService.getRecord(this.currentCallId) : null) ??
       (this.currentPhone ? callSyncService.getActiveCallForPhone(this.currentPhone, finalDirection) : null) ??
-      callSyncService.getActiveCall(finalDirection);
+      (!this.currentPhone ? callSyncService.getActiveCall(finalDirection) : null);
 
-    if (activeCall) {
+    let targetRecord = activeCall;
+    if (!targetRecord && this.currentPhone) {
+      // Fallback: create call record so call is NEVER dropped, while ensuring correct phone & lead
+      const fallbackCallId = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+      const callStartedAt = this.callStartedAt || getLocalDateTimeString();
+      const callStartedAtEpochMs = this.callStartedAtEpochMs || (Date.now() - durationSeconds * 1000);
+
+      targetRecord = callSyncService.createPendingCall({
+        id: fallbackCallId,
+        leadId: this.currentLeadId || '',
+        phoneNumber: this.currentPhone,
+        callType: finalDirection,
+        callStartedAt,
+        callStartedAtEpochMs,
+      });
+      this.currentCallId = fallbackCallId;
+    }
+
+    if (targetRecord) {
       const callEndedAt = getLocalDateTimeString();
       const callEndedAtMs = Date.now();
 
       callSyncService.completeCall(
-        activeCall.id,
+        targetRecord.id,
         callEndedAt,
         durationSeconds,
         finalStatus,
@@ -447,16 +480,16 @@ class PhoneCallService {
       );
 
       console.log('[PhoneCallService] Call completed and verified:', {
-        callId: activeCall.id,
-        leadId: activeCall.leadId,
-        phone: activeCall.phoneNumber,
+        callId: targetRecord.id,
+        leadId: targetRecord.leadId,
+        phone: targetRecord.phoneNumber,
         callType: finalDirection,
         callStatus: finalStatus,
         durationSeconds,
       });
 
       // 7. AUTOMATIC SYNCHRONIZATION
-      const targetCallId = activeCall.id;
+      const targetCallId = targetRecord.id;
       if (finalStatus === 'answered' && durationSeconds > 4) {
         void (async () => {
           try {

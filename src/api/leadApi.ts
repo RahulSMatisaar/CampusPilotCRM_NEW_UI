@@ -295,6 +295,40 @@ export const createLead = (payload: CreateLeadPayload) => {
   return axios.post(API_ENDPOINTS.LEADS.CREATE, body, { headers: getAuthHeaders() })
     .then((res) => {
       CacheManager.invalidateLeads();
+      try {
+        const newLeadId =
+          res.data?.data?.id ??
+          res.data?.data?.leadId ??
+          res.data?.id ??
+          res.data?.leadId;
+        if (newLeadId) {
+          if (payload.studentMobile) {
+            void import('../modules/calling/services/callSyncService').then(
+              ({ callSyncService }) => {
+                callSyncService.associateLeadByPhone(
+                  payload.studentMobile,
+                  String(newLeadId),
+                );
+              },
+            );
+          }
+          if (payload.parentMobile) {
+            void import('../modules/calling/services/callSyncService').then(
+              ({ callSyncService }) => {
+                callSyncService.associateLeadByPhone(
+                  payload.parentMobile,
+                  String(newLeadId),
+                );
+              },
+            );
+          }
+        }
+      } catch (assocErr) {
+        console.warn(
+          '[leadApi.createLead] Failed to associate pending calls:',
+          assocErr,
+        );
+      }
       return res;
     })
     .catch((err) => {
@@ -334,6 +368,35 @@ export const updateLead = (
     )
     .then((res) => {
       CacheManager.invalidateLead(leadId);
+      try {
+        const studentMobile = payload.leadBasic?.studentMobile;
+        const parentMobile = payload.leadBasic?.parentMobile;
+        if (studentMobile) {
+          void import('../modules/calling/services/callSyncService').then(
+            ({ callSyncService }) => {
+              callSyncService.associateLeadByPhone(
+                studentMobile,
+                String(leadId),
+              );
+            },
+          );
+        }
+        if (parentMobile) {
+          void import('../modules/calling/services/callSyncService').then(
+            ({ callSyncService }) => {
+              callSyncService.associateLeadByPhone(
+                parentMobile,
+                String(leadId),
+              );
+            },
+          );
+        }
+      } catch (assocErr) {
+        console.warn(
+          '[leadApi.updateLead] Failed to associate pending calls:',
+          assocErr,
+        );
+      }
       return res;
     });
 };
