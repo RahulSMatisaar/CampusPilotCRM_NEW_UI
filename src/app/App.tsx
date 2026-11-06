@@ -161,6 +161,7 @@ const handleOverlayAction = (event: any) => {
         phone: event.phone || '',
         name: event.name || '',
         email: event.email || '',
+        programId: event.programId ? Number(event.programId) : undefined,
         courseId: event.courseId ? Number(event.courseId) : undefined,
       });
       break;
@@ -313,6 +314,27 @@ function PhoneCallMonitor() {
             nextUser?.loginId ? String(nextUser.loginId) : undefined,
           );
           void dialerService.startOverlayService();
+
+          void (async () => {
+            try {
+              const canDraw = await dialerService.canDrawOverlays();
+              if (!canDraw) {
+                Alert.alert(
+                  'Caller ID & Over-Screen Permission',
+                  'Enable "Display over other apps" so LeadNest can show caller details and register leads during calls (like Truecaller).',
+                  [
+                    { text: 'Later', style: 'cancel' },
+                    {
+                      text: 'Enable Now',
+                      onPress: () => {
+                        void dialerService.requestOverlayPermission();
+                      },
+                    },
+                  ],
+                );
+              }
+            } catch {}
+          })();
         } else {
           void dialerService.clearAuthCredentials();
           void dialerService.stopOverlayService();

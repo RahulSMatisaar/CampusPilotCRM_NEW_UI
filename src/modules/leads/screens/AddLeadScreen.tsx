@@ -103,6 +103,9 @@ export default function AddLeadScreen() {
   const academicFieldOffsets = useRef<Record<string, number>>({});
 
   const [form, setForm] = useState<LeadFormState>(() => {
+    const routeProgramId = route.params?.programId
+      ? Number(route.params.programId)
+      : 0;
     const routeCourseId = route.params?.courseId
       ? Number(route.params.courseId)
       : 0;
@@ -112,7 +115,13 @@ export default function AddLeadScreen() {
       studentName: route.params?.name ?? '',
       studentMobile: route.params?.phone ?? '',
       email: route.params?.email ?? '',
-      preferences: initialForm.preferences.map((p, idx) => idx === 0 && routeCourseId > 0 ? { ...p, courseId: routeCourseId } : p),
+      preferences: initialForm.preferences.map((p, idx) => {
+        if (idx !== 0) return p;
+        const updated = { ...p };
+        if (routeProgramId > 0) updated.programIds = [routeProgramId];
+        if (routeCourseId > 0) updated.courseId = routeCourseId;
+        return updated;
+      }),
     };
   });
 

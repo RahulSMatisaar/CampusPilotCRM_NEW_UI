@@ -58,11 +58,11 @@ import java.util.concurrent.Executors
  * Renders on top of the OEM/default phone dialer during incoming/outgoing calls:
  * - State 1: Lead exists -> Displays Lead Name, Phone, Email, Status, and 4 icon buttons
  *            (Edit, Details, Activity, WhatsApp).
- * - State 2: Lead does not exist -> Displays detected Phone, Student Name input, Preferred Course dropdown,
+ * - State 2: Lead does not exist -> Displays detected Phone, Student Name input, Program dropdown,
  *            Register Lead, Add Lead buttons.
- * - Preferred Course: Fetched dynamically from GET /api/Dropdown/GetMultiple?keys=course.
- * - Register Lead: Calls POST /api/Leads/Create with studentName, studentMobile, and preferences[].courseId.
- * - Add Lead: Opens CampusPilotCRM directly on AddLeadScreen with pre-filled phone number, name, and course.
+ * - Program: Fetched dynamically from GET /api/Dropdown/GetMultiple?keys=Program,course,LeadStatus,SubStatus.
+ * - Register Lead: Calls POST /api/Leads/Create with studentName, studentMobile, and preferences[].programId.
+ * - Add Lead: Opens CampusPilotCRM directly on AddLeadScreen with pre-filled phone number, name, and program.
  * - Non-intrusive: Starts with FLAG_NOT_FOCUSABLE so dialer keys and in-call buttons are never blocked.
  * - Remains visible during and after call disconnect until closed by the user via (X) button.
  */
@@ -425,19 +425,21 @@ class CampusPilotOverlayService : Service() {
     private var matchedLeadName: String? = null
     private var matchedLeadEmail: String? = null
     private var matchedLeadStatus: String? = null
+    private var matchedLeadProgram: String? = null
 
-    data class CourseOption(
+    data class ProgramOption(
         val id: Int,
         val name: String,
     )
 
     @Volatile
-    private var cachedCourses: List<CourseOption>? = null
-    private var isLoadingCourses: Boolean = false
-    private var courseLoadError: String? = null
-    private var selectedCourseId: Int? = null
-    private var selectedCourseName: String? = null
-    private var isCourseDropdownOpen: Boolean = false
+
+    private var cachedPrograms: List<ProgramOption>? = null
+    private var isLoadingPrograms: Boolean = false
+    private var programLoadError: String? = null
+    private var selectedProgramId: Int? = null
+    private var selectedProgramName: String? = null
+    private var isProgramDropdownOpen: Boolean = false
     private var isSubmittingLead: Boolean = false
 
     @Volatile
@@ -472,7 +474,7 @@ class CampusPilotOverlayService : Service() {
         startForegroundSafe()
         registerTelephonyListener()
         registerCallLogObserver()
-        fetchCourses()
+        fetchPrograms()
     }
 
     private fun startForegroundSafe() {
@@ -523,9 +525,10 @@ class CampusPilotOverlayService : Service() {
             matchedLeadEmail = null
             matchedLeadStatus = null
             currentNameDraft = ""
-            selectedCourseId = null
-            selectedCourseName = null
-            isCourseDropdownOpen = false
+            matchedLeadProgram = null
+            selectedProgramId = null
+            selectedProgramName = null
+            isProgramDropdownOpen = false
         }
 
         var phone = incomingPhone
@@ -1047,7 +1050,7 @@ class CampusPilotOverlayService : Service() {
             container.removeAllViews()
             renderMatchedLeadView(container, matchedLeadName!!, currentPhone, matchedLeadId.orEmpty())
 
-            if (matchedLeadEmail.isNullOrBlank() || matchedLeadStatus.isNullOrBlank()) {
+            if (matchedLeadEmail.isNullOrBlank() || matchedLeadStatus.isNullOrBlank() || matchedLeadProgram.isNullOrBlank()) {
                 val idToFetch = matchedLeadId.orEmpty()
                 val phoneToFetch = currentPhone
                 backgroundExecutor.execute {
@@ -1055,7 +1058,7 @@ class CampusPilotOverlayService : Service() {
                         fetchLeadDetailsById(idToFetch)
                     } else if (phoneToFetch.isNotBlank()) {
                         val r = queryLeadByPhone(phoneToFetch)
-                        if (r != null) Pair(r.email, r.status) else null
+                        if (r != null) Triple(r.email, r.status, r.program) else null
                     } else null
 
                     if (details != null) {
@@ -1068,6 +1071,10 @@ class CampusPilotOverlayService : Service() {
                             }
                             if (matchedLeadStatus.isNullOrBlank() && details.second.isNotBlank()) {
                                 matchedLeadStatus = details.second
+                                changed = true
+                            }
+                            if (matchedLeadProgram.isNullOrBlank() && details.third.isNotBlank()) {
+                                matchedLeadProgram = details.third
                                 changed = true
                             }
                             if (changed && contentContainer != null) {
@@ -1100,6 +1107,7 @@ class CampusPilotOverlayService : Service() {
                     matchedLeadId = lead.id
                     matchedLeadEmail = lead.email
                     matchedLeadStatus = lead.status
+                    matchedLeadProgram = lead.program
                     renderMatchedLeadView(contentContainer!!, lead.name, lead.phone, lead.id)
                 } else {
                     renderNewLeadForm(contentContainer!!, currentPhone)
@@ -1178,6 +1186,24 @@ class CampusPilotOverlayService : Service() {
         }
         container.addView(statusLabel)
         container.addView(statusValue)
+
+        if (!matchedLeadProgram.isNullOrBlank()) {
+            val programLabel = TextView(this).apply {
+                text = "PROGRAM"
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#9298A7"))
+                setPadding(0, dpToPx(2), 0, 0)
+            }
+            val programValue = TextView(this).apply {
+                text = matchedLeadProgram
+                textSize = 13f
+                setTextColor(Color.parseColor("#252A3A"))
+                setPadding(0, dpToPx(2), 0, dpToPx(6))
+            }
+            container.addView(programLabel)
+            container.addView(programValue)
+        }
 
         val iconsDivider = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1)).apply {
@@ -1319,7 +1345,7 @@ class CampusPilotOverlayService : Service() {
         container.addView(nameInput)
 
         // -----------------------------------------------------------------
-        // Preferred Course Dropdown (replaces Email)
+        // Program Dropdown (replaces Email)
         // -----------------------------------------------------------------
         val dropdownWrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1346,20 +1372,20 @@ class CampusPilotOverlayService : Service() {
             textSize = 14f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
             when {
-                !selectedCourseName.isNullOrBlank() -> {
-                    text = selectedCourseName
+                !selectedProgramName.isNullOrBlank() -> {
+                    text = selectedProgramName
                     setTextColor(Color.parseColor("#252A3A"))
                 }
-                isLoadingCourses -> {
-                    text = "Loading courses..."
+                isLoadingPrograms -> {
+                    text = "Loading programs..."
                     setTextColor(Color.parseColor("#9CA3AF"))
                 }
-                courseLoadError != null -> {
-                    text = "Tap to retry loading courses"
+                programLoadError != null -> {
+                    text = "Tap to retry loading programs"
                     setTextColor(Color.parseColor("#EF4444"))
                 }
                 else -> {
-                    text = "Preferred Course *"
+                    text = "Program *"
                     setTextColor(Color.parseColor("#A0A9AE"))
                 }
             }
@@ -1367,7 +1393,7 @@ class CampusPilotOverlayService : Service() {
         selectorBox.addView(selectorText)
 
         val selectorArrow = TextView(this).apply {
-            text = if (isCourseDropdownOpen) "▲" else "▼"
+            text = if (isProgramDropdownOpen) "▲" else "▼"
             textSize = 11f
             setTextColor(Color.parseColor("#858A98"))
             setPadding(dpToPx(4), 0, dpToPx(2), 0)
@@ -1380,7 +1406,7 @@ class CampusPilotOverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             background = createDropdownContainerDrawable()
             elevation = dpToPx(4).toFloat()
-            visibility = if (isCourseDropdownOpen) View.VISIBLE else View.GONE
+            visibility = if (isProgramDropdownOpen) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1391,14 +1417,14 @@ class CampusPilotOverlayService : Service() {
         dropdownWrapper.addView(dropdownListContainer)
         container.addView(dropdownWrapper)
 
-        fun filterCourseListItems(query: String) {
-            val itemsContainer = dropdownListContainer.findViewWithTag<LinearLayout>("course_items_container") ?: return
+        fun filterProgramListItems(query: String) {
+            val itemsContainer = dropdownListContainer.findViewWithTag<LinearLayout>("program_items_container") ?: return
             itemsContainer.removeAllViews()
-            val courses = cachedCourses ?: return
-            val filtered = if (query.isBlank()) courses else courses.filter { it.name.lowercase().contains(query) }
+            val programs = cachedPrograms ?: return
+            val filtered = if (query.isBlank()) programs else programs.filter { it.name.lowercase().contains(query) }
             if (filtered.isEmpty()) {
                 val noMatch = TextView(this).apply {
-                    text = "No matching courses"
+                    text = "No matching programs"
                     textSize = 13f
                     setTextColor(Color.parseColor("#858A98"))
                     setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
@@ -1408,8 +1434,8 @@ class CampusPilotOverlayService : Service() {
             }
 
             for (idx in filtered.indices) {
-                val course = filtered[idx]
-                val isSelected = course.id == selectedCourseId
+                val program = filtered[idx]
+                val isSelected = program.id == selectedProgramId
 
                 val itemRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1417,18 +1443,18 @@ class CampusPilotOverlayService : Service() {
                     setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
                     setBackgroundColor(if (isSelected) Color.parseColor("#EEF2FF") else Color.TRANSPARENT)
                     setOnClickListener {
-                        selectedCourseId = course.id
-                        selectedCourseName = course.name
-                        selectorText.text = course.name
+                        selectedProgramId = program.id
+                        selectedProgramName = program.name
+                        selectorText.text = program.name
                         selectorText.setTextColor(Color.parseColor("#252A3A"))
-                        isCourseDropdownOpen = false
+                        isProgramDropdownOpen = false
                         dropdownListContainer.visibility = View.GONE
                         selectorArrow.text = "▼"
                     }
                 }
 
                 val itemText = TextView(this).apply {
-                    text = course.name
+                    text = program.name
                     textSize = 13.5f
                     typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                     setTextColor(if (isSelected) Color.parseColor("#596AF0") else Color.parseColor("#252A3A"))
@@ -1461,7 +1487,7 @@ class CampusPilotOverlayService : Service() {
         fun updateDropdownOptions(filter: String) {
             dropdownListContainer.removeAllViews()
 
-            if (isLoadingCourses) {
+            if (isLoadingPrograms) {
                 val loadingRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -1474,7 +1500,7 @@ class CampusPilotOverlayService : Service() {
                     }
                 }
                 val lbl = TextView(this).apply {
-                    text = "Loading courses..."
+                    text = "Loading programs..."
                     textSize = 13f
                     setTextColor(Color.parseColor("#858A98"))
                 }
@@ -1484,17 +1510,17 @@ class CampusPilotOverlayService : Service() {
                 return
             }
 
-            if (courseLoadError != null) {
+            if (programLoadError != null) {
                 val errorRow = TextView(this).apply {
-                    text = "${courseLoadError} — Tap to retry"
+                    text = "${programLoadError} — Tap to retry"
                     textSize = 13f
                     setTextColor(Color.parseColor("#EF4444"))
                     setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12))
                     setOnClickListener {
-                        selectorText.text = "Loading courses..."
+                        selectorText.text = "Loading programs..."
                         selectorText.setTextColor(Color.parseColor("#9CA3AF"))
-                        fetchCourses(forceRefresh = true) {
-                            if (!isViewAttached || contentContainer == null) return@fetchCourses
+                        fetchPrograms(forceRefresh = true) {
+                            if (!isViewAttached || contentContainer == null) return@fetchPrograms
                             updateOverlayUI()
                         }
                     }
@@ -1503,10 +1529,10 @@ class CampusPilotOverlayService : Service() {
                 return
             }
 
-            val courses = cachedCourses
-            if (courses.isNullOrEmpty()) {
+            val programs = cachedPrograms
+            if (programs.isNullOrEmpty()) {
                 val emptyRow = TextView(this).apply {
-                    text = "No courses available"
+                    text = "No programs available"
                     textSize = 13f
                     setTextColor(Color.parseColor("#858A98"))
                     setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12))
@@ -1515,9 +1541,9 @@ class CampusPilotOverlayService : Service() {
                 return
             }
 
-            if (courses.size > 5) {
+            if (programs.size > 5) {
                 val searchBox = EditText(this).apply {
-                    hint = "Search courses..."
+                    hint = "Search programs..."
                     textSize = 13f
                     setTextColor(Color.parseColor("#252A3A"))
                     setHintTextColor(Color.parseColor("#9CA3AF"))
@@ -1538,7 +1564,7 @@ class CampusPilotOverlayService : Service() {
                         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                         override fun afterTextChanged(s: Editable?) {
                             val query = s?.toString().orEmpty().trim().lowercase()
-                            filterCourseListItems(query)
+                            filterProgramListItems(query)
                         }
                     })
                     setupFocusListener(this)
@@ -1547,48 +1573,48 @@ class CampusPilotOverlayService : Service() {
             }
 
             val scroll = ScrollView(this).apply {
-                val maxHeight = if (courses.size > 4) dpToPx(160) else LinearLayout.LayoutParams.WRAP_CONTENT
+                val maxHeight = if (programs.size > 4) dpToPx(160) else LinearLayout.LayoutParams.WRAP_CONTENT
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, maxHeight)
                 isFillViewport = true
             }
 
             val itemsContainer = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                tag = "course_items_container"
+                tag = "program_items_container"
             }
 
             scroll.addView(itemsContainer)
             dropdownListContainer.addView(scroll)
-            filterCourseListItems(filter)
+            filterProgramListItems(filter)
         }
 
         selectorBox.setOnClickListener {
-            if (courseLoadError != null) {
-                selectorText.text = "Loading courses..."
+            if (programLoadError != null) {
+                selectorText.text = "Loading programs..."
                 selectorText.setTextColor(Color.parseColor("#9CA3AF"))
-                fetchCourses(forceRefresh = true) {
-                    if (!isViewAttached || contentContainer == null) return@fetchCourses
+                fetchPrograms(forceRefresh = true) {
+                    if (!isViewAttached || contentContainer == null) return@fetchPrograms
                     updateOverlayUI()
                 }
                 return@setOnClickListener
             }
 
-            if (isLoadingCourses) {
-                Toast.makeText(applicationContext, "Loading courses, please wait...", Toast.LENGTH_SHORT).show()
+            if (isLoadingPrograms) {
+                Toast.makeText(applicationContext, "Loading programs, please wait...", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
-            isCourseDropdownOpen = !isCourseDropdownOpen
-            selectorArrow.text = if (isCourseDropdownOpen) "▲" else "▼"
-            dropdownListContainer.visibility = if (isCourseDropdownOpen) View.VISIBLE else View.GONE
-            if (isCourseDropdownOpen) {
+            isProgramDropdownOpen = !isProgramDropdownOpen
+            selectorArrow.text = if (isProgramDropdownOpen) "▲" else "▼"
+            dropdownListContainer.visibility = if (isProgramDropdownOpen) View.VISIBLE else View.GONE
+            if (isProgramDropdownOpen) {
                 updateDropdownOptions("")
             }
         }
 
         nameInput.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && isCourseDropdownOpen) {
-                isCourseDropdownOpen = false
+            if (hasFocus && isProgramDropdownOpen) {
+                isProgramDropdownOpen = false
                 dropdownListContainer.visibility = View.GONE
                 selectorArrow.text = "▼"
             }
@@ -1607,20 +1633,20 @@ class CampusPilotOverlayService : Service() {
             }
         }
 
-        if (cachedCourses == null && !isLoadingCourses) {
-            fetchCourses {
-                if (!isViewAttached || contentContainer == null) return@fetchCourses
-                if (!selectedCourseName.isNullOrBlank()) {
-                    selectorText.text = selectedCourseName
+        if (cachedPrograms == null && !isLoadingPrograms) {
+            fetchPrograms {
+                if (!isViewAttached || contentContainer == null) return@fetchPrograms
+                if (!selectedProgramName.isNullOrBlank()) {
+                    selectorText.text = selectedProgramName
                     selectorText.setTextColor(Color.parseColor("#252A3A"))
-                } else if (courseLoadError != null) {
-                    selectorText.text = "Tap to retry loading courses"
+                } else if (programLoadError != null) {
+                    selectorText.text = "Tap to retry loading programs"
                     selectorText.setTextColor(Color.parseColor("#EF4444"))
                 } else {
-                    selectorText.text = "Preferred Course *"
+                    selectorText.text = "Program *"
                     selectorText.setTextColor(Color.parseColor("#A0A9AE"))
                 }
-                if (isCourseDropdownOpen) {
+                if (isProgramDropdownOpen) {
                     updateDropdownOptions("")
                 }
             }
@@ -1657,11 +1683,11 @@ class CampusPilotOverlayService : Service() {
                 return@createActionButton
             }
 
-            val courseId = selectedCourseId
-            if (courseId == null || courseId <= 0) {
-                Toast.makeText(applicationContext, "Please select a preferred course", Toast.LENGTH_SHORT).show()
-                if (!isCourseDropdownOpen) {
-                    isCourseDropdownOpen = true
+            val programId = selectedProgramId
+            if (programId == null || programId <= 0) {
+                Toast.makeText(applicationContext, "Please select a program", Toast.LENGTH_SHORT).show()
+                if (!isProgramDropdownOpen) {
+                    isProgramDropdownOpen = true
                     selectorArrow.text = "▲"
                     dropdownListContainer.visibility = View.VISIBLE
                     updateDropdownOptions("")
@@ -1673,7 +1699,7 @@ class CampusPilotOverlayService : Service() {
             loadingProgressBar?.visibility = View.VISIBLE
 
             backgroundExecutor.execute {
-                val result = executeCreateLead(name, phone, courseId)
+                val result = executeCreateLead(name, phone, programId)
                 mainHandler.post {
                     isSubmittingLead = false
                     loadingProgressBar?.visibility = View.GONE
@@ -1686,9 +1712,10 @@ class CampusPilotOverlayService : Service() {
                             currentPhone = phone
                             matchedLeadId = result.leadId
                             currentNameDraft = ""
-                            selectedCourseId = null
-                            selectedCourseName = null
-                            isCourseDropdownOpen = false
+                            matchedLeadProgram = null
+            selectedProgramId = null
+                            selectedProgramName = null
+                            isProgramDropdownOpen = false
                             contentContainer?.removeAllViews()
                             renderMatchedLeadView(contentContainer!!, name, phone, result.leadId.orEmpty())
                         }
@@ -1707,13 +1734,14 @@ class CampusPilotOverlayService : Service() {
         val addLeadBtn = createActionButton("Add Lead", "#596AF0", "#FFFFFF") {
             val name = nameInput.text.toString().trim()
             val phone = detectedPhone.ifBlank { currentPhone.ifBlank { if (!currentCallType.equals("incoming", ignoreCase = true)) getBestOutgoingNumber(this) else "" } }
-            val courseId = selectedCourseId
+            val programId = selectedProgramId
 
             launchMainActivity(
                 route = "AddLead",
                 phone = phone,
                 name = name,
-                courseId = courseId?.toString(),
+                programId = programId?.toString(),
+                courseId = programId?.toString(),
             )
             removeOverlayView()
         }.apply {
@@ -1768,6 +1796,7 @@ class CampusPilotOverlayService : Service() {
         name: String? = null,
         email: String? = null,
         initialTab: String? = null,
+        programId: String? = null,
         courseId: String? = null,
     ) {
         val intent = Intent(this, MainActivity::class.java).apply {
@@ -1778,6 +1807,7 @@ class CampusPilotOverlayService : Service() {
             if (!name.isNullOrBlank()) putExtra("name", name)
             if (!email.isNullOrBlank()) putExtra("email", email)
             if (!initialTab.isNullOrBlank()) putExtra("initialTab", initialTab)
+            if (!programId.isNullOrBlank()) putExtra("programId", programId)
             if (!courseId.isNullOrBlank()) putExtra("courseId", courseId)
         }
         try {
@@ -1796,9 +1826,10 @@ class CampusPilotOverlayService : Service() {
         val phone: String,
         val email: String,
         val status: String,
+        val program: String = "",
     )
 
-    private fun fetchLeadDetailsById(leadId: String): Pair<String, String>? {
+    private fun fetchLeadDetailsById(leadId: String): Triple<String, String, String>? {
         if (leadId.isBlank()) return null
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
@@ -1835,7 +1866,24 @@ class CampusPilotOverlayService : Service() {
                     status = data.optString("leadStatusName", "")
                 }
                 conn.disconnect()
-                return Pair(email, status)
+                var program = data.optString("programName", "")
+                if (program.isBlank()) {
+                    program = data.optString("preferredProgramName", "")
+                }
+                if (program.isBlank()) {
+                    val prefsArr = data.optJSONArray("preferences")
+                    if (prefsArr != null && prefsArr.length() > 0) {
+                        val prefObj = prefsArr.optJSONObject(0)
+                        program = prefObj?.optString("programName", "") ?: ""
+                        if (program.isBlank()) {
+                            program = prefObj?.optString("courseName", "") ?: ""
+                        }
+                    }
+                }
+                if (program.isBlank()) {
+                    program = data.optString("courseName", "")
+                }
+                return Triple(email, status, program)
             }
             conn.disconnect()
         } catch (e: Exception) {
@@ -1860,6 +1908,7 @@ class CampusPilotOverlayService : Service() {
         var matchedPhone = ""
         var email = ""
         var status = ""
+        var program = ""
 
         try {
             val listUrl = "$baseUrl/Leads/GetLeadsAssignedToUser?search=$searchNumber&pageNumber=1&pageSize=10"
@@ -1913,6 +1962,14 @@ class CampusPilotOverlayService : Service() {
                             if (itemStatus.isNotBlank()) {
                                 status = itemStatus
                             }
+                            val itemProgram = item.optString("programName", "").ifBlank {
+                                item.optString("preferredProgramName", "").ifBlank {
+                                    item.optString("courseName", "")
+                                }
+                            }
+                            if (itemProgram.isNotBlank()) {
+                                program = itemProgram
+                            }
                             break
                         }
                     }
@@ -1926,11 +1983,12 @@ class CampusPilotOverlayService : Service() {
         if (matchedId.isNullOrBlank()) return null
 
         // STEP 2 — fetch full lead details (GetLeadById) if email or status is blank
-        if (email.isBlank() || status.isBlank()) {
+        if (email.isBlank() || status.isBlank() || program.isBlank()) {
             val details = fetchLeadDetailsById(matchedId)
             if (details != null) {
                 if (email.isBlank()) email = details.first
                 if (status.isBlank()) status = details.second
+                if (program.isBlank()) program = details.third
             }
         }
 
@@ -1940,6 +1998,7 @@ class CampusPilotOverlayService : Service() {
             phone = matchedPhone.ifBlank { phoneNumber },
             email = email,
             status = status,
+            program = program,
         )
     }
 
@@ -1948,15 +2007,15 @@ class CampusPilotOverlayService : Service() {
         data class Error(val message: String, val isAuthExpired: Boolean = false) : CreateLeadResult()
     }
 
-    private fun fetchCourses(forceRefresh: Boolean = false, onLoaded: (() -> Unit)? = null) {
-        if (!forceRefresh && cachedCourses != null && cachedCourses!!.isNotEmpty()) {
+    private fun fetchPrograms(forceRefresh: Boolean = false, onLoaded: (() -> Unit)? = null) {
+        if (!forceRefresh && cachedPrograms != null && cachedPrograms!!.isNotEmpty()) {
             onLoaded?.invoke()
             return
         }
 
-        if (isLoadingCourses) return
-        isLoadingCourses = true
-        courseLoadError = null
+        if (isLoadingPrograms) return
+        isLoadingPrograms = true
+        programLoadError = null
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
@@ -1965,7 +2024,7 @@ class CampusPilotOverlayService : Service() {
         backgroundExecutor.execute {
             var conn: HttpURLConnection? = null
             try {
-                val url = URL("$baseUrl/Dropdown/GetMultiple?keys=course,LeadStatus,SubStatus")
+                val url = URL("$baseUrl/Dropdown/GetMultiple?keys=Program,course,LeadStatus,SubStatus")
                 conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 8000
@@ -1980,40 +2039,40 @@ class CampusPilotOverlayService : Service() {
                 if (code in 200..299) {
                     val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
                     val root = JSONObject(responseStr)
-                    val courseObj = root.optJSONObject("course")
+                    val programObj = root.optJSONObject("Program") ?: root.optJSONObject("program") ?: root.optJSONObject("Course") ?: root.optJSONObject("course") ?: root
                         ?: root.optJSONObject("Course")
                         ?: root
 
-                    val dataArray = courseObj.optJSONArray("data")
+                    val dataArray = programObj.optJSONArray("data")
                         ?: root.optJSONArray("data")
 
-                    val list = mutableListOf<CourseOption>()
+                    val list = mutableListOf<ProgramOption>()
                     if (dataArray != null) {
                         for (i in 0 until dataArray.length()) {
                             val item = dataArray.optJSONObject(i) ?: continue
-                            val id = item.optInt("id", item.optInt("courseId", item.optString("id", "0").toIntOrNull() ?: 0))
-                            val name = item.optString("name", item.optString("courseName", "")).trim()
+                            val id = item.optInt("id", item.optInt("programId", item.optInt("courseId", item.optString("id", "0").toIntOrNull() ?: 0)))
+                            val name = item.optString("name", item.optString("programName", item.optString("courseName", ""))).trim()
                             if (id > 0 && name.isNotBlank()) {
-                                list.add(CourseOption(id, name))
+                                list.add(ProgramOption(id, name))
                             }
                         }
                     }
-                    cachedCourses = list
-                    courseLoadError = null
+                    cachedPrograms = list
+                    programLoadError = null
 
                     // Background fetch first elements of status and sub-status arrays
                     fetchStatusAndSubStatusInBackground(baseUrl, token, root)
                 } else if (code == 401) {
-                    courseLoadError = "Session expired. Please open the app."
+                    programLoadError = "Session expired. Please open the app."
                 } else {
-                    courseLoadError = "Failed to load courses (HTTP $code)"
+                    programLoadError = "Failed to load programs (HTTP $code)"
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Error fetching courses: ${e.message}", e)
-                courseLoadError = "Network error loading courses"
+                Log.e(TAG, "Error fetching programs: ${e.message}", e)
+                programLoadError = "Network error loading programs"
             } finally {
                 conn?.disconnect()
-                isLoadingCourses = false
+                isLoadingPrograms = false
                 mainHandler.post {
                     onLoaded?.invoke()
                 }
@@ -2160,7 +2219,7 @@ class CampusPilotOverlayService : Service() {
     private fun executeCreateLead(
         name: String,
         phone: String,
-        courseId: Int,
+        programId: Int,
     ): CreateLeadResult {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val token = prefs.getString(PREF_ACCESS_TOKEN, "").orEmpty()
@@ -2225,8 +2284,11 @@ class CampusPilotOverlayService : Service() {
                 val prefArray = JSONArray().apply {
                     val prefObj = JSONObject().apply {
                         put("preferenceId", JSONObject.NULL)
-                        put("courseId", courseId)
-                        put("programIds", JSONArray())
+                        put("programId", programId)
+                        put("programIds", JSONArray().apply { put(programId) })
+                        put("courseId", JSONObject.NULL)
+                        put("courseIds", JSONArray())
+
                         put("shiftId", JSONObject.NULL)
                         put("admissionTypeId", JSONObject.NULL)
                         put("admissionCategoryId", JSONObject.NULL)

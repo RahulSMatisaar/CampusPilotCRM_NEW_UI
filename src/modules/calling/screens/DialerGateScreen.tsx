@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Linking,
+  Alert,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -95,6 +96,49 @@ const [
           // Check if overlay permission ("Display over other apps") is granted
           const canOverlay =
             await dialerService.canDrawOverlays();
+
+          if (!canOverlay) {
+            setStep('needsSwitch');
+            Alert.alert(
+              'Display Over Other Apps Permission',
+              'Please enable "Display over other apps" permission so LeadNest can show caller details and quick actions during calls.',
+              [
+                {
+                  text: 'Later',
+                  style: 'cancel',
+                  onPress: () => {
+                    navigation.reset({
+                      index: 0,
+                      routes: [
+                        {
+                          name: 'Splash',
+                        },
+                      ],
+                    });
+                  },
+                },
+                {
+                  text: 'Enable Now',
+                  onPress: async () => {
+                    try {
+                      await dialerService.requestOverlayPermission();
+                    } finally {
+                      navigation.reset({
+                        index: 0,
+                        routes: [
+                          {
+                            name: 'Splash',
+                          },
+                        ],
+                      });
+                    }
+                  },
+                },
+              ],
+              { cancelable: false },
+            );
+            return;
+          }
 
         
 

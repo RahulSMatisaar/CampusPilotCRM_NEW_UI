@@ -1325,6 +1325,8 @@ fun getRecentAudioRecordings(
                 intent.getStringExtra("phone")?.let { putString("phone", it) }
                 intent.getStringExtra("name")?.let { putString("name", it) }
                 intent.getStringExtra("email")?.let { putString("email", it) }
+                intent.getStringExtra("programId")?.let { putString("programId", it) }
+                intent.getStringExtra("courseId")?.let { putString("courseId", it) }
                 intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
                 intent.getStringExtra("requestId")?.let { putString("requestId", it) }
                 intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
@@ -1938,7 +1940,9 @@ fun getRecentAudioRecordings(
                     intent.getStringExtra("phone")?.let { putString("phone", it) }
                     intent.getStringExtra("name")?.let { putString("name", it) }
                     intent.getStringExtra("email")?.let { putString("email", it) }
-                    intent.getStringExtra("courseId")?.let { putString("courseId", it) }
+                intent.getStringExtra("programId")?.let { putString("programId", it) }
+                intent.getStringExtra("courseId")?.let { putString("courseId", it) }
+
                     intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
                     intent.getStringExtra("requestId")?.let { putString("requestId", it) }
                     intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
