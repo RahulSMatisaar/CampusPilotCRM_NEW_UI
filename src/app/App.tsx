@@ -251,7 +251,7 @@ function FirebaseMonitor() {
 function PhoneCallMonitor() {
   const [modalConfig, setModalConfig] = useState<{
     visible: boolean;
-    type: 'overlay' | 'screening' | null;
+    type: 'call' | 'overlay' | 'screening' | null;
   }>({
     visible: false,
     type: null,
@@ -271,18 +271,6 @@ function PhoneCallMonitor() {
         await phoneCallService.initialize();
         await recordingDetector.start();
 
-        // Check and request essential dialer and call recording permissions if missing
-        try {
-          const permStatus = await dialerService.getCallPermissionStatus();
-          const hasMissingPerms = Object.values(permStatus).some(granted => !granted);
-          if (hasMissingPerms) {
-            await dialerService.requestCallPermissions();
-            await phoneCallService.ensureObserverStarted();
-          }
-        } catch (e) {
-          console.warn('[App] Permission check/request error:', e);
-        }
-
         // Sync initial auth token if present
         const initialToken = store.getState().auth.accessToken;
         const initialUser = store.getState().auth.user;
@@ -293,7 +281,22 @@ function PhoneCallMonitor() {
             initialUser?.loginId ? String(initialUser.loginId) : undefined,
           );
           void dialerService.startOverlayService();
+        }
 
+        // Check essential dialer and call recording permissions
+        let hasMissingCallPerms = false;
+        try {
+          const permStatus = await dialerService.getCallPermissionStatus();
+          hasMissingCallPerms = Object.values(permStatus).some(granted => !granted);
+        } catch (e) {
+          console.warn('[App] Permission check/request error:', e);
+        }
+
+        if (hasMissingCallPerms) {
+          setModalConfig({ visible: true, type: 'call' });
+        } else {
+          // If call perms are already granted, ensure observer is started and check overlay & screening
+          void phoneCallService.ensureObserverStarted();
           try {
             const canDraw = await dialerService.canDrawOverlays();
             if (!canDraw) {
@@ -364,36 +367,109 @@ function PhoneCallMonitor() {
     };
   }, []);
 
-  const handleAllow = () => {
+  const handleAllow = async () => {
     const currentType = modalConfig.type;
     setModalConfig({ visible: false, type: null });
-    if (currentType === 'overlay') {
+
+    if (currentType === 'call') {
+      try {
+        await dialerService.requestCallPermissions();
+        await phoneCallService.ensureObserverStarted();
+        const canDraw = await dialerService.canDrawOverlays();
+        if (!canDraw) {
+          promptOverlayPermission();
+        } else {
+          const canScreen = await dialerService.canRequestCallScreeningRole();
+          if (canScreen) {
+            const isScreeningHeld = await dialerService.isCallScreeningRoleHeld();
+            if (!isScreeningHeld) {
+              promptScreeningRole();
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[App] Error requesting call permissions:', err);
+      }
+    } else if (currentType === 'overlay') {
       void dialerService.requestOverlayPermission();
     } else if (currentType === 'screening') {
       void dialerService.requestCallScreeningRole();
     }
   };
 
-  const handleDeny = () => {
+  const handleDeny = async () => {
+    const currentType = modalConfig.type;
     setModalConfig({ visible: false, type: null });
+    if (currentType === 'call') {
+      try {
+        const canDraw = await dialerService.canDrawOverlays();
+        if (!canDraw) {
+          promptOverlayPermission();
+        }
+      } catch {}
+    }
+  };
+
+  const getModalTitle = () => {
+    switch (modalConfig.type) {
+      case 'call':
+        return 'Allow LeadNest to access Phone & Calls?';
+      case 'overlay':
+        return 'Allow LeadNest to display over other apps?';
+      case 'screening':
+        return 'Set LeadNest as your Caller ID app?';
+      default:
+        return 'Permission Required';
+    }
+  };
+
+  const getModalDescription = () => {
+    switch (modalConfig.type) {
+      case 'call':
+        return 'LeadNest needs phone and call tracking permissions to detect incoming calls, track duration, and sync audio recordings for your leads.';
+      case 'overlay':
+        return 'To show caller details and quick-save leads during calls (like Truecaller), LeadNest needs permission to display over other apps.';
+      case 'screening':
+        return 'Identify unknown incoming calls and spam automatically on your screen, just like Truecaller.';
+      default:
+        return '';
+    }
+  };
+
+  const getModalAllowText = () => {
+    switch (modalConfig.type) {
+      case 'call':
+        return 'Allow';
+      case 'overlay':
+        return 'Continue to Settings';
+      case 'screening':
+        return 'Set as Default';
+      default:
+        return 'Allow';
+    }
+  };
+
+  const getModalBadgeIcon = () => {
+    switch (modalConfig.type) {
+      case 'call':
+        return 'call';
+      case 'overlay':
+        return 'layers';
+      case 'screening':
+        return 'security';
+      default:
+        return 'layers';
+    }
   };
 
   return (
     <OverlayPermissionModal
       visible={modalConfig.visible}
-      title={
-        modalConfig.type === 'overlay'
-          ? 'Allow LeadNest to display over other apps?'
-          : 'Set LeadNest as your Caller ID app?'
-      }
-      description={
-        modalConfig.type === 'overlay'
-          ? 'To show caller details and quick-save leads during calls (like Truecaller), LeadNest needs permission to display over other apps.'
-          : 'Identify unknown incoming calls and spam automatically on your screen, just like Truecaller.'
-      }
-      allowText={modalConfig.type === 'overlay' ? 'Continue to Settings' : 'Set as Default'}
+      title={getModalTitle()}
+      description={getModalDescription()}
+      allowText={getModalAllowText()}
       denyText="Don't allow"
-      badgeIcon={modalConfig.type === 'overlay' ? 'layers' : 'security'}
+      badgeIcon={getModalBadgeIcon()}
       onAllow={handleAllow}
       onDeny={handleDeny}
     />
