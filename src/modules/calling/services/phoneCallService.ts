@@ -44,6 +44,7 @@ class PhoneCallService {
   private callConnectedAtEpochMs: number | null = null;
   private isAnswered = false;
   private leadLookupPromise: Promise<any> | null = null;
+  private unsubscribeOverlayLeadCreated: (() => void) | null = null;
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
@@ -51,6 +52,27 @@ class PhoneCallService {
 
     this.unsubscribePhoneState = dialerService.subscribePhoneState(event => {
       void this.handlePhoneState(event);
+    });
+
+    this.unsubscribeOverlayLeadCreated = dialerService.subscribeLeadCreatedOnOverlay(event => {
+      const phone = event?.phone;
+      const leadId = event?.leadId;
+      console.log('[PhoneCallService] Received lead-created-on-overlay:', { phone, leadId });
+      if (phone) {
+        if (leadId) {
+          callSyncService.associateLeadByPhone(phone, String(leadId));
+        }
+        const cleanCur = this.cleanPhoneNumber(this.currentPhone);
+        const cleanEvt = this.cleanPhoneNumber(phone);
+        if (cleanCur && (cleanCur === cleanEvt || cleanCur.endsWith(cleanEvt) || cleanEvt.endsWith(cleanCur))) {
+          if (leadId) {
+            this.currentLeadId = String(leadId);
+            if (this.currentCallId) {
+              callSyncService.associateLead(this.currentCallId, String(leadId));
+            }
+          }
+        }
+      }
     });
 
     await this.ensureObserverStarted();
@@ -74,6 +96,8 @@ class PhoneCallService {
   async dispose(): Promise<void> {
     this.unsubscribePhoneState?.();
     this.unsubscribePhoneState = null;
+    this.unsubscribeOverlayLeadCreated?.();
+    this.unsubscribeOverlayLeadCreated = null;
     this.initialized = false;
     try {
       await dialerService.stopPhoneStateObserver();
@@ -467,6 +491,21 @@ class PhoneCallService {
     }
 
     if (targetRecord) {
+      // 6.5. If active call record still lacks leadId, do a live lookup before completing
+      if (!targetRecord.leadId && this.currentPhone) {
+        try {
+          const lead = await searchLeadByPhone(this.currentPhone);
+          const resolvedId = lead?.id ?? lead?.leadId ?? lead?.Id ?? lead?.LeadId;
+          if (resolvedId) {
+            callSyncService.associateLead(targetRecord.id, String(resolvedId));
+            this.currentLeadId = String(resolvedId);
+            targetRecord.leadId = String(resolvedId);
+          }
+        } catch (err) {
+          console.warn('[PhoneCallService] Final lead lookup in handleIdle failed:', err);
+        }
+      }
+
       const callEndedAt = getLocalDateTimeString();
       const callEndedAtMs = Date.now();
 

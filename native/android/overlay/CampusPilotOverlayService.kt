@@ -43,6 +43,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.matisaar.campuspilotcrm.MainActivity
+import com.facebook.react.ReactApplication
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.WritableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -121,7 +125,22 @@ class CampusPilotOverlayService : Service() {
                     val decoded = Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
                     val json = String(decoded, Charsets.UTF_8)
                     val obj = JSONObject(json)
-                    val id = obj.optString("loginId", obj.optString("nameid", obj.optString("sub", "")))
+                    val id = obj.optString(
+                        "loginId",
+                        obj.optString(
+                            "nameid",
+                            obj.optString(
+                                "sub",
+                                obj.optString(
+                                    "userId",
+                                    obj.optString(
+                                        "UserId",
+                                        obj.optString("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier", "")
+                                    )
+                                )
+                            )
+                        )
+                    )
                     if (id.isNotBlank() && id != "0") id else null
                 } else null
             } catch (_: Exception) {
@@ -1973,6 +1992,18 @@ class CampusPilotOverlayService : Service() {
                             isProgramDropdownOpen = false
                             contentContainer?.removeAllViews()
                             renderMatchedLeadView(contentContainer!!, name, phone, result.leadId.orEmpty())
+
+                            // Notify React Native that this lead was created on the overlay
+                            try {
+                                val eventMap = Arguments.createMap().apply {
+                                    putString("leadId", result.leadId ?: "")
+                                    putString("phone", phone)
+                                    putString("name", name)
+                                }
+                                sendEvent("lead-created-on-overlay", eventMap)
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Failed to emit lead-created-on-overlay: ${e.message}")
+                            }
                         }
                         is CreateLeadResult.Error -> {
                             Toast.makeText(applicationContext, result.message, Toast.LENGTH_LONG).show()
@@ -2584,15 +2615,29 @@ class CampusPilotOverlayService : Service() {
             val code = conn.responseCode
             if (code in 200..299) {
                 val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                Log.i(TAG, "Create lead response: $responseStr")
                 var leadId: String? = null
                 var successMsg = "Lead registered successfully!"
                 try {
                     val resObj = JSONObject(responseStr)
-                    val dataObj = resObj.optJSONObject("data")
-                    leadId = dataObj?.optString("id", "") ?: resObj.optString("id", "")
+                    var parsedId = ""
+                    if (resObj.has("data")) {
+                        val dataVal = resObj.get("data")
+                        if (dataVal is JSONObject) {
+                            parsedId = dataVal.optString("id", dataVal.optString("leadId", dataVal.optString("Id", dataVal.optString("LeadId", ""))))
+                        } else if (dataVal is Number || dataVal is String) {
+                            parsedId = dataVal.toString()
+                        }
+                    }
+                    if (parsedId.isBlank()) {
+                        parsedId = resObj.optString("id", resObj.optString("leadId", resObj.optString("Id", resObj.optString("LeadId", ""))))
+                    }
+                    leadId = parsedId.ifBlank { null }
                     val msg = resObj.optString("message", "")
                     if (msg.isNotBlank()) successMsg = msg
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    Log.w(TAG, "Error parsing create lead response: ${e.message}")
+                }
                 return CreateLeadResult.Success(leadId, successMsg)
             } else if (code == 401) {
                 return CreateLeadResult.Error("Session expired. Please open the app and log in.", isAuthExpired = true)
@@ -2810,6 +2855,22 @@ class CampusPilotOverlayService : Service() {
 
     private fun dpToPx(dp: Int): Int {
         return (dp * resources.displayMetrics.density).toInt()
+    }
+
+    private fun sendEvent(eventName: String, params: WritableMap) {
+        try {
+            val reactApp = application as? ReactApplication
+            val reactContext = reactApp?.reactHost?.currentReactContext
+                ?: (reactApp?.reactNativeHost?.reactInstanceManager?.currentReactContext)
+                ?: return
+
+            reactContext
+                .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                .emit(eventName, params)
+            Log.i(TAG, "Successfully emitted $eventName to React Native: $params")
+        } catch (e: Exception) {
+            Log.w(TAG, "sendEvent $eventName failed: ${e.message}")
+        }
     }
 
     override fun onDestroy() {

@@ -777,6 +777,26 @@ class DialerService {
       subscription.remove();
     };
   }
+
+  subscribeLeadCreatedOnOverlay(
+    callback: (event: { leadId: string; phone: string; name?: string }) => void,
+  ): () => void {
+    if (!this.nativeEventEmitter) {
+      return () => {};
+    }
+
+    const subscription = this.nativeEventEmitter.addListener(
+      'lead-created-on-overlay',
+      (event: any) => {
+        console.log('[LEAD CREATED ON OVERLAY]', JSON.stringify(event));
+        callback(event);
+      },
+    );
+
+    return () => {
+      subscription.remove();
+    };
+  }
 }
 
 export const dialerService =
