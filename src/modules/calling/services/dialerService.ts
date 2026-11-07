@@ -720,6 +720,21 @@ class DialerService {
     }
   }
 
+  async getLastRegisteredLead(): Promise<{ leadId: string; phone: string } | null> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return null;
+    }
+    try {
+      if (typeof DialerModule.getLastRegisteredLead === 'function') {
+        return await DialerModule.getLastRegisteredLead();
+      }
+      return null;
+    } catch (error) {
+      console.warn('[DialerService] Failed to get last registered lead:', error);
+      return null;
+    }
+  }
+
   async getPendingOverlayAction(): Promise<any> {
     if (!DialerModule || Platform.OS !== 'android') {
       return null;

@@ -549,11 +549,23 @@ class CallSyncService {
 
     // If leadId is missing, attempt one live lookup by phone before giving up
     if (!existing.leadId) {
-      if (existing.phoneNumber) {
+      try {
+        const { dialerService } = await import('./dialerService');
+        const lastReg = await dialerService.getLastRegisteredLead();
+        if (lastReg?.leadId && lastReg?.phone) {
+          const cleanReg = this.cleanPhoneNumber(lastReg.phone);
+          const cleanCur = this.cleanPhoneNumber(existing.phoneNumber);
+          if (cleanReg && cleanCur && (cleanReg === cleanCur || cleanCur.endsWith(cleanReg) || cleanReg.endsWith(cleanCur))) {
+            this.associateLead(id, String(lastReg.leadId));
+          }
+        }
+      } catch {}
+
+      if (!existing.leadId && existing.phoneNumber) {
         try {
           const { searchLeadByPhone } = await import('../../../api/leadApi');
           const lead = await searchLeadByPhone(existing.phoneNumber);
-          const foundLeadId = lead?.id ?? lead?.leadId;
+          const foundLeadId = lead?.id ?? lead?.Id ?? lead?.leadId ?? lead?.LeadId;
           if (foundLeadId) {
             this.associateLead(id, String(foundLeadId));
           }

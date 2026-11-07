@@ -1778,6 +1778,52 @@ fun getRecentAudioRecordings(
     }
 
     @ReactMethod
+    fun startOverlayService(promise: Promise) {
+        try {
+            CampusPilotOverlayService.start(reactContext)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("START_OVERLAY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun stopOverlayService(promise: Promise) {
+        try {
+            CampusPilotOverlayService.stop(reactContext)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("STOP_OVERLAY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun getLastRegisteredLead(promise: Promise) {
+        try {
+            val prefs = reactContext.getSharedPreferences(
+                CampusPilotOverlayService.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val phone = prefs.getString("last_registered_phone", null)
+            val leadId = prefs.getString("last_registered_lead_id", null)
+            val time = prefs.getLong("last_registered_time", 0L)
+
+            // Valid within 15 minutes of registration
+            if (!phone.isNullOrBlank() && !leadId.isNullOrBlank() && (System.currentTimeMillis() - time < 900_000L)) {
+                val map = Arguments.createMap().apply {
+                    putString("phone", phone)
+                    putString("leadId", leadId)
+                }
+                promise.resolve(map)
+            } else {
+                promise.resolve(null)
+            }
+        } catch (e: Exception) {
+            promise.resolve(null)
+        }
+    }
+
+    @ReactMethod
     fun getLatestCallNumber(promise: Promise) {
         try {
             val lastKnown = CampusPilotOverlayService.getLastKnownNumber()

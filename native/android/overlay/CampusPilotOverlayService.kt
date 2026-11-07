@@ -2266,6 +2266,79 @@ class CampusPilotOverlayService : Service() {
             Log.w(TAG, "Lead list query failed: ${e.message}")
         }
 
+        // STEP 1.5 — Fallback: If not found in assigned leads, query the general filter endpoint
+        if (matchedId.isNullOrBlank()) {
+            try {
+                val filterUrl = "$baseUrl/Leads/GetLeads/filter?Search=$searchNumber&PageNumber=1&PageSize=10"
+                val url = URL(filterUrl)
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    if (token.isNotBlank()) {
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                }
+
+                if (conn.responseCode in 200..299) {
+                    val responseStr = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                    val root = JSONObject(responseStr)
+                    val dataObj = root.optJSONObject("data")
+                    val items: JSONArray? = dataObj?.optJSONArray("data")
+                        ?: dataObj?.optJSONArray("items")
+                        ?: root.optJSONArray("data")
+                        ?: root.optJSONArray("items")
+
+                    if (items != null && items.length() > 0) {
+                        for (i in 0 until items.length()) {
+                            val item = items.getJSONObject(i)
+                            val studentMobile = item.optString("studentMobile", "")
+                            val cleanStudentMobile = studentMobile.replace(Regex("[^0-9]"), "")
+                            val parentMobile = item.optString("parentMobile", "")
+                            val cleanParentMobile = parentMobile.replace(Regex("[^0-9]"), "")
+
+                            val matchStudent = cleanStudentMobile.isNotBlank() && (
+                                cleanStudentMobile.endsWith(searchNumber) || searchNumber.endsWith(cleanStudentMobile)
+                            )
+                            val matchParent = cleanParentMobile.isNotBlank() && (
+                                cleanParentMobile.endsWith(searchNumber) || searchNumber.endsWith(cleanParentMobile)
+                            )
+
+                            if (matchStudent || matchParent) {
+                                matchedId = item.optString("id", "")
+                                matchedName = item.optString("studentName", "Unknown Lead")
+                                matchedPhone = if (matchStudent) studentMobile else parentMobile
+                                val itemEmail = item.optString("email", "")
+                                if (itemEmail.isNotBlank()) {
+                                    email = itemEmail
+                                }
+                                val itemStatus = item.optString("status", "").ifBlank {
+                                    item.optString("leadStatusName", "").ifBlank {
+                                        item.optString("subStatus", "")
+                                    }
+                                }
+                                if (itemStatus.isNotBlank()) {
+                                    status = itemStatus
+                                }
+                                val itemProgram = item.optString("programName", "").ifBlank {
+                                    item.optString("preferredProgramName", "").ifBlank {
+                                        item.optString("courseName", "")
+                                    }
+                                }
+                                if (itemProgram.isNotBlank()) {
+                                    program = itemProgram
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+                conn.disconnect()
+            } catch (e: Exception) {
+                Log.w(TAG, "Lead filter query failed: ${e.message}")
+            }
+        }
+
         if (matchedId.isNullOrBlank()) return null
 
         // STEP 2 — fetch full lead details (GetLeadById) if email or status is blank
@@ -2638,6 +2711,30 @@ class CampusPilotOverlayService : Service() {
                 } catch (e: Exception) {
                     Log.w(TAG, "Error parsing create lead response: ${e.message}")
                 }
+
+                // If leadId was not found directly in the response body, query by phone immediately
+                if (leadId.isNullOrBlank()) {
+                    try {
+                        val searched = queryLeadByPhone(phone)
+                        if (searched != null && searched.id.isNotBlank()) {
+                            leadId = searched.id
+                            Log.i(TAG, "Resolved leadId via post-create phone query: $leadId")
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Post-create queryLeadByPhone failed: ${e.message}")
+                    }
+                }
+
+                if (!leadId.isNullOrBlank()) {
+                    putCachedLead(phone, LeadResult(id = leadId, name = name, phone = phone, email = "", status = "New Lead", program = ""))
+                    prefs.edit()
+                        .putString("last_registered_phone", phone)
+                        .putString("last_registered_lead_id", leadId)
+                        .putLong("last_registered_time", System.currentTimeMillis())
+                        .apply()
+                    Log.i(TAG, "Stored last_registered_lead in prefs: phone=$phone, leadId=$leadId")
+                }
+
                 return CreateLeadResult.Success(leadId, successMsg)
             } else if (code == 401) {
                 return CreateLeadResult.Error("Session expired. Please open the app and log in.", isAuthExpired = true)
@@ -2871,6 +2968,11 @@ class CampusPilotOverlayService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "sendEvent $eventName failed: ${e.message}")
         }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        Log.i(TAG, "onTaskRemoved: CampusPilotOverlayService remains active in background")
     }
 
     override fun onDestroy() {

@@ -491,6 +491,28 @@ class PhoneCallService {
     }
 
     if (targetRecord) {
+      // 6.2. If active call record still lacks leadId, check if lead was recently registered on overlay
+      if (!targetRecord.leadId) {
+        try {
+          const lastReg = await dialerService.getLastRegisteredLead();
+          if (lastReg?.leadId && lastReg?.phone) {
+            const cleanReg = this.cleanPhoneNumber(lastReg.phone);
+            const cleanCur = this.cleanPhoneNumber(this.currentPhone);
+            if (cleanReg && cleanCur && (cleanReg === cleanCur || cleanCur.endsWith(cleanReg) || cleanReg.endsWith(cleanCur))) {
+              this.currentLeadId = String(lastReg.leadId);
+              callSyncService.associateLead(targetRecord.id, String(lastReg.leadId));
+              targetRecord.leadId = String(lastReg.leadId);
+              console.log('[PhoneCallService] Associated lead from native overlay quick-save in handleIdle:', {
+                callId: targetRecord.id,
+                leadId: lastReg.leadId,
+              });
+            }
+          }
+        } catch (err) {
+          console.warn('[PhoneCallService] getLastRegisteredLead check in handleIdle failed:', err);
+        }
+      }
+
       // 6.5. If active call record still lacks leadId, do a live lookup before completing
       if (!targetRecord.leadId && this.currentPhone) {
         try {
