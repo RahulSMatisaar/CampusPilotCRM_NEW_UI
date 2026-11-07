@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { View, AppState, Alert, Linking, type AppStateStatus } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, AppState, Linking, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
@@ -35,6 +35,7 @@ import { notificationInbox } from '../modules/notifications/services/notificatio
 import { openDeepLink, openPushTarget } from '../modules/notifications/services/notificationLinks';
 import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
 import AppErrorBoundary from '../components/AppErrorBoundary';
+import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
 setupAuthInterceptors();
@@ -248,6 +249,22 @@ function FirebaseMonitor() {
 }
 
 function PhoneCallMonitor() {
+  const [modalConfig, setModalConfig] = useState<{
+    visible: boolean;
+    type: 'overlay' | 'screening' | null;
+  }>({
+    visible: false,
+    type: null,
+  });
+
+  const promptOverlayPermission = () => {
+    setModalConfig({ visible: true, type: 'overlay' });
+  };
+
+  const promptScreeningRole = () => {
+    setModalConfig({ visible: true, type: 'screening' });
+  };
+
   useEffect(() => {
     const initialize = async () => {
       try {
@@ -280,37 +297,13 @@ function PhoneCallMonitor() {
           try {
             const canDraw = await dialerService.canDrawOverlays();
             if (!canDraw) {
-              Alert.alert(
-                'Caller ID & Over-Screen Permission',
-                'Enable "Display over other apps" so LeadNest can show caller details and register leads during calls (like Truecaller).',
-                [
-                  { text: 'Later', style: 'cancel' },
-                  {
-                    text: 'Enable Now',
-                    onPress: () => {
-                      void dialerService.requestOverlayPermission();
-                    },
-                  },
-                ],
-              );
+              promptOverlayPermission();
             } else {
               const canScreen = await dialerService.canRequestCallScreeningRole();
               if (canScreen) {
                 const isScreeningHeld = await dialerService.isCallScreeningRoleHeld();
                 if (!isScreeningHeld) {
-                  Alert.alert(
-                    'Caller ID & Spam Identification',
-                    'Set LeadNest as your Caller ID app to identify incoming callers instantly on screen, just like Truecaller.',
-                    [
-                      { text: 'Later', style: 'cancel' },
-                      {
-                        text: 'Enable',
-                        onPress: () => {
-                          void dialerService.requestCallScreeningRole();
-                        },
-                      },
-                    ],
-                  );
+                  promptScreeningRole();
                 }
               }
             }
@@ -352,19 +345,7 @@ function PhoneCallMonitor() {
             try {
               const canDraw = await dialerService.canDrawOverlays();
               if (!canDraw) {
-                Alert.alert(
-                  'Caller ID & Over-Screen Permission',
-                  'Enable "Display over other apps" so LeadNest can show caller details and register leads during calls (like Truecaller).',
-                  [
-                    { text: 'Later', style: 'cancel' },
-                    {
-                      text: 'Enable Now',
-                      onPress: () => {
-                        void dialerService.requestOverlayPermission();
-                      },
-                    },
-                  ],
-                );
+                promptOverlayPermission();
               }
             } catch {}
           })();
@@ -383,7 +364,40 @@ function PhoneCallMonitor() {
     };
   }, []);
 
-  return null;
+  const handleAllow = () => {
+    const currentType = modalConfig.type;
+    setModalConfig({ visible: false, type: null });
+    if (currentType === 'overlay') {
+      void dialerService.requestOverlayPermission();
+    } else if (currentType === 'screening') {
+      void dialerService.requestCallScreeningRole();
+    }
+  };
+
+  const handleDeny = () => {
+    setModalConfig({ visible: false, type: null });
+  };
+
+  return (
+    <OverlayPermissionModal
+      visible={modalConfig.visible}
+      title={
+        modalConfig.type === 'overlay'
+          ? 'Allow LeadNest to display over other apps?'
+          : 'Set LeadNest as your Caller ID app?'
+      }
+      description={
+        modalConfig.type === 'overlay'
+          ? 'To show caller details and quick-save leads during calls (like Truecaller), LeadNest needs permission to display over other apps.'
+          : 'Identify unknown incoming calls and spam automatically on your screen, just like Truecaller.'
+      }
+      allowText={modalConfig.type === 'overlay' ? 'Continue to Settings' : 'Set as Default'}
+      denyText="Don't allow"
+      badgeIcon={modalConfig.type === 'overlay' ? 'layers' : 'security'}
+      onAllow={handleAllow}
+      onDeny={handleDeny}
+    />
+  );
 }
 
 /**
