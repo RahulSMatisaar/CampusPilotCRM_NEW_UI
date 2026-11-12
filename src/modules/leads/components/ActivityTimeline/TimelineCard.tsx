@@ -41,6 +41,15 @@ const TimelineCard = ({
       </Text>
     </View>
 
+    {item.activityType === 'Status' && (item.remark || item.comment) ? (
+      <View style={styles.remarkRow}>
+        <Text style={styles.remarkLabel}>Remark</Text>
+        <Text style={styles.remark}>
+          {item.remark || item.comment}
+        </Text>
+      </View>
+    ) : null}
+
     <View style={styles.infoRow}>
       <MaterialCommunityIcons
         name="account"
@@ -72,6 +81,26 @@ infoRow: {
   flexDirection: 'row',
   alignItems: 'center',
   marginTop: 6,
+},
+
+remarkRow: {
+  marginTop: 7,
+  padding: 8,
+  borderRadius: 7,
+  backgroundColor: '#F5F6FA',
+},
+
+remarkLabel: {
+  fontSize: 10,
+  fontWeight: '700',
+  color: '#596AF0',
+  marginBottom: 3,
+},
+
+remark: {
+  fontSize: 11,
+  lineHeight: 16,
+  color: '#454C5C',
 },
 
 title: {
