@@ -80,7 +80,9 @@ export default function LeadCard({
           : '📞 Call log synced';
 
       case 'uploading':
-        return '☁ Syncing call...';
+        return (callSync.retryCount || 0) > 0
+          ? '☁ Retrying sync...'
+          : '☁ Syncing call...';
 
       case 'pending':
       case 'waiting-for-recording':
@@ -90,7 +92,9 @@ export default function LeadCard({
         return '📞 Call not connected';
 
       case 'failed':
-        return '⚠ Sync failed';
+        return (callSync.retryCount || 0) < 3
+          ? '☁ Retrying sync...'
+          : '⚠ Sync failed';
 
       default:
         return null;

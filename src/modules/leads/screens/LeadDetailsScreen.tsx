@@ -538,7 +538,7 @@ export default function LeadDetailsScreen() {
               />
             </LeadDetails>
 
-            <ActivityTimeline leadId={String(lead.id)} />
+
           </>
         ) : activeTab === 'timeline' ? (
           <ActivityTimeline leadId={String(lead.id)} />

@@ -293,8 +293,59 @@ export const createLead = (payload: CreateLeadPayload) => {
   };
 
   return axios.post(API_ENDPOINTS.LEADS.CREATE, body, { headers: getAuthHeaders() })
-    .then((res) => {
+    .then(async (res) => {
       CacheManager.invalidateLeads();
+      try {
+        const rawData = res.data?.data !== undefined ? res.data.data : res.data;
+        let newLeadId: string | null = null;
+        if (typeof rawData === 'number' || (typeof rawData === 'string' && rawData.trim() !== '')) {
+          newLeadId = String(rawData);
+        } else if (typeof rawData === 'object' && rawData !== null) {
+          const rawId = rawData.id ?? rawData.Id ?? rawData.leadId ?? rawData.LeadId;
+          if (rawId != null) newLeadId = String(rawId);
+        }
+        if (!newLeadId && res.data) {
+          const topId = res.data.id ?? res.data.Id ?? res.data.leadId ?? res.data.LeadId;
+          if (topId != null) newLeadId = String(topId);
+        }
+
+        // If ID wasn't directly in response, do an immediate search by phone
+        if (!newLeadId && payload.studentMobile) {
+          try {
+            const foundLead = await searchLeadByPhone(payload.studentMobile);
+            const foundId = foundLead?.id ?? foundLead?.Id ?? foundLead?.leadId ?? foundLead?.LeadId;
+            if (foundId != null) newLeadId = String(foundId);
+          } catch {}
+        }
+
+        if (newLeadId) {
+          if (payload.studentMobile) {
+            void import('../modules/calling/services/callSyncService').then(
+              ({ callSyncService }) => {
+                callSyncService.associateLeadByPhone(
+                  payload.studentMobile,
+                  String(newLeadId),
+                );
+              },
+            );
+          }
+          if (payload.parentMobile) {
+            void import('../modules/calling/services/callSyncService').then(
+              ({ callSyncService }) => {
+                callSyncService.associateLeadByPhone(
+                  payload.parentMobile,
+                  String(newLeadId),
+                );
+              },
+            );
+          }
+        }
+      } catch (assocErr) {
+        console.warn(
+          '[leadApi.createLead] Failed to associate pending calls:',
+          assocErr,
+        );
+      }
       return res;
     })
     .catch((err) => {
@@ -334,6 +385,35 @@ export const updateLead = (
     )
     .then((res) => {
       CacheManager.invalidateLead(leadId);
+      try {
+        const studentMobile = payload.leadBasic?.studentMobile;
+        const parentMobile = payload.leadBasic?.parentMobile;
+        if (studentMobile) {
+          void import('../modules/calling/services/callSyncService').then(
+            ({ callSyncService }) => {
+              callSyncService.associateLeadByPhone(
+                studentMobile,
+                String(leadId),
+              );
+            },
+          );
+        }
+        if (parentMobile) {
+          void import('../modules/calling/services/callSyncService').then(
+            ({ callSyncService }) => {
+              callSyncService.associateLeadByPhone(
+                parentMobile,
+                String(leadId),
+              );
+            },
+          );
+        }
+      } catch (assocErr) {
+        console.warn(
+          '[leadApi.updateLead] Failed to associate pending calls:',
+          assocErr,
+        );
+      }
       return res;
     });
 };
@@ -468,6 +548,94 @@ export const searchLeads = (params: SearchLeadsParams) => {
   if (params.sortOrder) cleanParams.SortOrder = params.sortOrder;
 
   return axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`, { params: cleanParams, headers: getAuthHeaders(), signal: params.signal });
+};
+
+/* =========================================================
+   SEARCH LEAD BY PHONE (For In-Call Identification & Sync)
+========================================================= */
+
+export const searchLeadByPhone = async (phoneNumber: string) => {
+  const cleanNumber = phoneNumber.replace(/\D/g, '');
+  if (!cleanNumber) return null;
+
+  const searchNumber =
+    cleanNumber.length >= 10 ? cleanNumber.slice(-10) : cleanNumber;
+
+  const cacheKey = `crm_phone_${searchNumber}`;
+  const cached = CacheManager.get<any>(cacheKey);
+  if (cached.data && !cached.isStale) {
+    return cached.data;
+  }
+
+  try {
+    let response;
+    try {
+      response = await searchLeads({
+        search: searchNumber,
+        pageNumber: 1,
+        pageSize: 10,
+      });
+    } catch {
+      response = await getAssignedLeads({
+        search: searchNumber,
+        pageNumber: 1,
+        pageSize: 10,
+      });
+    }
+
+    const leads =
+      response.data?.data?.data ??
+      response.data?.data?.items ??
+      response.data?.data ??
+      response.data?.items ??
+      [];
+
+    // Fallback: If not found in assigned leads, query full leads filter endpoint
+    if (!Array.isArray(leads) || leads.length === 0) {
+      try {
+        const filterRes = await axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeads/filter`, {
+          params: { Search: searchNumber, PageNumber: 1, PageSize: 10 },
+          headers: getAuthHeaders(),
+        });
+        const filterLeads =
+          filterRes.data?.data?.data ??
+          filterRes.data?.data?.items ??
+          filterRes.data?.data ??
+          filterRes.data?.items ??
+          [];
+        if (Array.isArray(filterLeads) && filterLeads.length > 0) {
+          leads.push(...filterLeads);
+        }
+      } catch {}
+    }
+
+    if (Array.isArray(leads) && leads.length > 0) {
+      const match = leads.find((l: any) => {
+        const studentMobile = (l.studentMobile || '').replace(/\D/g, '');
+        const parentMobile = (l.parentMobile || '').replace(/\D/g, '');
+        return (
+          (studentMobile &&
+            (studentMobile.endsWith(searchNumber) ||
+              searchNumber.endsWith(studentMobile))) ||
+          (parentMobile &&
+            (parentMobile.endsWith(searchNumber) ||
+              searchNumber.endsWith(parentMobile)))
+        );
+      });
+      if (match) {
+        CacheManager.set(cacheKey, match, 300);
+        return match;
+      }
+      return null;
+    }
+    return null;
+  } catch (error) {
+    if (cached.data) {
+      return cached.data;
+    }
+    console.warn('[searchLeadByPhone] error:', error);
+    return null;
+  }
 };
 
 export const getLeadStatusCounts = async (params: GetLeadsParams = {}, options?: { forceRefresh?: boolean }) => {

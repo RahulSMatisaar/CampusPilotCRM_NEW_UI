@@ -255,12 +255,12 @@ class CallSyncService {
   }
 
   getActiveCall(callType?: CallDirection): CallSyncRecord | null {
-    const fifteenMinutesAgo = Date.now() - 15 * 60 * 1000;
+    const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
     for (const record of this.records.values()) {
       if (!record.callEndedAt) {
         const started = record.callStartedAtEpochMs ?? 0;
-        if (started > 0 && started < fifteenMinutesAgo) {
-          continue; // Ignore stale active calls older than 15 mins
+        if (started > 0 && started < fiveMinutesAgo) {
+          continue; // Ignore stale active calls older than 5 mins
         }
         if (!callType || record.callType === callType) {
           return record;
@@ -274,14 +274,14 @@ class CallSyncService {
     const clean = this.cleanPhoneNumber(phoneNumber);
     if (!clean) return null;
 
-    const fifteenMinutesAgo = Date.now() - 15 * 60 * 1000;
+    const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
     const callIds = this.phoneToCallIds.get(clean);
     if (callIds && callIds.length > 0) {
       for (const id of callIds) {
         const rec = this.records.get(id);
         if (rec && !rec.callEndedAt) {
           const started = rec.callStartedAtEpochMs ?? 0;
-          if (started > 0 && started < fifteenMinutesAgo) continue;
+          if (started > 0 && started < fiveMinutesAgo) continue;
           if (!callType || rec.callType === callType) {
             return rec;
           }
@@ -292,7 +292,7 @@ class CallSyncService {
     for (const record of this.records.values()) {
       if (!record.callEndedAt) {
         const started = record.callStartedAtEpochMs ?? 0;
-        if (started > 0 && started < fifteenMinutesAgo) continue;
+        if (started > 0 && started < fiveMinutesAgo) continue;
         const recClean = this.cleanPhoneNumber(record.phoneNumber);
         if (recClean && (recClean === clean || recClean.endsWith(clean) || clean.endsWith(recClean))) {
           if (!callType || record.callType === callType) {
@@ -438,14 +438,59 @@ class CallSyncService {
    */
   associateLead(callId: number, leadId: string): void {
     const existing = this.records.get(callId);
-    if (!existing || existing.leadId === leadId) return;
+    if (!existing) return;
 
-    this.unindexRecord(existing);
-    existing.leadId = leadId;
-    existing.updatedAt = new Date().toISOString();
-    this.indexRecord(existing);
-    this.persistAndPrune();
-    this.notify(existing);
+    if (existing.leadId !== leadId) {
+      this.unindexRecord(existing);
+      existing.leadId = leadId;
+      existing.updatedAt = new Date().toISOString();
+      this.indexRecord(existing);
+      this.persistAndPrune();
+      this.notify(existing);
+    }
+
+    // Auto-trigger sync if call already ended and is pending or failed
+    if (
+      existing.callEndedAt &&
+      (existing.status === 'pending' ||
+        existing.status === 'not-connected' ||
+        existing.status === 'failed')
+    ) {
+      void this.syncRecord(callId);
+    }
+  }
+
+  /**
+   * Associates all pending / unassigned call records for a given phone number
+   * with the newly created or discovered lead ID, and triggers immediate sync.
+   * Returns count of records associated.
+   */
+  associateLeadByPhone(phoneNumber: string, leadId: string): number {
+    const clean = this.cleanPhoneNumber(phoneNumber);
+    if (!clean || !leadId) return 0;
+
+    let updatedCount = 0;
+    for (const record of this.records.values()) {
+      if (!record.leadId || record.leadId === '') {
+        const recClean = this.cleanPhoneNumber(record.phoneNumber);
+        if (
+          recClean &&
+          (recClean === clean ||
+            recClean.endsWith(clean) ||
+            clean.endsWith(recClean))
+        ) {
+          this.associateLead(record.id, String(leadId));
+          updatedCount++;
+        }
+      }
+    }
+
+    if (updatedCount > 0) {
+      console.log(
+        `[CallSyncService] associateLeadByPhone linked ${updatedCount} call(s) for phone=${clean} to leadId=${leadId}`,
+      );
+    }
+    return updatedCount;
   }
 
   /**
@@ -502,10 +547,37 @@ class CallSyncService {
       return;
     }
 
-    // If leadId is missing, keep in queue
+    // If leadId is missing, attempt one live lookup by phone before giving up
     if (!existing.leadId) {
-      console.log(`[CallSyncService] Call callId=${id} has no leadId yet; keeping in pending queue.`);
-      return;
+      try {
+        const { dialerService } = await import('./dialerService');
+        const lastReg = await dialerService.getLastRegisteredLead();
+        if (lastReg?.leadId && lastReg?.phone) {
+          const cleanReg = this.cleanPhoneNumber(lastReg.phone);
+          const cleanCur = this.cleanPhoneNumber(existing.phoneNumber);
+          if (cleanReg && cleanCur && (cleanReg === cleanCur || cleanCur.endsWith(cleanReg) || cleanReg.endsWith(cleanCur))) {
+            this.associateLead(id, String(lastReg.leadId));
+          }
+        }
+      } catch {}
+
+      if (!existing.leadId && existing.phoneNumber) {
+        try {
+          const { searchLeadByPhone } = await import('../../../api/leadApi');
+          const lead = await searchLeadByPhone(existing.phoneNumber);
+          const foundLeadId = lead?.id ?? lead?.Id ?? lead?.leadId ?? lead?.LeadId;
+          if (foundLeadId) {
+            this.associateLead(id, String(foundLeadId));
+          }
+        } catch (searchErr) {
+          console.warn('[CallSyncService] searchLeadByPhone failed in syncRecord:', searchErr);
+        }
+      }
+
+      if (!existing.leadId) {
+        console.log(`[CallSyncService] Call callId=${id} has no leadId yet; keeping in pending queue.`);
+        return;
+      }
     }
 
     this.activeSyncLocks.add(id);
@@ -548,9 +620,12 @@ class CallSyncService {
         if (resolvedCallType === 'incoming') {
           resolvedCallStatus = duration > 0 ? 'answered' : 'missed';
         } else {
-          resolvedCallStatus = duration > 0 ? 'answered' : 'unanswered';
+          resolvedCallStatus = duration > 4 ? 'answered' : 'unanswered';
         }
       }
+
+      // If call was unanswered, missed, cancelled, or rejected, actual conversation duration is 0
+      const finalDuration = resolvedCallStatus === 'answered' ? duration : 0;
 
       await createCallDetails({
         callId: existing.id,
@@ -560,7 +635,7 @@ class CallSyncService {
         callStartedAt: localCallStartedAt,
         callEndedAt: localCallEndedAt,
         callDateTime: localCallDateTime,
-        durationSeconds: duration,
+        durationSeconds: finalDuration,
         provider: 'native-dialer',
         metadata: JSON.stringify({
           callId: existing.id,
@@ -568,7 +643,7 @@ class CallSyncService {
           number: existing.phoneNumber,
           callType: resolvedCallType,
           callStatus: resolvedCallStatus,
-          duration,
+          duration: finalDuration,
           callDateTime: localCallDateTime,
           callStartedAt: localCallStartedAt,
           callEndedAt: localCallEndedAt ?? null,
@@ -643,21 +718,25 @@ class CallSyncService {
         error instanceof Error ? error.message : 'Failed to sync call.';
 
       const retryCount = (existing.retryCount || 0) + 1;
-      this.updateStatus(id, 'failed', {
+      const willRetry = retryCount <= 3;
+
+      // Keep in 'uploading' state during automatic retries so UI doesn't flicker 'failed'
+      this.updateStatus(id, willRetry ? 'uploading' : 'failed', {
         errorMessage,
         retryCount,
       });
 
-      console.warn('[CallSyncService] Failed to sync call:', {
+      console.warn('[CallSyncService] Call sync attempt failed:', {
         callId: existing.id,
         error: errorMessage,
         retryCount,
+        willRetry,
       });
 
-      // Automatic retry with exponential backoff if failed (max 3 retries)
-      if (retryCount <= 3) {
+      // Automatic retry with exponential backoff (max 3 retries)
+      if (willRetry) {
         const delayMs = Math.min(30000, 3000 * Math.pow(2, retryCount - 1));
-        console.log(`[CallSyncService] Scheduling retry for callId=${id} in ${delayMs}ms`);
+        console.log(`[CallSyncService] Scheduling retry ${retryCount}/3 for callId=${id} in ${delayMs}ms`);
         const retryTimer = setTimeout(() => {
           void this.syncRecord(id);
         }, delayMs);

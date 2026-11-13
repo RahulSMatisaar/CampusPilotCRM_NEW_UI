@@ -1,4 +1,4 @@
-﻿package com.matisaar.campuspilotcrm.dialer
+package com.matisaar.campuspilotcrm.dialer
 
 import android.Manifest
 import android.content.Context
@@ -7,6 +7,7 @@ import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.matisaar.campuspilotcrm.overlay.CampusPilotOverlayService
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -17,8 +18,6 @@ import java.util.concurrent.Executors
  * This is intentionally independent from:
  * - CampusPilotInCallService
  * - Redux
- *
- * Those will be connected in later steps.
  */
 class PhoneStateObserver(
     private val context: Context,
@@ -90,10 +89,21 @@ class PhoneStateObserver(
                         override fun onCallStateChanged(
                             state: Int,
                         ) {
+                            val resolvedNumber = when (state) {
+                                TelephonyManager.CALL_STATE_RINGING -> {
+                                    PhoneStateReceiver.getLastIncoming()
+                                        ?: CampusPilotOverlayService.getLastKnownNumber()
+                                }
+                                TelephonyManager.CALL_STATE_OFFHOOK -> {
+                                    PhoneStateReceiver.getLastIncoming()
+                                        ?: CampusPilotOverlayService.getLastKnownNumber()
+                                }
+                                else -> null
+                            }
 
                             emit(
                                 state = state,
-                                phoneNumber = null,
+                                phoneNumber = resolvedNumber,
                             )
                         }
                     }
@@ -117,10 +127,13 @@ class PhoneStateObserver(
                             state: Int,
                             phoneNumber: String?,
                         ) {
+                            val resolved = phoneNumber?.takeIf { it.isNotBlank() }
+                                ?: PhoneStateReceiver.getLastIncoming()
+                                ?: CampusPilotOverlayService.getLastKnownNumber()
 
                             emit(
                                 state = state,
-                                phoneNumber = phoneNumber,
+                                phoneNumber = resolved,
                             )
                         }
                     }

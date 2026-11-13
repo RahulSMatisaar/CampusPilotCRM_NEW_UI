@@ -30,7 +30,7 @@ export interface AuthState {
   user: User | null;
 }
 
-// Synchronously restore valid session from persistent cache on startup
+// Synchronously restore valid 7-day session from persistent cache on startup
 const savedSession = AuthSessionManager.getValidSession();
 
 const initialState: AuthState = savedSession
@@ -81,6 +81,15 @@ const authSlice = createSlice({
         state.refreshToken = action.payload.refreshToken;
       }
       if (state.user) {
+        const cleanUserUpdates: Record<string, any> = {};
+        if (action.payload.user && typeof action.payload.user === 'object') {
+          for (const [key, val] of Object.entries(action.payload.user)) {
+            if (val !== undefined && val !== null) {
+              cleanUserUpdates[key] = val;
+            }
+          }
+        }
+
         state.user = {
           ...state.user,
           accessToken: action.payload.accessToken,
@@ -93,7 +102,7 @@ const authSlice = createSlice({
           ...(action.payload.refreshTokenExpiry
             ? { refreshTokenExpiry: action.payload.refreshTokenExpiry }
             : {}),
-          ...(action.payload.user || {}),
+          ...cleanUserUpdates,
         };
       }
       AuthSessionManager.updateTokens({

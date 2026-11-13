@@ -14,6 +14,7 @@ import {
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import OverlayPermissionModal from '../components/OverlayPermissionModal';
 
 import type {
   NativeStackNavigationProp,
@@ -74,6 +75,8 @@ const [
     null,
   );
 
+  const [showOverlayModal, setShowOverlayModal] = useState<boolean>(false);
+
   /*
    * ============================================================
    * CONTINUE TO LEADNEST
@@ -95,6 +98,12 @@ const [
           // Check if overlay permission ("Display over other apps") is granted
           const canOverlay =
             await dialerService.canDrawOverlays();
+
+          if (!canOverlay) {
+            setStep('needsSwitch');
+            setShowOverlayModal(true);
+            return;
+          }
 
         
 
@@ -568,6 +577,33 @@ const [
           You can change your phone app later
           from your device settings.
         </Text>
+
+        <OverlayPermissionModal
+          visible={showOverlayModal}
+          title="Allow LeadNest to display over other apps?"
+          description='Please enable "Display over other apps" permission so LeadNest can show caller details and quick actions during calls.'
+          allowText="Continue to Settings"
+          denyText="Later"
+          badgeIcon="layers"
+          onAllow={async () => {
+            setShowOverlayModal(false);
+            try {
+              await dialerService.requestOverlayPermission();
+            } finally {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Splash' }],
+              });
+            }
+          }}
+          onDeny={() => {
+            setShowOverlayModal(false);
+            navigation.reset({
+              index: 0,
+              routes: [{ name: 'Splash' }],
+            });
+          }}
+        />
 
       </View>
     </View>

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dialerService } from '../../calling/services/dialerService';
 import { CacheManager } from '../../../services/cache';
 import { showToast } from '../../../components/Toast';
+import OverlayPermissionModal from '../../calling/components/OverlayPermissionModal';
 
 const PERMISSION_LABELS: Record<string, string> = {
   'android.permission.READ_PHONE_STATE': 'Read phone state',
@@ -24,6 +25,10 @@ export default function SettingsScreen({ navigation }: any) {
   const [overlayGranted, setOverlayGranted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [cacheCount, setCacheCount] = useState<number>(0);
+  const [modalConfig, setModalConfig] = useState<{
+    visible: boolean;
+    type: 'call' | 'overlay' | null;
+  }>({ visible: false, type: null });
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -54,30 +59,19 @@ export default function SettingsScreen({ navigation }: any) {
     }, [refreshStatus])
   );
 
-  const handleGrantAll = async () => {
-    setLoading(true);
-    try {
-      const grants = await dialerService.requestCallPermissions();
-      setPermissionGrants(grants);
-    } finally {
-      setLoading(false);
-    }
+  const handleGrantAll = () => {
+    setModalConfig({ visible: true, type: 'call' });
   };
 
-  const handleGrantOverlay = async () => {
-    try {
-      await dialerService.requestOverlayPermission();
-    } catch {
-      showToast('Failed to open overlay settings');
-    }
+  const handleGrantOverlay = () => {
+    setModalConfig({ visible: true, type: 'overlay' });
   };
 
   const handleTestOverlay = async () => {
     try {
       const canDraw = await dialerService.canDrawOverlays();
       if (!canDraw) {
-        showToast('Please grant "Display over other apps" first');
-        await dialerService.requestOverlayPermission();
+        setModalConfig({ visible: true, type: 'overlay' });
         return;
       }
       await dialerService.showOverlay(
@@ -92,6 +86,30 @@ export default function SettingsScreen({ navigation }: any) {
     } catch (e) {
       showToast('Failed to open overlay');
     }
+  };
+
+  const handleAllowModal = async () => {
+    const currentType = modalConfig.type;
+    setModalConfig({ visible: false, type: null });
+    if (currentType === 'call') {
+      setLoading(true);
+      try {
+        const grants = await dialerService.requestCallPermissions();
+        setPermissionGrants(grants);
+      } finally {
+        setLoading(false);
+      }
+    } else if (currentType === 'overlay') {
+      try {
+        await dialerService.requestOverlayPermission();
+      } catch {
+        showToast('Failed to open overlay settings');
+      }
+    }
+  };
+
+  const handleDenyModal = () => {
+    setModalConfig({ visible: false, type: null });
   };
 
   const handleClearCache = () => {
@@ -210,6 +228,25 @@ export default function SettingsScreen({ navigation }: any) {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <OverlayPermissionModal
+        visible={modalConfig.visible}
+        title={
+          modalConfig.type === 'call'
+            ? 'Allow LeadNest to access Phone & Calls?'
+            : 'Allow LeadNest to display over other apps?'
+        }
+        description={
+          modalConfig.type === 'call'
+            ? 'LeadNest needs phone and call tracking permissions to detect calls, sync call duration, and track lead recordings.'
+            : 'To show caller details and quick-save leads during calls (like Truecaller), LeadNest needs permission to display over other apps.'
+        }
+        allowText={modalConfig.type === 'call' ? 'Allow' : 'Continue to Settings'}
+        denyText="Don't allow"
+        badgeIcon={modalConfig.type === 'call' ? 'call' : 'layers'}
+        onAllow={handleAllowModal}
+        onDeny={handleDenyModal}
+      />
     </View>
   );
 }
