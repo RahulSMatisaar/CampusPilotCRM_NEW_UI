@@ -12,11 +12,17 @@ import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
 import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
 import ReportsScreen from '../modules/reports/screens/ReportsScreen';
 import ProfileScreen from '../modules/profile/screens/ProfileScreen';
+import TeamScreenRM from '../roles/reporting-manager/screens/TeamScreen';
+import TeamScreenAdmin from '../roles/admin/screens/TeamScreen';
+import { useRole } from '../roles/useRole';
 
 const Tab = createBottomTabNavigator();
 
 export default function BottomTabNavigator() {
   const insets = useSafeAreaInsets();
+  const role = useRole();
+  const isCounselor = role === 'counselor';
+  const TeamScreen = role === 'admin' ? TeamScreenAdmin : TeamScreenRM;
 
   return (
     <Tab.Navigator
@@ -67,6 +73,10 @@ export default function BottomTabNavigator() {
               iconName = 'event-available';
               break;
 
+            case 'Team':
+              iconName = 'supervisor-account';
+              break;
+
             case 'Reports':
               iconName = 'analytics';
               break;
@@ -106,14 +116,36 @@ export default function BottomTabNavigator() {
         options={{ tabBarLabel: 'Follow-ups' }}
       />
 
+      {/* Reporting manager and admin get a Team tab before Reports. */}
+      {!isCounselor && (
+        <Tab.Screen
+          name="Team"
+          component={TeamScreen}
+        />
+      )}
+
       <Tab.Screen
         name="Reports"
         component={ReportsScreen}
       />
 
+      {/*
+       * Counselor: Profile is a normal tab.
+       * Reporting manager / admin: Profile has no tab button (it is opened from
+       * the initials circle in the top bar and from the menu), so the five
+       * tabs are Home, Leads, Follow-ups, Team, Reports.
+       */}
       <Tab.Screen
         name="Profile"
         component={ProfileScreen}
+        options={
+          isCounselor
+            ? undefined
+            : {
+                tabBarButton: () => null,
+                tabBarItemStyle: { display: 'none' },
+              }
+        }
       />
 
       {/*

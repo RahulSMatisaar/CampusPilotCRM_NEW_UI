@@ -2,32 +2,50 @@ import type { RoleKey } from './types';
 
 /*
  * Maps the role names returned by the login API (user.roles) to the
- * three navigation setups in this app.
+ * navigation setups in this app.
  *
  * Role names are used ONLY to pick the navigation. Anything smaller
  * (a button, a label) should use a permission check: see utils/permissions.ts.
  *
- * TODO: replace/extend these aliases with the exact role names your
- * backend returns. Anything not listed falls back to the counselor,
- * which is how the app behaves today.
+ * Matching is forgiving: case, spaces, "_" and "-" are ignored, so
+ * "Counselor", "counsellor", "COUNSELLOR" are all the same role, and
+ * "Reporting Manager", "reporting_manager", "RM" are all the same role.
+ *
+ * Super Admin is not supported in the mobile app yet. A user who only
+ * has that role falls back to the counselor app.
  */
-const ROLE_ALIASES: Record<Exclude<RoleKey, 'counselor'>, string[]> = {
-  admin: ['admin', 'administrator', 'super admin', 'superadmin', 'tenant admin'],
-  'reporting-manager': ['reporting manager', 'reportingmanager', 'manager'],
-};
 
-const normalize = (value: string) =>
-  value.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+// Lowercase and drop everything that is not a letter or digit.
+const squash = (value: string) =>
+  String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+// counselor / counsellor / counselors ... (one or two "l", "or" or "er")
+const isCounselor = (key: string) => /^counsel+[oe]rs?$/.test(key);
+
+const isReportingManager = (key: string) =>
+  key === 'rm' ||
+  key === 'manager' ||
+  key === 'reportingmanager' ||
+  key === 'reportingmanagers';
+
+const isAdmin = (key: string) =>
+  key === 'admin' || key === 'administrator' || key === 'tenantadmin';
 
 export function resolveRole(roles?: string[] | null): RoleKey {
-  const names = (roles ?? []).map(normalize);
+  const keys = (roles ?? []).map(squash);
 
   // If a user has several roles, the highest one wins.
-  if (names.some((n) => ROLE_ALIASES.admin.includes(n))) {
+  if (keys.some(isAdmin)) {
     return 'admin';
   }
-  if (names.some((n) => ROLE_ALIASES['reporting-manager'].includes(n))) {
+  if (keys.some(isReportingManager)) {
     return 'reporting-manager';
   }
+  if (keys.some(isCounselor)) {
+    return 'counselor';
+  }
+  // Unknown or missing role: same behaviour as today (counselor app).
   return 'counselor';
 }

@@ -3,19 +3,22 @@ import { StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import AppHeader from '../../../components/AppHeader';
+import { useRole } from '../../../roles/useRole';
 
 // Placeholder until the reports APIs are ready.
 export default function ReportsScreen() {
+  const isCounselor = useRole() === 'counselor';
+
   return (
     <View style={styles.container}>
-      <AppHeader title="Reports" subtitle="Your performance" />
+      <AppHeader title="Reports" subtitle={isCounselor ? 'Your performance' : 'Team performance'} />
       <View style={styles.body}>
         <View style={styles.iconCircle}>
           <MaterialIcons name="analytics" size={30} color="#596AF0" />
         </View>
         <Text style={styles.title}>Reports are coming soon</Text>
         <Text style={styles.text}>
-          We are working on your performance reports. They will show up here as soon as they are ready.
+          We are working on the performance reports. They will show up here as soon as they are ready.
         </Text>
       </View>
     </View>
