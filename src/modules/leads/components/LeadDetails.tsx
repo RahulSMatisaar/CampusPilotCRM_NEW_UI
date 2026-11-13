@@ -22,7 +22,7 @@ import {
   getLeadDropdowns,
   getMatchingCounsellors,
   referLead,
-  isCurrentUserAdmin,
+  isCurrentUserManagerOrAdmin,
   getOwnershipHistory,
   getLookupDropdown,
   getLeadTimeline,
@@ -360,10 +360,10 @@ export default function LeadDetails({
   const openOwnerPicker = async () => {
     if (
       ADMIN_ONLY_REASSIGN &&
-      !isCurrentUserAdmin()
+      !isCurrentUserManagerOrAdmin()
     ) {
       showToast(
-        'Only admins can reassign leads',
+        'Only managers and admins can reassign leads',
       );
       return;
     }

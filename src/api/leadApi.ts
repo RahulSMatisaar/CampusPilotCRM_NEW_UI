@@ -5,6 +5,7 @@ import { store } from '../store';
 import { API_ENDPOINTS } from '../../config/endpoints';
 import { ENV } from '../../config/env';
 import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../services/cache';
+import { resolveRole } from '../roles/resolveRole';
 
 /* =========================================================
    AUTH HEADERS
@@ -700,6 +701,17 @@ export const isCurrentUserAdmin = (): boolean => {
   );
 };
 
+/*
+ * Reporting managers and admins both see more than their own leads.
+ * The web CRM sends IsAdmin=true for both of them and the server limits the
+ * rows to their team / organisation, so the app does the same.
+ */
+export const isCurrentUserManagerOrAdmin = (): boolean => {
+  if (isCurrentUserAdmin()) return true;
+  const roles = store.getState().auth.user?.roles;
+  return resolveRole(roles) !== 'counselor';
+};
+
 export const getAssignedLeads = (
   params: GetLeadsParams,
 ) => {
@@ -720,7 +732,7 @@ export const getAssignedLeadsCount = (
 ) => {
   const user = store.getState().auth.user;
   const loginId = user?.loginId;
-  const isAdmin = isCurrentUserAdmin();
+  const isAdmin = isCurrentUserManagerOrAdmin();
   if (loginId === undefined || loginId === null) {
     throw new Error(
       'Cannot fetch assigned lead count because the authenticated user login ID is unavailable.',
@@ -1156,8 +1168,8 @@ const buildAssignedLeadFilterQuery = (
   const query: Record<string, any> = {
     ...params,
     UserId: loginId,
-    ...(!isCurrentUserAdmin() && params.LeadOwnerId === undefined ? { AssignedTo: loginId } : {}),
-    ...(isCurrentUserAdmin()
+    ...(!isCurrentUserManagerOrAdmin() && params.LeadOwnerId === undefined ? { AssignedTo: loginId } : {}),
+    ...(isCurrentUserManagerOrAdmin()
       ? { IsAdmin: true }
       : { AssignmentStatus: 'Assigned' }),
   };

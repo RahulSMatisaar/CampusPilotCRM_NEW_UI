@@ -19,6 +19,17 @@ export async function getCounselorProfile(id: number | string): Promise<Counselo
   return root as CounselorProfile;
 }
 
+// Reporting manager profile: GET /ReportingManager/{id}. It has the same fields the
+// profile screen already shows (name, mobile, email, institute, role type ...).
+export async function getReportingManagerProfile(id: number | string): Promise<CounselorProfile> {
+  const response = await axios.get(`${ENV.LEAD_API_URL}/ReportingManager/${id}`, authConfig());
+  const body = response?.data;
+  const root = body?.data && typeof body.data === 'object' ? body.data : body?.id !== undefined ? body : null;
+  if (!root) {
+    throw new Error('Profile data is unavailable');
+  }
+  return root as CounselorProfile;
+}
 
 type CounselorDirectoryItem = {
   loginId?: number | string;

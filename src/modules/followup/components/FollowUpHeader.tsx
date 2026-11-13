@@ -2,13 +2,15 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import AppHeader from '../../../components/AppHeader';
+import { useRole } from '../../../roles/useRole';
 
 type Props = { navigation?: any; viewMode: 'calendar' | 'list'; onChangeView: (mode: 'calendar' | 'list') => void };
 const BLUE = '#344DB5';
 
 export default function FollowUpHeader({ viewMode, onChangeView }: Props) {
+  const role = useRole();
   return (
-    <AppHeader title="Follow-ups" subtitle="Your schedule">
+    <AppHeader title="Follow-ups" subtitle={role === 'counselor' ? 'Your schedule' : 'Team schedule'}>
       <View style={styles.toggleRow}>
         <View style={styles.toggle}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Calendar view" onPress={() => onChangeView('calendar')} style={[styles.toggleButton, viewMode === 'calendar' && styles.toggleActive]}>

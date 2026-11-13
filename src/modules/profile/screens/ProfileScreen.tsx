@@ -18,7 +18,9 @@ import { getInitials } from '../../../utils/getInitials';
 import {
   getCounselorCapacity,
   getCounselorProfile,
+  getReportingManagerProfile,
 } from '../services/profileApi';
+import { useRole } from '../../../roles/useRole';
 import type { CounselorProfile } from '../types/profile.types';
 import ProfileDetails from '../components/ProfileDetails';
 import LeadStatusOverview from '../components/LeadStatusOverview';
@@ -37,6 +39,10 @@ export default function ProfileScreen() {
     (state: RootState) => state.auth.refreshToken
   );
   const loginId = user?.loginId;
+  const role = useRole();
+  const userFullName = user?.fullName;
+  const userEmail = user?.email;
+  const userRoleName = ((user as any)?.roleNames?.[0] as string | undefined) ?? user?.roles?.[0];
 
   const [profile, setProfile] = useState<CounselorProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +61,29 @@ export default function ProfileScreen() {
     }
 
     try {
+      // Admin: there is no profile API yet, so show what the login response has.
+      if (role === 'admin') {
+        const parts = (userFullName ?? '').trim().split(/\s+/).filter(Boolean);
+        setProfile({
+          id: Number(loginId),
+          firstName: parts[0] ?? null,
+          middleName: parts.length > 2 ? parts.slice(1, -1).join(' ') : null,
+          lastName: parts.length > 1 ? parts[parts.length - 1] : null,
+          emailId: userEmail ?? null,
+          roleType: userRoleName ?? 'Admin',
+        });
+        setError(null);
+        return;
+      }
+
+      // Reporting manager: own endpoint, no counsellor capacity lookup.
+      if (role === 'reporting-manager') {
+        const managerProfile = await getReportingManagerProfile(loginId);
+        setProfile(managerProfile);
+        setError(null);
+        return;
+      }
+
       const result = await getCounselorProfile(loginId);
       let capacity = result.capacity ?? null;
 
@@ -79,7 +108,7 @@ export default function ProfileScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loginId]);
+  }, [loginId, role, userFullName, userEmail, userRoleName]);
 
   useFocusEffect(
     useCallback(() => {
