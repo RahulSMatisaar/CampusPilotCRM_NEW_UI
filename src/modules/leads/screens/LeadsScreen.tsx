@@ -528,6 +528,17 @@ export default function LeadsScreen({
     navigation.setParams({ initialStatus: undefined });
   }, [route?.params?.initialStatus, navigation]);
 
+  // The Team tab opens Leads for one counsellor (sent to the server as AssignedTo).
+  useEffect(() => {
+    const ownerId = route?.params?.initialOwnerId;
+    if (ownerId === undefined || ownerId === null) return;
+    setPage(1);
+    setSelectedStatus('All');
+    setAppliedFilters((current: any) => ({ ...(current ?? {}), LeadOwnerId: Number(ownerId) }));
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    navigation.setParams({ initialOwnerId: undefined, initialOwnerName: undefined });
+  }, [route?.params?.initialOwnerId, navigation]);
+
   const handleSearch = (term?: string) => {
     const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
     setAppliedSearch(textToSearch);
