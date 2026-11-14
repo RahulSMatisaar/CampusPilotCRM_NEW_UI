@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Modal, Platform, Pressable, RefreshControl,

@@ -162,7 +162,7 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
               ) : (
                 previewLeads.map(lead => {
                   const name = lead.studentName || (lead as any).name || 'Unnamed lead';
-                  const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || '?';
+                  const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part: string) => part[0].toUpperCase()).join('') || '?';
                   const meta = [lead.subStatus, lead.programs?.[0]].filter(Boolean).join(' · ');
                   return (
                     <TouchableOpacity
