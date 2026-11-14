@@ -540,7 +540,8 @@ export default function CallRecordings({
               const isMissedUnansweredOrRejected =
                 normalizedCallStatus === 'unanswered' ||
                 normalizedCallStatus === 'missed' ||
-                normalizedCallStatus === 'rejected';
+                normalizedCallStatus === 'rejected' ||
+                normalizedCallStatus === 'cancelled';
 
               const statusInfo = (() => {
                 if (!isMissedUnansweredOrRejected) return null;
@@ -565,6 +566,13 @@ export default function CallRecordings({
                       badgeText: 'UNANSWERED',
                       color: '#D97706',
                       bg: '#FEF3C7',
+                    };
+                  case 'cancelled':
+                    return {
+                      label: 'Cancelled',
+                      badgeText: 'CANCELLED',
+                      color: '#6B7280',
+                      bg: '#F3F4F6',
                     };
                   default:
                     return null;
@@ -598,7 +606,7 @@ export default function CallRecordings({
                 : 'call');
 
               const iconColor = isMissedUnansweredOrRejected
-                ? (normalizedCallStatus === 'unanswered' ? '#D97706' : '#DC2626')
+                ? (normalizedCallStatus === 'unanswered' ? '#D97706' : normalizedCallStatus === 'cancelled' ? '#6B7280' : '#DC2626')
                 : (isIncoming
                 ? '#18A66A'
                 : isOutgoing
@@ -606,7 +614,7 @@ export default function CallRecordings({
                 : '#9298A7');
 
               const iconBg = isMissedUnansweredOrRejected
-                ? (normalizedCallStatus === 'unanswered' ? '#FEF3C7' : '#FEE2E2')
+                ? (normalizedCallStatus === 'unanswered' ? '#FEF3C7' : normalizedCallStatus === 'cancelled' ? '#F3F4F6' : '#FEE2E2')
                 : (isIncoming
                 ? '#E9F8F1'
                 : isOutgoing

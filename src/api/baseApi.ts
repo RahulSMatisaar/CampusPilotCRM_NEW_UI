@@ -21,8 +21,14 @@ baseApi.interceptors.request.use((config) => {
 
   // For FormData / multipart uploads, delete Content-Type so boundary is generated automatically
   if (config.data && (config.data instanceof FormData || typeof (config.data as any).append === 'function')) {
-    delete config.headers['Content-Type'];
-    delete config.headers['content-type'];
+    if (config.headers) {
+      if (typeof (config.headers as any).delete === 'function') {
+        (config.headers as any).delete('Content-Type');
+        (config.headers as any).delete('content-type');
+      }
+      delete config.headers['Content-Type'];
+      delete config.headers['content-type'];
+    }
   }
 
  console.log('REQUEST =>', config.method?.toUpperCase(), config.url);

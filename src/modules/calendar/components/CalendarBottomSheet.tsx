@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import CalendarGrid from './CalendarGrid';
 import CalendarHeader from './CalendarHeader';
 import QuickDateRanges from './QuickDateRanges';
@@ -28,6 +28,7 @@ const CalendarBottomSheet = ({
   onNextMonth,
   onToday,
 }: CalendarBottomSheetProps) => {
+  const insets = useSafeAreaInsets();
   return (
     <Modal
       visible={visible}
@@ -42,7 +43,7 @@ const CalendarBottomSheet = ({
 
       <SafeAreaView
         edges={['bottom']}
-        style={styles.sheet}
+        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}
       >
 <View style={styles.handle} />
 

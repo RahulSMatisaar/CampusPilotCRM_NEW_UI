@@ -103,8 +103,26 @@ export default function LoginScreen({
           password: data.password,
         });
 
-      const result =
-        response.data.data;
+      const rawData = response.data;
+      const result: any = rawData?.data || rawData || {};
+
+      const accessToken =
+        result?.accessToken ||
+        result?.AccessToken ||
+        result?.token ||
+        result?.Token;
+
+      const refreshToken =
+        result?.refreshToken ||
+        result?.RefreshToken;
+
+      const accessTokenExpiry =
+        result?.accessTokenExpiry ||
+        result?.AccessTokenExpiry;
+
+      const refreshTokenExpiry =
+        result?.refreshTokenExpiry ||
+        result?.RefreshTokenExpiry;
 
       if (rememberMe) {
         AuthSessionManager.saveRememberedEmail(
@@ -116,13 +134,15 @@ export default function LoginScreen({
 
       dispatch(
         loginSuccess({
-          accessToken:
-            result.accessToken,
-
-          refreshToken:
-            result.refreshToken,
-
-          user: result,
+          accessToken,
+          refreshToken,
+          user: {
+            ...result,
+            accessToken,
+            refreshToken,
+            accessTokenExpiry,
+            refreshTokenExpiry,
+          },
         }),
       );
 

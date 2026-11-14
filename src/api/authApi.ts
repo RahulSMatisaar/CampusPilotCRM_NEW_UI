@@ -1,5 +1,7 @@
 import axios from 'axios';
 import baseApi from './baseApi';
+import { store } from '../store';
+import { AuthSessionManager } from '../services/cache/authSession';
 
 import { API_ENDPOINTS } from '../../config/endpoints';
 
@@ -20,15 +22,33 @@ export const loginApi = (
 
 export const refreshTokenApi = (
   refreshToken: string,
+  accessToken?: string | null,
 ) => {
+  const token =
+    accessToken ||
+    store.getState().auth.accessToken ||
+    AuthSessionManager.getStoredSession()?.accessToken ||
+    null;
+
+  const requestBody: Record<string, any> = {
+    refreshToken,
+    RefreshToken: refreshToken,
+  };
+
+  if (token) {
+    requestBody.accessToken = token;
+    requestBody.AccessToken = token;
+    requestBody.token = token;
+    requestBody.Token = token;
+  }
+
   return axios.post<RefreshTokenResponse>(
     API_ENDPOINTS.AUTH.REFRESH_TOKEN,
-    {
-      refreshToken,
-    },
+    requestBody,
     {
       headers: {
         'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       timeout: 15000,
     },
@@ -42,6 +62,7 @@ export const logoutApi = (
     API_ENDPOINTS.AUTH.LOGOUT,
     {
       RefreshToken: refreshToken,
+      refreshToken,
     },
   );
 };

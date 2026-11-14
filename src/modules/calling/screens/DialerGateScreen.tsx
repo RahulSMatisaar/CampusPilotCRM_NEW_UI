@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import OverlayPermissionModal from '../components/OverlayPermissionModal';
 
 import type {
   NativeStackNavigationProp,
@@ -49,6 +51,7 @@ type Step =
   | 'proceeding';
 
 export default function DialerGateScreen() {
+  const insets = useSafeAreaInsets();
   const navigation =
     useNavigation<Nav>();
 
@@ -64,10 +67,6 @@ const [
   setIsGoogleDialer,
 ] = useState<boolean>(false);
 
-  const [
-    isOverlayMissing,
-    setIsOverlayMissing,
-  ] = useState<boolean>(false);
 
   const [
     errorMessage,
@@ -75,6 +74,8 @@ const [
   ] = useState<string | null>(
     null,
   );
+
+  const [showOverlayModal, setShowOverlayModal] = useState<boolean>(false);
 
   /*
    * ============================================================
@@ -99,28 +100,14 @@ const [
             await dialerService.canDrawOverlays();
 
           if (!canOverlay) {
-            setIsOverlayMissing(true);
-            setErrorMessage(
-              'Please grant "Display over other apps" permission so LeadNest can show caller ID over your phone dialer.',
-            );
-            setStep(
-              'needsSwitch',
-            );
-            await dialerService.requestOverlayPermission();
+            setStep('needsSwitch');
+            setShowOverlayModal(true);
             return;
           }
 
-          setIsOverlayMissing(false);
+        
 
-          const started =
-            await dialerService
-              .startPhoneStateObserver();
-
-          if (!started) {
-            throw new Error(
-              'Phone-state observer could not be started.',
-            );
-          }
+        
 
           navigation.reset({
             index: 0,
@@ -162,10 +149,7 @@ const [
       setStep('checking');
       setErrorMessage(null);
 
-      try {
-        const canOverlay =
-          await dialerService.canDrawOverlays();
-        setIsOverlayMissing(!canOverlay);
+      try {     
 
         const defaultPackage =
           await dialerService.getDefaultDialerPackage();
@@ -301,7 +285,7 @@ const [
     >
       <View
         style={
-          styles.content
+          [styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]
         }
       >
 
@@ -593,6 +577,33 @@ const [
           You can change your phone app later
           from your device settings.
         </Text>
+
+        <OverlayPermissionModal
+          visible={showOverlayModal}
+          title="Allow LeadNest to display over other apps?"
+          description='Please enable "Display over other apps" permission so LeadNest can show caller details and quick actions during calls.'
+          allowText="Continue to Settings"
+          denyText="Later"
+          badgeIcon="layers"
+          onAllow={async () => {
+            setShowOverlayModal(false);
+            try {
+              await dialerService.requestOverlayPermission();
+            } finally {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Splash' }],
+              });
+            }
+          }}
+          onDeny={() => {
+            setShowOverlayModal(false);
+            navigation.reset({
+              index: 0,
+              routes: [{ name: 'Splash' }],
+            });
+          }}
+        />
 
       </View>
     </View>

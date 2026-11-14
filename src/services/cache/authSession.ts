@@ -90,6 +90,8 @@ export function parseJwtExpiry(token: string): number | null {
   return null;
 }
 
+export const REFRESH_TOKEN_MAX_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
 /**
  * Checks whether a JWT session access token has expired.
  * Compares against current time with a safety buffer (default 15 seconds).
@@ -108,8 +110,12 @@ export function isJwtSessionExpired(
   }
 
   // 2. Fallback to API expiry timestamp string if present
-  if (fallbackExpiryStr) {
-    const parsed = Date.parse(fallbackExpiryStr);
+  if (fallbackExpiryStr && typeof fallbackExpiryStr === 'string' && fallbackExpiryStr.trim()) {
+    let str = fallbackExpiryStr.trim();
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(str)) {
+      str += 'Z';
+    }
+    const parsed = Date.parse(str);
     if (!Number.isNaN(parsed) && parsed > 0) {
       return Date.now() >= parsed - bufferSeconds * 1000;
     }
@@ -122,32 +128,65 @@ export function isJwtSessionExpired(
 
 /**
  * Checks whether a refresh token has expired.
- * Checks the explicit API expiry string first (e.g. user.refreshTokenExpiry),
- * then falls back to JWT exp claim if the refresh token is a JWT.
- * Compares against current time with a safety buffer (default 30 seconds).
+ * Designed to ensure sessions persist for 7 continuous days.
+ * Checks savedAt session age, explicit API expiry string, and JWT exp claim.
  */
 export function isRefreshTokenExpired(
   refreshToken: string | null | undefined,
   fallbackExpiryStr?: string | null,
+  savedAt?: number | null,
   bufferSeconds: number = 30,
 ): boolean {
-  if (!refreshToken || typeof refreshToken !== 'string') return true;
+  if (!refreshToken || typeof refreshToken !== 'string' || !refreshToken.trim()) {
+    return true;
+  }
 
-  // 1. Check API expiry timestamp string if present (e.g. "2026-11-02T14:47:11.0516319+05:30")
-  if (fallbackExpiryStr) {
-    const parsed = Date.parse(fallbackExpiryStr);
-    if (!Number.isNaN(parsed) && parsed > 0) {
-      return Date.now() >= parsed - bufferSeconds * 1000;
+  // 1. Strict 7-day cap from session creation/refresh
+  if (savedAt && typeof savedAt === 'number' && savedAt > 0) {
+    const elapsed = Date.now() - savedAt;
+    if (elapsed >= REFRESH_TOKEN_MAX_LIFETIME_MS) {
+      console.log('🔒 [AuthSession] Refresh token has exceeded the 7-day lifetime.');
+      return true;
     }
   }
 
-  // 2. Try decoding JWT exp claim if refreshToken is a JWT
-  const expMs = parseJwtExpiry(refreshToken);
-  if (expMs !== null) {
-    return Date.now() >= expMs - bufferSeconds * 1000;
+  // 2. Check API expiry timestamp string if present (e.g. "2026-11-02T14:47:11.0516319+05:30")
+  if (fallbackExpiryStr && typeof fallbackExpiryStr === 'string' && fallbackExpiryStr.trim()) {
+    let str = fallbackExpiryStr.trim();
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(str)) {
+      str += 'Z';
+    }
+    const parsed = Date.parse(str);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      if (Date.now() >= parsed - bufferSeconds * 1000) {
+        // If the session is within 7 days, do not let an inaccurate server expiry
+        // prematurely log out the user on mobile.
+        if (savedAt && Date.now() - savedAt < REFRESH_TOKEN_MAX_LIFETIME_MS) {
+          return false;
+        }
+        return true;
+      }
+      return false;
+    }
   }
 
-  // If no expiration info is available, consider it valid until backend responds with 401
+  // 3. Try decoding JWT exp claim if refreshToken is a JWT
+  const expMs = parseJwtExpiry(refreshToken);
+  if (expMs !== null) {
+    if (Date.now() >= expMs - bufferSeconds * 1000) {
+      if (savedAt && Date.now() - savedAt < REFRESH_TOKEN_MAX_LIFETIME_MS) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // If session is within the 7-day window, consider it valid
+  if (savedAt && typeof savedAt === 'number' && savedAt > 0) {
+    return Date.now() - savedAt >= REFRESH_TOKEN_MAX_LIFETIME_MS;
+  }
+
   return false;
 }
 
@@ -250,8 +289,8 @@ export const AuthSessionManager = {
 
   /**
    * Get valid stored session.
-   * If refresh token is expired, clears storage and returns null.
-   * If access token is expired but refresh token is still valid, returns session
+   * Keeps sessions alive for 7 continuous days via refresh token.
+   * If access token is expired but refresh token is within 7 days, returns session
    * so the app can start authenticated and refresh the access token smoothly.
    */
   getValidSession(): StoredAuthSession | null {
@@ -260,20 +299,31 @@ export const AuthSessionManager = {
       return null;
     }
 
-    // Check refresh token validity first
-    if (session.refreshToken) {
-      const refreshExpiryStr = session.user?.refreshTokenExpiry;
-      if (isRefreshTokenExpired(session.refreshToken, refreshExpiryStr)) {
-        console.log('🔒 [AuthSession] Refresh token has expired. Clearing cache.');
+    const refreshToken =
+      session.refreshToken ||
+      (session.user as any)?.refreshToken ||
+      (session.user as any)?.RefreshToken;
+
+    // Check refresh token validity (guaranteed for 7 continuous days)
+    if (refreshToken) {
+      const refreshExpiryStr =
+        session.user?.refreshTokenExpiry ||
+        (session.user as any)?.RefreshTokenExpiry;
+
+      if (isRefreshTokenExpired(refreshToken, refreshExpiryStr, session.savedAt)) {
+        console.log('🔒 [AuthSession] Refresh token has expired (7 days). Clearing cache.');
         AuthSessionManager.clearSession();
         return null;
       }
-      // Refresh token is valid: session is preserved
+      // Refresh token is valid (within 7 days): session is preserved!
       return session;
     }
 
     // Fallback: If no refresh token exists, check access token expiration
-    const accessExpiryStr = session.user?.accessTokenExpiry;
+    const accessExpiryStr =
+      session.user?.accessTokenExpiry ||
+      (session.user as any)?.AccessTokenExpiry;
+
     if (isJwtSessionExpired(session.accessToken, accessExpiryStr)) {
       console.log('🔒 [AuthSession] Access token expired and no refresh token available. Clearing cache.');
       AuthSessionManager.clearSession();

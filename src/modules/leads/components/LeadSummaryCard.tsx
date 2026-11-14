@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
+  TextInput,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -67,6 +68,7 @@ export default function LeadSummaryCard({
   >(null);
 
   const [saving, setSaving] = useState(false);
+  const [statusRemark, setStatusRemark] = useState('');
 
   /* =======================================================
      EFFECT 1 — LOAD STATUS MASTER ONCE
@@ -153,6 +155,7 @@ export default function LeadSummaryCard({
     setSelectedSubStatusId(lead?.leadJourney?.subStatusId ?? null);
     setSelectedStatusName(lead?.leadJourney?.leadStatusName ?? '');
     setSelectedSubStatusName(lead?.leadJourney?.subStatusName ?? '');
+    setStatusRemark('');
   };
 
   /* =======================================================
@@ -184,10 +187,11 @@ export default function LeadSummaryCard({
         subStatusId: Number(selectedSubStatusId),
         changedBy: Number(effectiveUserId),
         nextActionAt: null,
-        remarks: lead?.remarks ?? '',
+        remarks: statusRemark.trim(),
       };
 
       await updateLeadStatus(payload);
+      setStatusRemark('');
       showToast('Lead status updated successfully');
       onStatusChanged?.();
     } catch (err: any) {
@@ -419,6 +423,23 @@ export default function LeadSummaryCard({
         )}
       </View>
 
+      {isDirty && (
+        <View style={styles.remarkField}>
+          <Text style={styles.remarkLabel}>Status change remark</Text>
+          <TextInput
+            value={statusRemark}
+            onChangeText={setStatusRemark}
+            placeholder="Add a reason or context for this status change"
+            placeholderTextColor="#9AA0AE"
+            multiline
+            maxLength={500}
+            textAlignVertical="top"
+            style={styles.remarkInput}
+            accessibilityLabel="Status change remark"
+          />
+        </View>
+      )}
+
       <View style={styles.divider} />
 
       {/* FOOTER INFO */}
@@ -543,6 +564,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     marginTop: 16,
+  },
+  remarkField: {
+    marginTop: 12,
+  },
+  remarkLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#596274',
+    marginBottom: 6,
+  },
+  remarkInput: {
+    minHeight: 64,
+    borderWidth: 1,
+    borderColor: '#E3E5EC',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: '#252A3A',
+    backgroundColor: '#FFFFFF',
   },
   statusChip: {
     flexDirection: 'row',

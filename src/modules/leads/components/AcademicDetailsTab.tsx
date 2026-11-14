@@ -1,20 +1,7 @@
 import React, { useRef, useState } from 'react';
-
-import {
-  View,
-  StyleSheet,
-  Text,
-  TextInput,
-} from 'react-native';
-
-import LeadDropdown from './LeadDropdown';
-
-import SelectionModal, {
-  SelectionOption,
-} from './SelectionModal';
+import { View, StyleSheet, Text, TextInput } from 'react-native';
 
 import { DropdownResponse } from '../../../api/leadApi';
-
 import { LeadFormState } from '../types/leadForm';
 
 interface Props {
@@ -26,18 +13,6 @@ interface Props {
   showValidationErrors?: boolean;
   onAcademicFieldLayout?: (field: string, y: number) => void;
 }
-
-const getOptions = (
-  dropdowns: DropdownResponse,
-  key: string,
-): SelectionOption[] => {
-  const provider = dropdowns?.[key];
-  if (!provider?.success || !provider.data) return [];
-  return provider.data.map((item) => ({
-    id: item.id,
-    label: item.name,
-  }));
-};
 
 const getPercentError = (
   v: number | null | undefined,
@@ -65,72 +40,32 @@ const getScoreError = (
 
 export default function AcademicDetailsTab({
   form,
-  dropdowns,
   updateAcademic,
   showValidationErrors = false,
   onAcademicFieldLayout,
 }: Props) {
-  const [modal, setModal] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const sectionOffsets = useRef<Record<string, number>>({});
   const markTouched = (key: string) =>
     setTouched((prev) => ({ ...prev, [key]: true }));
 
-  const diplomaOptions = getOptions(dropdowns, 'DiplomaStream');
-  const entranceOptions = getOptions(dropdowns, 'EntranceExam');
-
-  const selectedName = (
-    options: SelectionOption[],
-    id?: number | null,
-  ): string => {
-    if (!id) return '';
-    return (
-      options.find((item) => Number(item.id) === Number(id))?.label || ''
-    );
-  };
-
-  const renderModal = (
-    modalKey: string,
-    title: string,
-    options: SelectionOption[],
-    selectedId: number | null,
-  ) => (
-    <SelectionModal
-      visible={modal === modalKey}
-      title={title}
-      options={options}
-      selectedId={selectedId}
-      onClose={() => setModal(null)}
-      onSelect={(option: SelectionOption) => {
-        if (modalKey === 'diploma') {
-          updateAcademic({ diplomaStreamId: Number(option.id) });
-        }
-        if (modalKey === 'entrance') {
-          updateAcademic({ entranceExamId: Number(option.id) });
-        }
-        setModal(null);
-      }}
-    />
-  );
-
   const tenthErr = getPercentError(form.academic.tenthPercentage);
   const twelthErr = getPercentError(form.academic.twelthPercentage);
   const diplomaErr = getPercentError(form.academic.diplomaPercentage);
   const gradErr = getPercentError(form.academic.graduationPercentage);
-  const entrancePctErr = getPercentError(form.academic.entranceExamPercentile);
+  const entrancePctErr = getPercentError(
+    form.academic.entranceExamPercentile,
+  );
   const hscPcmErr = getScoreError(form.academic.hscPcmTotal);
   const hscPmsErr = getScoreError(form.academic.hscPmsTotal);
   const jeeErr = getScoreError(form.academic.jeeScore);
   const cetErr = getScoreError(form.academic.cetPcmScore);
 
   const show = (key: string, err: string | null) =>
-    (touched[key] || showValidationErrors) ? err : null;
+    touched[key] || showValidationErrors ? err : null;
 
   return (
     <View style={styles.container}>
-
-      {/* ACADEMIC PERFORMANCE */}
-
       <View style={styles.sectionTitleBar}>
         <Text style={styles.sectionTitleText}>
           Academic Performance
@@ -144,12 +79,18 @@ export default function AcademicDetailsTab({
       <View
         style={styles.sectionCard}
         onLayout={(event) => {
-          sectionOffsets.current.performance = event.nativeEvent.layout.y;
+          sectionOffsets.current.performance =
+            event.nativeEvent.layout.y;
         }}
       >
         <NumberField
           label="10th Percentage"
-          onLayoutY={(y) => onAcademicFieldLayout?.('tenthPercentage', (sectionOffsets.current.performance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'tenthPercentage',
+              (sectionOffsets.current.performance ?? 0) + y,
+            )
+          }
           value={form.academic.tenthPercentage}
           onChange={(v) => updateAcademic({ tenthPercentage: v })}
           onBlur={() => markTouched('tenthPercentage')}
@@ -158,7 +99,12 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="HSC Percentage"
-          onLayoutY={(y) => onAcademicFieldLayout?.('twelthPercentage', (sectionOffsets.current.performance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'twelthPercentage',
+              (sectionOffsets.current.performance ?? 0) + y,
+            )
+          }
           value={form.academic.twelthPercentage}
           onChange={(v) => updateAcademic({ twelthPercentage: v })}
           onBlur={() => markTouched('twelthPercentage')}
@@ -167,7 +113,12 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="Diploma Percentage"
-          onLayoutY={(y) => onAcademicFieldLayout?.('diplomaPercentage', (sectionOffsets.current.performance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'diplomaPercentage',
+              (sectionOffsets.current.performance ?? 0) + y,
+            )
+          }
           value={form.academic.diplomaPercentage}
           onChange={(v) => updateAcademic({ diplomaPercentage: v })}
           onBlur={() => markTouched('diplomaPercentage')}
@@ -176,7 +127,12 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="Graduation Percentage"
-          onLayoutY={(y) => onAcademicFieldLayout?.('graduationPercentage', (sectionOffsets.current.performance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'graduationPercentage',
+              (sectionOffsets.current.performance ?? 0) + y,
+            )
+          }
           value={form.academic.graduationPercentage}
           onChange={(v) => updateAcademic({ graduationPercentage: v })}
           onBlur={() => markTouched('graduationPercentage')}
@@ -185,7 +141,12 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="HSC PCM Total"
-          onLayoutY={(y) => onAcademicFieldLayout?.('hscPcmTotal', (sectionOffsets.current.performance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'hscPcmTotal',
+              (sectionOffsets.current.performance ?? 0) + y,
+            )
+          }
           value={form.academic.hscPcmTotal}
           onChange={(v) => updateAcademic({ hscPcmTotal: v })}
           onBlur={() => markTouched('hscPcmTotal')}
@@ -194,7 +155,12 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="HSC PMS Total"
-          onLayoutY={(y) => onAcademicFieldLayout?.('hscPmsTotal', (sectionOffsets.current.performance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'hscPmsTotal',
+              (sectionOffsets.current.performance ?? 0) + y,
+            )
+          }
           value={form.academic.hscPmsTotal}
           onChange={(v) => updateAcademic({ hscPmsTotal: v })}
           onBlur={() => markTouched('hscPmsTotal')}
@@ -203,7 +169,12 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="JEE Score"
-          onLayoutY={(y) => onAcademicFieldLayout?.('jeeScore', (sectionOffsets.current.performance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'jeeScore',
+              (sectionOffsets.current.performance ?? 0) + y,
+            )
+          }
           value={form.academic.jeeScore}
           onChange={(v) => updateAcademic({ jeeScore: v })}
           onBlur={() => markTouched('jeeScore')}
@@ -212,7 +183,12 @@ export default function AcademicDetailsTab({
         />
         <NumberField
           label="CET PCM Score"
-          onLayoutY={(y) => onAcademicFieldLayout?.('cetPcmScore', (sectionOffsets.current.performance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'cetPcmScore',
+              (sectionOffsets.current.performance ?? 0) + y,
+            )
+          }
           value={form.academic.cetPcmScore}
           onChange={(v) => updateAcademic({ cetPcmScore: v })}
           onBlur={() => markTouched('cetPcmScore')}
@@ -221,8 +197,6 @@ export default function AcademicDetailsTab({
         />
       </View>
 
-      {/* ENTRANCE DETAILS */}
-
       <View style={styles.sectionTitleBar}>
         <Text style={styles.sectionTitleText}>
           Entrance Details
@@ -230,7 +204,7 @@ export default function AcademicDetailsTab({
       </View>
 
       <Text style={styles.sectionSubtitle}>
-        Diploma and entrance examination information
+        Entrance examination information
       </Text>
 
       <View
@@ -239,19 +213,14 @@ export default function AcademicDetailsTab({
           sectionOffsets.current.entrance = event.nativeEvent.layout.y;
         }}
       >
-        <LeadDropdown
-          label="Diploma Stream"
-          value={selectedName(diplomaOptions, form.academic.diplomaStreamId)}
-          onPress={() => setModal('diploma')}
-        />
-        <LeadDropdown
-          label="Entrance Exam"
-          value={selectedName(entranceOptions, form.academic.entranceExamId)}
-          onPress={() => setModal('entrance')}
-        />
         <NumberField
           label="Entrance Exam Percentile"
-          onLayoutY={(y) => onAcademicFieldLayout?.('entranceExamPercentile', (sectionOffsets.current.entrance ?? 0) + y)}
+          onLayoutY={(y) =>
+            onAcademicFieldLayout?.(
+              'entranceExamPercentile',
+              (sectionOffsets.current.entrance ?? 0) + y,
+            )
+          }
           value={form.academic.entranceExamPercentile}
           onChange={(v) => updateAcademic({ entranceExamPercentile: v })}
           onBlur={() => markTouched('entranceExamPercentile')}
@@ -259,8 +228,6 @@ export default function AcademicDetailsTab({
           mode="percent"
         />
       </View>
-
-      {/* PREVIOUS EDUCATION */}
 
       <View style={styles.sectionTitleBar}>
         <Text style={styles.sectionTitleText}>
@@ -285,26 +252,9 @@ export default function AcademicDetailsTab({
           multiline
         />
       </View>
-
-      {renderModal(
-        'diploma',
-        'Select Diploma Stream',
-        diplomaOptions,
-        form.academic.diplomaStreamId,
-      )}
-      {renderModal(
-        'entrance',
-        'Select Entrance Exam',
-        entranceOptions,
-        form.academic.entranceExamId,
-      )}
     </View>
   );
 }
-
-/* =========================================================
-   NUMBER FIELD — with local text state so "." works
-========================================================= */
 
 interface NumberFieldProps {
   label: string;
@@ -378,10 +328,7 @@ function NumberField({
       onChange(0);
       return;
     }
-
-    if (cleaned.endsWith('.')) {
-      return;
-    }
+    if (cleaned.endsWith('.')) return;
 
     const parsed = Number(cleaned);
     onChange(Number.isFinite(parsed) ? parsed : 0);
@@ -409,10 +356,6 @@ function NumberField({
     />
   );
 }
-
-/* =========================================================
-   TEXT FIELD
-========================================================= */
 
 interface TextFieldProps {
   label: string;
@@ -479,30 +422,23 @@ function TextField({
   );
 }
 
-/* =========================================================
-   STYLES
-========================================================= */
-
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 35,
   },
-
   sectionTitleBar: {
     marginTop: 14,
     paddingLeft: 11,
     borderLeftWidth: 3,
     borderLeftColor: '#596AF0',
   },
-
   sectionTitleText: {
     fontSize: 17,
     fontWeight: '800',
     color: '#172126',
   },
-
   sectionSubtitle: {
     marginTop: 4,
     marginBottom: 14,
@@ -510,7 +446,6 @@ const styles = StyleSheet.create({
     color: '#858A98',
     paddingLeft: 14,
   },
-
   sectionCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 17,
@@ -526,9 +461,7 @@ const styles = StyleSheet.create({
     shadowRadius: 9,
     elevation: 1,
   },
-
   field: { marginBottom: 14 },
-
   label: {
     fontSize: 10.5,
     fontWeight: '700',
@@ -536,7 +469,6 @@ const styles = StyleSheet.create({
     marginBottom: 7,
     marginLeft: 2,
   },
-
   inputWrapper: {
     minHeight: 48,
     position: 'relative',
@@ -547,14 +479,11 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     overflow: 'hidden',
   },
-
   inputWrapperError: {
     borderColor: '#E05252',
     backgroundColor: '#FFF7F7',
   },
-
   multilineWrapper: { minHeight: 105 },
-
   input: {
     minHeight: 47,
     paddingHorizontal: 13,
@@ -563,7 +492,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '500',
   },
-
   multiline: {
     minHeight: 103,
     paddingTop: 12,
@@ -572,7 +500,6 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     lineHeight: 18,
   },
-
   inputAccent: {
     position: 'absolute',
     right: 10,
@@ -580,14 +507,12 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: 'center',
   },
-
   inputAccentDot: {
     width: 5,
     height: 5,
     borderRadius: 3,
     backgroundColor: '#596AF0',
   },
-
   errorText: {
     marginTop: 5,
     fontSize: 10.5,

@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface TimelineActivitySelectorProps {
   value: string[];
@@ -35,6 +36,7 @@ const TimelineActivitySelector = ({
   value,
   onChange,
 }: TimelineActivitySelectorProps) => {
+  const insets = useSafeAreaInsets();
   const selectedActivities = value;
 
   const [tempSelection, setTempSelection] =
@@ -201,7 +203,7 @@ const TimelineActivitySelector = ({
         />
 
         <View
-          style={styles.sheet}
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}
         >
           <View
             style={styles.header}

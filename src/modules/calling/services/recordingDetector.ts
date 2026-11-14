@@ -6,6 +6,8 @@ import {
   callSyncService,
 } from './callSyncService';
 
+import { searchLeadByPhone } from '../../../api/leadApi';
+
 import type {
   CallSyncRecord,
 } from '../types/callSync.types';
@@ -83,7 +85,7 @@ class RecordingDetector {
       return null;
     }
 
-    const delays = [0, 1000, 2200];
+    const delays = [500, 1500, 2500, 3500];
     for (const delay of delays) {
       if (delay > 0) {
         await new Promise(resolve => setTimeout(resolve, delay));
@@ -111,6 +113,9 @@ class RecordingDetector {
               recordingId: match.id,
               name: match.displayName || match.fileName,
             });
+
+            // Small 800ms safety delay to ensure OEM dialer has flushed and closed file handle
+            await new Promise(resolve => setTimeout(resolve, 800));
 
             const oemName =
               match.fileName ||
@@ -217,8 +222,25 @@ class RecordingDetector {
         }
       }
 
-      // Sync any pending calls that still haven't synced (max 3 retries)
-      for (const call of candidateCalls) {
+      // Check for pending calls missing leadId and attempt lead resolution
+      const unassignedPending = allRecords.filter(
+        c => c.status === 'pending' && !c.leadId && !!c.phoneNumber && (c.retryCount || 0) <= 3,
+      );
+      for (const unassigned of unassignedPending) {
+        try {
+          const lead = await searchLeadByPhone(unassigned.phoneNumber);
+          const leadId = lead?.id ?? lead?.leadId;
+          if (leadId) {
+            callSyncService.associateLead(unassigned.id, String(leadId));
+          }
+        } catch {
+          // ignore lookup error
+        }
+      }
+
+      // Sync any pending calls that now have leadId (max 3 retries)
+      const currentRecords = callSyncService.getAllRecords();
+      for (const call of currentRecords) {
         if (call.status === 'pending' && call.leadId && (call.retryCount || 0) <= 3) {
           void callSyncService.syncRecord(call.id);
         }
@@ -234,6 +256,18 @@ class RecordingDetector {
     call: CallSyncRecord,
     recordings: MediaStoreRecording[],
   ): MediaStoreRecording | null {
+    // If call was not connected or explicitly unanswered/missed/rejected, DO NOT attach any recording
+    const isUnconnected =
+      call.callStatus === 'missed' ||
+      call.callStatus === 'rejected' ||
+      call.callStatus === 'unanswered' ||
+      call.callStatus === 'not-connected' ||
+      call.callStatus === 'failed';
+
+    if (isUnconnected && (call.durationSeconds ?? 0) <= 0) {
+      return null;
+    }
+
     const callStart = call.callStartedAtEpochMs ?? toEpochMs(call.callStartedAt);
     const callEnd = call.callEndedAtEpochMs ?? (call.callEndedAt ? toEpochMs(call.callEndedAt) : Date.now());
 
@@ -243,6 +277,10 @@ class RecordingDetector {
       normalizedPhone.length >= 10
         ? normalizedPhone.slice(-10)
         : normalizedPhone;
+    const last7Digits =
+      searchDigits.length >= 7
+        ? searchDigits.slice(-7)
+        : searchDigits;
 
     const toMs = (val: number) =>
       val > 10_000_000_000 ? val : val * 1000;
@@ -273,13 +311,13 @@ class RecordingDetector {
       const addedAt = toMs(recording.dateAdded);
       const recordingTime = Math.max(modifiedAt, addedAt);
 
-      // Must not be older than 3 minutes before call start
-      if (recordingTime < callStart - 180 * 1000) {
+      // Must not be older than 2 minutes before call start
+      if (recordingTime < callStart - 120 * 1000) {
         return false;
       }
 
-      // Allow up to 15 minutes after call ends
-      if (recordingTime > callEnd + 15 * 60 * 1000) {
+      // Allow up to 5 minutes after call ends for delayed OEM flushing
+      if (recordingTime > callEnd + 5 * 60 * 1000) {
         return false;
       }
 
@@ -288,62 +326,95 @@ class RecordingDetector {
 
     if (!candidates.length) return null;
 
-    // Sort candidates by timestamp closest to callEnd
-    candidates.sort((a, b) => {
-      const timeA = Math.max(toMs(a.dateModified), toMs(a.dateAdded));
-      const timeB = Math.max(toMs(b.dateModified), toMs(b.dateAdded));
-      return Math.abs(timeA - callEnd) - Math.abs(timeB - callEnd);
-    });
+    // Helper: Check if a candidate's metadata matches the phone number
+    const matchesPhone = (rec: MediaStoreRecording) => {
+      if (!searchDigits && !last7Digits) return false;
+      const combined = `${rec.displayName || ''} ${rec.fileName || ''} ${rec.filePath || ''}`;
+      if (searchDigits && combined.includes(searchDigits)) return true;
+      if (normalizedPhone && combined.includes(normalizedPhone)) return true;
+      if (last7Digits && combined.includes(last7Digits)) return true;
 
-    // 1. Phone number contained in filename or path (highest confidence)
-    if (searchDigits) {
-      const phoneMatch = candidates.find(recording => {
-        const combined = `${recording.displayName || ''} ${recording.fileName || ''} ${recording.filePath || ''}`;
-        if (combined.includes(searchDigits)) {
-          return true;
-        }
-        if (normalizedPhone && combined.includes(normalizedPhone)) {
-          return true;
-        }
-        const normalized = this.normalizePhone(combined);
+      const normalized = this.normalizePhone(combined);
+      return (
+        (searchDigits && normalized.includes(searchDigits)) ||
+        (normalizedPhone && normalized.includes(normalizedPhone)) ||
+        (last7Digits && normalized.includes(last7Digits))
+      );
+    };
+
+    // Helper: Check if a candidate's metadata explicitly contains a DIFFERENT phone number
+    const containsDifferentPhoneNumber = (rec: MediaStoreRecording) => {
+      if (!searchDigits) return false;
+      const combined = `${rec.displayName || ''} ${rec.fileName || ''} ${rec.filePath || ''}`;
+      const digitSequences = combined.match(/\d{7,15}/g) || [];
+      return digitSequences.some(seq => {
+        // Exclude timestamp sequences like 20261106 or 20261106143022
+        if (/^202[0-9]{5,11}$/.test(seq)) return false;
+        // If not a timestamp and doesn't match our phone digits, it belongs to someone else
         return (
-          normalized.includes(searchDigits) ||
-          (normalizedPhone && normalized.includes(normalizedPhone))
+          !seq.includes(searchDigits) &&
+          !searchDigits.includes(seq) &&
+          (!last7Digits || (!seq.includes(last7Digits) && !last7Digits.includes(seq)))
         );
       });
+    };
 
-      if (phoneMatch) return phoneMatch;
+    // 1. Phone number contained in filename or path (Highest Confidence - 99.9%)
+    const phoneMatchedCandidates = candidates.filter(matchesPhone);
+    if (phoneMatchedCandidates.length > 0) {
+      // If multiple recordings match the phone number, pick the closest one in time & duration
+      phoneMatchedCandidates.sort((a, b) => {
+        const timeA = Math.max(toMs(a.dateModified), toMs(a.dateAdded));
+        const timeB = Math.max(toMs(b.dateModified), toMs(b.dateAdded));
+        const timeDiffA = Math.abs(timeA - callEnd);
+        const timeDiffB = Math.abs(timeB - callEnd);
+
+        if (expectedDuration > 0 && a.duration > 0 && b.duration > 0) {
+          const durDiffA = Math.abs(a.duration / 1000 - expectedDuration);
+          const durDiffB = Math.abs(b.duration / 1000 - expectedDuration);
+          if (Math.abs(durDiffA - durDiffB) > 2) {
+            return durDiffA - durDiffB;
+          }
+        }
+        return timeDiffA - timeDiffB;
+      });
+
+      return phoneMatchedCandidates[0];
     }
 
-    // 2. Duration similarity (within 10 seconds) if call was answered
-    if (expectedDuration > 2) {
-      const durationMatch = candidates
-        .filter(c => c.duration > 0)
-        .map(recording => ({
-          recording,
-          difference: Math.abs(recording.duration / 1000 - expectedDuration),
-        }))
-        .sort((a, b) => a.difference - b.difference)[0];
+    // 2. Fallback: Generic recording without phone number in filename (e.g. Record_20261106_143022.m4a)
+    // STRICT SAFETY REQUIREMENTS:
+    // a) Call MUST have been connected/answered with substantial duration (>= 4s)
+    // b) Recording must NOT contain any other phone number in its name
+    // c) Recording duration must match call duration within ±3 seconds
+    // d) Recording file timestamp must be within [-10s, +25s] of callEnd
+    // e) Exactly one unambiguous matching candidate
+    if (expectedDuration >= 4 && (call.callStatus === 'answered' || call.callStatus === 'ended')) {
+      const strictCandidates = candidates.filter(c => {
+        // Reject if it contains another phone number
+        if (containsDifferentPhoneNumber(c)) return false;
 
-      if (durationMatch && durationMatch.difference <= 10) {
-        return durationMatch.recording;
+        // Check timestamp: within -10s before callEnd to +25s after callEnd
+        const recTime = Math.max(toMs(c.dateModified), toMs(c.dateAdded));
+        if (recTime < callEnd - 10 * 1000 || recTime > callEnd + 25 * 1000) {
+          return false;
+        }
+
+        // Check duration: within 3 seconds of call duration
+        if (c.duration > 0) {
+          const durDiff = Math.abs(c.duration / 1000 - expectedDuration);
+          return durDiff <= 3;
+        }
+
+        return false;
+      });
+
+      if (strictCandidates.length === 1) {
+        return strictCandidates[0];
       }
     }
 
-    // 3. Single candidate within call window
-    if (candidates.length === 1 && (candidates[0].duration > 0 || candidates[0].size > 0)) {
-      return candidates[0];
-    }
-
-    // 4. Candidate created within 45s of callEnd
-    if (candidates.length > 0) {
-      const closest = candidates[0];
-      const closestTime = Math.max(toMs(closest.dateModified), toMs(closest.dateAdded));
-      if (Math.abs(closestTime - callEnd) <= 45 * 1000 && (closest.duration > 0 || closest.size > 0)) {
-        return closest;
-      }
-    }
-
+    // Never use blind fallbacks without duration/phone checks
     return null;
   }
 

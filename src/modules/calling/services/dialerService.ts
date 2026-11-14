@@ -115,6 +115,42 @@ class DialerService {
     return DialerModule.requestDefaultDialerRole();
   }
 
+  async requestCallScreeningRole(): Promise<boolean> {
+    if (!DialerModule?.requestCallScreeningRole) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.requestCallScreeningRole();
+    } catch {
+      return false;
+    }
+  }
+
+  async isCallScreeningRoleHeld(): Promise<boolean> {
+    if (!DialerModule?.isCallScreeningRoleHeld) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.isCallScreeningRoleHeld();
+    } catch {
+      return false;
+    }
+  }
+
+  async canRequestCallScreeningRole(): Promise<boolean> {
+    if (!DialerModule?.canRequestCallScreeningRole) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.canRequestCallScreeningRole();
+    } catch {
+      return false;
+    }
+  }
+
   async requestCallPermissions(): Promise<
     Record<string, boolean>
   > {
@@ -684,6 +720,21 @@ class DialerService {
     }
   }
 
+  async getLastRegisteredLead(): Promise<{ leadId: string; phone: string } | null> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return null;
+    }
+    try {
+      if (typeof DialerModule.getLastRegisteredLead === 'function') {
+        return await DialerModule.getLastRegisteredLead();
+      }
+      return null;
+    } catch (error) {
+      console.warn('[DialerService] Failed to get last registered lead:', error);
+      return null;
+    }
+  }
+
   async getPendingOverlayAction(): Promise<any> {
     if (!DialerModule || Platform.OS !== 'android') {
       return null;
@@ -736,6 +787,26 @@ class DialerService {
           callback(event);
         },
       );
+
+    return () => {
+      subscription.remove();
+    };
+  }
+
+  subscribeLeadCreatedOnOverlay(
+    callback: (event: { leadId: string; phone: string; name?: string }) => void,
+  ): () => void {
+    if (!this.nativeEventEmitter) {
+      return () => {};
+    }
+
+    const subscription = this.nativeEventEmitter.addListener(
+      'lead-created-on-overlay',
+      (event: any) => {
+        console.log('[LEAD CREATED ON OVERLAY]', JSON.stringify(event));
+        callback(event);
+      },
+    );
 
     return () => {
       subscription.remove();
