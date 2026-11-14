@@ -96,7 +96,11 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
     void loadPreview(selectedRef.current ?? 'All', true);
   }, [refreshSignal, loadCounts, loadPreview]);
 
-  const total = counts.reduce((sum, item) => sum + (Number(item?.count) || 0), 0);
+  // The server already sends the total in an "All" row; adding every row would count each lead twice.
+  const allRow = counts.find(item => String(item?.status ?? '').trim().toLowerCase() === 'all');
+  const total = allRow
+    ? Number(allRow.count) || 0
+    : counts.reduce((sum, item) => sum + (Number(item?.count) || 0), 0);
   const countFor = (status: string) => Number(counts.find(item => item.status === status)?.count ?? 0);
 
   const tiles = [

@@ -476,10 +476,16 @@ export default function LeadsScreen({
 
       console.log('[LeadsScreen] Status counts response:', response.data);
 
-      const totalFromCounts = counts.reduce(
-        (sum: number, item: LeadStatusCount) => sum + (Number(item?.count) || 0),
-        0,
+      // The server already sends the total in an "All" row; adding every row would count each lead twice.
+      const allRow = counts.find(
+        (item: LeadStatusCount) => String(item?.status ?? '').trim().toLowerCase() === 'all',
       );
+      const totalFromCounts = allRow
+        ? Number(allRow.count) || 0
+        : counts.reduce(
+            (sum: number, item: LeadStatusCount) => sum + (Number(item?.count) || 0),
+            0,
+          );
       if (totalFromCounts > 0 && totalFromCounts !== 1427) {
         setAllTotalRecords(prev => (prev <= 0 || prev === 1427 ? totalFromCounts : prev));
       }

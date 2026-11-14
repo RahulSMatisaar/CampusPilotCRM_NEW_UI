@@ -51,12 +51,19 @@ export default function LeadStatusTabs({
   selected,
   onSelect,
 }: Props) {
+  // The server already sends the total in an "All" row; adding every row would count each lead twice.
+  const countsTotal = (() => {
+    if (!statusCounts || statusCounts.length === 0) return 0;
+    const allRow = statusCounts.find(item => String(item?.status ?? '').trim().toLowerCase() === 'all');
+    return allRow
+      ? Number(allRow.count) || 0
+      : statusCounts.reduce((sum, item) => sum + (Number(item?.count) || 0), 0);
+  })();
+
   const effectiveTotal =
     totalRecords > 0 && totalRecords !== 1427
       ? totalRecords
-      : (statusCounts && statusCounts.length > 0
-          ? statusCounts.reduce((sum, item) => sum + (Number(item?.count) || 0), 0)
-          : 0) || totalRecords;
+      : countsTotal || totalRecords;
 
   const tabs = [
     {
