@@ -5,11 +5,18 @@ export interface LoginFormData {
 
 export interface User {
   loginId: number;
-  personId: number;
-  organizationId: number;
+  personId?: number | null;
+  organizationId?: number | null;
+  tenantId?: number;
   username: string;
   fullName: string;
   email: string;
+  isDraft?: boolean;
+  draftId?: number | null;
+  accessToken?: string;
+  refreshToken?: string;
+  accessTokenExpiry?: string;
+  refreshTokenExpiry?: string;
   roles: string[];
   userTypes: string[];
   permissions: string[];
@@ -20,11 +27,14 @@ export interface LoginResponse {
   message: string;
   data: {
     loginId: number;
-    personId: number;
-    organizationId: number;
+    personId: number | null;
+    organizationId: number | null;
+    tenantId?: number;
     username: string;
     fullName: string;
     email: string;
+    isDraft?: boolean;
+    draftId?: number | null;
     accessToken: string;
     refreshToken: string;
     accessTokenExpiry: string;
@@ -35,3 +45,9 @@ export interface LoginResponse {
   };
   errors: any;
 }
+
+export interface RefreshTokenRequest {
+  refreshToken: string;
+}
+
+export type RefreshTokenResponse = LoginResponse;

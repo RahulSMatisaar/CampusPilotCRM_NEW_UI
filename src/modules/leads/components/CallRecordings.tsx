@@ -21,6 +21,8 @@ import {
   useAudioPlayer,
   useAudioPlayerStatus,
 } from 'expo-audio';
+import { CallRecordingsSkeleton } from '../../../components/skeleton';
+import { callSyncService } from '../../calling/services/callSyncService';
 
 import MaterialIcons
   from 'react-native-vector-icons/MaterialIcons';
@@ -215,6 +217,16 @@ export default function CallRecordings({
 
   useEffect(() => {
     loadRecordings();
+
+    const unsubscribe = callSyncService.subscribeLead(leadId, (record) => {
+      if (record?.status === 'synced') {
+        loadRecordings();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, [leadId]);
 
   const loadRecordings =
@@ -408,16 +420,7 @@ export default function CallRecordings({
       <View style={styles.content}>
 
         {loading ? (
-          <View style={styles.stateContainer}>
-            <ActivityIndicator
-              size="small"
-              color="#596AF0"
-            />
-
-            <Text style={styles.stateText}>
-              Loading recordings...
-            </Text>
-          </View>
+          <CallRecordingsSkeleton count={3} />
         ) : error ? (
           <View style={styles.stateContainer}>
 
@@ -522,6 +525,60 @@ export default function CallRecordings({
                 }
               })();
 
+              const rawCallStatus =
+                metadataObj?.callStatus ??
+                metadataObj?.CallStatus ??
+                metadataObj?.call_status ??
+                recording?.callStatus ??
+                recording?.CallStatus;
+
+              const normalizedCallStatus =
+                typeof rawCallStatus === 'string'
+                  ? rawCallStatus.trim().toLowerCase()
+                  : '';
+
+              const isMissedUnansweredOrRejected =
+                normalizedCallStatus === 'unanswered' ||
+                normalizedCallStatus === 'missed' ||
+                normalizedCallStatus === 'rejected' ||
+                normalizedCallStatus === 'cancelled';
+
+              const statusInfo = (() => {
+                if (!isMissedUnansweredOrRejected) return null;
+                switch (normalizedCallStatus) {
+                  case 'missed':
+                    return {
+                      label: 'Missed',
+                      badgeText: 'MISSED',
+                      color: '#DC2626',
+                      bg: '#FEE2E2',
+                    };
+                  case 'rejected':
+                    return {
+                      label: 'Rejected',
+                      badgeText: 'REJECTED',
+                      color: '#DC2626',
+                      bg: '#FEE2E2',
+                    };
+                  case 'unanswered':
+                    return {
+                      label: 'Unanswered',
+                      badgeText: 'UNANSWERED',
+                      color: '#D97706',
+                      bg: '#FEF3C7',
+                    };
+                  case 'cancelled':
+                    return {
+                      label: 'Cancelled',
+                      badgeText: 'CANCELLED',
+                      color: '#6B7280',
+                      bg: '#F3F4F6',
+                    };
+                  default:
+                    return null;
+                }
+              })();
+
               const callType = (() => {
                 const metaType = metadataObj?.callType;
                 if (metaType === 'incoming' || metaType === 'outgoing') {
@@ -536,23 +593,33 @@ export default function CallRecordings({
               const isOutgoing =
                 callType === 'outgoing';
 
-              const iconName = isIncoming
+              const iconName = isMissedUnansweredOrRejected
+                ? (isIncoming
+                  ? 'call-missed'
+                  : isOutgoing
+                  ? 'call-missed-outgoing'
+                  : 'call-missed')
+                : (isIncoming
                 ? 'call-received'
                 : isOutgoing
                 ? 'call-made'
-                : 'call';
+                : 'call');
 
-              const iconColor = isIncoming
+              const iconColor = isMissedUnansweredOrRejected
+                ? (normalizedCallStatus === 'unanswered' ? '#D97706' : normalizedCallStatus === 'cancelled' ? '#6B7280' : '#DC2626')
+                : (isIncoming
                 ? '#18A66A'
                 : isOutgoing
                 ? '#596AF0'
-                : '#9298A7';
+                : '#9298A7');
 
-              const iconBg = isIncoming
+              const iconBg = isMissedUnansweredOrRejected
+                ? (normalizedCallStatus === 'unanswered' ? '#FEF3C7' : normalizedCallStatus === 'cancelled' ? '#F3F4F6' : '#FEE2E2')
+                : (isIncoming
                 ? '#E9F8F1'
                 : isOutgoing
                 ? '#EEF0FF'
-                : '#F2F3F7';
+                : '#F2F3F7');
 
               const labelText = isIncoming
                 ? 'Incoming'
@@ -584,9 +651,15 @@ export default function CallRecordings({
                 recording?.phoneNumber ??
                 recording?.number;
 
-              const displayTitle = isCallLogOnly
+              const displayTitle = isMissedUnansweredOrRejected
+                ? (isIncoming
+                  ? 'Incoming Call'
+                  : isOutgoing
+                  ? 'Outgoing Call'
+                  : 'Call')
+                : (isCallLogOnly
                 ? phoneNumber || (callId ? `Call #${callId}` : 'Call Log')
-                : rawFileName;
+                : rawFileName);
 
               const dateString =
                 metadataObj?.callDateTime ??
@@ -660,116 +733,143 @@ export default function CallRecordings({
                         </Text>
 
                         {/* DIRECTION BADGE */}
-                        <View
-                          style={[
-                            styles.directionBadge,
-                            { backgroundColor: labelBg },
-                          ]}
-                        >
-                          <Text
+                        {!isMissedUnansweredOrRejected && (
+                          <View
                             style={[
-                              styles.directionBadgeText,
-                              { color: labelColor },
+                              styles.directionBadge,
+                              { backgroundColor: labelBg },
                             ]}
                           >
-                            {labelText}
-                          </Text>
-                        </View>
+                            <Text
+                              style={[
+                                styles.directionBadgeText,
+                                { color: labelColor },
+                              ]}
+                            >
+                              {labelText}
+                            </Text>
+                          </View>
+                        )}
+
+                        {/* CALL STATUS BADGE */}
+                        {isMissedUnansweredOrRejected && statusInfo && (
+                          <View
+                            style={[
+                              styles.statusBadge,
+                              { backgroundColor: statusInfo.bg },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.statusBadgeText,
+                                { color: statusInfo.color },
+                              ]}
+                            >
+                              {statusInfo.badgeText}
+                            </Text>
+                          </View>
+                        )}
                       </View>
 
                       <Text style={styles.recordingDate}>
                         {formattedDate}
                       </Text>
 
-                      {isCallLogOnly && (callStartedAt || callEndedAt) && (
-                        <View style={styles.callTimesRow}>
-                          {callStartedAt && (
-                            <Text style={styles.callTimeText}>
-                              Start: {formatTimeOnly(callStartedAt)}
-                            </Text>
-                          )}
-                          {callStartedAt && callEndedAt && (
-                            <Text style={styles.callTimeSeparator}>•</Text>
-                          )}
-                          {callEndedAt && (
-                            <Text style={styles.callTimeText}>
-                              End: {formatTimeOnly(callEndedAt)}
-                            </Text>
-                          )}
-                        </View>
-                      )}
-                    </View>
-
-                    <View style={styles.durationBadge}>
-                      <MaterialIcons
-                        name="schedule"
-                        size={12}
-                        color="#697080"
-                      />
-
-                      <Text style={styles.recordingDuration}>
-                        {formatRecordingDuration(
-                          durationSeconds,
+                      {!isMissedUnansweredOrRejected &&
+                        isCallLogOnly &&
+                        (callStartedAt || callEndedAt) && (
+                          <View style={styles.callTimesRow}>
+                            {callStartedAt && (
+                              <Text style={styles.callTimeText}>
+                                Start: {formatTimeOnly(callStartedAt)}
+                              </Text>
+                            )}
+                            {callStartedAt && callEndedAt && (
+                              <Text style={styles.callTimeSeparator}>•</Text>
+                            )}
+                            {callEndedAt && (
+                              <Text style={styles.callTimeText}>
+                                End: {formatTimeOnly(callEndedAt)}
+                              </Text>
+                            )}
+                          </View>
                         )}
-                      </Text>
                     </View>
+
+                    {!isMissedUnansweredOrRejected && (
+                      <View style={styles.durationBadge}>
+                        <MaterialIcons
+                          name="schedule"
+                          size={12}
+                          color="#697080"
+                        />
+
+                        <Text style={styles.recordingDuration}>
+                          {formatRecordingDuration(
+                            durationSeconds,
+                          )}
+                        </Text>
+                      </View>
+                    )}
 
                   </View>
 
-                  {/* FOOTER: PLAY BUTTON OR CALL LOG NOTICE */}
-                  {isCallLogOnly ? (
-                    <View style={styles.callLogFooter}>
-                      <View style={styles.callLogNotice}>
-                        <MaterialIcons
-                          name="info-outline"
-                          size={15}
-                          color="#D97706"
-                          style={styles.callLogNoticeIcon}
-                        />
-                        <Text style={styles.callLogNoticeText}>
-                          May be you have used  google Dialer or recording option was not enabled .
-                        </Text>
+                  {/* FOOTER: PLAY BUTTON OR CALL LOG NOTICE (hidden for missed/unanswered/rejected) */}
+                  {!isMissedUnansweredOrRejected && (
+                    isCallLogOnly ? (
+                      <View style={styles.callLogFooter}>
+                        <View style={styles.callLogNotice}>
+                          <MaterialIcons
+                            name="info-outline"
+                            size={15}
+                            color="#D97706"
+                            style={styles.callLogNoticeIcon}
+                          />
+                          <Text style={styles.callLogNoticeText}>
+                            May be you have used  google Dialer or recording option was not enabled .
+                          </Text>
+                        </View>
                       </View>
-                    </View>
-                  ) : (
-                    <View style={styles.recordingFooter}>
+                    ) : (
+                      <View style={styles.recordingFooter}>
 
-                      <TouchableOpacity
-                        style={styles.playButton}
-                        activeOpacity={0.8}
-                        onPress={() =>
-                          handlePlay(
-                            recording,
-                          )
-                        }
-                        disabled={isPlayingThis}
-                      >
-                        <MaterialIcons
-                          name="play-arrow"
-                          size={19}
-                          color="#FFFFFF"
-                        />
+                        <TouchableOpacity
+                          style={styles.playButton}
+                          activeOpacity={0.8}
+                          onPress={() =>
+                            handlePlay(
+                              recording,
+                            )
+                          }
+                          disabled={isPlayingThis}
+                        >
+                          <MaterialIcons
+                            name="play-arrow"
+                            size={19}
+                            color="#FFFFFF"
+                          />
 
-                        <Text style={styles.playText}>
-                          {isPlayingThis
-                            ? 'Loading...'
-                            : 'Play Recording'}
-                        </Text>
-                      </TouchableOpacity>
+                          <Text style={styles.playText}>
+                            {isPlayingThis
+                              ? 'Loading...'
+                              : 'Play Recording'}
+                          </Text>
+                        </TouchableOpacity>
 
-                      <View style={styles.audioHint}>
-                        <MaterialIcons
-                          name="headset"
-                          size={14}
-                          color="#9298A7"
-                        />
+                        <View style={styles.audioHint}>
+                          <MaterialIcons
+                            name="headset"
+                            size={14}
+                            color="#9298A7"
+                          />
 
-                        <Text style={styles.audioHintText}>
-                          Audio
-                        </Text>
+                          <Text style={styles.audioHintText}>
+                            Audio
+                          </Text>
+                        </View>
+
                       </View>
-
-                    </View>
+                    )
                   )}
 
                 </View>
@@ -1119,6 +1219,23 @@ const styles = StyleSheet.create({
   },
 
   directionBadgeText: {
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+
+  statusBadge: {
+    marginLeft: 6,
+    marginTop: 1,
+
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+
+    borderRadius: 6,
+  },
+
+  statusBadgeText: {
     fontSize: 8,
     fontWeight: '800',
     letterSpacing: 0.3,

@@ -10,6 +10,7 @@ import {
   Dimensions,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -28,6 +29,7 @@ export default function LogoutSheet({
   onCancel,
   onLogout,
 }: LogoutSheetProps) {
+  const insets = useSafeAreaInsets();
   const translateX = useRef(
     new Animated.Value(0),
   ).current;
@@ -101,7 +103,7 @@ export default function LogoutSheet({
       onRequestClose={handleCancel}
     >
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 20 }]}>
 
           {/* Top indicator */}
           <View style={styles.handle} />
@@ -116,7 +118,7 @@ export default function LogoutSheet({
           </View>
 
           <Text style={styles.title}>
-            Logout from CampusPilot
+            Logout from LeadNest
           </Text>
 
           <Text style={styles.description}>

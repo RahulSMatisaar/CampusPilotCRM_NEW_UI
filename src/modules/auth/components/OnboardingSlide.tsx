@@ -1,64 +1,56 @@
 import React from 'react';
-
 import {
   View,
   Text,
   StyleSheet,
-  Image,
+  useWindowDimensions,
 } from 'react-native';
-
-import {
-  SafeAreaView,
-} from 'react-native-safe-area-context';
-
+import LottieView from 'lottie-react-native';
 
 interface Props {
   title: string;
   description: string;
-  image: any;
+  animation: any;
 }
-
 
 export default function OnboardingSlide({
   title,
   description,
-  image,
+  animation,
 }: Props) {
+  const { width, height } = useWindowDimensions();
+
+  // Responsive scaling to fit different screen sizes without distortion or overflow
+  const animationHeight = Math.min(Math.max(height * 0.35, 200), 320);
+  const animationWidth = Math.min(width * 0.85, 340);
 
   return (
-    <SafeAreaView
-      style={styles.safeArea}
-      edges={['top', 'bottom']}
-    >
-      <View style={styles.container}>
-
-        <Image
-          source={image}
-          style={styles.image}
+    <View style={styles.container}>
+      <View
+        style={[
+          styles.animationWrapper,
+          {
+            width: animationWidth,
+            height: animationHeight,
+          },
+        ]}
+      >
+        <LottieView
+          source={animation}
+          autoPlay
+          loop
+          style={styles.animation}
           resizeMode="contain"
         />
-
-        <Text style={styles.title}>
-          {title}
-        </Text>
-
-        <Text style={styles.description}>
-          {description}
-        </Text>
-
       </View>
-    </SafeAreaView>
+
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.description}>{description}</Text>
+    </View>
   );
 }
 
-
 const styles = StyleSheet.create({
-
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-
   container: {
     flex: 1,
     justifyContent: 'center',
@@ -67,10 +59,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
 
-  image: {
+  animationWrapper: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+
+  animation: {
     width: '100%',
-    height: 380,
-    marginBottom: 20,
+    height: '100%',
   },
 
   title: {
@@ -88,5 +85,4 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     paddingHorizontal: 8,
   },
-
-});
+});

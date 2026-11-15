@@ -1,58 +1,48 @@
-# Calling Module — Asterisk (Path 2) Integration
+# Calling Module — OEM Call Recording Sync & Dialer Integration
 
-This implements the self-hosted VoIP calling path from the SRS (Section 5.2)
-and the Asterisk vs. FreeSWITCH decision — Asterisk is the PBX this module
-targets.
+This module orchestrates native device calling, phone state detection, Android system overlay integration, and OEM Call Recording Sync for CampusPilot CRM.
 
-## What was added
+## Directory Structure
 
-| File | Purpose |
-|---|---|
-| `types/calling.types.ts` | Extended `CallInfo` with VoIP-specific fields (provider, mute/hold state, sipCallId); added `SipCredentials`, `CallActionDefinition`. |
-| `config/pbxConfig.ts` | Asterisk WebSocket URI / SIP domain, read from env vars. |
-| `services/sipClient.ts` | Low-level sip.js + react-native-webrtc wrapper. The only file that talks SIP directly. |
-| `services/callService.ts` | High-level orchestration UI calls into — `placeCall(lead)`, `hangUp()`, `toggleMute()`, etc. Dispatches Redux actions. |
-| `store/slices/callSlice.ts` | Redux state for the active call, added to `rootReducer`. |
-| `utils/callUtils.ts` | `formatDuration()`, call-status helpers. |
-| `constants/callActions.ts` | Button definitions for in-call controls. |
-| `components/InCallControls.tsx` | New — mute/hold/speaker/keypad/hangup UI shown while a call is live. |
-| `components/CallDialog.tsx` | Now switches between `InCallControls` (live call) and the existing `CallActionButtons` (post-call save), and feeds live duration into `CallerInfo`. |
-| `screens/CallingScreen.tsx` | Mount point — renders `CallOverlay` from Redux call state. Mount once near the navigation root. |
-
-## How to place a call from anywhere in the app
-
-```tsx
-import { callService } from '../../calling/services/callService';
-
-<Button title="Call" onPress={() => callService.placeCall(lead)} />
+```text
+src/modules/calling/
+├── README.md
+├── screens/
+│   └── DialerGateScreen.tsx        # Permissions & default dialer onboarding screen
+├── services/
+│   ├── dialerService.ts            # Native bridge to Android DialerModule
+│   ├── phoneCallService.ts         # Phone state observer & call lifecycle manager
+│   ├── leadCallService.ts          # Outgoing call trigger from Lead UI
+│   ├── recordingDetector.ts        # MediaStore polling for OEM call recordings
+│   ├── callSyncService.ts          # Backend API upload & call log sync engine
+│   └── callSyncStorage.ts          # MMKV persistence for call sync records
+├── types/
+│   ├── calling.types.ts            # Core call info, lead types, and re-exported sync types
+│   └── callSync.types.ts           # Sync status and record contracts
+└── utils/
+    └── callDateUtils.ts            # Local timezone-safe ISO datetime formatters
 ```
 
-That's the whole Path 2 entry point — lead is already known, so linking the
-resulting recording to the correct lead is exact (FRD FR-07), unlike Path 1
-where a device-side recording gets matched to a lead by phone number after
-the call ends.
+## Architecture
 
-## Setup still required (not code — infrastructure/config)
+1. **Native Calling & Telecom Integration**:
+   - `dialerService.ts`: Communicates with native `DialerModule.kt` to manage Android telephony permissions, overlay permission, default dialer checks, and MediaStore audio recording queries.
+   - `phoneCallService.ts`: Subscribes to telephony state changes (`ringing`, `offhook`, `idle`), looks up leads, controls the native floating overlay (`ongoing`, `ended`), and initiates sync upon call completion.
+   - `leadCallService.ts`: Entry point for initiating an outgoing call to a lead from CRM action buttons. Pre-creates the pending call record, shows the overlay, and launches the dialer.
 
-1. **Install native deps**: `sip.js`, `react-native-webrtc` (added to
-   `package.json`), and rebuild the native app (`expo prebuild` /
-   `expo run:android`) since `react-native-webrtc` needs native linking —
-   it will not work in Expo Go.
-2. **Asterisk PBX**: configure `res_pjsip` with a WebSocket transport
-   (`transport-wss`), one SIP endpoint per agent, and `MixMonitor` in the
-   dialplan for recording (per the SRS).
-3. **Env vars**: set `EXPO_PUBLIC_ASTERISK_WSS_URI` and
-   `EXPO_PUBLIC_ASTERISK_SIP_DOMAIN` for each build environment.
-4. **Issue SIP credentials per agent** server-side, and call
-   `callService.storeCredentials(...)` after login (mirroring how the
-   existing auth token is stored) so `callService.initialize()` can
-   register with Asterisk on app start.
-5. **Speaker routing and DTMF keypad UI** are stubbed in `CallDialog.tsx`
-   with clear TODO comments — `callService.sendDigit()` is ready to wire
-   up once a keypad modal exists.
+2. **OEM Call Recording Sync**:
+   - `recordingDetector.ts`: Polls the Android MediaStore via `dialerService.getRecentAudioRecordings()` to detect recordings produced by the device's OEM dialer (e.g. Samsung, Xiaomi, OnePlus, Google Pixel).
+   - `callSyncService.ts`: Matches detected audio files to completed calls and uploads audio along with call metadata to `/api/call-details/save-with-audio`.
+   - `callSyncStorage.ts`: Persists queue state to MMKV across app restarts.
 
-## Not touched
+3. **Remote Call (web CRM "Call" → this phone)**:
+   - `mobileCallingSession.ts`: while logged in, registers this installation (`deviceIdentity.ts`) with its FCM token at `/api/mobile-devices/register`, connects to CallingHub, and sends heartbeats. On logout it unregisters, so the web shows "mobile not available".
+   - `src/realtime/signalr.ts`: CallingHub client (`TriggerCall` event, `Heartbeat()`).
+   - `pushNotificationService.ts`: React Native Firebase messaging (token, foreground messages, and the background/headless handler registered in `index.ts`). Push is disabled cleanly when the build has no `google-services.json`.
+   - `remoteCallService.ts`: handles each call request once (it can arrive over SignalR and FCM). It places the call through `leadCallService.startCall(lead, { direct: true })`, or shows a "Tap to call" notification when Android does not allow a background start, and reports progress to `/api/mobile-calls/{id}/ack`.
+   - Native: `DialerModule.placeCall` (`ACTION_CALL` when `CALL_PHONE` is granted, otherwise `ACTION_DIAL`) and `showCallRequestNotification` (tap → `overlay_action = RemoteCall`).
+   - Full design: `EduPlatformAPI/Docs/MobileCallTrigger/`.
+   - Native Kotlin (`DialerModule`, overlay, telecom services) lives in `native/android/` and is copied into the generated `android/` project on prebuild. See `native/README.md`.
 
-Path 1 (Android Enterprise / on-device recording) is unaffected — this is
-purely the Path 2 addition, and both can coexist since `CallInfo.provider`
-distinguishes an Asterisk call from a native device call.
+4. **In-Call Overlay**:
+   - Displayed natively via Android `CampusPilotOverlayService.kt` (system alert window), enabling the overlay to float over any native phone dialer. Interactive button actions navigate to React Native screens (`AddLead`, `LeadDetails`, etc.) via `App.tsx`.

@@ -51,11 +51,18 @@ export default function LeadStatusTabs({
   selected,
   onSelect,
 }: Props) {
+  const effectiveTotal =
+    totalRecords > 0 && totalRecords !== 1427
+      ? totalRecords
+      : (statusCounts && statusCounts.length > 0
+          ? statusCounts.reduce((sum, item) => sum + (Number(item?.count) || 0), 0)
+          : 0) || totalRecords;
+
   const tabs = [
     {
       status: 'All',
       label: 'All Leads',
-      count: totalRecords,
+      count: effectiveTotal,
     },
 
     ...REQUIRED_STATUSES.map(
@@ -114,7 +121,9 @@ export default function LeadStatusTabs({
                   styles.activeCountText,
               ]}
             >
-              {item.count}
+              {typeof item.count === 'number'
+                ? item.count.toLocaleString('en-IN')
+                : item.count}
             </Text>
           </TouchableOpacity>
         );

@@ -4,49 +4,55 @@ import {
   TouchableOpacity,
   Text,
   StyleSheet,
-  Alert,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
+import { showToast } from '../../../components/Toast';
 
 interface Props {
   activeTab: string;
   onChange: (tab: string) => void;
   lockedTabs?: string[];
+  onLockedPress?: () => void;
 }
 
 export default function EditLeadTabs({
   activeTab,
   onChange,
   lockedTabs = [],
+  onLockedPress,
 }: Props) {
+  const isLocked = (tab: string) =>
+    lockedTabs.includes(tab);
+
   const handlePress = (
     tab: string,
     label: string,
   ) => {
-    if (lockedTabs.includes(tab)) {
-      Alert.alert(
-        'Complete previous steps',
-        `Please complete ${
-          tab === 'academic'
-            ? 'Student Details'
-            : 'Academic Details'
-        } first before opening ${label}.`,
-      );
+    if (isLocked(tab)) {
+      const message =
+        tab === 'academic'
+          ? 'Please complete Student Details first.'
+          : 'Please complete Academic Details first.';
+
+      onLockedPress?.();
+      if (!onLockedPress) showToast(message);
       return;
     }
+
     onChange(tab);
   };
 
-  const isLocked = (tab: string) =>
-    lockedTabs.includes(tab);
-
   return (
     <View style={styles.container}>
-
+      {/* =========================
+          STUDENT
+      ========================== */}
       <TouchableOpacity
         style={[
           styles.tab,
+          isLocked('student') && styles.lockedTab,
           activeTab === 'student' &&
             styles.activeTab,
         ]}
@@ -54,6 +60,7 @@ export default function EditLeadTabs({
           handlePress('student', 'Student')
         }
         activeOpacity={0.8}
+        disabled={activeTab === 'student'}
       >
         <MaterialIcons
           name="person-outline"
@@ -61,8 +68,6 @@ export default function EditLeadTabs({
           color={
             activeTab === 'student'
               ? '#FFFFFF'
-              : isLocked('student')
-              ? '#C2C8CC'
               : '#7A858B'
           }
         />
@@ -72,17 +77,19 @@ export default function EditLeadTabs({
             styles.text,
             activeTab === 'student' &&
               styles.activeText,
-            isLocked('student') &&
-              styles.lockedText,
           ]}
         >
           Student
         </Text>
       </TouchableOpacity>
 
+      {/* =========================
+          ACADEMIC
+      ========================== */}
       <TouchableOpacity
         style={[
           styles.tab,
+          isLocked('academic') && styles.lockedTab,
           activeTab === 'academic' &&
             styles.activeTab,
         ]}
@@ -90,6 +97,7 @@ export default function EditLeadTabs({
           handlePress('academic', 'Academic')
         }
         activeOpacity={0.8}
+        disabled={activeTab === 'academic'}
       >
         <MaterialIcons
           name="school"
@@ -97,8 +105,6 @@ export default function EditLeadTabs({
           color={
             activeTab === 'academic'
               ? '#FFFFFF'
-              : isLocked('academic')
-              ? '#C2C8CC'
               : '#7A858B'
           }
         />
@@ -108,17 +114,19 @@ export default function EditLeadTabs({
             styles.text,
             activeTab === 'academic' &&
               styles.activeText,
-            isLocked('academic') &&
-              styles.lockedText,
           ]}
         >
           Academic
         </Text>
       </TouchableOpacity>
 
+      {/* =========================
+          DOCUMENTS
+      ========================== */}
       <TouchableOpacity
         style={[
           styles.tab,
+          isLocked('documents') && styles.lockedTab,
           activeTab === 'documents' &&
             styles.activeTab,
         ]}
@@ -126,6 +134,7 @@ export default function EditLeadTabs({
           handlePress('documents', 'Documents')
         }
         activeOpacity={0.8}
+        disabled={activeTab === 'documents'}
       >
         <MaterialIcons
           name="description"
@@ -133,8 +142,6 @@ export default function EditLeadTabs({
           color={
             activeTab === 'documents'
               ? '#FFFFFF'
-              : isLocked('documents')
-              ? '#C2C8CC'
               : '#7A858B'
           }
         />
@@ -144,14 +151,11 @@ export default function EditLeadTabs({
             styles.text,
             activeTab === 'documents' &&
               styles.activeText,
-            isLocked('documents') &&
-              styles.lockedText,
           ]}
         >
           Documents
         </Text>
       </TouchableOpacity>
-
     </View>
   );
 }
@@ -183,6 +187,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#596AF0',
   },
 
+  lockedTab: {
+    opacity: 0.45,
+  },
+
   text: {
     marginLeft: 5,
     fontSize: 11,
@@ -193,9 +201,5 @@ const styles = StyleSheet.create({
   activeText: {
     color: '#FFFFFF',
     fontWeight: '800',
-  },
-
-  lockedText: {
-    color: '#C2C8CC',
   },
 });

@@ -8,7 +8,7 @@ import { activitiesMockData } from '../mock/activitiesMockData';
 export default function ActivitiesScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
-      <ActivityHeader />
+      <ActivityHeader navigation={navigation} />
 
       <FlatList
         data={activitiesMockData}

@@ -8,10 +8,12 @@ import {
 } from 'react-native';
 
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 
 import type { AppDispatch } from '../../../store';
 
 import { loginApi } from '../../../api/authApi';
+import { AuthSessionManager } from '../../../services/cache/authSession';
 
 import { useForm } from 'react-hook-form';
 
@@ -24,6 +26,9 @@ import { useDispatch } from 'react-redux';
 import { loginSuccess } from '../../../store/slices/authSlice';
 
 import AuthKeyboardView from '../components/AuthKeyboardView';
+
+import { showToast } from '../../../components/Toast';
+import { validateEmail } from '../../../utils/emailValidation';
 
 import {
   loginSchema,
@@ -41,8 +46,11 @@ export default function LoginScreen({
   const [loginError, setLoginError] =
     React.useState('');
 
+  const savedEmail =
+    AuthSessionManager.getRememberedEmail() || '';
+
   const [rememberMe, setRememberMe] =
-    React.useState(false);
+    React.useState<boolean>(Boolean(savedEmail));
 
   const dispatch =
     useDispatch<AppDispatch>();
@@ -50,14 +58,38 @@ export default function LoginScreen({
   const {
     control,
     handleSubmit,
+    setValue,
   } = useForm<LoginSchemaType>({
     resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: savedEmail,
+      password: '',
+    },
   });
 
+  useFocusEffect(
+    React.useCallback(() => {
+      const email = AuthSessionManager.getRememberedEmail();
+      if (email) {
+        setValue('email', email);
+        setRememberMe(true);
+      }
+      setValue('password', '');
+      setLoginError('');
+    }, [setValue])
+  );
 
   const onLogin = async (
     data: LoginSchemaType,
   ) => {
+
+    // ─── Belt-and-suspenders email check (in case resolver is bypassed) ───
+    const emailError = validateEmail(data.email);
+    if (emailError) {
+      setLoginError(emailError);
+      showToast(emailError);
+      return;
+    }
 
     try {
 
@@ -67,22 +99,50 @@ export default function LoginScreen({
 
       const response =
         await loginApi({
-          username: data.email,
+          username: data.email.trim().toLowerCase(),
           password: data.password,
         });
 
-      const result =
-        response.data.data;
+      const rawData = response.data;
+      const result: any = rawData?.data || rawData || {};
+
+      const accessToken =
+        result?.accessToken ||
+        result?.AccessToken ||
+        result?.token ||
+        result?.Token;
+
+      const refreshToken =
+        result?.refreshToken ||
+        result?.RefreshToken;
+
+      const accessTokenExpiry =
+        result?.accessTokenExpiry ||
+        result?.AccessTokenExpiry;
+
+      const refreshTokenExpiry =
+        result?.refreshTokenExpiry ||
+        result?.RefreshTokenExpiry;
+
+      if (rememberMe) {
+        AuthSessionManager.saveRememberedEmail(
+          data.email.trim().toLowerCase(),
+        );
+      } else {
+        AuthSessionManager.clearRememberedEmail();
+      }
 
       dispatch(
         loginSuccess({
-          accessToken:
-            result.accessToken,
-
-          refreshToken:
-            result.refreshToken,
-
-          user: result,
+          accessToken,
+          refreshToken,
+          user: {
+            ...result,
+            accessToken,
+            refreshToken,
+            accessTokenExpiry,
+            refreshTokenExpiry,
+          },
         }),
       );
 
@@ -134,7 +194,7 @@ export default function LoginScreen({
       {/* LOGO / TITLE */}
 
       <Text style={styles.logo}>
-        CampusPilot CRM
+        LeadNest
       </Text>
 
 
@@ -173,7 +233,7 @@ export default function LoginScreen({
       ) : null}
 
 
-      {/* REMEMBER ME / FORGOT PASSWORD */}
+      {/* REMEMBER ME & FORGOT PASSWORD */}
 
       <View style={styles.optionsRow}>
 
@@ -201,7 +261,6 @@ export default function LoginScreen({
           </Text>
 
         </TouchableOpacity>
-
 
         <TouchableOpacity
           onPress={() => {
@@ -243,25 +302,7 @@ export default function LoginScreen({
       </TouchableOpacity>
 
 
-      {/* SERVER SETTINGS - CURRENTLY DISABLED */}
-
-      {/*
-      <TouchableOpacity
-        onPress={() =>
-          navigation.navigate('Settings')
-        }
-      >
-        <Text
-          style={{
-            textAlign: 'center',
-            marginTop: 12,
-            color: '#6B7280',
-          }}
-        >
-          Server Settings
-        </Text>
-      </TouchableOpacity>
-      */}
+    
 
     </AuthKeyboardView>
   );
@@ -295,7 +336,7 @@ const styles = StyleSheet.create({
 
 
   /*
-   * REMEMBER / FORGOT ROW
+   * FORGOT PASSWORD ROW
    */
 
   optionsRow: {
@@ -306,17 +347,11 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
 
-
-  /*
-   * REMEMBER ME
-   */
-
   rememberRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 4,
   },
-
 
   rememberText: {
     marginLeft: 6,

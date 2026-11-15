@@ -49,7 +49,7 @@ export const previewWhatsAppTemplate =
   };
 
 /**
- * Send WhatsApp message to a single Lead
+ * Send WhatsApp message to a single Lead via Official API.
  */
 export const sendWhatsAppMessage =
   async (
@@ -63,3 +63,37 @@ export const sendWhatsAppMessage =
 
     return response.data;
   };
+
+/**
+ * Request to log a WhatsApp Web dispatch and receive its wa.me URL.
+ * The backend records the communication as Open; the user sends the
+ * message manually from WhatsApp.
+ */
+export interface OpenWhatsAppMessageRequest {
+  leadId: string;
+  templateId: string;
+  recipient: string;
+  message: string;
+}
+
+export interface OpenWhatsAppMessageResponse {
+  success?: boolean;
+  message?: string;
+  data?: {
+    communicationLogId?: number | string;
+    whatsAppUrl?: string;
+  };
+  communicationLogId?: number | string;
+  whatsAppUrl?: string;
+}
+
+export const openWhatsAppMessage = async (
+  request: OpenWhatsAppMessageRequest,
+): Promise<OpenWhatsAppMessageResponse> => {
+  const response = await baseApi.post<OpenWhatsAppMessageResponse>(
+    '/Communication/open',
+    request,
+  );
+
+  return response.data;
+};

@@ -1,8 +1,11 @@
 import React, {
+  useCallback,
   useEffect,
   useRef,
   useState,
 } from 'react';
+
+import axios from 'axios';
 
 import {
   View,
@@ -13,6 +16,7 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useFocusEffect } from '@react-navigation/native';
 
 import {
   useSafeAreaInsets,
@@ -21,19 +25,50 @@ import {
 import {
   getAssignedLeads,
   getAssignedLeadsCount,
+  getFilteredLeads,
+  getFilteredLeadsCount,
   getLeadStatusCounts,
+  searchLeads,
 } from '../../../api/leadApi';
+import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../../../services/cache';
 
 import {
   Lead,
   LeadStatusCount,
 } from '../types/lead.types';
 
+import { showToast } from '../../../components/Toast';
 import LeadListHeader from '../components/LeadListHeader';
 import LeadStatusTabs from '../components/LeadStatusTabs';
 import LeadCard from '../components/LeadCard';
 import LeadSearchBar from '../components/LeadSearchBar';
 import LeadPagination from '../components/LeadPagination';
+import { LeadListSkeleton } from '../../../components/skeleton';
+
+const extractCount = (res: any): number => {
+  if (res === null || res === undefined) return 0;
+  if (typeof res === 'number') return res;
+  if (typeof res === 'string' && !isNaN(Number(res)) && res.trim() !== '') {
+    return Number(res);
+  }
+  const inner = res.data ?? res;
+  if (typeof inner === 'number') return inner;
+  if (typeof inner === 'string' && !isNaN(Number(inner)) && inner.trim() !== '') {
+    return Number(inner);
+  }
+  const val =
+    inner?.totalRecords ??
+    inner?.totalCount ??
+    inner?.count ??
+    inner?.total ??
+    res?.totalRecords ??
+    res?.totalCount ??
+    res?.count ??
+    res?.total ??
+    inner?.data?.totalRecords ??
+    inner?.data?.count;
+  return Number(val) || 0;
+};
 
 export default function LeadsScreen({
   navigation,
@@ -50,6 +85,9 @@ export default function LeadsScreen({
   const [loading, setLoading] =
     useState(false);
 
+  const [refreshing, setRefreshing] =
+    useState(false);
+
   const [allStatusCounts, setAllStatusCounts] =
     useState<LeadStatusCount[]>([]);
 
@@ -59,14 +97,31 @@ export default function LeadsScreen({
   const [search, setSearch] =
     useState('');
 
+  // Search is applied only when the user submits it.
+  const [appliedSearch, setAppliedSearch] =
+    useState('');
+
+  // Allows submitting the same search again to trigger a fresh request.
+  const [searchTrigger, setSearchTrigger] =
+    useState(0);
+
   const [appliedFilters, setAppliedFilters] =
     useState<any>(null);
 
   const [pageSize] =
     useState(50);
 
-  const [allTotalRecords, setAllTotalRecords] =
-    useState(0);
+  const [allTotalRecords, setAllTotalRecords] = useState<number>(() => {
+    const cached = CacheManager.get<{ totalRecords: number }>(
+      CACHE_KEYS.leadsList(1, 'All', ''),
+    );
+    const count = cached.data?.totalRecords ?? 0;
+    if (count === 1427 || count === 357614) {
+      CacheManager.invalidateLeads();
+      return 0;
+    }
+    return count > 50 ? count : 0;
+  });
 
   const [totalPages, setTotalPages] =
     useState(1);
@@ -79,6 +134,17 @@ export default function LeadsScreen({
 
   const listRef =
     useRef<FlatList<Lead>>(null);
+  const searchRequestIdRef = useRef(0);
+  const searchAbortControllerRef = useRef<AbortController | null>(null);
+  const baselineLeadsRef = useRef<Lead[]>([]);
+
+  useEffect(() => {
+    return () => {
+      if (searchAbortControllerRef.current) {
+        searchAbortControllerRef.current.abort();
+      }
+    };
+  }, []);
 
   /*
    * Pick up filters that the LeadFilterScreen
@@ -87,7 +153,7 @@ export default function LeadsScreen({
   useEffect(() => {
     const incoming = route?.params?.filters;
 
-    if (!incoming) return;
+    if (incoming === undefined) return;
 
     console.log('Received filters:', incoming);
 
@@ -100,47 +166,248 @@ export default function LeadsScreen({
     });
   }, [route?.params?.filters]);
 
-  useEffect(() => {
-    loadLeads();
-  }, [page, selectedStatus, appliedFilters]);
+  const loadLeads = useCallback(async () => {
+    const requestId = ++searchRequestIdRef.current;
 
-  const loadLeads = async () => {
-    try {
+    // Abort previous in-flight request if user is still typing or searching
+    if (searchAbortControllerRef.current) {
+      searchAbortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    searchAbortControllerRef.current = controller;
+
+    const hasSearch = appliedSearch.trim().length > 0;
+
+    const hasFilters = Boolean(
+      appliedFilters &&
+        Object.keys(appliedFilters).filter(
+          k => k !== 'PageNumber' && k !== 'PageSize',
+        ).length > 0,
+    );
+
+    const cacheKey = CACHE_KEYS.leadsList(
+      page,
+      selectedStatus,
+      hasSearch ? appliedSearch.trim() : '',
+      hasFilters ? appliedFilters : undefined,
+    );
+
+    // 1. Instant hit: Show cached leads and pagination immediately if available
+    const cached = CacheManager.get<{
+      leads: Lead[];
+      totalRecords: number;
+      totalPages: number;
+    }>(cacheKey);
+
+    if (
+      cached.data &&
+      Array.isArray(cached.data.leads) &&
+      cached.data.leads.length > 0
+    ) {
+      setLeads(cached.data.leads);
+      if (typeof cached.data.totalRecords === 'number') {
+        if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
+          if (cached.data.totalRecords > 50 && cached.data.totalRecords !== 1427 && cached.data.totalRecords !== 357614) {
+            setAllTotalRecords(cached.data.totalRecords);
+          }
+        }
+        const cachedPages =
+          cached.data.totalPages ||
+          Math.max(1, Math.ceil(cached.data.totalRecords / pageSize));
+        setTotalPages(cachedPages);
+        setHasPreviousPage(page > 1);
+        setHasNextPage(page < cachedPages);
+      }
+      setLoading(false);
+    } else if (hasSearch && baselineLeadsRef.current.length > 0) {
+      // 0ms instant local match: filter already-loaded leads immediately while server responds
+      const q = appliedSearch.trim().toLowerCase();
+      const numOnly = q.replace(/\D/g, '');
+      const localMatches = baselineLeadsRef.current.filter((item: any) => {
+        const name = (item.studentName || item.name || '').toLowerCase();
+        const email = (item.studentEmail || item.email || '').toLowerCase();
+        const mobile = (item.studentMobile || item.parentMobile || item.mobile || '').replace(/\D/g, '');
+        return (
+          name.includes(q) ||
+          email.includes(q) ||
+          (numOnly.length >= 3 && mobile.includes(numOnly))
+        );
+      });
+      if (localMatches.length > 0) {
+        setLeads(localMatches);
+      }
       setLoading(true);
+    } else {
+      setLoading(true);
+    }
 
-      const params: any = {
-        pageNumber: page,
-        pageSize,
-        search: search.trim() || undefined,
-        status:
-          selectedStatus === 'All'
-            ? undefined
-            : selectedStatus,
-      };
+    try {
+      let response;
+      let countResponsePromise: Promise<any> | null = null;
 
-      if (appliedFilters) {
-        Object.assign(params, appliedFilters);
+      // When loading the assigned list without search or custom filters,
+      // trigger the total count query in parallel so we don't block on serial round-trips.
+      if (!hasFilters) {
+        const countParams: Record<string, any> = {};
+        if (hasSearch) {
+          countParams.search = appliedSearch.trim();
+        }
+        if (selectedStatus !== 'All') {
+          countParams.status = selectedStatus;
+        }
+        countResponsePromise = getAssignedLeadsCount(countParams).catch(err => {
+          console.warn('[LeadsScreen] Parallel getAssignedLeadsCount failed:', err?.message);
+          return null;
+        });
       }
 
-      const response = await getAssignedLeads(params);
+      if (hasFilters) {
+        /* -------- Filter endpoint (PascalCase) -------- */
+        response = await getFilteredLeads({
+          ...appliedFilters,
+          PageNumber: page,
+          PageSize: pageSize,
+          Search: hasSearch ? appliedSearch.trim() : undefined,
+          signal: controller.signal,
+        });
+      } else if (hasSearch) {
+        /* -------- Search endpoint (optimized page size for fast responses) -------- */
+        response = await searchLeads({
+          search: appliedSearch.trim(),
+          status:
+            selectedStatus === 'All'
+              ? undefined
+              : selectedStatus,
+          pageNumber: page,
+          pageSize,
+          signal: controller.signal,
+        });
+      } else {
+        /* -------- Default assigned list -------- */
+        response = await getAssignedLeads({
+          pageNumber: page,
+          pageSize,
+          status:
+            selectedStatus === 'All'
+              ? undefined
+              : selectedStatus,
+          signal: controller.signal,
+        });
+      }
 
-      const leadData = response.data?.data?.data ?? [];
+      // Ignore stale responses if a newer request has already started.
+      if (requestId !== searchRequestIdRef.current) return;
+
+      const rawData = response.data?.data ?? response.data;
+      const leadData: Lead[] = Array.isArray(rawData)
+        ? rawData
+        : Array.isArray(rawData?.data)
+          ? rawData.data
+          : Array.isArray(rawData?.items)
+            ? rawData.items
+            : Array.isArray(response.data?.items)
+              ? response.data.items
+              : [];
 
       setLeads(leadData);
 
-      const countResponse = await getAssignedLeadsCount({
-        search: search.trim() || undefined,
-        status:
-          selectedStatus === 'All'
-            ? undefined
-            : selectedStatus,
-      });
+      // Keep baseline leads updated for instant in-memory matching on subsequent searches
+      if (!hasSearch && !hasFilters && page === 1 && leadData.length > 0) {
+        baselineLeadsRef.current = leadData;
+      }
 
-      const countData = countResponse.data?.data;
+      let currentTotalRecords = 0;
 
-      const currentTotalRecords = Number(
-        countData?.totalRecords ?? 0,
+      // Extract any total reported directly by the list response object
+      const countFromList = Number(
+        (!Array.isArray(rawData) && (rawData?.totalRecords ?? rawData?.totalCount ?? rawData?.total)) ||
+        response.data?.totalRecords ||
+        response.data?.totalCount ||
+        response.data?.total ||
+        0,
       );
+
+      if (hasFilters) {
+        try {
+          const filterCountParams = { ...appliedFilters };
+          // The count endpoint returns a paged envelope and defaults to 10 rows
+          // if these are omitted, which can make the filter pager show one page.
+          filterCountParams.PageNumber = 1;
+          filterCountParams.PageSize = 100;
+          if (hasSearch) {
+            filterCountParams.Search = appliedSearch.trim();
+          }
+
+          const countResponse = await getFilteredLeadsCount(filterCountParams);
+          const countData = countResponse.data?.data ?? countResponse.data;
+          console.log('[LeadsScreen] Filtered count response:', countData);
+
+          const extracted = extractCount(countData);
+          currentTotalRecords =
+            extracted > 0
+              ? extracted
+              : (page - 1) * pageSize +
+                leadData.length +
+                (leadData.length === pageSize ? 1 : 0);
+        } catch (countError) {
+          // Keep filtered pagination usable if the count request fails.
+          currentTotalRecords =
+            (page - 1) * pageSize +
+            leadData.length +
+            (leadData.length === pageSize ? 1 : 0);
+          console.warn('[LeadsScreen] Filtered lead count failed:', countError);
+        }
+      } else if (hasSearch) {
+        const searchCountRes = countResponsePromise
+          ? await countResponsePromise
+          : null;
+        const searchCountData = searchCountRes?.data?.data ?? searchCountRes?.data;
+        const searchedCount = extractCount(searchCountData);
+        currentTotalRecords = Number(
+          countFromList ||
+          response.data?.estimatedTotalHits ||
+          response.data?.totalHits ||
+          searchedCount ||
+          leadData.length,
+        );
+      } else {
+        // Default assigned leads list (unsearched, unfiltered)
+        if (countFromList > pageSize) {
+          currentTotalRecords = countFromList;
+        } else {
+          try {
+            const countParams: Record<string, any> = {};
+            if (selectedStatus !== 'All') {
+              countParams.status = selectedStatus;
+            }
+
+            const countRes = countResponsePromise
+              ? await countResponsePromise
+              : await getAssignedLeadsCount(countParams);
+
+            const countData = countRes?.data?.data ?? countRes?.data;
+            console.log('[LeadsScreen] Assigned count response:', countData);
+
+            const assignedCount = extractCount(countData);
+            if (assignedCount > 0) {
+              currentTotalRecords = assignedCount;
+            } else if (countFromList > 0) {
+              currentTotalRecords = countFromList;
+            } else {
+              currentTotalRecords = leadData.length;
+            }
+          } catch (countError) {
+            console.warn('[LeadsScreen] getAssignedLeadsCount failed:', countError);
+            currentTotalRecords = countFromList > 0 ? countFromList : leadData.length;
+          }
+        }
+      }
+
+      if (!currentTotalRecords) {
+        currentTotalRecords = leadData.length;
+      }
+
+      if (requestId !== searchRequestIdRef.current) return;
 
       const currentTotalPages = Math.max(
         1,
@@ -151,32 +418,93 @@ export default function LeadsScreen({
       setHasPreviousPage(page > 1);
       setHasNextPage(page < currentTotalPages);
 
-      if (selectedStatus === 'All') {
-        setAllTotalRecords(currentTotalRecords);
+      if (selectedStatus === 'All' && !hasSearch && !hasFilters) {
+        if (currentTotalRecords > 0 && currentTotalRecords !== 1427) {
+          setAllTotalRecords(currentTotalRecords);
+        }
       }
+
+      // Cache fresh data and pagination state for 3 minutes (SWR)
+      CacheManager.set(
+        cacheKey,
+        {
+          leads: leadData,
+          totalRecords: currentTotalRecords,
+          totalPages: currentTotalPages,
+        },
+        CACHE_TTL.LEADS_LIST,
+      );
     } catch (error: any) {
+      if (axios.isCancel(error) || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+        // Silently ignore aborted request from newer search typing
+        return;
+      }
+
       console.log('MESSAGE:', error.message);
       console.log('STATUS:', error.response?.status);
       console.log('DATA:', error.response?.data);
       console.log('CODE:', error.code);
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  const loadStatusCounts = async () => {
+      const hadFilters = Boolean(
+        appliedFilters &&
+          Object.keys(appliedFilters).filter(
+            k => k !== 'PageNumber' && k !== 'PageSize',
+          ).length > 0,
+      );
+
+      if (hadFilters && !cached.data) {
+        const status = error.response?.status;
+        showToast(
+          status
+            ? `Could not apply filters (error ${status}).`
+            : 'Could not apply filters. Check your connection.',
+        );
+      }
+    } finally {
+      if (requestId === searchRequestIdRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [appliedFilters, appliedSearch, page, pageSize, searchTrigger, selectedStatus]);
+
+  const loadStatusCounts = useCallback(async () => {
     try {
       const response = await getLeadStatusCounts();
-      const counts = response.data?.data ?? [];
+      const raw = response.data?.data ?? response.data;
+      const counts = Array.isArray(raw) ? raw : [];
       setAllStatusCounts(counts);
+
+      console.log('[LeadsScreen] Status counts response:', response.data);
+
+      const totalFromCounts = counts.reduce(
+        (sum: number, item: LeadStatusCount) => sum + (Number(item?.count) || 0),
+        0,
+      );
+      if (totalFromCounts > 0 && totalFromCounts !== 1427) {
+        setAllTotalRecords(prev => (prev <= 0 || prev === 1427 ? totalFromCounts : prev));
+      }
     } catch (error: any) {
       console.log('Status Count Error:', error.message);
     }
-  };
+  }, []);
+
+  // Run lead search/fetch when search or filter states change
+  useFocusEffect(
+    useCallback(() => {
+      void loadLeads();
+    }, [loadLeads]),
+  );
+
+  // Status counts load only on screen focus, independent of search queries
+  useFocusEffect(
+    useCallback(() => {
+      void loadStatusCounts();
+    }, [loadStatusCounts]),
+  );
 
   useEffect(() => {
     loadStatusCounts();
-  }, []);
+  }, [loadStatusCounts]);
 
   const handleStatusSelect = (status: string) => {
     if (status === selectedStatus) return;
@@ -190,16 +518,48 @@ export default function LeadsScreen({
     });
   };
 
-  const handleSearch = () => {
+  // Dashboard shortcuts can open Leads directly on a specific existing CRM status.
+  useEffect(() => {
+    const requestedStatus = route?.params?.initialStatus;
+    if (!requestedStatus) return;
+    setPage(1);
+    setSelectedStatus(requestedStatus);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    navigation.setParams({ initialStatus: undefined });
+  }, [route?.params?.initialStatus, navigation]);
+
+  const handleSearch = (term?: string) => {
+    const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
+    setAppliedSearch(textToSearch);
+    setSearchTrigger(current => current + 1);
+
     if (page !== 1) {
       setPage(1);
-      listRef.current?.scrollToOffset({
-        offset: 0,
-        animated: false,
-      });
-    } else {
-      loadLeads();
     }
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
+  };
+
+  const handleClearSearch = () => {
+    setSearch('');
+    setAppliedSearch('');
+    setSearchTrigger(current => current + 1);
+
+    if (page !== 1) {
+      setPage(1);
+    }
+
+    listRef.current?.scrollToOffset({
+      offset: 0,
+      animated: false,
+    });
+  };
+
+  const handleChangeSearch = (text: string) => {
+    setSearch(text);
   };
 
   const handlePreviousPage = () => {
@@ -226,8 +586,29 @@ export default function LeadsScreen({
     });
   };
 
+  const handlePullToRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadLeads();
+      await loadStatusCounts();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const handleOpenFilters = () => {
-    navigation.navigate('LeadFilterScreen');
+    navigation.navigate('LeadFilterScreen', {
+      initialFilters: appliedFilters,
+      onApply: (filters: any) => {
+        setAppliedFilters(filters);
+        setPage(1);
+
+        listRef.current?.scrollToOffset({
+          offset: 0,
+          animated: false,
+        });
+      },
+    });
   };
 
   const handleClearFilters = () => {
@@ -243,16 +624,15 @@ export default function LeadsScreen({
     });
   };
 
-  const hasActiveFilters = Boolean(appliedFilters);
-
-  const isFilteredEmpty =
-    !loading &&
-    leads.length === 0 &&
-    (hasActiveFilters || search.trim().length > 0);
+  const hasActiveFilters = Boolean(
+    appliedFilters &&
+      Object.keys(appliedFilters).filter(
+        k => k !== 'PageNumber' && k !== 'PageSize',
+      ).length > 0,
+  );
 
   return (
     <View style={styles.container}>
-      {/* HEADER */}
       <LeadListHeader
         navigation={navigation}
         totalRecords={allTotalRecords}
@@ -260,18 +640,18 @@ export default function LeadsScreen({
 
       <View style={styles.headerDivider} />
 
-      {/* SEARCH + FILTER + STATUS */}
       <View style={styles.controlsSection}>
         <View style={styles.searchRow}>
           <View style={styles.searchContainer}>
             <LeadSearchBar
               value={search}
-              onChangeText={setSearch}
+              onChangeText={handleChangeSearch}
               onSearch={handleSearch}
+              onClear={handleClearSearch}
+              loading={loading && search.trim().length > 0}
             />
           </View>
 
-          {/* FILTER BUTTON */}
           <TouchableOpacity
             style={[
               styles.filterButton,
@@ -293,7 +673,6 @@ export default function LeadsScreen({
           </TouchableOpacity>
         </View>
 
-        {/* ACTIVE FILTER CHIP */}
         {hasActiveFilters && (
           <View style={styles.activeFilterRow}>
             <TouchableOpacity
@@ -328,12 +707,11 @@ export default function LeadsScreen({
         />
       </View>
 
-      {/* LEADS */}
       <FlatList
         ref={listRef}
         data={leads}
-        refreshing={loading}
-        onRefresh={loadLeads}
+        refreshing={refreshing}
+        onRefresh={handlePullToRefresh}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
           <LeadCard
@@ -354,44 +732,15 @@ export default function LeadsScreen({
           },
         ]}
         ListEmptyComponent={
-          isFilteredEmpty ? (
-            <View style={styles.emptyStateWrap}>
-              <View style={styles.emptyStateCard}>
-                <View style={styles.emptyIconWrap}>
-                  <MaterialIcons
-                    name="search-off"
-                    size={30}
-                    color="#596AF0"
-                  />
-                </View>
-
-                <Text style={styles.emptyTitle}>
-                  No leads found
-                </Text>
-
-                <Text style={styles.emptyText}>
-                  No leads match the current filters. Try
-                  changing or clearing your filters.
-                </Text>
-
-                <TouchableOpacity
-                  style={styles.emptyButton}
-                  onPress={handleClearFilters}
-                  activeOpacity={0.85}
-                >
-                  <MaterialIcons
-                    name="refresh"
-                    size={16}
-                    color="#FFFFFF"
-                  />
-
-                  <Text style={styles.emptyButtonText}>
-                    Clear filters
-                  </Text>
-                </TouchableOpacity>
-              </View>
+          loading ? (
+            <LeadListSkeleton count={5} />
+          ) : (
+            <View style={styles.simpleEmpty}>
+              <Text style={styles.simpleEmptyText}>
+                No leads found
+              </Text>
             </View>
-          ) : null
+          )
         }
         ListFooterComponent={
           leads.length > 0 ? (
@@ -407,12 +756,12 @@ export default function LeadsScreen({
         }
       />
 
-      {/* ADD LEAD FAB */}
       <TouchableOpacity
         style={[
           styles.fab,
           {
-            bottom: 82 + insets.bottom,
+            // Bottom tab bar is 60 + safe-area points tall; leave a small 8pt gap.
+            bottom: 6 + insets.bottom,
           },
         ]}
         activeOpacity={0.85}
@@ -514,71 +863,16 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
 
-  /* EMPTY STATE */
-
-  emptyStateWrap: {
+  simpleEmpty: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingTop: 40,
-    paddingBottom: 40,
+    paddingVertical: 60,
   },
 
-  emptyStateCard: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 26,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E8EAF1',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
-  },
-
-  emptyIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: '#EEF0FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#252A3A',
-  },
-
-  emptyText: {
-    marginTop: 7,
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#858A98',
-    textAlign: 'center',
-  },
-
-  emptyButton: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#596AF0',
-    borderRadius: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-  },
-
-  emptyButtonText: {
-    color: '#FFFFFF',
+  simpleEmptyText: {
     fontSize: 13,
-    fontWeight: '700',
+    color: '#858A98',
   },
 
   fab: {

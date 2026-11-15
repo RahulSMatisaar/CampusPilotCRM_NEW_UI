@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Modal,
   View,
@@ -75,6 +76,7 @@ export default function SelectionModal({
   onSelectMultiple,
   showSelectAll = false,
 }: Props) {
+  const insets = useSafeAreaInsets();
   /**
    * Temporary selection state.
    *
@@ -217,7 +219,7 @@ export default function SelectionModal({
         />
 
         {/* Bottom Sheet */}
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
 
           {/* Header */}
           <View style={styles.header}>

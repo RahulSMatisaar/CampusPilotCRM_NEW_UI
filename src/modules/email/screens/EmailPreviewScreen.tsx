@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +11,9 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import RenderHtml from 'react-native-render-html';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { showToast } from '../../../components/Toast';
+import { EmailPreviewSkeleton } from '../../../components/skeleton';
 
 import {
   previewEmailTemplate,
@@ -34,6 +36,7 @@ type Attachment = {
 };
 
 const EmailPreviewScreen = () => {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { width } = useWindowDimensions();
@@ -88,7 +91,7 @@ const EmailPreviewScreen = () => {
 
       setError(message);
 
-      Alert.alert('Preview Failed', message);
+      showToast(message);
     } finally {
       setLoading(false);
     }
@@ -123,10 +126,7 @@ const EmailPreviewScreen = () => {
         err,
       );
 
-      Alert.alert(
-        'Attachment Failed',
-        err?.message || 'Unable to select attachment.',
-      );
+      showToast(err?.message || 'Unable to select attachment.');
     }
   };
 
@@ -138,18 +138,12 @@ const EmailPreviewScreen = () => {
 
   const handleSend = async () => {
     if (!recipient) {
-      Alert.alert(
-        'Recipient Missing',
-        'Lead email address is not available.',
-      );
+      showToast('Lead email address is not available.');
       return;
     }
 
     if (!preview) {
-      Alert.alert(
-        'Preview Required',
-        'Please load the email preview before sending.',
-      );
+      showToast('Please load the email preview before sending.');
       return;
     }
 
@@ -172,16 +166,10 @@ const EmailPreviewScreen = () => {
         excludedTemplateAttachmentIds: [],
       });
 
-      Alert.alert(
-        'Email Queued',
+      showToast(
         response.message || 'Email queued successfully.',
-        [
-          {
-            text: 'OK',
-            onPress: () => navigation.pop(2),
-          },
-        ],
       );
+      setTimeout(() => navigation.pop(2), 2500);
     } catch (err: any) {
       console.error(
         '[EmailPreviewScreen] Send failed:',
@@ -195,7 +183,7 @@ const EmailPreviewScreen = () => {
 
       setError(message);
 
-      Alert.alert('Email Failed', message);
+      showToast(message);
     } finally {
       setSending(false);
     }
@@ -208,7 +196,7 @@ const EmailPreviewScreen = () => {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 32 }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
@@ -244,12 +232,7 @@ const EmailPreviewScreen = () => {
         </View>
 
         {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" />
-            <Text style={styles.loadingText}>
-              Generating preview...
-            </Text>
-          </View>
+          <EmailPreviewSkeleton />
         ) : error && !preview ? (
           <View style={styles.errorContainer}>
             <Text style={styles.errorTitle}>

@@ -8,17 +8,21 @@ import DrawerNavigator from './DrawerNavigator';
 import EditLeadScreen from '../modules/leads/screens/EditLeadScreen';
 import LeadDetailsScreen from '../modules/leads/screens/LeadDetailsScreen';
 import AddLeadScreen from '../modules/leads/screens/AddLeadScreen';
-import LeadFilterScreen from '../modules/leads/screens/LeadFilterScreen';
+import LeadFilterScreen from '../modules/leads/components/LeadFilterScreen';
 import CalendarScreen from '../modules/calendar/screens/CalendarScreen';
 import WhatsAppSendScreen from '../modules/whatsapp/screens/WhatsAppSendScreen';
 import EmailScreen from '../modules/email/screens/EmailScreen';
 import EmailPreviewScreen from '../modules/email/screens/EmailPreviewScreen';
+import SmsSendScreen from '../modules/sms/screens/SmsSendScreen';
 
 export type AppStackParamList = {
   Main: undefined;
+
   LeadFilterScreen: {
+    initialFilters?: any;
     onApply?: (filters: any) => void;
   } | undefined;
+
   LeadDetails: any;
   EditLead: any;
   AddLead: any;
@@ -26,6 +30,12 @@ export type AppStackParamList = {
 
   WhatsAppSend: {
     leadId: string;
+  };
+
+  SmsSend: {
+    leadId: string | number;
+    leadMobile?: string;
+    leadName?: string;
   };
 
   Email: {
@@ -54,6 +64,7 @@ function LeadFilterScreenWrapper() {
   const route = useRoute<any>();
 
   const externalOnApply = route.params?.onApply;
+  const initialFilters = route.params?.initialFilters;
 
   const handleBack = () => {
     navigation.goBack();
@@ -64,19 +75,18 @@ function LeadFilterScreenWrapper() {
       externalOnApply(filters);
     }
 
-    navigation.navigate('Main', {
-      screen: 'Home',
-      params: {
-        screen: 'Leads',
-        params: { filters },
-      },
-    });
+    /*
+     * Just go back to the previous screen (LeadsScreen).
+     * The parent already updated its state via externalOnApply.
+     */
+    navigation.goBack();
   };
 
   return (
     <LeadFilterScreen
       onBack={handleBack}
       onApply={handleApply}
+      initialFilters={initialFilters}
     />
   );
 }
@@ -126,6 +136,11 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="Email"
         component={EmailScreen}
+      />
+
+      <Stack.Screen
+        name="SmsSend"
+        component={SmsSendScreen}
       />
 
       <Stack.Screen

@@ -4,7 +4,6 @@ import {
   View,
   StyleSheet,
   TouchableOpacity,
-  Linking,
   Text,
 } from 'react-native';
 
@@ -13,122 +12,126 @@ import FontAwesome from 'react-native-vector-icons/FontAwesome';
 
 import { useNavigation } from '@react-navigation/native';
 import { leadCallService } from '../../calling/services/leadCallService';
+import { useSimCall } from '../../calling/hooks/useSimCall';
 
 export default function LeadActionBar({
   lead,
 }: any) {
   const navigation = useNavigation<any>();
+  const { startCallWithSimCheck, SimPickerModalComponent } = useSimCall();
 
   return (
-    <View style={styles.container}>
+    <>
+      <View style={styles.container}>
 
-      {/* SMS */}
-      <TouchableOpacity
-        style={styles.action}
-        activeOpacity={0.75}
-        onPress={() =>
-          Linking.openURL(
-            `sms:${lead.studentMobile}`,
-          )
-        }
-      >
-        <View style={[styles.iconCircle, styles.smsIcon]}>
-          <MaterialIcons
-            name="message"
-            size={20}
-            color="#596AF0"
-          />
-        </View>
-
-        <Text style={styles.actionLabel}>
-          SMS
-        </Text>
-      </TouchableOpacity>
-
-      <View style={styles.divider} />
-
-      {/* EMAIL */}
-      <TouchableOpacity
-        style={styles.action}
-        activeOpacity={0.75}
-        onPress={() =>
-          navigation.navigate('Email', {
-            leadId: lead.id,
-            leadEmail: lead.email,
-            leadName: lead.studentName,
-          })
-        }
-      >
-        <View style={[styles.iconCircle, styles.emailIcon]}>
-          <MaterialIcons
-            name="email"
-            size={20}
-            color="#596AF0"
-          />
-        </View>
-
-        <Text style={styles.actionLabel}>
-          Email
-        </Text>
-      </TouchableOpacity>
-
-      <View style={styles.divider} />
-
-      {/* CALL */}
-      <TouchableOpacity
-        style={styles.action}
-        activeOpacity={0.75}
-        onPress={() => {
-          if (lead?.studentMobile) {
-            void leadCallService.startCall(lead).catch((error) => {
-              console.warn('[LeadActionBar] Failed to start call:', error);
-              Linking.openURL(`tel:${lead.studentMobile}`);
-            });
-          }
-        }}
-      >
-        <View style={[styles.iconCircle, styles.callIcon]}>
-          <MaterialIcons
-            name="call"
-            size={20}
-            color="#18A66A"
-          />
-        </View>
-
-        <Text style={styles.actionLabel}>
-          Call
-        </Text>
-      </TouchableOpacity>
-
-      <View style={styles.divider} />
-
-      {/* WHATSAPP */}
-      <TouchableOpacity
-        style={styles.action}
-        activeOpacity={0.75}
-        onPress={() =>
-          navigation.navigate(
-            'WhatsAppSend',
-            {
+        {/* SMS */}
+        <TouchableOpacity
+          style={styles.action}
+          activeOpacity={0.75}
+          onPress={() =>
+            navigation.navigate('SmsSend', {
               leadId: lead.id,
-            },
-          )
-        }
-      >
-        <View style={[styles.iconCircle, styles.whatsappIcon]}>
-          <FontAwesome
-            name="whatsapp"
-            size={21}
-            color="#25D366"
-          />
-        </View>
+              leadMobile: lead.studentMobile,
+              leadName: lead.studentName,
+            })
+          }
+        >
+          <View style={[styles.iconCircle, styles.smsIcon]}>
+            <MaterialIcons
+              name="message"
+              size={20}
+              color="#596AF0"
+            />
+          </View>
 
-        <Text style={styles.actionLabel}>
-          WhatsApp
-        </Text>
-      </TouchableOpacity>
+          <Text style={styles.actionLabel}>
+            SMS
+          </Text>
+        </TouchableOpacity>
 
-    </View>
+        <View style={styles.divider} />
+
+        {/* EMAIL */}
+        <TouchableOpacity
+          style={styles.action}
+          activeOpacity={0.75}
+          onPress={() =>
+            navigation.navigate('Email', {
+              leadId: lead.id,
+              leadEmail: lead.email,
+              leadName: lead.studentName,
+            })
+          }
+        >
+          <View style={[styles.iconCircle, styles.emailIcon]}>
+            <MaterialIcons
+              name="email"
+              size={20}
+              color="#596AF0"
+            />
+          </View>
+
+          <Text style={styles.actionLabel}>
+            Email
+          </Text>
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        {/* CALL */}
+        <TouchableOpacity
+          style={styles.action}
+          activeOpacity={0.75}
+          onPress={() => {
+            if (lead?.studentMobile) {
+              void startCallWithSimCheck(lead);
+            }
+          }}
+        >
+          <View style={[styles.iconCircle, styles.callIcon]}>
+            <MaterialIcons
+              name="call"
+              size={20}
+              color="#18A66A"
+            />
+          </View>
+
+          <Text style={styles.actionLabel}>
+            Call
+          </Text>
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        {/* WHATSAPP */}
+        <TouchableOpacity
+          style={styles.action}
+          activeOpacity={0.75}
+          onPress={() =>
+            navigation.navigate(
+              'WhatsAppSend',
+              {
+                leadId: lead.id,
+              },
+            )
+          }
+        >
+          <View style={[styles.iconCircle, styles.whatsappIcon]}>
+            <FontAwesome
+              name="whatsapp"
+              size={21}
+              color="#25D366"
+            />
+          </View>
+
+          <Text style={styles.actionLabel}>
+            WhatsApp
+          </Text>
+        </TouchableOpacity>
+
+      </View>
+      <SimPickerModalComponent />
+    </>
   );
 }
 

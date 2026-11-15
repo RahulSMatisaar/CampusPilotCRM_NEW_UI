@@ -1,36 +1,51 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { AuthSessionManager } from '../../services/cache/authSession';
+import { CacheManager } from '../../services/cache/cacheManager';
 
-interface User {
+export interface User {
   loginId: number;
-  personId: number;
-  organizationId: number;
+  personId?: number | null;
+  organizationId?: number | null;
+  tenantId?: number;
   username: string;
   fullName: string;
   email: string;
+  isDraft?: boolean;
+  draftId?: number | null;
 
-  accessToken: string;
-  refreshToken: string;
-  accessTokenExpiry: string;
-  refreshTokenExpiry: string;
+  accessToken?: string;
+  refreshToken?: string;
+  accessTokenExpiry?: string;
+  refreshTokenExpiry?: string;
 
   roles: string[];
   userTypes: string[];
   permissions: string[];
 }
 
-interface AuthState {
+export interface AuthState {
   isAuthenticated: boolean;
   accessToken: string | null;
   refreshToken: string | null;
   user: User | null;
 }
 
-const initialState: AuthState = {
-  isAuthenticated: false,
-  accessToken: null,
-  refreshToken: null,
-  user: null,
-};
+// Synchronously restore valid 7-day session from persistent cache on startup
+const savedSession = AuthSessionManager.getValidSession();
+
+const initialState: AuthState = savedSession
+  ? {
+      isAuthenticated: true,
+      accessToken: savedSession.accessToken,
+      refreshToken: savedSession.refreshToken,
+      user: savedSession.user,
+    }
+  : {
+      isAuthenticated: false,
+      accessToken: null,
+      refreshToken: null,
+      user: null,
+    };
 
 const authSlice = createSlice({
   name: 'auth',
@@ -42,12 +57,60 @@ const authSlice = createSlice({
         accessToken: string;
         refreshToken: string;
         user: User;
-      }>
+      }>,
     ) => {
       state.isAuthenticated = true;
       state.accessToken = action.payload.accessToken;
       state.refreshToken = action.payload.refreshToken;
       state.user = action.payload.user;
+      AuthSessionManager.saveSession(action.payload);
+    },
+
+    tokenRefreshed: (
+      state,
+      action: PayloadAction<{
+        accessToken: string;
+        refreshToken?: string;
+        accessTokenExpiry?: string;
+        refreshTokenExpiry?: string;
+        user?: Partial<User>;
+      }>,
+    ) => {
+      state.accessToken = action.payload.accessToken;
+      if (action.payload.refreshToken) {
+        state.refreshToken = action.payload.refreshToken;
+      }
+      if (state.user) {
+        const cleanUserUpdates: Record<string, any> = {};
+        if (action.payload.user && typeof action.payload.user === 'object') {
+          for (const [key, val] of Object.entries(action.payload.user)) {
+            if (val !== undefined && val !== null) {
+              cleanUserUpdates[key] = val;
+            }
+          }
+        }
+
+        state.user = {
+          ...state.user,
+          accessToken: action.payload.accessToken,
+          ...(action.payload.refreshToken
+            ? { refreshToken: action.payload.refreshToken }
+            : {}),
+          ...(action.payload.accessTokenExpiry
+            ? { accessTokenExpiry: action.payload.accessTokenExpiry }
+            : {}),
+          ...(action.payload.refreshTokenExpiry
+            ? { refreshTokenExpiry: action.payload.refreshTokenExpiry }
+            : {}),
+          ...cleanUserUpdates,
+        };
+      }
+      AuthSessionManager.updateTokens({
+        accessToken: action.payload.accessToken,
+        refreshToken: action.payload.refreshToken || state.refreshToken || undefined,
+        accessTokenExpiry: action.payload.accessTokenExpiry,
+        refreshTokenExpiry: action.payload.refreshTokenExpiry,
+      });
     },
 
     logout: (state) => {
@@ -55,10 +118,12 @@ const authSlice = createSlice({
       state.accessToken = null;
       state.refreshToken = null;
       state.user = null;
+      AuthSessionManager.clearSession();
+      CacheManager.clearAll();
     },
   },
 });
 
-export const { loginSuccess, logout } = authSlice.actions;
+export const { loginSuccess, tokenRefreshed, logout } = authSlice.actions;
 
 export default authSlice.reducer;

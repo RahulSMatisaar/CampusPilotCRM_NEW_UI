@@ -13,6 +13,7 @@ export interface LeadFilterState {
 
   programId: number | null;
   preferredCourseId: number | null;
+  shiftId: number | null;
 
   // Lead state
   isTouched: boolean | null;
@@ -80,6 +81,7 @@ export const initialLeadFilterState: LeadFilterState = {
 
   programId: null,
   preferredCourseId: null,
+  shiftId: null,
 
   isTouched: null,
   isUntouched: null,

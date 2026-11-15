@@ -1,6 +1,8 @@
 import type {
   CallSyncRecord,
   CallSyncStatus,
+  CallDirection,
+  CallOutcomeStatus,
 } from '../types/callSync.types';
 
 import {
@@ -15,344 +17,399 @@ import {
   getLocalDateTimeString,
 } from '../utils/callDateUtils';
 
-type Listener = (
-  records: CallSyncRecord[],
-) => void;
+import { CacheManager } from '../../../services/cache';
+
+type GlobalListener = (records: CallSyncRecord[]) => void;
+type LeadListener = (record: CallSyncRecord | null) => void;
 
 class CallSyncService {
-  private readonly recordingWaitTimeoutMs =
-    30 * 1000;
+  private static readonly MAX_STORED_RECORDS = 150;
 
-  private records = new Map<
-    number,
-    CallSyncRecord
-  >(
-    callSyncStorage
-      .load()
-      .map(record => [
-        record.id,
-        record,
-      ]),
-  );
+  // In-memory records indexed by call ID
+  private records = new Map<number, CallSyncRecord>();
 
-  private listeners = new Set<Listener>();
+  // Secondary indexes for O(1) lookups across 100,000 leads
+  private leadIdToCallIds = new Map<string, number[]>();
+  private phoneToCallIds = new Map<string, number[]>();
 
-  subscribe(
-    listener: Listener,
-  ): () => void {
-    this.listeners.add(listener);
+  // Concurrency lock to prevent duplicate concurrent syncs for the same call
+  private activeSyncLocks = new Set<number>();
 
-    listener(
-      Array.from(
-        this.records.values(),
-      ),
-    );
+  // Retry timer handles
+  private retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+  // Subscriptions
+  private globalListeners = new Set<GlobalListener>();
+  private leadListeners = new Map<string, Set<LeadListener>>();
+
+  constructor() {
+    this.loadFromStorage();
+  }
+
+  private loadFromStorage(): void {
+    const loaded = callSyncStorage.load();
+    this.records.clear();
+    this.leadIdToCallIds.clear();
+    this.phoneToCallIds.clear();
+
+    for (const record of loaded) {
+      this.records.set(record.id, record);
+      this.indexRecord(record);
+    }
+  }
+
+  private indexRecord(record: CallSyncRecord): void {
+    if (record.leadId) {
+      const existing = this.leadIdToCallIds.get(record.leadId) || [];
+      if (!existing.includes(record.id)) {
+        existing.push(record.id);
+        this.leadIdToCallIds.set(record.leadId, existing);
+      }
+    }
+
+    const cleanPhone = this.cleanPhoneNumber(record.phoneNumber);
+    if (cleanPhone) {
+      const existing = this.phoneToCallIds.get(cleanPhone) || [];
+      if (!existing.includes(record.id)) {
+        existing.push(record.id);
+        this.phoneToCallIds.set(cleanPhone, existing);
+      }
+    }
+  }
+
+  private unindexRecord(record: CallSyncRecord): void {
+    if (record.leadId) {
+      const existing = this.leadIdToCallIds.get(record.leadId);
+      if (existing) {
+        const filtered = existing.filter(id => id !== record.id);
+        if (filtered.length > 0) {
+          this.leadIdToCallIds.set(record.leadId, filtered);
+        } else {
+          this.leadIdToCallIds.delete(record.leadId);
+        }
+      }
+    }
+
+    const cleanPhone = this.cleanPhoneNumber(record.phoneNumber);
+    if (cleanPhone) {
+      const existing = this.phoneToCallIds.get(cleanPhone);
+      if (existing) {
+        const filtered = existing.filter(id => id !== record.id);
+        if (filtered.length > 0) {
+          this.phoneToCallIds.set(cleanPhone, filtered);
+        } else {
+          this.phoneToCallIds.delete(cleanPhone);
+        }
+      }
+    }
+  }
+
+  private cleanPhoneNumber(phone?: string): string {
+    if (!phone) return '';
+    const digits = phone.replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+  }
+
+  private persistAndPrune(): void {
+    const allRecords = Array.from(this.records.values());
+
+    // Prune old synced records if total exceeds MAX_STORED_RECORDS
+    if (allRecords.length > CallSyncService.MAX_STORED_RECORDS) {
+      allRecords.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const toKeep = allRecords.slice(0, CallSyncService.MAX_STORED_RECORDS);
+      const toRemove = allRecords.slice(CallSyncService.MAX_STORED_RECORDS);
+
+      for (const rec of toRemove) {
+        this.records.delete(rec.id);
+        this.unindexRecord(rec);
+      }
+
+      callSyncStorage.save(toKeep);
+    } else {
+      callSyncStorage.save(allRecords);
+    }
+  }
+
+  // ============================================================
+  // SUBSCRIPTIONS (Targeted for 100,000 leads scalability)
+  // ============================================================
+
+  /**
+   * Subscribe to global changes (used by call monitor).
+   */
+  subscribe(listener: GlobalListener): () => void {
+    this.globalListeners.add(listener);
+    listener(Array.from(this.records.values()));
 
     return () => {
-      this.listeners.delete(listener);
+      this.globalListeners.delete(listener);
     };
   }
 
-  private notify(): void {
-    const records =
-      Array.from(
-        this.records.values(),
-      );
+  /**
+   * Targeted subscription for a specific leadId.
+   * Only fires when calls for this specific lead change, preventing UI re-render storms across 100k leads!
+   */
+  subscribeLead(
+    leadId: string,
+    listener: LeadListener,
+  ): () => void {
+    if (!leadId) return () => {};
 
-    this.listeners.forEach(
-      listener =>
-        listener(records),
-    );
+    let set = this.leadListeners.get(leadId);
+    if (!set) {
+      set = new Set<LeadListener>();
+      this.leadListeners.set(leadId, set);
+    }
+    set.add(listener);
+
+    // Initial callback
+    listener(this.getByLeadId(leadId));
+
+    return () => {
+      const currentSet = this.leadListeners.get(leadId);
+      if (currentSet) {
+        currentSet.delete(listener);
+        if (currentSet.size === 0) {
+          this.leadListeners.delete(leadId);
+        }
+      }
+    };
   }
+
+  private notify(updatedRecord?: CallSyncRecord): void {
+    // 1. Notify targeted lead listeners first (O(1))
+    if (updatedRecord?.leadId) {
+      const set = this.leadListeners.get(updatedRecord.leadId);
+      if (set && set.size > 0) {
+        const latest = this.getByLeadId(updatedRecord.leadId);
+        set.forEach(listener => {
+          try {
+            listener(latest);
+          } catch (e) {
+            console.warn('[CallSyncService] Lead listener error:', e);
+          }
+        });
+      }
+    }
+
+    // 2. Notify global listeners
+    if (this.globalListeners.size > 0) {
+      const records = Array.from(this.records.values());
+      this.globalListeners.forEach(listener => {
+        try {
+          listener(records);
+        } catch (e) {
+          console.warn('[CallSyncService] Global listener error:', e);
+        }
+      });
+    }
+  }
+
+  // ============================================================
+  // CALL LIFECYCLE MANAGEMENT
+  // ============================================================
 
   createPendingCall(params: {
     id: number;
     leadId: string;
     phoneNumber: string;
-    callType:
-      | 'incoming'
-      | 'outgoing';
+    callType: CallDirection;
     callStartedAt: string;
+    callStartedAtEpochMs?: number;
   }): CallSyncRecord {
+    // Deduplication check: check if an active call already exists matching BOTH phone number AND call direction
+    const cleanPhone = this.cleanPhoneNumber(params.phoneNumber);
+    if (cleanPhone) {
+      const existingActive = this.getActiveCallForPhone(cleanPhone, params.callType);
+      if (existingActive && !existingActive.callEndedAt) {
+        // Update leadId if previously missing
+        if (!existingActive.leadId && params.leadId) {
+          existingActive.leadId = params.leadId;
+          this.indexRecord(existingActive);
+          this.notify(existingActive);
+        }
+        return existingActive;
+      }
+    }
+
     const record: CallSyncRecord = {
       id: params.id,
       leadId: params.leadId,
-      phoneNumber:
-        params.phoneNumber,
-      callType:
-        params.callType,
-      callStartedAt:
-        params.callStartedAt,
-      status:
-        'waiting-for-recording',
-      updatedAt:
-        new Date().toISOString(),
+      phoneNumber: params.phoneNumber,
+      callType: params.callType,
+      callStatus: 'active',
+      callStartedAt: params.callStartedAt,
+      callStartedAtEpochMs: params.callStartedAtEpochMs ?? Date.now(),
+      status: 'pending',
+      retryCount: 0,
+      updatedAt: new Date().toISOString(),
     };
 
-    this.records.set(
-      record.id,
-      record,
-    );
-
-    callSyncStorage.save(
-      Array.from(
-        this.records.values(),
-      ),
-    );
-
-    this.notify();
+    this.records.set(record.id, record);
+    this.indexRecord(record);
+    this.persistAndPrune();
+    this.notify(record);
 
     return record;
   }
 
-  getActiveCall():
-    CallSyncRecord | null {
-    const records =
-      Array.from(
-        this.records.values(),
-      );
+  getActiveCall(callType?: CallDirection): CallSyncRecord | null {
+    const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
+    for (const record of this.records.values()) {
+      if (!record.callEndedAt) {
+        const started = record.callStartedAtEpochMs ?? 0;
+        if (started > 0 && started < fiveMinutesAgo) {
+          continue; // Ignore stale active calls older than 5 mins
+        }
+        if (!callType || record.callType === callType) {
+          return record;
+        }
+      }
+    }
+    return null;
+  }
 
-    const active =
-      records
-        .filter(
-          record =>
-            !record.callEndedAt &&
-            (
-              record.status ===
-                'waiting-for-recording' ||
-              record.status ===
-                'pending'
-            ),
-        )
-        .sort(
-          (a, b) =>
-            b.callStartedAt.localeCompare(
-              a.callStartedAt,
-            ),
-        );
+  getActiveCallForPhone(phoneNumber: string, callType?: CallDirection): CallSyncRecord | null {
+    const clean = this.cleanPhoneNumber(phoneNumber);
+    if (!clean) return null;
 
-    return active[0] ?? null;
+    const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
+    const callIds = this.phoneToCallIds.get(clean);
+    if (callIds && callIds.length > 0) {
+      for (const id of callIds) {
+        const rec = this.records.get(id);
+        if (rec && !rec.callEndedAt) {
+          const started = rec.callStartedAtEpochMs ?? 0;
+          if (started > 0 && started < fiveMinutesAgo) continue;
+          if (!callType || rec.callType === callType) {
+            return rec;
+          }
+        }
+      }
+    }
+
+    for (const record of this.records.values()) {
+      if (!record.callEndedAt) {
+        const started = record.callStartedAtEpochMs ?? 0;
+        if (started > 0 && started < fiveMinutesAgo) continue;
+        const recClean = this.cleanPhoneNumber(record.phoneNumber);
+        if (recClean && (recClean === clean || recClean.endsWith(clean) || clean.endsWith(recClean))) {
+          if (!callType || record.callType === callType) {
+            return record;
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  getActiveOutgoingCall(): CallSyncRecord | null {
+    return this.getActiveCall('outgoing');
+  }
+
+  getAllRecords(): CallSyncRecord[] {
+    return Array.from(this.records.values());
   }
 
   getRecord(id: number): CallSyncRecord | undefined {
     return this.records.get(id);
   }
 
-  getActiveOutgoingCall():
-    CallSyncRecord | null {
-    const records =
-      Array.from(
-        this.records.values(),
-      );
+  getByLeadId(leadId: string): CallSyncRecord | null {
+    if (!leadId) return null;
+    const callIds = this.leadIdToCallIds.get(leadId);
+    if (!callIds || callIds.length === 0) return null;
 
-    const active =
-      records
-        .filter(
-          record =>
-            record.callType ===
-              'outgoing' &&
-            !record.callEndedAt &&
-            (
-              record.status ===
-                'waiting-for-recording' ||
-              record.status ===
-                'pending'
-            ),
-        )
-        .sort(
-          (a, b) =>
-            b.callStartedAt.localeCompare(
-              a.callStartedAt,
-            ),
-        );
-
-    return active[0] ?? null;
-  }
-
-  getPendingCalls():
-    CallSyncRecord[] {
-    return Array.from(
-      this.records.values(),
-    ).filter(
-      record =>
-        record.status ===
-        'waiting-for-recording' &&
-        !!record.callEndedAt,
-    );
-  }
-
-  getRecordingWaitRemainingSeconds(
-    id: number,
-  ): number | null {
-    const record =
-      this.records.get(id);
-
-    if (
-      !record ||
-      record.status !==
-        'waiting-for-recording'
-    ) {
-      return null;
+    let latest: CallSyncRecord | null = null;
+    for (const id of callIds) {
+      const rec = this.records.get(id);
+      if (rec) {
+        if (!latest || rec.updatedAt.localeCompare(latest.updatedAt) > 0) {
+          latest = rec;
+        }
+      }
     }
+    return latest;
+  }
 
-    const referenceTime =
-      record.callEndedAt
-        ? new Date(
-            record.callEndedAt,
-          ).getTime()
-        : new Date(
-            record.callStartedAt,
-          ).getTime();
-
-    const elapsed =
-      Date.now() -
-      referenceTime;
-
-    const remaining =
-      this.recordingWaitTimeoutMs -
-      elapsed;
-
-    return Math.max(
-      0,
-      Math.ceil(
-        remaining / 1000,
-      ),
+  getPendingCalls(): CallSyncRecord[] {
+    return Array.from(this.records.values()).filter(
+      record => record.status === 'pending' && !!record.callEndedAt,
     );
   }
 
+  getMatchedRecordingIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const record of this.records.values()) {
+      if (record.recordingId) {
+        ids.add(record.recordingId);
+      }
+    }
+    return ids;
+  }
+
+  /**
+   * Deprecated backward-compatible stub.
+   * In the new architecture, calls never wait for recording countdowns!
+   */
+  getRecordingWaitRemainingSeconds(_id: number): number | null {
+    return null;
+  }
+
+  /**
+   * Deprecated backward-compatible stub.
+   * Auto-sync handles synchronization immediately on call end.
+   */
   expireWaitingCalls(): void {
-    const now = Date.now();
-    let changed = false;
-
-    for (
-      const record
-      of this.records.values()
-    ) {
+    // If any legacy call records were left in 'waiting-for-recording', sync them immediately!
+    for (const record of this.records.values()) {
       if (
-        record.status !==
-        'waiting-for-recording'
+        (record.status as string) === 'waiting-for-recording' ||
+        (record.status === 'pending' && !!record.callEndedAt)
       ) {
-        continue;
-      }
-
-      const referenceTime =
-        record.callEndedAt
-          ? new Date(
-              record.callEndedAt,
-            ).getTime()
-          : new Date(
-              record.callStartedAt,
-            ).getTime();
-
-      if (
-        now - referenceTime <
-        this.recordingWaitTimeoutMs
-      ) {
-        continue;
-      }
-
-      if (record.callEndedAt) {
-        this.records.set(
-          record.id,
-          {
-            ...record,
-            status: 'pending',
-            errorMessage: 'Recording not available; call log synced.',
-            updatedAt: new Date().toISOString(),
-          },
-        );
-        changed = true;
         void this.syncRecord(record.id);
-      } else {
-        this.records.set(
-          record.id,
-          {
-            ...record,
-            status: 'not-connected',
-            errorMessage: 'Call was not completed within 30 seconds.',
-            updatedAt: new Date().toISOString(),
-          },
-        );
-        changed = true;
       }
-
-      console.log(
-        '[CallSyncService] Call expired check',
-        {
-          callId:
-            record.id,
-          leadId:
-            record.leadId,
-          hasCallEndedAt:
-            !!record.callEndedAt,
-        },
-      );
     }
-
-    if (!changed) {
-      return;
-    }
-
-    callSyncStorage.save(
-      Array.from(
-        this.records.values(),
-      ),
-    );
-
-    this.notify();
   }
 
-  getMatchedRecordingIds():
-    Set<string> {
-    return new Set(
-      Array.from(
-        this.records.values(),
-      )
-        .map(
-          record =>
-            record.recordingId,
-        )
-        .filter(
-          (
-            id,
-          ): id is string =>
-            !!id,
-        ),
-    );
-  }
+  // ============================================================
+  // CALL COMPLETION & AUTO-SYNC
+  // ============================================================
 
+  /**
+   * Completes the call and immediately starts the automatic synchronization pipeline.
+   * Updates both Call Direction and Call Outcome Status with verified values.
+   */
   completeCall(
     id: number,
     callEndedAt: string,
     durationSeconds: number,
+    callStatus: CallOutcomeStatus = 'ended',
+    callDirection?: CallDirection,
+    callEndedAtEpochMs?: number,
   ): void {
-    const existing =
-      this.records.get(id);
+    const existing = this.records.get(id);
+    if (!existing) return;
 
-    if (!existing) {
-      return;
-    }
+    const resolvedCallType: CallDirection = callDirection || existing.callType;
 
-    this.records.set(
-      id,
-      {
-        ...existing,
-        callEndedAt,
-        durationSeconds,
-        status:
-          'waiting-for-recording',
-        updatedAt:
-          new Date().toISOString(),
-      },
-    );
+    const updated: CallSyncRecord = {
+      ...existing,
+      callType: resolvedCallType,
+      callEndedAt,
+      callEndedAtEpochMs: callEndedAtEpochMs ?? Date.now(),
+      durationSeconds,
+      callStatus,
+      status: 'pending',
+      updatedAt: new Date().toISOString(),
+    };
 
-    callSyncStorage.save(
-      Array.from(
-        this.records.values(),
-      ),
-    );
-
-    this.notify();
+    this.records.set(id, updated);
+    this.indexRecord(updated);
+    this.persistAndPrune();
+    this.notify(updated);
   }
 
   updateStatus(
@@ -360,47 +417,178 @@ class CallSyncService {
     status: CallSyncStatus,
     updates?: Partial<CallSyncRecord>,
   ): void {
-    const existing =
-      this.records.get(id);
+    const existing = this.records.get(id);
+    if (!existing) return;
 
-    if (!existing) {
-      return;
-    }
+    const updated: CallSyncRecord = {
+      ...existing,
+      ...updates,
+      status,
+      updatedAt: new Date().toISOString(),
+    };
 
-    this.records.set(
-      id,
-      {
-        ...existing,
-        ...updates,
-        status,
-        updatedAt:
-          new Date().toISOString(),
-      },
-    );
-
-    callSyncStorage.save(
-      Array.from(
-        this.records.values(),
-      ),
-    );
-
-    this.notify();
+    this.records.set(id, updated);
+    this.indexRecord(updated);
+    this.persistAndPrune();
+    this.notify(updated);
   }
 
-  async syncRecord(
-    id: number,
-  ): Promise<void> {
-    const existing =
-      this.records.get(id);
+  /**
+   * Associates a lead ID with an existing call record (e.g. after lead lookup or Quick Save)
+   */
+  associateLead(callId: number, leadId: string): void {
+    const existing = this.records.get(callId);
+    if (!existing) return;
 
-    if (!existing) {
+    if (existing.leadId !== leadId) {
+      this.unindexRecord(existing);
+      existing.leadId = leadId;
+      existing.updatedAt = new Date().toISOString();
+      this.indexRecord(existing);
+      this.persistAndPrune();
+      this.notify(existing);
+    }
+
+    // Auto-trigger sync if call already ended and is pending or failed
+    if (
+      existing.callEndedAt &&
+      (existing.status === 'pending' ||
+        existing.status === 'not-connected' ||
+        existing.status === 'failed')
+    ) {
+      void this.syncRecord(callId);
+    }
+  }
+
+  /**
+   * Associates all pending / unassigned call records for a given phone number
+   * with the newly created or discovered lead ID, and triggers immediate sync.
+   * Returns count of records associated.
+   */
+  associateLeadByPhone(phoneNumber: string, leadId: string): number {
+    const clean = this.cleanPhoneNumber(phoneNumber);
+    if (!clean || !leadId) return 0;
+
+    let updatedCount = 0;
+    for (const record of this.records.values()) {
+      if (!record.leadId || record.leadId === '') {
+        const recClean = this.cleanPhoneNumber(record.phoneNumber);
+        if (
+          recClean &&
+          (recClean === clean ||
+            recClean.endsWith(clean) ||
+            clean.endsWith(recClean))
+        ) {
+          this.associateLead(record.id, String(leadId));
+          updatedCount++;
+        }
+      }
+    }
+
+    if (updatedCount > 0) {
+      console.log(
+        `[CallSyncService] associateLeadByPhone linked ${updatedCount} call(s) for phone=${clean} to leadId=${leadId}`,
+      );
+    }
+    return updatedCount;
+  }
+
+  /**
+   * Attach a newly detected recording to a call record and trigger immediate sync.
+   */
+  attachRecordingAndSync(
+    callId: number,
+    recording: {
+      id: string;
+      name?: string;
+      path?: string;
+      mimeType?: string;
+      durationSeconds?: number;
+    },
+  ): void {
+    const existing = this.records.get(callId);
+    if (!existing) return;
+
+    const updated: CallSyncRecord = {
+      ...existing,
+      recordingId: recording.id,
+      recordingName: recording.name,
+      recordingPath: recording.path,
+      recordingMimeType: recording.mimeType,
+      recordingDurationSeconds: recording.durationSeconds,
+      hasRecording: true,
+      status: 'pending',
+      updatedAt: new Date().toISOString(),
+    };
+
+    this.records.set(callId, updated);
+    this.persistAndPrune();
+    this.notify(updated);
+
+    void this.syncRecord(callId);
+  }
+
+  /**
+   * Upload and sync the call record to the backend API.
+   * Concurrency-controlled, idempotent, with automatic retry.
+   */
+  async syncRecord(id: number): Promise<void> {
+    const existing = this.records.get(id);
+    if (!existing) return;
+
+    // Concurrency Lock: Prevent duplicate in-flight sync requests for the same call
+    if (this.activeSyncLocks.has(id)) {
+      console.log(`[CallSyncService] Sync already in progress for callId=${id}; skipping.`);
       return;
     }
 
-    this.updateStatus(
-      id,
-      'uploading',
-    );
+    // Idempotency: If already synced AND no new recording to upload, skip
+    if (existing.status === 'synced' && (!existing.recordingPath || existing.hasRecording)) {
+      return;
+    }
+
+    // If leadId is missing, attempt one live lookup by phone before giving up
+    if (!existing.leadId) {
+      try {
+        const { dialerService } = await import('./dialerService');
+        const lastReg = await dialerService.getLastRegisteredLead();
+        if (lastReg?.leadId && lastReg?.phone) {
+          const cleanReg = this.cleanPhoneNumber(lastReg.phone);
+          const cleanCur = this.cleanPhoneNumber(existing.phoneNumber);
+          if (cleanReg && cleanCur && (cleanReg === cleanCur || cleanCur.endsWith(cleanReg) || cleanReg.endsWith(cleanCur))) {
+            this.associateLead(id, String(lastReg.leadId));
+          }
+        }
+      } catch {}
+
+      if (!existing.leadId && existing.phoneNumber) {
+        try {
+          const { searchLeadByPhone } = await import('../../../api/leadApi');
+          const lead = await searchLeadByPhone(existing.phoneNumber);
+          const foundLeadId = lead?.id ?? lead?.Id ?? lead?.leadId ?? lead?.LeadId;
+          if (foundLeadId) {
+            this.associateLead(id, String(foundLeadId));
+          }
+        } catch (searchErr) {
+          console.warn('[CallSyncService] searchLeadByPhone failed in syncRecord:', searchErr);
+        }
+      }
+
+      if (!existing.leadId) {
+        console.log(`[CallSyncService] Call callId=${id} has no leadId yet; keeping in pending queue.`);
+        return;
+      }
+    }
+
+    this.activeSyncLocks.add(id);
+    this.updateStatus(id, 'uploading');
+
+    // Clear any pending retry timer for this call
+    const timer = this.retryTimers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      this.retryTimers.delete(id);
+    }
 
     try {
       const oemFileName =
@@ -416,52 +604,52 @@ class CallSyncService {
         : undefined;
       const localCallDateTime = localCallStartedAt;
 
+      const duration =
+        existing.recordingDurationSeconds ??
+        existing.durationSeconds ??
+        0;
+
+      // Differentiate call direction from call status:
+      // Call Direction: strictly 'incoming' or 'outgoing'
+      const resolvedCallType: CallDirection =
+        existing.callType === 'incoming' ? 'incoming' : 'outgoing';
+
+      // Call Status: outcome of the call ('answered', 'missed', 'rejected', 'unanswered', 'cancelled', 'failed')
+      let resolvedCallStatus: string = existing.callStatus;
+      if (!resolvedCallStatus || resolvedCallStatus === 'active') {
+        if (resolvedCallType === 'incoming') {
+          resolvedCallStatus = duration > 0 ? 'answered' : 'missed';
+        } else {
+          resolvedCallStatus = duration > 4 ? 'answered' : 'unanswered';
+        }
+      }
+
+      // If call was unanswered, missed, cancelled, or rejected, actual conversation duration is 0
+      const finalDuration = resolvedCallStatus === 'answered' ? duration : 0;
+
       await createCallDetails({
-        callId:
-          existing.id,
-
-        leadId:
-          existing.leadId,
-
-        callType:
-          existing.callType,
-
-        callStatus:
-          existing.callEndedAt ? 'ended' : 'not-connected',
-
-        callStartedAt:
-          localCallStartedAt,
-
-        callEndedAt:
-          localCallEndedAt,
-
-        callDateTime:
-          localCallDateTime,
-
-        durationSeconds:
-          existing.recordingDurationSeconds ??
-          existing.durationSeconds ??
-          0,
-
-        provider:
-          'native-dialer',
-
+        callId: existing.id,
+        leadId: existing.leadId,
+        callType: resolvedCallType,
+        callStatus: resolvedCallStatus,
+        callStartedAt: localCallStartedAt,
+        callEndedAt: localCallEndedAt,
+        callDateTime: localCallDateTime,
+        durationSeconds: finalDuration,
+        provider: 'native-dialer',
         metadata: JSON.stringify({
           callId: existing.id,
           leadId: existing.leadId,
           number: existing.phoneNumber,
-          callType: existing.callType,
-          duration:
-            existing.recordingDurationSeconds ??
-            existing.durationSeconds ??
-            0,
+          callType: resolvedCallType,
+          callStatus: resolvedCallStatus,
+          duration: finalDuration,
           callDateTime: localCallDateTime,
           callStartedAt: localCallStartedAt,
           callEndedAt: localCallEndedAt ?? null,
+          hasRecording: Boolean(existing.recordingPath),
         }),
-
         fileName: existing.recordingPath ? oemFileName : undefined,
-
         recording: existing.recordingPath
           ? {
               uri: existing.recordingPath,
@@ -483,79 +671,98 @@ class CallSyncService {
           : undefined,
       });
 
-      this.updateStatus(
-        id,
-        'synced',
-      );
+      this.updateStatus(id, 'synced', {
+        errorMessage: undefined,
+        syncedAt: new Date().toISOString(),
+        hasRecording: Boolean(existing.recordingPath),
+      });
 
-      console.log(
-        '[CallSyncService] Call synced successfully',
-        {
-          callId:
-            existing.id,
+      if (existing.leadId) {
+        CacheManager.invalidateTimeline(existing.leadId);
+      }
 
-          leadId:
-            existing.leadId,
+      console.log('[CallSyncService] Call synced successfully:', {
+        callId: existing.id,
+        leadId: existing.leadId,
+        callType: resolvedCallType,
+        callStatus: resolvedCallStatus,
+        hasRecording: !!existing.recordingPath,
+      });
+    } catch (error: any) {
+      // Check if server rejected because the CallId already exists in database
+      const serverMsg =
+        error?.response?.data?.message ||
+        error?.response?.data?.title ||
+        (typeof error?.response?.data === 'string' ? error.response.data : '');
 
-          callType:
-            existing.callType,
+      const isAlreadyExists =
+        error?.response?.status === 400 &&
+        typeof serverMsg === 'string' &&
+        serverMsg.toLowerCase().includes('already exists');
 
-          hasRecording:
-            !!existing.recordingPath,
-        },
-      );
-    } catch (error) {
+      if (isAlreadyExists) {
+        console.log(`[CallSyncService] Call callId=${id} already exists on backend; marking as synced.`);
+        this.updateStatus(id, 'synced', {
+          errorMessage: undefined,
+          syncedAt: new Date().toISOString(),
+          hasRecording: Boolean(existing.recordingPath),
+        });
+
+        if (existing.leadId) {
+          CacheManager.invalidateTimeline(existing.leadId);
+        }
+        return;
+      }
+
       const errorMessage =
-        error instanceof Error
-          ? error.message
-          : 'Failed to sync call.';
+        error instanceof Error ? error.message : 'Failed to sync call.';
 
-      this.updateStatus(
-        id,
-        'failed',
-        {
-          errorMessage,
-        },
-      );
+      const retryCount = (existing.retryCount || 0) + 1;
+      const willRetry = retryCount <= 3;
 
-      console.warn(
-        '[CallSyncService] Failed to sync call',
-        {
-          callId:
-            existing.id,
+      // Keep in 'uploading' state during automatic retries so UI doesn't flicker 'failed'
+      this.updateStatus(id, willRetry ? 'uploading' : 'failed', {
+        errorMessage,
+        retryCount,
+      });
 
-          error:
-            errorMessage,
-        },
-      );
+      console.warn('[CallSyncService] Call sync attempt failed:', {
+        callId: existing.id,
+        error: errorMessage,
+        retryCount,
+        willRetry,
+      });
+
+      // Automatic retry with exponential backoff (max 3 retries)
+      if (willRetry) {
+        const delayMs = Math.min(30000, 3000 * Math.pow(2, retryCount - 1));
+        console.log(`[CallSyncService] Scheduling retry ${retryCount}/3 for callId=${id} in ${delayMs}ms`);
+        const retryTimer = setTimeout(() => {
+          void this.syncRecord(id);
+        }, delayMs);
+        this.retryTimers.set(id, retryTimer);
+      }
+    } finally {
+      this.activeSyncLocks.delete(id);
     }
   }
 
-  getByLeadId(
-    leadId: string,
-  ): CallSyncRecord | null {
-    const records =
-      Array.from(
-        this.records.values(),
-      );
-
-    const matching =
-      records
-        .filter(
-          record =>
-            record.leadId ===
-            leadId,
-        )
-        .sort(
-          (a, b) =>
-            b.updatedAt.localeCompare(
-              a.updatedAt,
-            ),
-        );
-
-    return matching[0] ?? null;
+  /**
+   * Retries all pending or failed calls (e.g. called when network comes back online).
+   */
+  retryAllPendingOrFailed(): void {
+    for (const record of this.records.values()) {
+      if (
+        (record.status === 'failed' || record.status === 'pending') &&
+        record.callEndedAt &&
+        record.leadId &&
+        (record.retryCount || 0) <= 5 &&
+        !this.activeSyncLocks.has(record.id)
+      ) {
+        void this.syncRecord(record.id);
+      }
+    }
   }
 }
 
-export const callSyncService =
-  new CallSyncService();
+export const callSyncService = new CallSyncService();

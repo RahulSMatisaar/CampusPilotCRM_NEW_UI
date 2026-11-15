@@ -1,5 +1,5 @@
 import React, {
-  useEffect,
+  useCallback,
   useState,
 } from 'react';
 
@@ -15,6 +15,7 @@ import {
 import {
   useRoute,
   useNavigation,
+  useFocusEffect,
 } from '@react-navigation/native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -25,11 +26,14 @@ import LeadSummaryCard from '../components/LeadSummaryCard';
 import LeadActionBar from '../components/LeadActionBar';
 import ActivityTimeline from '../components/ActivityTimeline';
 import LeadDetails from '../components/LeadDetails';
+import SubmittedDocumentsCard from '../components/SubmittedDocumentsCard';
+import { LeadDetailsSkeleton } from '../../../components/skeleton';
 
 import {
   getLeadById,
 } from '../../../api/leadApi';
 import { store } from '../../../store';
+import { CacheManager, CACHE_KEYS } from '../../../services/cache';
 
 export default function LeadDetailsScreen() {
   const navigation =
@@ -40,11 +44,21 @@ export default function LeadDetailsScreen() {
 
   const insets = useSafeAreaInsets();
 
+  const leadId = route.params?.leadId;
+
   const [lead, setLead] =
-    useState<any>(null);
+    useState<any>(() => {
+      if (!leadId) return null;
+      const cached = CacheManager.get<any>(CACHE_KEYS.leadDetail(leadId));
+      return cached?.data?.data ?? cached?.data ?? null;
+    });
 
   const [loading, setLoading] =
-    useState(true);
+    useState(() => {
+      if (!leadId) return true;
+      const cached = CacheManager.get<any>(CACHE_KEYS.leadDetail(leadId));
+      return !cached?.data;
+    });
 
   const [activeTab, setActiveTab] =
     useState<
@@ -53,35 +67,31 @@ export default function LeadDetailsScreen() {
       'recordings'
     >('details');
 
-  useEffect(() => {
-    loadLead();
-  }, []);
+  const [showAgeMetricsModal, setShowAgeMetricsModal] = useState(false);
+  const [showOwnerHistoryModal, setShowOwnerHistoryModal] = useState(false); // 👈 ADDED
 
   /*
-   * EXISTING REAL API
-   * Nothing changed here.
+   * EXISTING REAL API WITH CACHE SWR
    */
-  const loadLead = async () => {
+  const loadLead = useCallback(async () => {
+    const currentLeadId = route.params?.leadId;
+    if (!currentLeadId) return;
+
     try {
-      setLoading(true);
+      const cached = CacheManager.get<any>(CACHE_KEYS.leadDetail(currentLeadId));
+      if (!cached.data) {
+        setLoading(true);
+      }
 
       const response =
         await getLeadById(
-          route.params.leadId,
+          currentLeadId,
         );
 
-      console.log(
-        'LEAD DETAILS =>',
-        JSON.stringify(
-          response.data,
-          null,
-          2,
-        ),
-      );
-
-      setLead(
-        response.data.data,
-      );
+      const leadDetails = response.data?.data ?? response.data;
+      if (leadDetails) {
+        setLead(leadDetails);
+      }
     } catch (error) {
       console.log(
         'LOAD LEAD ERROR =>',
@@ -90,7 +100,13 @@ export default function LeadDetailsScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [route.params?.leadId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadLead();
+    }, [loadLead]),
+  );
 
   /*
    * Existing safe back navigation.
@@ -111,54 +127,7 @@ export default function LeadDetailsScreen() {
    * Loading state
    */
   if (loading) {
-    return (
-      <View
-        style={
-          styles.loadingContainer
-        }
-      >
-        <View
-          style={
-            styles.loadingCard
-          }
-        >
-          <View
-            style={styles.loadingIcon}
-          >
-            <MaterialIcons
-              name="person-search"
-              size={24}
-              color="#596AF0"
-            />
-          </View>
-
-          <Text
-            style={
-              styles.loadingTitle
-            }
-          >
-            Loading Lead
-          </Text>
-
-          <Text
-            style={
-              styles.loadingText
-            }
-          >
-            Please wait while we fetch
-            the lead details...
-          </Text>
-
-          <ActivityIndicator
-            size="small"
-            color="#596AF0"
-            style={
-              styles.loadingIndicator
-            }
-          />
-        </View>
-      </View>
-    );
+    return <LeadDetailsSkeleton />;
   }
 
   /*
@@ -273,7 +242,7 @@ export default function LeadDetailsScreen() {
                 styles.headerTitle
               }
             >
-              Lead Details
+              Lead Profile
             </Text>
 
             <View
@@ -337,6 +306,13 @@ export default function LeadDetailsScreen() {
       >
         <LeadSummaryCard
           lead={lead}
+          authUserId={
+            store.getState().auth.user
+              ?.loginId
+          }
+          onStatusChanged={loadLead}
+          onAgePress={() => setShowAgeMetricsModal(true)}
+          onOwnerPress={() => setShowOwnerHistoryModal(true)} // 👈 ADDED
         />
       </View>
 
@@ -543,25 +519,31 @@ export default function LeadDetailsScreen() {
           styles.tabContent
         }
       >
-        {activeTab ===
-          'details' ? (
-          <LeadDetails
-            lead={lead}
-            authUserId={
-              store.getState().auth.user
-                ?.loginId
-            }
-            onStatusChanged={loadLead}
-          />
-        ) : activeTab ===
-          'timeline' ? (
-          <ActivityTimeline
-            leadId={lead.id}
-          />
+        {activeTab === 'details' ? (
+          <>
+            <LeadDetails
+              lead={lead}
+              authUserId={store.getState().auth.user?.loginId}
+              onStatusChanged={loadLead}
+              showAgeMetricsModal={showAgeMetricsModal}
+              onCloseAgeMetricsModal={() => setShowAgeMetricsModal(false)}
+              showOwnerHistoryModal={showOwnerHistoryModal}
+              onCloseOwnerHistoryModal={() => setShowOwnerHistoryModal(false)}
+            >
+              <SubmittedDocumentsCard
+                leadDocuments={lead.leadDocuments || lead.documents || []}
+                submittedDocumentTypeIds={
+                  lead.submittedDocumentTypeIds || lead.submittedDocumentIds || []
+                }
+              />
+            </LeadDetails>
+
+
+          </>
+        ) : activeTab === 'timeline' ? (
+          <ActivityTimeline leadId={String(lead.id)} />
         ) : (
-          <CallRecordings
-            leadId={lead.id}
-          />
+          <CallRecordings leadId={String(lead.id)} />
         )}
       </View>
 
@@ -579,10 +561,6 @@ const styles = StyleSheet.create({
   contentContainer: {
     paddingBottom: 40,
   },
-
-  /* =========================
-     LOADING
-  ========================= */
 
   loadingContainer: {
     flex: 1,
@@ -602,10 +580,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E9EAF0',
     shadowColor: '#252A3A',
-    shadowOffset: {
-      width: 0,
-      height: 5,
-    },
+    shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.06,
     shadowRadius: 14,
     elevation: 3,
@@ -639,10 +614,6 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
 
-  /* =========================
-     ERROR
-  ========================= */
-
   errorCard: {
     width: '88%',
     backgroundColor: '#FFFFFF',
@@ -653,10 +624,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E9EAF0',
     shadowColor: '#252A3A',
-    shadowOffset: {
-      width: 0,
-      height: 5,
-    },
+    shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.06,
     shadowRadius: 14,
     elevation: 3,
@@ -703,10 +671,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-
-  /* =========================
-     HEADER
-  ========================= */
 
   header: {
     minHeight: 70,
@@ -778,18 +742,10 @@ const styles = StyleSheet.create({
     borderColor: '#E0E3FF',
   },
 
-  /* =========================
-     SECTIONS
-  ========================= */
-
   section: {
     marginTop: 10,
   },
 
-  /*
-   * UI/UX ONLY:
-   * Compact Lead Information heading
-   */
   sectionHeading: {
     marginTop: 14,
     marginHorizontal: 14,
@@ -818,10 +774,6 @@ const styles = StyleSheet.create({
     color: '#858A98',
     marginTop: 1,
   },
-
-  /* =========================
-     TABS
-  ========================= */
 
   tabsContainer: {
     flexDirection: 'row',
@@ -878,10 +830,6 @@ const styles = StyleSheet.create({
     color: '#596AF0',
     fontWeight: '700',
   },
-
-  /* =========================
-     TAB CONTENT
-  ========================= */
 
   tabContent: {
     marginTop: 8,

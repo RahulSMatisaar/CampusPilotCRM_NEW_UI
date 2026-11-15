@@ -43,7 +43,7 @@ export default function SplashScreen({
           fontWeight: '700',
         }}
       >
-        CampusPilot CRM
+        LeadNest
       </Text>
     </View>
   );

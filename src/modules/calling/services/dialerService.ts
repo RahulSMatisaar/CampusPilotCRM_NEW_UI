@@ -33,6 +33,24 @@ export interface PhoneStateEvent {
   phoneNumber?: string;
 }
 
+export interface CallLogEntry {
+  phoneNumber: string;
+  callDate: number;
+  durationSeconds: number;
+  direction: 'incoming' | 'outgoing';
+  callStatus: 'answered' | 'missed' | 'rejected' | 'unanswered' | 'cancelled' | 'failed' | string;
+  rawType: number;
+  type: string;
+  isAnswered: boolean;
+}
+
+export interface SimCardInfo {
+  simSlotIndex: number;
+  subscriptionId: number;
+  displayName: string;
+  carrierName: string;
+}
+
 type PhoneStateCallback = (
   event: PhoneStateEvent,
 ) => void;
@@ -95,6 +113,42 @@ class DialerService {
     }
 
     return DialerModule.requestDefaultDialerRole();
+  }
+
+  async requestCallScreeningRole(): Promise<boolean> {
+    if (!DialerModule?.requestCallScreeningRole) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.requestCallScreeningRole();
+    } catch {
+      return false;
+    }
+  }
+
+  async isCallScreeningRoleHeld(): Promise<boolean> {
+    if (!DialerModule?.isCallScreeningRoleHeld) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.isCallScreeningRoleHeld();
+    } catch {
+      return false;
+    }
+  }
+
+  async canRequestCallScreeningRole(): Promise<boolean> {
+    if (!DialerModule?.canRequestCallScreeningRole) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.canRequestCallScreeningRole();
+    } catch {
+      return false;
+    }
   }
 
   async requestCallPermissions(): Promise<
@@ -231,6 +285,101 @@ class DialerService {
       return false;
     }
   }
+  // ============================================================
+  // SIM MANAGEMENT
+  // ============================================================
+
+  async getSimCards(): Promise<SimCardInfo[]> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return [];
+    }
+
+    try {
+      const sims = await DialerModule.getSimCards();
+      return Array.isArray(sims) ? sims : [];
+    } catch (error) {
+      console.warn('[DialerService] Failed to get SIM cards:', error);
+      return [];
+    }
+  }
+
+  // ============================================================
+  // REMOTE CALL (web CRM "Call" -> this phone)
+  // ============================================================
+
+  /**
+   * Places the call directly when CALL_PHONE is granted ("call"), otherwise opens the dialer
+   * with the number filled in ("dial"). Throws when the call screen could not be opened.
+   * If simSlotIndex is provided (e.g. 0 for SIM 1, 1 for SIM 2), routes the call to that SIM.
+   */
+  async placeCall(
+    phoneNumber: string,
+    simSlotIndex?: number,
+  ): Promise<'call' | 'dial'> {
+    if (!DialerModule) {
+      throw new Error('Calling is not supported on this device.');
+    }
+
+    if (
+      typeof simSlotIndex === 'number' &&
+      simSlotIndex >= 0 &&
+      typeof DialerModule.placeCallWithSim === 'function'
+    ) {
+      return DialerModule.placeCallWithSim(
+        phoneNumber,
+        simSlotIndex,
+      );
+    }
+
+    return DialerModule.placeCall(
+      phoneNumber,
+    );
+  }
+
+  /** Heads-up "Tap to call" notification; tapping it emits overlay action "RemoteCall". */
+  async showCallRequestNotification(request: {
+    requestId: string;
+    phone: string;
+    leadName?: string;
+    leadId?: string | number;
+    ackToken?: string;
+    timeoutMs: number;
+  }): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+
+    try {
+      return await DialerModule.showCallRequestNotification(
+        request.requestId,
+        request.phone,
+        request.leadName != null ? String(request.leadName) : null,
+        request.leadId != null ? String(request.leadId) : null,
+        request.ackToken || null,
+        request.timeoutMs,
+      );
+    } catch (error) {
+      console.warn('[DialerService] Failed to show call request notification:', error);
+      return false;
+    }
+  }
+
+  async cancelCallRequestNotification(
+    requestId: string,
+  ): Promise<void> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return;
+    }
+
+    try {
+      await DialerModule.cancelCallRequestNotification(
+        requestId,
+      );
+    } catch {
+      // Already gone.
+    }
+  }
+
     async getRecentAudioRecordings(
   afterTimeMillis: number,
 ): Promise<
@@ -430,7 +579,7 @@ class DialerService {
     phone: string,
     callType: string,
     leadName?: string,
-    leadId?: string,
+    leadId?: string | number,
     leadEmail?: string,
     leadStatus?: string,
   ): Promise<boolean> {
@@ -439,12 +588,12 @@ class DialerService {
     }
     try {
       return await DialerModule.showOverlay(
-        phone,
-        callType,
-        leadName || null,
-        leadId || null,
-        leadEmail || null,
-        leadStatus || null,
+        String(phone ?? ''),
+        String(callType ?? 'outgoing'),
+        leadName != null ? String(leadName) : null,
+        leadId != null ? String(leadId) : null,
+        leadEmail != null ? String(leadEmail) : null,
+        leadStatus != null ? String(leadStatus) : null,
       );
     } catch (error) {
       console.warn('[DialerService] Failed to show overlay:', error);
@@ -476,6 +625,24 @@ class DialerService {
     }
   }
 
+  async getLatestCallLog(
+    phoneNumber?: string,
+    callType?: string,
+  ): Promise<CallLogEntry | null> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return null;
+    }
+    try {
+      return await DialerModule.getLatestCallLog(
+        phoneNumber || null,
+        callType || null,
+      );
+    } catch (error) {
+      console.warn('[DialerService] Failed to get latest call log:', error);
+      return null;
+    }
+  }
+
   async getLatestCallNumber(): Promise<string> {
     if (!DialerModule || Platform.OS !== 'android') {
       return '';
@@ -490,15 +657,81 @@ class DialerService {
   async syncAuthCredentials(
     token: string,
     apiUrl: string,
+    userId?: string,
   ): Promise<boolean> {
     if (!DialerModule || Platform.OS !== 'android') {
       return false;
     }
     try {
+      if (userId) {
+        return await DialerModule.syncAuthCredentialsWithUser(token, apiUrl, userId);
+      }
       return await DialerModule.syncAuthCredentials(token, apiUrl);
     } catch (error) {
       console.warn('[DialerService] Failed to sync auth credentials:', error);
       return false;
+    }
+  }
+
+  async clearAuthCredentials(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.clearAuthCredentials();
+    } catch (error) {
+      console.warn('[DialerService] Failed to clear auth credentials:', error);
+      return false;
+    }
+  }
+
+  async startOverlayService(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.startOverlayService();
+    } catch (error) {
+      console.warn('[DialerService] Failed to start overlay service:', error);
+      return false;
+    }
+  }
+
+  async stopOverlayService(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.stopOverlayService();
+    } catch (error) {
+      console.warn('[DialerService] Failed to stop overlay service:', error);
+      return false;
+    }
+  }
+
+  async isOverlayServiceRunning(): Promise<boolean> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return false;
+    }
+    try {
+      return await DialerModule.isOverlayServiceRunning();
+    } catch {
+      return false;
+    }
+  }
+
+  async getLastRegisteredLead(): Promise<{ leadId: string; phone: string } | null> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return null;
+    }
+    try {
+      if (typeof DialerModule.getLastRegisteredLead === 'function') {
+        return await DialerModule.getLastRegisteredLead();
+      }
+      return null;
+    } catch (error) {
+      console.warn('[DialerService] Failed to get last registered lead:', error);
+      return null;
     }
   }
 
@@ -554,6 +787,26 @@ class DialerService {
           callback(event);
         },
       );
+
+    return () => {
+      subscription.remove();
+    };
+  }
+
+  subscribeLeadCreatedOnOverlay(
+    callback: (event: { leadId: string; phone: string; name?: string }) => void,
+  ): () => void {
+    if (!this.nativeEventEmitter) {
+      return () => {};
+    }
+
+    const subscription = this.nativeEventEmitter.addListener(
+      'lead-created-on-overlay',
+      (event: any) => {
+        console.log('[LEAD CREATED ON OVERLAY]', JSON.stringify(event));
+        callback(event);
+      },
+    );
 
     return () => {
       subscription.remove();
