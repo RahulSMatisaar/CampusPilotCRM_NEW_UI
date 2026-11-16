@@ -23,6 +23,8 @@ interface Props {
   dropdowns: DropdownResponse;
   updateDocuments: (ids: number[]) => void;
   updateForm: (patch: Partial<LeadFormState>) => void;
+  /** Fields locked for this user (see utils/leadEditPermissions). */
+  locks?: Record<string, boolean>;
 }
 
 export default function DocumentDetailsTab({
@@ -30,6 +32,7 @@ export default function DocumentDetailsTab({
   dropdowns,
   updateDocuments,
   updateForm,
+  locks = {},
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
 
@@ -95,6 +98,7 @@ export default function DocumentDetailsTab({
         {admissionCategoryOptions.length > 0 && (
           <LeadDropdown
             label="Category of Admission"
+            disabled={!!locks.admissionCategoryId}
             value={getSelectedLabel(admissionCategoryOptions, selectedAdmissionCategoryId)}
             onPress={() => openModal('admissionCategory', admissionCategoryOptions)}
           />
@@ -104,6 +108,7 @@ export default function DocumentDetailsTab({
         {admissionTypeOptions.length > 0 && (
           <LeadDropdown
             label="Type of Admission"
+            disabled={!!locks.admissionTypeId}
             value={getSelectedLabel(admissionTypeOptions, selectedAdmissionTypeId)}
             onPress={() => openModal('admissionType', admissionTypeOptions)}
           />
@@ -112,6 +117,7 @@ export default function DocumentDetailsTab({
         {/* 3. Documents Submitted */}
         <LeadDropdown
           label="Documents Submitted"
+          disabled={!!locks.documents}
           value={getSelectedLabel(
             documentOptions.length > 0
               ? documentOptions
@@ -132,6 +138,7 @@ export default function DocumentDetailsTab({
         {uniqueSourceOptions.length > 0 && (
           <LeadDropdown
             label="Unique Source"
+            disabled={!!locks.uniqueSourceId}
             value={getSelectedLabel(uniqueSourceOptions, selectedUniqueSourceId)}
             onPress={() => openModal('uniqueSource', uniqueSourceOptions)}
           />

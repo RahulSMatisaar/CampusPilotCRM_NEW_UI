@@ -12,6 +12,8 @@ interface Props {
   ) => void;
   showValidationErrors?: boolean;
   onAcademicFieldLayout?: (field: string, y: number) => void;
+  /** Fields locked for this user (see utils/leadEditPermissions). */
+  locks?: Record<string, boolean>;
 }
 
 const getPercentError = (
@@ -43,6 +45,7 @@ export default function AcademicDetailsTab({
   updateAcademic,
   showValidationErrors = false,
   onAcademicFieldLayout,
+  locks = {},
 }: Props) {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const sectionOffsets = useRef<Record<string, number>>({});
@@ -93,6 +96,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.tenthPercentage}
           onChange={(v) => updateAcademic({ tenthPercentage: v })}
+          locked={!!locks.tenthPercentage}
           onBlur={() => markTouched('tenthPercentage')}
           error={show('tenthPercentage', tenthErr)}
           mode="percent"
@@ -107,6 +111,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.twelthPercentage}
           onChange={(v) => updateAcademic({ twelthPercentage: v })}
+          locked={!!locks.twelthPercentage}
           onBlur={() => markTouched('twelthPercentage')}
           error={show('twelthPercentage', twelthErr)}
           mode="percent"
@@ -121,6 +126,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.diplomaPercentage}
           onChange={(v) => updateAcademic({ diplomaPercentage: v })}
+          locked={!!locks.diplomaPercentage}
           onBlur={() => markTouched('diplomaPercentage')}
           error={show('diplomaPercentage', diplomaErr)}
           mode="percent"
@@ -135,6 +141,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.graduationPercentage}
           onChange={(v) => updateAcademic({ graduationPercentage: v })}
+          locked={!!locks.graduationPercentage}
           onBlur={() => markTouched('graduationPercentage')}
           error={show('graduationPercentage', gradErr)}
           mode="percent"
@@ -149,6 +156,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.hscPcmTotal}
           onChange={(v) => updateAcademic({ hscPcmTotal: v })}
+          locked={!!locks.hscPcmTotal}
           onBlur={() => markTouched('hscPcmTotal')}
           error={show('hscPcmTotal', hscPcmErr)}
           mode="score"
@@ -163,6 +171,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.hscPmsTotal}
           onChange={(v) => updateAcademic({ hscPmsTotal: v })}
+          locked={!!locks.hscPmsTotal}
           onBlur={() => markTouched('hscPmsTotal')}
           error={show('hscPmsTotal', hscPmsErr)}
           mode="score"
@@ -177,6 +186,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.jeeScore}
           onChange={(v) => updateAcademic({ jeeScore: v })}
+          locked={!!locks.jeeScore}
           onBlur={() => markTouched('jeeScore')}
           error={show('jeeScore', jeeErr)}
           mode="score"
@@ -191,6 +201,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.cetPcmScore}
           onChange={(v) => updateAcademic({ cetPcmScore: v })}
+          locked={!!locks.cetPcmScore}
           onBlur={() => markTouched('cetPcmScore')}
           error={show('cetPcmScore', cetErr)}
           mode="score"
@@ -223,6 +234,7 @@ export default function AcademicDetailsTab({
           }
           value={form.academic.entranceExamPercentile}
           onChange={(v) => updateAcademic({ entranceExamPercentile: v })}
+          locked={!!locks.entranceExamPercentile}
           onBlur={() => markTouched('entranceExamPercentile')}
           error={show('entranceExamPercentile', entrancePctErr)}
           mode="percent"
@@ -244,11 +256,13 @@ export default function AcademicDetailsTab({
           label="Last School/College Attended"
           value={form.academic.lastInstitute}
           onChange={(v) => updateAcademic({ lastInstitute: v })}
+          locked={!!locks.lastInstitute}
         />
         <TextField
           label="Comment"
           value={form.academic.comment}
           onChange={(v) => updateAcademic({ comment: v })}
+          locked={!!locks.comment}
           multiline
         />
       </View>
@@ -264,6 +278,7 @@ interface NumberFieldProps {
   error?: string | null;
   mode?: 'percent' | 'score';
   onLayoutY?: (y: number) => void;
+  locked?: boolean;
 }
 
 function NumberField({
@@ -274,6 +289,7 @@ function NumberField({
   error,
   mode = 'score',
   onLayoutY,
+  locked = false,
 }: NumberFieldProps) {
   const [localText, setLocalText] = React.useState<string>(
     value === 0 || value === null || value === undefined
@@ -352,6 +368,7 @@ function NumberField({
       onBlur={handleBlur}
       error={error}
       onLayoutY={onLayoutY}
+      locked={locked}
       keyboardType="decimal-pad"
     />
   );
@@ -371,6 +388,7 @@ interface TextFieldProps {
     | 'phone-pad';
   error?: string | null;
   onLayoutY?: (y: number) => void;
+  locked?: boolean;
 }
 
 function TextField({
@@ -382,6 +400,7 @@ function TextField({
   keyboardType = 'default',
   error,
   onLayoutY,
+  locked = false,
 }: TextFieldProps) {
   const hasError = Boolean(error);
 
@@ -397,6 +416,7 @@ function TextField({
           styles.inputWrapper,
           multiline && styles.multilineWrapper,
           hasError && styles.inputWrapperError,
+          locked && styles.inputWrapperLocked,
         ]}
       >
         <TextInput
@@ -407,6 +427,7 @@ function TextField({
           placeholderTextColor="#A5AAB7"
           keyboardType={keyboardType}
           multiline={multiline}
+          editable={!locked}
           style={[styles.input, multiline && styles.multiline]}
         />
 
@@ -482,6 +503,9 @@ const styles = StyleSheet.create({
   inputWrapperError: {
     borderColor: '#E05252',
     backgroundColor: '#FFF7F7',
+  },
+  inputWrapperLocked: {
+    backgroundColor: '#EEF1F3',
   },
   multilineWrapper: { minHeight: 105 },
   input: {

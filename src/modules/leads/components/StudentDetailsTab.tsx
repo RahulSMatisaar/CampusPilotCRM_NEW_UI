@@ -27,6 +27,8 @@ interface Props {
   onSubStatusLayout?: (y: number) => void;
   onStatusLayout?: (y: number) => void;
   onStudentFieldLayout?: (field: string, y: number) => void;
+  /** Fields locked for this user (see utils/leadEditPermissions). */
+  locks?: Record<string, boolean>;
 }
 
 const FALLBACK_GENDER_OPTIONS: SelectionOption[] = [
@@ -77,6 +79,7 @@ const getEmailError = (v: string): string | null => {
 export default function StudentDetailsTab({
   form, dropdowns, updateForm, updateJourney, updatePreference, showValidationErrors = false,
   onPreferredCourseLayout, onSubStatusLayout, onStatusLayout, onStudentFieldLayout,
+  locks = {},
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
 
@@ -219,29 +222,29 @@ export default function StudentDetailsTab({
     <View style={styles.container}>
       <Text style={styles.sectionTitle}>Student Information</Text>
 
-      <Field label="Student Name" required value={form.studentName} onChangeText={(v) => updateForm({ studentName: v.replace(/[0-9]/g, '') })} onBlur={() => markTouched('studentName')} onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)} placeholder="Enter student name" error={showStudentNameError} />
-      <Field label="Student Mobile" required value={form.studentMobile} onChangeText={(v) => updateForm({ studentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('studentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)} placeholder="Enter student mobile" keyboardType="phone-pad" error={showStudentMobileError} />
-      <Field label="Parent Mobile" value={form.parentMobile} onChangeText={(v) => updateForm({ parentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('parentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)} placeholder="Enter parent mobile" keyboardType="phone-pad" error={showParentMobileError} />
-      <Field label="Email" value={form.email} onChangeText={(v) => updateForm({ email: v.replace(/[A-Z]/g, '') })} onBlur={() => markTouched('email')} onLayoutY={(y) => onStudentFieldLayout?.('email', y)} placeholder="Enter email" keyboardType="email-address" autoCapitalize="none" error={showEmailError} />
+      <Field label="Student Name" locked={!!locks.studentName} required value={form.studentName} onChangeText={(v) => updateForm({ studentName: v.replace(/[0-9]/g, '') })} onBlur={() => markTouched('studentName')} onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)} placeholder="Enter student name" error={showStudentNameError} />
+      <Field label="Student Mobile" locked={!!locks.studentMobile} required value={form.studentMobile} onChangeText={(v) => updateForm({ studentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('studentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)} placeholder="Enter student mobile" keyboardType="phone-pad" error={showStudentMobileError} />
+      <Field label="Parent Mobile" locked={!!locks.parentMobile} value={form.parentMobile} onChangeText={(v) => updateForm({ parentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('parentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)} placeholder="Enter parent mobile" keyboardType="phone-pad" error={showParentMobileError} />
+      <Field label="Email" locked={!!locks.email} value={form.email} onChangeText={(v) => updateForm({ email: v.replace(/[A-Z]/g, '') })} onBlur={() => markTouched('email')} onLayoutY={(y) => onStudentFieldLayout?.('email', y)} placeholder="Enter email" keyboardType="email-address" autoCapitalize="none" error={showEmailError} />
 
-      <LeadDropdown label="Gender" value={selectedName(genderOptions, form.gender)} onPress={() => setModal('gender')} />
-      <LeadDropdown label="Caste" value={selectedName(casteOptions, form.casteId)} onPress={() => setModal('caste')} />
+      <LeadDropdown label="Gender" disabled={!!locks.gender} value={selectedName(genderOptions, form.gender)} onPress={() => setModal('gender')} />
+      <LeadDropdown label="Caste" disabled={!!locks.casteId} value={selectedName(casteOptions, form.casteId)} onPress={() => setModal('caste')} />
 
       <Text style={styles.sectionTitle}>Location</Text>
-      <LeadDropdown label="State" value={selectedName(stateOptions, form.stateId)} onPress={() => setModal('state')} />
-      <LeadDropdown label="District" value={selectedName(districtOptions, form.districtId)} onPress={() => setModal('district')} />
-      <LeadDropdown label="Taluka" value={selectedName(talukaOptions, form.talukaId)} onPress={() => setModal('taluka')} />
+      <LeadDropdown label="State" disabled={!!locks.stateId} value={selectedName(stateOptions, form.stateId)} onPress={() => setModal('state')} />
+      <LeadDropdown label="District" disabled={!!locks.districtId} value={selectedName(districtOptions, form.districtId)} onPress={() => setModal('district')} />
+      <LeadDropdown label="Taluka" disabled={!!locks.talukaId} value={selectedName(talukaOptions, form.talukaId)} onPress={() => setModal('taluka')} />
 
       <View onLayout={(event) => onPreferredCourseLayout?.(event.nativeEvent.layout.y)}>
         <Text style={styles.sectionTitle}>Course Preference</Text>
-        <LeadDropdown label="Program" required value={selectedName(programOptions, preference?.programIds?.[0])} onPress={() => setModal('program')} error={showValidationErrors && !preference?.programIds?.[0] ? 'Program is required.' : null} />
-        <LeadDropdown label="Preferred Course" required value={selectedName(courseOptions, preference?.courseId)} onPress={() => setModal('course')} error={showValidationErrors && !preference?.courseId ? 'Preferred course is required.' : null} />
-        <LeadDropdown label="Shift" value={selectedName(shiftOptions, preference?.shiftId)} onPress={() => setModal('shift')} />
+        <LeadDropdown label="Program" disabled={!!locks.program} required value={selectedName(programOptions, preference?.programIds?.[0])} onPress={() => setModal('program')} error={showValidationErrors && !preference?.programIds?.[0] ? 'Program is required.' : null} />
+        <LeadDropdown label="Preferred Course" disabled={!!locks.course} required value={selectedName(courseOptions, preference?.courseId)} onPress={() => setModal('course')} error={showValidationErrors && !preference?.courseId ? 'Preferred course is required.' : null} />
+        <LeadDropdown label="Shift" disabled={!!locks.shiftId} value={selectedName(shiftOptions, preference?.shiftId)} onPress={() => setModal('shift')} />
       </View>
 
       <Text style={styles.sectionTitle}>Lead Journey</Text>
-      <LeadDropdown label="Channel" value={selectedName(channelOptions, form.leadJourney.channelId)} onPress={() => setModal('channel')} />
-      <LeadDropdown label="Source" value={selectedName(sourceOptions, form.leadJourney.sourceIds?.[0])} onPress={() => setModal('source')} />
+      <LeadDropdown label="Channel" disabled={!!locks.channelId} value={selectedName(channelOptions, form.leadJourney.channelId)} onPress={() => setModal('channel')} />
+      <LeadDropdown label="Source" disabled={!!locks.sourceIds} value={selectedName(sourceOptions, form.leadJourney.sourceIds?.[0])} onPress={() => setModal('source')} />
 
       <View onLayout={(event) => onStatusLayout?.(event.nativeEvent.layout.y)}>
         <LeadDropdown label="Status" required value={selectedName(statusOptions, form.leadJourney.leadStatusMasterId)} onPress={() => setModal('status')} error={showValidationErrors && !form.leadJourney.leadStatusMasterId ? 'Lead Status is required.' : null} />
@@ -253,7 +256,7 @@ export default function StudentDetailsTab({
 
       <LeadDropdown label="Lead Owner" value={selectedName(ownerOptions, form.leadJourney.leadOwnerId)} onPress={() => setModal('owner')} />
 
-      <Field label="Additional Information" value={form.remarks} onChangeText={(v) => updateForm({ remarks: v })} placeholder="Enter additional notes or comments" multiline />
+      <Field label="Additional Information" locked={!!locks.remarks} value={form.remarks} onChangeText={(v) => updateForm({ remarks: v })} placeholder="Enter additional notes or comments" multiline />
 
       {renderModal('gender', 'Select Gender', genderOptions, form.gender)}
       {renderModal('state', 'Select State', stateOptions, form.stateId)}
@@ -272,14 +275,14 @@ export default function StudentDetailsTab({
   );
 }
 
-interface FieldProps { label: string; required?: boolean; value: string; onChangeText: (value: string) => void; onBlur?: () => void; placeholder?: string; keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'numeric' | 'decimal-pad'; multiline?: boolean; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'; error?: string | null; onLayoutY?: (y: number) => void; }
+interface FieldProps { label: string; required?: boolean; value: string; onChangeText: (value: string) => void; onBlur?: () => void; placeholder?: string; keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'numeric' | 'decimal-pad'; multiline?: boolean; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'; error?: string | null; onLayoutY?: (y: number) => void; locked?: boolean; }
 
-function Field({ label, required = false, value, onChangeText, onBlur, placeholder, keyboardType = 'default', multiline = false, autoCapitalize = 'sentences', error, onLayoutY }: FieldProps) {
+function Field({ label, required = false, value, onChangeText, onBlur, placeholder, keyboardType = 'default', multiline = false, autoCapitalize = 'sentences', error, onLayoutY, locked = false }: FieldProps) {
   const hasError = Boolean(error);
   return (
     <View style={styles.fieldContainer} onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}>
       <Text style={styles.label}>{label}{required && <Text style={styles.required}> *</Text>}</Text>
-      <TextInput value={value} onChangeText={onChangeText} onBlur={onBlur} placeholder={placeholder} placeholderTextColor="#A0A9AE" keyboardType={keyboardType} multiline={multiline} autoCapitalize={autoCapitalize} autoCorrect={false} style={[styles.input, hasError && styles.inputError, multiline && styles.multiline]} />
+      <TextInput value={value} onChangeText={onChangeText} onBlur={onBlur} placeholder={placeholder} placeholderTextColor="#A0A9AE" keyboardType={keyboardType} multiline={multiline} autoCapitalize={autoCapitalize} autoCorrect={false} editable={!locked} style={[styles.input, hasError && styles.inputError, multiline && styles.multiline, locked && styles.inputLocked]} />
       {hasError && <Text style={styles.errorText}>{error}</Text>}
     </View>
   );
@@ -293,6 +296,7 @@ const styles = StyleSheet.create({
   required: { color: '#E05252' },
   input: { minHeight: 46, backgroundColor: '#F8FAFB', borderWidth: 1, borderColor: '#E3E8EA', borderRadius: 12, paddingHorizontal: 12, color: '#172126', fontSize: 13 },
   inputError: { borderColor: '#E05252', backgroundColor: '#FFF7F7' },
+  inputLocked: { backgroundColor: '#EEF1F3', color: '#7A858B' },
   errorText: { marginTop: 5, fontSize: 10.5, color: '#E05252', fontWeight: '600' },
   multiline: { minHeight: 100, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' },
 });

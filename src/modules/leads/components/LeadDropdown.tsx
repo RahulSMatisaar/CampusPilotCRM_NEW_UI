@@ -15,6 +15,8 @@ interface Props {
   required?: boolean;
   onPress?: () => void;
   error?: string | null;
+  /** Locked field: shows the value, cannot be changed. */
+  disabled?: boolean;
 }
 
 export default function LeadDropdown({
@@ -23,6 +25,7 @@ export default function LeadDropdown({
   required = false,
   onPress,
   error,
+  disabled = false,
 }: Props) {
   return (
     <View style={styles.container}>
@@ -43,9 +46,11 @@ export default function LeadDropdown({
           value &&
             styles.dropdownWithValue,
           error && styles.dropdownError,
+          disabled && styles.dropdownDisabled,
         ]}
         onPress={onPress}
         activeOpacity={0.75}
+        disabled={disabled}
       >
 
         <Text
@@ -61,12 +66,14 @@ export default function LeadDropdown({
 
         <View style={styles.arrowContainer}>
           <MaterialIcons
-            name="keyboard-arrow-down"
-            size={20}
+            name={disabled ? 'lock' : 'keyboard-arrow-down'}
+            size={disabled ? 16 : 20}
             color={
-              value
-                ? '#128C7E'
-                : '#7A858B'
+              disabled
+                ? '#8A949A'
+                : value
+                  ? '#128C7E'
+                  : '#7A858B'
             }
           />
         </View>
@@ -120,6 +127,11 @@ const styles = StyleSheet.create({
   dropdownError: {
     borderColor: '#E05252',
     backgroundColor: '#FFF7F7',
+  },
+
+  dropdownDisabled: {
+    backgroundColor: '#EEF1F3',
+    borderColor: '#E3E8EA',
   },
 
   errorText: {

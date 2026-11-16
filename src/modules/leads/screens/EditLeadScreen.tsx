@@ -10,8 +10,9 @@ import StudentDetailsTab from '../components/StudentDetailsTab';
 import AcademicDetailsTab from '../components/AcademicDetailsTab';
 import DocumentDetailsTab from '../components/DocumentDetailsTab';
 import { LeadFormSkeleton } from '../../../components/skeleton';
-import { getLeadById, getLeadDropdowns, updateLead, DropdownResponse } from '../../../api/leadApi';
+import { getLeadById, getLeadDropdowns, updateLead, isCurrentUserAdmin, DropdownResponse } from '../../../api/leadApi';
 import { LeadFormState } from '../types/leadForm';
+import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
 
@@ -34,22 +35,23 @@ const emptyForm: LeadFormState = {
 const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
 const MOBILE_REGEX = /^\d{10}$/;
 
-const getStudentStepError = (form: LeadFormState): string | null => {
+const getStudentStepError = (form: LeadFormState, locks: FieldLocks = {}): string | null => {
   const name = (form.studentName || '').trim();
-  if (!name) return 'Student Name is required.';
-  if (/^\d/.test(name)) return 'Student Name cannot start with a number.';
-  if (/\d/.test(name)) return 'Student Name cannot contain numbers.';
-  if (!NAME_REGEX.test(name)) return 'Student Name should only contain alphabetic characters.';
+  // A locked field already has a value that this user cannot change, so it is not re-checked.
+  if (!locks.studentName && !name) return 'Student Name is required.';
+  if (!locks.studentName && /^\d/.test(name)) return 'Student Name cannot start with a number.';
+  if (!locks.studentName && /\d/.test(name)) return 'Student Name cannot contain numbers.';
+  if (!locks.studentName && !NAME_REGEX.test(name)) return 'Student Name should only contain alphabetic characters.';
 
   const mobile = (form.studentMobile || '').trim();
-  if (!mobile) return 'Student Mobile Number is required.';
-  if (!MOBILE_REGEX.test(mobile)) return 'Student Mobile must be a valid 10-digit number.';
+  if (!locks.studentMobile && !mobile) return 'Student Mobile Number is required.';
+  if (!locks.studentMobile && !MOBILE_REGEX.test(mobile)) return 'Student Mobile must be a valid 10-digit number.';
 
   const parentMobile = (form.parentMobile || '').trim();
-  if (parentMobile && !/^\d{10}$/.test(parentMobile)) return 'Parent mobile must be a valid 10-digit number.';
+  if (!locks.parentMobile && parentMobile && !/^\d{10}$/.test(parentMobile)) return 'Parent mobile must be a valid 10-digit number.';
 
   const email = (form.email || '').trim();
-  if (email) { const emailError = validateEmail(email); if (emailError) return emailError; }
+  if (!locks.email && email) { const emailError = validateEmail(email); if (emailError) return emailError; }
 
   const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
   if (!programId) return 'Program is required. Please select a program.';
@@ -63,9 +65,9 @@ const getStudentStepError = (form: LeadFormState): string | null => {
   return null;
 };
 
-const isStudentStepValid = (form: LeadFormState): boolean => getStudentStepError(form) === null;
+const isStudentStepValid = (form: LeadFormState, locks: FieldLocks = {}): boolean => getStudentStepError(form, locks) === null;
 
-const getAcademicStepIssue = (form: LeadFormState): { field: string; message: string } | null => {
+const getAcademicStepIssue = (form: LeadFormState, locks: FieldLocks = {}): { field: string; message: string } | null => {
   const a = form.academic;
   const fields = [
     { field: 'tenthPercentage', label: '10th Percentage', value: a.tenthPercentage, type: 'percent' },
@@ -79,6 +81,7 @@ const getAcademicStepIssue = (form: LeadFormState): { field: string; message: st
     { field: 'entranceExamPercentile', label: 'Entrance Exam Percentile', value: a.entranceExamPercentile, type: 'percent' },
   ];
   for (const item of fields) {
+    if (locks[item.field]) continue; // locked: existing value, not changed by this user
     const value = item.value;
     if (value === null || value === undefined || value === 0) continue;
     if (!Number.isFinite(value)) return { field: item.field, message: `${item.label} must be a valid number.` };
@@ -90,7 +93,7 @@ const getAcademicStepIssue = (form: LeadFormState): { field: string; message: st
   return null;
 };
 
-const isAcademicStepValid = (form: LeadFormState): boolean => getAcademicStepIssue(form) === null;
+const isAcademicStepValid = (form: LeadFormState, locks: FieldLocks = {}): boolean => getAcademicStepIssue(form, locks) === null;
 const isDocumentsStepValid = (_form: LeadFormState): boolean => true;
 
 export default function EditLeadScreen() {
@@ -114,6 +117,9 @@ export default function EditLeadScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
+  // Fields this user cannot change (empty for admins). Worked out when the lead is loaded.
+  const [locks, setLocks] = useState<FieldLocks>({});
+  const hasLockedFields = Object.values(locks).some(Boolean);
 
   useEffect(() => { if (leadId) loadScreen(); }, [leadId]);
 
@@ -126,7 +132,9 @@ export default function EditLeadScreen() {
       ]);
       setDropdowns(dropdownResponse);
       const apiLead = leadResponse.data?.data ?? leadResponse.data;
-      setForm(mapApiLeadToForm(apiLead));
+      const mappedLead = mapApiLeadToForm(apiLead);
+      setForm(mappedLead);
+      setLocks(buildFieldLocks(mappedLead, isCurrentUserAdmin()));
     } catch (error: any) {
       console.error('Load edit lead error:', error?.response?.data || error);
       showToast('Unable to load lead details.');
@@ -142,8 +150,8 @@ export default function EditLeadScreen() {
   const updatePreference = (patch: Partial<LeadFormState['preferences'][0]>) => setForm((previous) => ({ ...previous, preferences: [{ ...previous.preferences[0], ...patch }] }));
   const updateDocuments = (ids: number[]) => setForm((previous) => ({ ...previous, submittedDocumentTypeIds: ids }));
 
-  const studentStepValid = isStudentStepValid(form);
-  const academicStepValid = isAcademicStepValid(form);
+  const studentStepValid = isStudentStepValid(form, locks);
+  const academicStepValid = isAcademicStepValid(form, locks);
   const documentsStepValid = isDocumentsStepValid(form);
 
   const currentStepValid = (() => {
@@ -186,7 +194,7 @@ export default function EditLeadScreen() {
   const handleInvalidStudentStep = () => {
     setShowValidationErrors(true);
     setActiveTab('student');
-    const message = getStudentStepError(form);
+    const message = getStudentStepError(form, locks);
     if (message) showToast(message);
 
     if (message?.startsWith('Program is required.') || message?.startsWith('Preferred Course is required.')) scrollToPreferredCourse();
@@ -203,7 +211,7 @@ export default function EditLeadScreen() {
       if (activeTab === 'student') handleInvalidStudentStep();
       else if (activeTab === 'academic') {
         setShowValidationErrors(true);
-        const issue = getAcademicStepIssue(form);
+        const issue = getAcademicStepIssue(form, locks);
         if (issue) { showToast(issue.message); scrollToAcademicField(issue.field); }
       }
       return;
@@ -218,7 +226,7 @@ export default function EditLeadScreen() {
     if (!studentStepValid) { handleInvalidStudentStep(); return; }
     if (!academicStepValid) {
       setShowValidationErrors(true); setActiveTab('academic');
-      const issue = getAcademicStepIssue(form);
+      const issue = getAcademicStepIssue(form, locks);
       if (issue) { showToast(issue.message); scrollToAcademicField(issue.field); }
       return;
     }
@@ -263,7 +271,7 @@ export default function EditLeadScreen() {
     if (!studentStepValid) { handleInvalidStudentStep(); return; }
     setShowValidationErrors(true);
     setActiveTab('academic');
-    const issue = getAcademicStepIssue(form);
+    const issue = getAcademicStepIssue(form, locks);
     if (issue) { showToast(issue.message); scrollToAcademicField(issue.field); }
   };
 
@@ -282,14 +290,20 @@ export default function EditLeadScreen() {
       </View>
 
       <ScrollView ref={scrollViewRef} style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {hasLockedFields && (
+          <View style={styles.lockBanner}>
+            <MaterialIcons name="lock" size={14} color="#7A5A00" />
+            <Text style={styles.lockBannerText}>Fields that already have a value can only be changed by an admin.</Text>
+          </View>
+        )}
         {activeTab === 'student' && (
-          <StudentDetailsTab form={form} dropdowns={dropdowns} updateForm={updateForm} updateJourney={updateJourney} updatePreference={updatePreference} showValidationErrors={showValidationErrors} onStatusLayout={(y) => { statusOffset.current = y; }} onPreferredCourseLayout={(y) => { preferredCourseOffset.current = y; }} onSubStatusLayout={(y) => { subStatusOffset.current = y; }} onStudentFieldLayout={(field, y) => { studentFieldOffsets.current[field] = y; }} />
+          <StudentDetailsTab locks={locks} form={form} dropdowns={dropdowns} updateForm={updateForm} updateJourney={updateJourney} updatePreference={updatePreference} showValidationErrors={showValidationErrors} onStatusLayout={(y) => { statusOffset.current = y; }} onPreferredCourseLayout={(y) => { preferredCourseOffset.current = y; }} onSubStatusLayout={(y) => { subStatusOffset.current = y; }} onStudentFieldLayout={(field, y) => { studentFieldOffsets.current[field] = y; }} />
         )}
         {activeTab === 'academic' && (
-          <AcademicDetailsTab form={form} dropdowns={dropdowns} updateAcademic={updateAcademic} showValidationErrors={showValidationErrors} onAcademicFieldLayout={(field, y) => { academicFieldOffsets.current[field] = y; }} />
+          <AcademicDetailsTab locks={locks} form={form} dropdowns={dropdowns} updateAcademic={updateAcademic} showValidationErrors={showValidationErrors} onAcademicFieldLayout={(field, y) => { academicFieldOffsets.current[field] = y; }} />
         )}
         {activeTab === 'documents' && (
-          <DocumentDetailsTab form={form} dropdowns={dropdowns} updateDocuments={updateDocuments} updateForm={updateForm} />
+          <DocumentDetailsTab locks={locks} form={form} dropdowns={dropdowns} updateDocuments={updateDocuments} updateForm={updateForm} />
         )}
       </ScrollView>
 
@@ -359,6 +373,8 @@ const styles = StyleSheet.create({
   footer: { backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingTop: 11, borderTopWidth: 1, borderTopColor: '#E3E8E5', shadowColor: '#000000', shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.05, shadowRadius: 9, elevation: 8 },
   saveButton: { height: 52, borderRadius: 14, backgroundColor: '#596AF0', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', shadowColor: '#596AF0', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.18, shadowRadius: 8, elevation: 4 },
   disabledButton: { opacity: 0.5 },
+  lockBanner: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: '#FFF6E0' },
+  lockBannerText: { marginLeft: 6, flex: 1, fontSize: 11, fontWeight: '600', color: '#7A5A00' },
   saveButtonText: { marginLeft: 8, color: '#FFFFFF', fontSize: 15, fontWeight: '700', letterSpacing: 0.2 },
   savingText: { marginLeft: 8, color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
 });

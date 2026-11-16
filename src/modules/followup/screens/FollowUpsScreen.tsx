@@ -20,6 +20,7 @@ const COMMUNICATIONS: CommOption[] = [
   { id: 4, label: 'Call', icon: 'call' },
   { id: 3, label: 'WhatsApp', icon: 'chat' },
   { id: 2, label: 'SMS', icon: 'sms' },
+  { id: 1, label: 'Email', icon: 'email' },
 ];
 type ListTab = 'overdue' | 'today' | 'upcoming';
 const LIST_TABS: Array<{ key: ListTab; label: string }> = [
@@ -323,7 +324,7 @@ export default function FollowUpsScreen() {
           <Text style={styles.fieldLabel}>Day</Text><View style={styles.chipsRow}><TouchableOpacity style={styles.choiceChip} onPress={() => { setScheduledDate(new Date()); }}><Text style={styles.choiceText}>Today</Text></TouchableOpacity><TouchableOpacity style={styles.choiceChip} onPress={() => { const d = new Date(); d.setDate(d.getDate() + 1); setScheduledDate(d); }}><Text style={styles.choiceText}>Tomorrow</Text></TouchableOpacity><TouchableOpacity style={[styles.choiceChip, styles.choiceChipActive]} onPress={() => setPickerMode('date')}><Text style={styles.choiceTextActive}>{formatDate(scheduledDate, { day: 'numeric', month: 'short' })}</Text></TouchableOpacity><TouchableOpacity style={styles.choiceChip} onPress={() => setPickerMode('date')}><MaterialIcons name="calendar-today" size={14} color="#475569" /></TouchableOpacity></View>
           <Text style={styles.fieldLabel}>Time</Text><TouchableOpacity style={styles.selectField} onPress={() => setPickerMode('time')}><MaterialIcons name="schedule" size={17} color={BLUE} /><Text style={styles.selectText}>{formatTime(`${String(scheduledTime.getHours()).padStart(2, '0')}:${String(scheduledTime.getMinutes()).padStart(2, '0')}:00`)}</Text><MaterialIcons name="keyboard-arrow-down" size={22} color="#475569" /></TouchableOpacity>
           {pickerMode && <DateTimePicker value={pickerMode === 'date' ? scheduledDate : scheduledTime} mode={pickerMode} display={Platform.OS === 'ios' ? 'spinner' : 'default'} minimumDate={pickerMode === 'date' ? new Date(new Date().setHours(0,0,0,0)) : undefined} onChange={(event, value) => { if (Platform.OS !== 'ios') setPickerMode(null); if (value) pickerMode === 'date' ? setScheduledDate(value) : setScheduledTime(value); }} />}
-          <Text style={styles.fieldLabel}>Remark</Text><TextInput value={note} onChangeText={setNote} placeholder="e.g. Discuss hostel fees" placeholderTextColor="#98A2B3" style={styles.noteInput} multiline maxLength={500} />
+          <Text style={styles.fieldLabel}>Remark</Text><TextInput value={note} onChangeText={setNote} placeholder="Enter remarks" placeholderTextColor="#98A2B3" style={styles.noteInput} multiline maxLength={500} />
           <TouchableOpacity style={styles.saveButton} onPress={saveFollowUp}><Text style={styles.saveButtonText}>Save follow-up</Text></TouchableOpacity>
           <View style={{ height: 20 }} />
         </ScrollView>
