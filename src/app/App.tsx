@@ -36,6 +36,7 @@ import { openDeepLink, openPushTarget } from '../modules/notifications/services/
 import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
 import AppErrorBoundary from '../components/AppErrorBoundary';
 import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
+import { InAppUpdateMonitor } from '../modules/inAppUpdate';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
 setupAuthInterceptors();
@@ -540,6 +541,7 @@ export default function App() {
           <MobileCallingBridge />
           <FirebaseMonitor />
           <DeepLinkMonitor />
+          <InAppUpdateMonitor />
 
           <NavigationContainer
             ref={navigationRef}
