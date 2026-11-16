@@ -1113,8 +1113,11 @@ export const createLeadCommunicationNote = (payload: {
 }) =>
   axios.post<LeadCommunicationNote>(
     `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
-    payload,
-    { headers: getAuthHeaders() },
+    { ...payload, attachments: [] },
+    {
+      params: { leadId: payload.leadId },
+      headers: getAuthHeaders(),
+    },
   );
 
 /* =========================================================
