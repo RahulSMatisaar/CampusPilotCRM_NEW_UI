@@ -56,10 +56,10 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
   const user = useSelector((state: RootState) => state.auth.user);
   const refreshToken = useSelector((state: RootState) => state.auth.refreshToken);
 
-  const userName = user?.fullName || user?.username || 'Counselor';
-  const userEmail = user?.email || 'counselor@campuspilot.in';
-  const userRole =
-    user?.roles && user.roles.length > 0 ? user.roles[0] : 'Admissions Counselor';
+  // No made-up fallbacks: a placeholder email/role would look like the signed-in user's real details.
+  const userName = user?.fullName || user?.username || user?.email || 'User';
+  const userEmail = user?.email || '';
+  const userRole = user?.roles && user.roles.length > 0 ? user.roles[0] : '';
   const userInitials = getInitials(userName);
 
   const currentRouteName = props.state.routes[props.state.index]?.name;
@@ -134,16 +134,20 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
             <Text style={styles.userName} numberOfLines={1}>
               {userName}
             </Text>
-            <Text style={styles.userEmail} numberOfLines={1}>
-              {userEmail}
-            </Text>
-
-            <View style={styles.roleTag}>
-              <MaterialIcons name="verified-user" size={11} color="#4F46E5" />
-              <Text style={styles.roleTagText} numberOfLines={1}>
-                {userRole}
+            {userEmail ? (
+              <Text style={styles.userEmail} numberOfLines={1}>
+                {userEmail}
               </Text>
-            </View>
+            ) : null}
+
+            {userRole ? (
+              <View style={styles.roleTag}>
+                <MaterialIcons name="verified-user" size={11} color="#4F46E5" />
+                <Text style={styles.roleTagText} numberOfLines={1}>
+                  {userRole}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
       </SafeAreaView>

@@ -210,10 +210,9 @@ const handleOverlayAction = (event: any) => {
 function FirebaseMonitor() {
   useEffect(() => {
     const unsubscribeNotifications = initNotifications({
-      onToken: token => {
-        // TODO: send the token to the backend once a device-registration
-        // endpoint exists, so the server can target this device.
-        console.log('[FCM] Token:', token);
+      onToken: () => {
+        // The token is registered with the Lead API by mobileCallingSession (mobile-devices/register,
+        // re-registered on rotation) while the user is logged in. Not logged: it is a device credential.
       },
       onForegroundMessage: message => {
         // Firebase notifications are displayed directly in the mobile's notification bar;

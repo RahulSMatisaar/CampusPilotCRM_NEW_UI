@@ -37,6 +37,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableType
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 
 class DialerModule(
@@ -79,6 +80,14 @@ fun removeListeners(
 
         private const val REMOTE_CALL_ACTION =
             "RemoteCall"
+
+        private const val TAG = "DialerModule"
+
+        /** String extras passed through to JS with an overlay/notification action. */
+        private val OVERLAY_EXTRA_KEYS = listOf(
+            "leadId", "phone", "name", "email", "programId", "courseId",
+            "initialTab", "requestId", "ackToken",
+        )
     }
 
     private var pendingPromise: Promise? =
@@ -484,6 +493,7 @@ fun openDialer(
                     if (!leadName.isNullOrBlank()) putExtra("name", leadName)
                     if (!leadId.isNullOrBlank()) putExtra("leadId", leadId)
                     if (!ackToken.isNullOrBlank()) putExtra("ackToken", ackToken)
+                    OverlayIntentAuth.sign(reactContext, this)
                 }
 
             val pendingIntent =
@@ -1335,23 +1345,33 @@ fun getRecentAudioRecordings(
     override fun onNewIntent(
         intent: Intent,
     ) {
-        val action = intent.getStringExtra("overlay_action")
-        if (!action.isNullOrBlank()) {
-            val map = Arguments.createMap().apply {
-                putString("action", action)
-                intent.getStringExtra("leadId")?.let { putString("leadId", it) }
-                intent.getStringExtra("phone")?.let { putString("phone", it) }
-                intent.getStringExtra("name")?.let { putString("name", it) }
-                intent.getStringExtra("email")?.let { putString("email", it) }
-                intent.getStringExtra("programId")?.let { putString("programId", it) }
-                intent.getStringExtra("courseId")?.let { putString("courseId", it) }
-                intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
-                intent.getStringExtra("requestId")?.let { putString("requestId", it) }
-                intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
-            }
-            intent.removeExtra("overlay_action")
-            emitEvent("overlay-navigate", map)
+        readOverlayAction(intent)?.let { emitEvent("overlay-navigate", it) }
+    }
+
+    /**
+     * Reads (and consumes) an overlay/notification action from an intent that opened MainActivity.
+     * Only intents signed by this app are accepted: MainActivity is exported, so other apps could
+     * otherwise send e.g. overlay_action=RemoteCall with any phone number and make the app dial it.
+     */
+    private fun readOverlayAction(intent: Intent?): WritableMap? {
+        if (intent == null) return null
+        val action = intent.getStringExtra(OverlayIntentAuth.EXTRA_ACTION)
+        if (action.isNullOrBlank()) return null
+
+        if (!OverlayIntentAuth.isTrusted(reactContext, intent)) {
+            Log.w(TAG, "Ignoring unsigned overlay_action '$action' from an external intent")
+            OverlayIntentAuth.consume(intent)
+            return null
         }
+
+        val map = Arguments.createMap().apply {
+            putString("action", action)
+            for (key in OVERLAY_EXTRA_KEYS) {
+                intent.getStringExtra(key)?.let { putString(key, it) }
+            }
+        }
+        OverlayIntentAuth.consume(intent)
+        return map
     }
 
     // ============================================================
@@ -1997,28 +2017,7 @@ fun getRecentAudioRecordings(
     @ReactMethod
     fun getPendingOverlayAction(promise: Promise) {
         try {
-            val activity = reactContext.currentActivity
-            val intent = activity?.intent
-            val action = intent?.getStringExtra("overlay_action")
-            if (!action.isNullOrBlank()) {
-                val map = Arguments.createMap().apply {
-                    putString("action", action)
-                    intent.getStringExtra("leadId")?.let { putString("leadId", it) }
-                    intent.getStringExtra("phone")?.let { putString("phone", it) }
-                    intent.getStringExtra("name")?.let { putString("name", it) }
-                    intent.getStringExtra("email")?.let { putString("email", it) }
-                intent.getStringExtra("programId")?.let { putString("programId", it) }
-                intent.getStringExtra("courseId")?.let { putString("courseId", it) }
-
-                    intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
-                    intent.getStringExtra("requestId")?.let { putString("requestId", it) }
-                    intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
-                }
-                intent.removeExtra("overlay_action")
-                promise.resolve(map)
-            } else {
-                promise.resolve(null)
-            }
+            promise.resolve(readOverlayAction(reactContext.currentActivity?.intent))
         } catch (e: Exception) {
             promise.reject("GET_OVERLAY_ACTION_ERROR", e.message, e)
         }

@@ -1,7 +1,8 @@
 // src/services/cache/authSession.ts
 
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import type { MMKV } from 'react-native-mmkv';
 import type { User } from '../../store/slices/authSlice';
+import { createEncryptedMMKV } from '../storage/encryptedMMKV';
 
 let authStorageInstance: MMKV | null = null;
 const authMemoryFallback = new Map<string, string>();
@@ -9,7 +10,8 @@ const authMemoryFallback = new Map<string, string>();
 function getAuthStorage(): MMKV | null {
   if (authStorageInstance) return authStorageInstance;
   try {
-    authStorageInstance = createMMKV({ id: 'campuspilot-auth' });
+    // Holds access/refresh tokens: encrypted at rest.
+    authStorageInstance = createEncryptedMMKV('campuspilot-auth');
     return authStorageInstance;
   } catch (error) {
     // In environments where native MMKV is unavailable (mock, node), fallback to memory

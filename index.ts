@@ -7,6 +7,15 @@ import {
   registerNotifeeBackgroundHandler,
 } from './src/firebase/notifications';
 
+// Release builds: drop console.log/info/debug. Many call sites log API payloads, phone numbers and
+// tokens, and logcat is readable over adb. console.warn/error are kept for diagnosing field issues.
+if (!__DEV__) {
+  const noop = () => {};
+  console.log = noop;
+  console.info = noop;
+  console.debug = noop;
+}
+
 // Firebase and notification handlers must be registered before the app component mounts.
 // Background handler takes care of remote call requests and displaying data messages
 // in the mobile's notification bar; the Notifee handler takes taps on those notifications.

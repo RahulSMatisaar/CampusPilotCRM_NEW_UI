@@ -1,6 +1,6 @@
 import { AppState } from 'react-native';
 
-import { createMMKV } from 'react-native-mmkv';
+import { createEncryptedMMKV } from '../../../services/storage/encryptedMMKV';
 
 import { acknowledgeCallRequestApi } from '../../../api/mobileCallingApi';
 
@@ -27,9 +27,7 @@ import type {
  */
 
 const storage =
-  createMMKV({
-    id: 'campuspilot-remote-calls',
-  });
+  createEncryptedMMKV('campuspilot-remote-calls');
 
 const HANDLED_KEY =
   'campusPilot.remoteCalls.handled';
