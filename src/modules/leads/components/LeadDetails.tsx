@@ -12,6 +12,7 @@ import {
   Modal,
   FlatList,
   ScrollView, // 👈 ADDED
+  TextInput,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -26,6 +27,8 @@ import {
   getOwnershipHistory,
   getLookupDropdown,
   getLeadTimeline,
+  createLeadCommunicationNote,
+  getLeadCommunicationNotes,
   DropdownOption,
   DropdownResponse,
   MatchingCounsellor,
@@ -176,6 +179,10 @@ export default function LeadDetails({
 
   const [loadingOwners, setLoadingOwners] =
     useState(false);
+  const [reassignComment, setReassignComment] = useState('');
+  const [communicationNote, setCommunicationNote] = useState('');
+  const [communicationNotes, setCommunicationNotes] = useState<any[]>([]);
+  const [savingCommunicationNote, setSavingCommunicationNote] = useState(false);
 
   const [allDropdowns, setAllDropdowns] =
     useState<DropdownResponse | null>(null);
@@ -256,6 +263,41 @@ export default function LeadDetails({
     lead?.stateId,
     lead?.districtId,
   ]);
+
+  useEffect(() => {
+    let alive = true;
+    if (!lead?.id) { setCommunicationNotes([]); return () => { alive = false; }; }
+    (async () => {
+      try {
+        const response = await getLeadCommunicationNotes(lead.id);
+        const raw: any = response.data;
+        const rows = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : Array.isArray(raw?.items) ? raw.items : [];
+        if (alive) setCommunicationNotes(rows);
+      } catch (error) {
+        console.warn('[LeadDetails] communication notes load failed', error);
+        if (alive) setCommunicationNotes([]);
+      }
+    })();
+    return () => { alive = false; };
+  }, [lead?.id]);
+
+  const handleAddCommunicationNote = async () => {
+    const note = communicationNote.trim();
+    const createdBy = Number(authUserId ?? store.getState().auth.user?.loginId);
+    if (!note) { showToast('Enter a communication note'); return; }
+    if (!createdBy) { showToast('Unable to identify user session'); return; }
+    setSavingCommunicationNote(true);
+    try {
+      const response = await createLeadCommunicationNote({ leadId: Number(lead.id), note, createdBy });
+      const saved: any = response.data;
+      setCommunicationNotes(current => [saved, ...current]);
+      setCommunicationNote('');
+      showToast('Communication note added');
+      onStatusChanged?.();
+    } catch (error: any) {
+      showToast(error?.response?.data?.message ?? error?.message ?? 'Unable to add communication note');
+    } finally { setSavingCommunicationNote(false); }
+  };
 
   useEffect(() => {
     if (!lead?.id) return;
@@ -417,10 +459,11 @@ export default function LeadDetails({
                 lead?.leadJourney
                   ?.leadOwnerId ?? 0,
               ) || 0,
-            comment: '',
+            comment: reassignComment.trim(),
           });
 
           ownerSaved = true;
+          setReassignComment('');
           ownerMessage =
             response?.data?.message ??
             'Lead owner updated successfully';
@@ -843,37 +886,41 @@ export default function LeadDetails({
 
       {children}
 
-      {/* REMARKS */}
+      {/* LEAD COMMUNICATION NOTES */}
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionIcon}>
-            <MaterialIcons
-              name="notes"
-              size={18}
-              color="#596AF0"
-            />
+            <MaterialIcons name="notes" size={18} color="#596AF0" />
           </View>
-
           <View>
-            <Text style={styles.sectionTitle}>
-              Remarks
-            </Text>
-
-            <Text
-              style={styles.sectionSubtitle}
-            >
-              Additional information
-            </Text>
+            <Text style={styles.sectionTitle}>Lead Communication Notes</Text>
+            <Text style={styles.sectionSubtitle}>Notes appear in the activity timeline</Text>
           </View>
         </View>
-
         <View style={styles.divider} />
-
-        <View style={styles.remarksBox}>
-          <Text style={styles.remarksText}>
-            {lead.remarks || '--'}
-          </Text>
-        </View>
+        <TextInput
+          value={communicationNote}
+          onChangeText={setCommunicationNote}
+          placeholder="Enter lead communication note"
+          multiline
+          maxLength={2000}
+          textAlignVertical="top"
+          style={styles.communicationNoteInput}
+        />
+        <TouchableOpacity
+          style={[styles.addCommunicationNoteButton, (savingCommunicationNote || !communicationNote.trim()) && { opacity: 0.55 }]}
+          onPress={handleAddCommunicationNote}
+          disabled={savingCommunicationNote || !communicationNote.trim()}
+          activeOpacity={0.8}
+        >
+          {savingCommunicationNote ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.addCommunicationNoteText}>Add Note</Text>}
+        </TouchableOpacity>
+        {communicationNotes.map((item, index) => (
+          <View key={String(item.id ?? `${item.createdAt}-${index}`)} style={styles.communicationNoteRow}>
+            <Text style={styles.communicationNoteText}>{item.note}</Text>
+            <Text style={styles.communicationNoteMeta}>{item.createdByName || 'User'} · {formatDateTime(item.createdAt)}</Text>
+          </View>
+        ))}
       </View>
 
       {/* ============================================
@@ -1238,6 +1285,16 @@ export default function LeadDetails({
                 }}
               />
             )}
+            <Text style={styles.reassignRemarkLabel}>Remark (optional)</Text>
+            <TextInput
+              value={reassignComment}
+              onChangeText={setReassignComment}
+              placeholder="Enter remark"
+              multiline
+              maxLength={1000}
+              textAlignVertical="top"
+              style={styles.reassignRemarkInput}
+            />
           </View>
         </TouchableOpacity>
       </Modal>
@@ -1461,6 +1518,34 @@ const styles = StyleSheet.create({
     maxHeight: '75%',
   },
 
+  communicationNoteInput: {
+    minHeight: 80, maxHeight: 150, borderWidth: 1, borderColor: '#E1E5ED', borderRadius: 9,
+    paddingHorizontal: 11, paddingVertical: 9, fontSize: 13, color: '#374151', backgroundColor: '#FFFFFF',
+  },
+  addCommunicationNoteButton: { alignSelf: 'flex-end', marginTop: 9, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8, backgroundColor: '#596AF0', minWidth: 86, alignItems: 'center' },
+  addCommunicationNoteText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  communicationNoteRow: { marginTop: 10, padding: 10, borderRadius: 8, backgroundColor: '#F5F6FA' },
+  communicationNoteText: { color: '#454C5C', fontSize: 12, lineHeight: 17 },
+  communicationNoteMeta: { marginTop: 5, color: '#8A91A2', fontSize: 10 },
+  reassignRemarkLabel: {
+    marginTop: 12,
+    marginBottom: 6,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#596174',
+  },
+  reassignRemarkInput: {
+    minHeight: 72,
+    maxHeight: 120,
+    borderWidth: 1,
+    borderColor: '#E1E5ED',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: '#374151',
+    backgroundColor: '#FFFFFF',
+  },
   modalTitle: {
     fontSize: 13,
     fontWeight: '700',

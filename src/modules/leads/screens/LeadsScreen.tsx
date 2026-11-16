@@ -782,7 +782,7 @@ export default function LeadsScreen({
           },
         ]}
         activeOpacity={0.85}
-        onPress={() => navigation.navigate('AddLead')}
+        onPress={() => navigation.navigate('QuickLead')}
       >
         <MaterialIcons
           name="person-add"

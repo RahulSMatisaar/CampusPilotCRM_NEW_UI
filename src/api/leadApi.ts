@@ -1088,6 +1088,35 @@ export const getLeadTimeline = async ({
   }
 };
 
+
+/* =========================================================
+   LEAD COMMUNICATION NOTES
+========================================================= */
+export interface LeadCommunicationNote {
+  id: number;
+  leadId: number;
+  note: string;
+  createdBy: number;
+  createdByName?: string | null;
+  createdAt: string;
+  attachments?: any[];
+}
+export const getLeadCommunicationNotes = (leadId: string | number) =>
+  axios.get<LeadCommunicationNote[]>(
+    `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
+    { params: { leadId }, headers: getAuthHeaders() },
+  );
+export const createLeadCommunicationNote = (payload: {
+  leadId: number;
+  note: string;
+  createdBy: number;
+}) =>
+  axios.post<LeadCommunicationNote>(
+    `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+
 /* =========================================================
    CHANGE LEAD STATUS
 ========================================================= */
@@ -1168,6 +1197,7 @@ export const referLead = (
     )
     .then(res => {
       CacheManager.invalidateLead(payload.leadId);
+      CacheManager.invalidateTimeline(payload.leadId);
       return res;
     });
 
