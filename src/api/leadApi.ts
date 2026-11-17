@@ -46,9 +46,6 @@ export type DropdownResponse =
 
 /* =========================================================
    LEAD FORM DROPDOWN KEYS
-   "Program" is now the first dropdown; courses are loaded from it
-   with getLookupDropdown (the old "Course" key is gone).
-   Gender is loaded on its own request (see getGenderDropdown).
 ========================================================= */
 
 export const LEAD_DROPDOWN_KEYS = [
@@ -61,8 +58,6 @@ export const LEAD_DROPDOWN_KEYS = [
   'LeadStatus',
   'EnquiryFor',
   'Expertise',
-  // Used by the add / edit lead and filter screens of the multi-role app.
-  // A key the server does not know comes back as an empty list.
   'EscalationCall',
   'DiplomaStream',
   'EntranceExam',
@@ -100,9 +95,6 @@ export const normalizeDropdown = (
   } else if (Array.isArray(raw?.items)) {
     items = raw.items;
   } else if (typeof raw === 'object') {
-    // An API envelope such as { success: false, error: '...', data: null }
-    // is NOT a list of options. Without this guard it was turned into fake
-    // options ("false", "provider source not found", "null").
     if ('success' in raw || 'error' in raw || 'data' in raw) {
       return [];
     }
@@ -225,11 +217,6 @@ export const normalizeDropdown = (
    GET MULTIPLE DROPDOWNS
 ========================================================= */
 
-/*
- * Gender is loaded with its OWN request so that, if the backend
- * does not support the key (or errors), the other dropdowns in the
- * combined calls below are not affected. Never throws.
- */
 const getGenderDropdown =
   async (): Promise<DropdownProvider> => {
     try {
@@ -251,7 +238,6 @@ const getGenderDropdown =
         ? provider
         : provider?.data;
 
-      // Only accept a real array. Anything else means "no gender data".
       if (!Array.isArray(list)) {
         console.warn(
           '[getGenderDropdown] No gender list returned',
@@ -287,9 +273,6 @@ export const getLeadDropdowns =
     }
 
     try {
-      // Two requests (as in the production app). If one fails the other
-      // still fills its dropdowns; if BOTH fail we throw so the cached
-      // copy below is used instead of caching an empty result.
       let failures = 0;
       const safe = (request: Promise<any>) =>
         request.catch(() => {
@@ -336,12 +319,10 @@ export const getLeadDropdowns =
 
       normalized.Gender = genderProvider;
 
-      // Cache metadata with 24 hours TTL
       CacheManager.set(cacheKey, normalized, CACHE_TTL.STATIC_METADATA);
 
       return normalized;
     } catch (err) {
-      // Offline fallback: return cached dropdowns if available
       const cached = CacheManager.get<DropdownResponse>(cacheKey);
       if (cached.data) {
         return cached.data;
@@ -398,7 +379,6 @@ export const getLookupDropdown =
 
       const normalized = normalizeDropdown(raw);
 
-      // Cache lookup with 24 hours TTL
       CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
 
       return normalized;
@@ -460,7 +440,6 @@ export const getSubStatusesForStatus =
           response.data,
       );
 
-      // Cache substatus with 24 hours TTL
       CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
 
       return normalized;
@@ -499,11 +478,6 @@ export interface AcademicPayload {
   comment: string;
 }
 
-/*
- * One program and its courses (this replaced "one course and its programs").
- * The old fields (courseId / programIds) are still accepted so a screen that
- * has not been updated yet keeps working.
- */
 export interface PreferencePayload {
   preferenceId: number | null;
   programId?: number | null;
@@ -555,10 +529,6 @@ export interface LeadBasicPayload {
   casteId: number;
 }
 
-/* =========================================================
-   CREATE PAYLOAD
-========================================================= */
-
 export interface CreateLeadPayload {
   studentName: string;
   studentMobile: string;
@@ -578,10 +548,6 @@ export interface CreateLeadPayload {
   submittedDocumentTypeIds: number[];
 }
 
-/* =========================================================
-   UPDATE PAYLOAD
-========================================================= */
-
 export interface UpdateLeadPayload {
   leadBasic: LeadBasicPayload;
   academic: AcademicPayload;
@@ -593,9 +559,6 @@ export interface UpdateLeadPayload {
 
 /* =========================================================
    CALL ASSOCIATION
-   After a lead is created or updated, calls already logged for its phone
-   numbers are linked to the lead. Safe if callSyncService does not have
-   associateLeadByPhone yet (the method comes from the production app).
 ========================================================= */
 
 const associateCallsWithLead = (
@@ -634,65 +597,40 @@ export const createLead = (
               : p.courseId
                 ? [p.courseId]
                 : [],
-          shiftId:
-            p.shiftId || null,
-          admissionTypeId:
-            p.admissionTypeId || null,
-          admissionCategoryId:
-            p.admissionCategoryId || null,
-          escalationCallId:
-            p.escalationCallId || null,
+          shiftId: p.shiftId || null,
+          admissionTypeId: p.admissionTypeId || null,
+          admissionCategoryId: p.admissionCategoryId || null,
+          escalationCallId: p.escalationCallId || null,
         }))
       : [];
 
   const body = {
-    studentName:
-      payload.studentName,
-    studentMobile:
-      payload.studentMobile,
-    parentMobile:
-      payload.parentMobile,
+    studentName: payload.studentName,
+    studentMobile: payload.studentMobile,
+    parentMobile: payload.parentMobile,
     email: payload.email,
     stateId: payload.stateId,
     cityId: payload.cityId,
-    districtId:
-      payload.districtId,
-    talukaId:
-      payload.talukaId,
+    districtId: payload.districtId,
+    talukaId: payload.talukaId,
     casteId: payload.casteId,
     gender: payload.gender,
     remarks: payload.remarks,
-
     academic: {
       ...payload.academic,
-      diplomaStreamId:
-        payload.academic
-          .diplomaStreamId || null,
-      entranceExamId:
-        payload.academic
-          .entranceExamId || null,
+      diplomaStreamId: payload.academic.diplomaStreamId || null,
+      entranceExamId: payload.academic.entranceExamId || null,
     },
-
-    preferences:
-      cleanedPreferences,
-
-    leadJourney:
-      payload.leadJourney,
-
-    leadDocuments:
-      payload.leadDocuments,
-
-    submittedDocumentTypeIds:
-      payload.submittedDocumentTypeIds,
+    preferences: cleanedPreferences,
+    leadJourney: payload.leadJourney,
+    leadDocuments: payload.leadDocuments,
+    submittedDocumentTypeIds: payload.submittedDocumentTypeIds,
   };
 
   return axios.post(
     API_ENDPOINTS.LEADS.CREATE,
     body,
-    {
-      headers:
-        getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   ).then(async (res) => {
     console.log('[leadApi.createLead] SUCCESS:', res.status, res.data);
     CacheManager.invalidateLeads();
@@ -716,15 +654,13 @@ export const createLead = (
         if (topId != null) newLeadId = String(topId);
       }
 
-      // The id was not in the response: find the new lead by its phone number.
       if (!newLeadId && payload.studentMobile) {
         try {
           const foundLead = await searchLeadByPhone(payload.studentMobile);
-          const foundId =
-            foundLead?.id ?? foundLead?.Id ?? foundLead?.leadId ?? foundLead?.LeadId;
+          const foundId = foundLead?.id ?? foundLead?.Id ?? foundLead?.leadId ?? foundLead?.LeadId;
           if (foundId != null) newLeadId = String(foundId);
         } catch {
-          // ignore: the call linking below is best-effort
+          // ignore
         }
       }
 
@@ -733,10 +669,7 @@ export const createLead = (
         associateCallsWithLead(payload.parentMobile, newLeadId);
       }
     } catch (assocErr) {
-      console.warn(
-        '[leadApi.createLead] Failed to associate pending calls:',
-        assocErr,
-      );
+      console.warn('[leadApi.createLead] Failed to associate pending calls:', assocErr);
     }
 
     return res;
@@ -753,7 +686,7 @@ export const createLead = (
 };
 
 /* =========================================================
-   UPDATE LEAD
+   UPDATE LEAD (FIXED)
 ========================================================= */
 
 export const updateLead = (
@@ -763,10 +696,9 @@ export const updateLead = (
   const body = {
     ...payload,
     preferences: Array.isArray(payload.preferences)
-      ? payload.preferences
-          .filter((p) => p.preferenceId !== null && p.preferenceId !== undefined && Number.isSafeInteger(Number(p.preferenceId)) && Number(p.preferenceId) > 0)
-          .map((p) => ({
-          preferenceId: Number(p.preferenceId),
+      ? payload.preferences.map((p) => ({
+          // Keep whatever ID the backend assigned (even 0), or null
+          preferenceId: p.preferenceId != null ? Number(p.preferenceId) : null,
           programId: p.programId ?? p.programIds?.[0] ?? null,
           courseIds: p.courseIds?.length
             ? p.courseIds
@@ -784,16 +716,11 @@ export const updateLead = (
   return axios.put(
     `${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`,
     body,
-    {
-      headers:
-        getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   ).then(res => {
     CacheManager.invalidateLead(leadId);
-
     associateCallsWithLead(payload.leadBasic?.studentMobile, leadId);
     associateCallsWithLead(payload.leadBasic?.parentMobile, leadId);
-
     return res;
   });
 };
@@ -821,11 +748,6 @@ export const isCurrentUserAdmin = (): boolean => {
   );
 };
 
-/*
- * Reporting managers and admins both see more than their own leads.
- * The web CRM sends IsAdmin=true for both of them and the server limits the
- * rows to their team / organisation, so the app does the same.
- */
 export const isCurrentUserManagerOrAdmin = (): boolean => {
   if (isCurrentUserAdmin()) return true;
   const roles = store.getState().auth.user?.roles;
@@ -840,8 +762,7 @@ export const getAssignedLeads = (
     API_ENDPOINTS.LEADS.GET_ASSIGNED,
     {
       params: restParams,
-      headers:
-        getAuthHeaders(),
+      headers: getAuthHeaders(),
       signal,
     },
   );
@@ -868,22 +789,13 @@ export const getAssignedLeadsCount = (
         UserId: loginId,
         ...(!isAdmin ? { AssignedTo: loginId } : {}),
         ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
-        ...(params.search?.trim()
-          ? { Search: params.search.trim() }
-          : {}),
-        ...(params.status && params.status !== 'All'
-          ? { Status: params.status }
-          : {}),
+        ...(params.search?.trim() ? { Search: params.search.trim() } : {}),
+        ...(params.status && params.status !== 'All' ? { Status: params.status } : {}),
       },
-      headers:
-        getAuthHeaders(),
+      headers: getAuthHeaders(),
     },
   );
 };
-/* =========================================================
-   SEARCH LEADS  (/api/Leads)
-   Backend scopes by JWT role automatically (Meilisearch).
-========================================================= */
 
 export interface SearchLeadsParams {
   search?: string;
@@ -899,7 +811,6 @@ export interface SearchLeadsParams {
   sortOrder?: 'asc' | 'desc';
   signal?: AbortSignal;
 }
-
 
 export const searchLeads = (params: SearchLeadsParams) => {
   const cleanParams: Record<string, any> = {};
@@ -922,7 +833,6 @@ export const searchLeads = (params: SearchLeadsParams) => {
     signal: params.signal,
   });
 };
-
 
 export const getLeadStatusCounts = async (
   params: GetLeadsParams = {},
@@ -948,8 +858,7 @@ export const getLeadStatusCounts = async (
       `${ENV.LEAD_API_URL}/Leads/GetLeadStatusCounts/status-counts`,
       {
         params,
-        headers:
-          getAuthHeaders(),
+        headers: getAuthHeaders(),
       },
     );
 
@@ -996,8 +905,7 @@ export const getLeadById = async (
     const response = await axios.get(
       `${API_ENDPOINTS.LEADS.GET_BY_ID}/${leadId}`,
       {
-        headers:
-          getAuthHeaders(),
+        headers: getAuthHeaders(),
       },
     );
 
@@ -1028,7 +936,6 @@ export interface GetTimelineParams {
   activityTypes?: string;
 }
 
-// The production app calls this type GetLeadTimelineParams.
 export type GetLeadTimelineParams = GetTimelineParams;
 
 export const getLeadTimeline = async ({
@@ -1060,13 +967,8 @@ export const getLeadTimeline = async ({
     const response = await axios.get(
       `${API_ENDPOINTS.LEADS.GET_TIMELINE}/${leadId}`,
       {
-        params: {
-          startDate,
-          endDate,
-          activityTypes,
-        },
-        headers:
-          getAuthHeaders(),
+        params: { startDate, endDate, activityTypes },
+        headers: getAuthHeaders(),
       },
     );
 
@@ -1090,10 +992,6 @@ export const getLeadTimeline = async ({
   }
 };
 
-
-/* =========================================================
-   LEAD COMMUNICATION NOTES
-========================================================= */
 export interface LeadCommunicationNote {
   id: number;
   leadId: number;
@@ -1103,18 +1001,13 @@ export interface LeadCommunicationNote {
   createdAt: string;
   attachments?: any[];
 }
+
 export const getLeadCommunicationNotes = (leadId: string | number) =>
   axios.get<LeadCommunicationNote[]>(
     `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
     { params: { leadId }, headers: getAuthHeaders() },
   );
-/*
- * Same request the web CRM sends: a multipart form (not JSON) with the note under
- * the three names the server reads, and the lead id in the URL. There is no
- * attachment field, and the server takes the author from the login token, so
- * createdBy is not sent. (A JSON body with attachments: [] is what made the
- * server answer "attachment is required".)
- */
+
 export const createLeadCommunicationNote = (payload: {
   leadId: number;
   note: string;
@@ -1138,10 +1031,6 @@ export const createLeadCommunicationNote = (payload: {
   );
 };
 
-/* =========================================================
-   CHANGE LEAD STATUS
-========================================================= */
-
 export interface UpdateLeadStatusRequest {
   leadId: string;
   leadStatusId: number;
@@ -1157,20 +1046,11 @@ export const updateLeadStatus = (
   axios.put(
     `${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`,
     payload,
-    {
-      headers:
-        getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   ).then(res => {
     CacheManager.invalidateLead(payload.leadId);
     return res;
   });
-
-/* =========================================================
-   REASSIGN LEAD OWNER (same calls the web uses)
-   - POST Counselor/matching-counsellors  -> who can take the lead
-   - POST Leads/ReferLead                 -> do the reassignment
-========================================================= */
 
 export interface MatchingCounsellor {
   loginId: number;
@@ -1222,10 +1102,6 @@ export const referLead = (
       return res;
     });
 
-/* =========================================================
-   OWNERSHIP HISTORY  (GET Leads/GetOwnershipHistory/{id}/ownership-history)
-========================================================= */
-
 export interface OwnershipHistory {
   currentOwner: {
     id?: number;
@@ -1254,20 +1130,9 @@ export const getOwnershipHistory = async (
   };
 };
 
-/* =========================================================
-   LEAD FILTER
-   Kept loose on purpose (as in the production app): the filter screen
-   can send any filter name the server accepts, including the new
-   program / course filters, without this file having to list them.
-========================================================= */
-
 export type LeadFilterParams = Record<string, any> & {
   signal?: AbortSignal;
 };
-
-/* =========================================================
-   GET FILTERED LEADS
-========================================================= */
 
 const buildAssignedLeadFilterQuery = (
   params: Record<string, any>,
@@ -1294,11 +1159,8 @@ const buildAssignedLeadFilterQuery = (
   if (params.LeadOwnerId != null) {
     query.AssignedTo = params.LeadOwnerId;
   }
-  // The web CRM sends the owner ONLY as AssignedTo (never as LeadOwnerId).
   delete query.LeadOwnerId;
 
-  // The assigned-leads API accepts both the singular and plural course
-  // parameter names. Keep them aligned for compatibility with the web CRM.
   if (params.PreferredCourseId != null) {
     query.PreferredCourseIds = [params.PreferredCourseId];
     query.PreferredCourseOperator =
@@ -1309,7 +1171,6 @@ const buildAssignedLeadFilterQuery = (
     query.SourceIds = [params.SourceId];
   }
 
-  // Avoid sending empty query values while retaining false and zero values.
   Object.keys(query).forEach((key) => {
     if (query[key] === undefined || query[key] === null || query[key] === '') {
       delete query[key];
@@ -1326,7 +1187,6 @@ export const getFilteredLeads = (params: LeadFilterParams) => {
     params: buildAssignedLeadFilterQuery(filterParams),
     headers: getAuthHeaders(),
     signal,
-    // ASP.NET binds repeated array query parameters, e.g. PreferredCourseIds=4.
     paramsSerializer: { indexes: null },
   });
 };
@@ -1348,63 +1208,40 @@ export const getFilteredLeadsCount = (params: LeadFilterParams) => {
   );
 };
 
-/* =========================================================
-   SAVED FILTER TYPES
-========================================================= */
-
 export interface SavedLeadFilter {
   pageNumber?: number;
   pageSize?: number;
-
   status?: string;
   search?: string;
-
   sortBy?: string;
   sortOrder?: string;
-
   date?: string | null;
-
   statusId?: number | null;
   statusIds?: number[];
-
   isTouched?: boolean | null;
   untouchFilterId?: number | null;
-
   counselorIds?: number[];
   assignedTo?: number | null;
-
   subStatusId?: number | null;
   subStatusIds?: number[];
-
   channelId?: number | null;
   channelIds?: number[];
-
   preferredCourseId?: number | null;
   preferredCourseIds?: number[];
-
   preferredCourseOperator?: string;
-
   programId?: number | null;
   programIds?: number[];
-
   shiftId?: number | null;
   ShiftId?: number | null;
-
   programOperator?: string;
-
   escalationCallId?: number | null;
   escalationCallIds?: number[] | null;
-
   uniqueSourceId?: number | null;
   uniqueSourceIds?: number[];
-
   sourceIds?: number[];
-
   selectIds?: number[] | null;
-
   campaignName?: string;
   campaignNameOperator?: string;
-
   isPrimaryEmailPresent?: boolean | null;
   isPrimaryMobilePresent?: boolean | null;
   isParentMobilePresent?: boolean | null;
@@ -1413,51 +1250,34 @@ export interface SavedLeadFilter {
   isFatherEmailPresent?: boolean | null;
   isMotherEmailPresent?: boolean | null;
   isMotherMobilePresent?: boolean | null;
-
   selectResponses?: number[] | null;
-
   communicationTypes?: number[];
-
   verificationStatus?: number | null;
   verificationDoneVia?: number | null;
-
   fromNumber?: number | null;
   toNumber?: number | null;
-
   reEnquiredFrom?: number | null;
   reEnquiredTo?: number | null;
-
   leadAgeFrom?: number | null;
   leadAgeTo?: number | null;
-
   leadScoreFrom?: number | null;
   leadScoreTo?: number | null;
-
   selectedDateFilter?: string | null;
-
   startDate?: string | null;
   endDate?: string | null;
-
   fromCreationDate?: string | null;
   toCreationDate?: string | null;
-
   fromModificationDate?: string | null;
   toModificationDate?: string | null;
-
   fromReferredToUpdateDate?: string | null;
   toReferredToUpdateDate?: string | null;
-
   fromAutomatedUpdateDate?: string | null;
   toAutomatedUpdateDate?: string | null;
-
   fromNextActionDate?: string | null;
   toNextActionDate?: string | null;
-
   reEnquiredFromDate?: string | null;
   reEnquiredToDate?: string | null;
-
   isDashboard?: boolean;
-
   assignmentStatus?: string | null;
 }
 
@@ -1490,10 +1310,6 @@ export interface SavedFilterResponse<T> {
   errors?: string[] | null;
 }
 
-/* =========================================================
-   CREATE SAVED FILTER
-========================================================= */
-
 export const createSavedFilter = (
   payload: CreateSavedFilterRequest,
 ) =>
@@ -1504,21 +1320,11 @@ export const createSavedFilter = (
   >(
     `${ENV.LEAD_API_URL}/Leads/CreateSavedFilter/saved-filters`,
     payload,
-    {
-      headers:
-        getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   ).then(res => {
     CacheManager.remove(CACHE_KEYS.savedFilters());
     return res;
   });
-
-/* =========================================================
-   GET SAVED FILTERS
-   The two apps used different routes for this list. The first one is tried
-   first; if the server answers 404 / 405 the other one is used.
-   Once you have checked which route your server has, delete the other.
-========================================================= */
 
 const SAVED_FILTERS_LIST_URLS = [
   `${ENV.LEAD_API_URL}/Leads/GetSavedFilters/saved-filters`,
@@ -1586,10 +1392,6 @@ export const getSavedFilters = async (options?: { forceRefresh?: boolean }) => {
   }
 };
 
-/* =========================================================
-   GET SAVED FILTER BY ID
-========================================================= */
-
 export const getSavedFilterById = (
   id: string,
 ) =>
@@ -1597,15 +1399,8 @@ export const getSavedFilterById = (
     SavedFilterResponse<SavedFilterDetails>
   >(
     `${ENV.LEAD_API_URL}/Leads/GetSavedFilterById/saved-filters/${id}`,
-    {
-      headers:
-        getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   );
-
-/* =========================================================
-   UPDATE SAVED FILTER
-========================================================= */
 
 export const updateSavedFilter = (
   id: string,
@@ -1616,18 +1411,11 @@ export const updateSavedFilter = (
   >(
     `${ENV.LEAD_API_URL}/Leads/UpdateSavedFilter/saved-filters/${id}`,
     payload,
-    {
-      headers:
-        getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   ).then(res => {
     CacheManager.remove(CACHE_KEYS.savedFilters());
     return res;
   });
-
-/* =========================================================
-   DELETE SAVED FILTER
-========================================================= */
 
 export const deleteSavedFilter = (
   id: string,
@@ -1636,18 +1424,11 @@ export const deleteSavedFilter = (
     SavedFilterResponse<any>
   >(
     `${ENV.LEAD_API_URL}/Leads/DeleteSavedFilter/saved-filters/${id}`,
-    {
-      headers:
-        getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   ).then(res => {
     CacheManager.remove(CACHE_KEYS.savedFilters());
     return res;
   });
-
-/* =========================================================
-   QUICK LEAD
-========================================================= */
 
 export interface QuickLeadPayload {
   studentName: string;
@@ -1659,19 +1440,11 @@ export const quickLeadApi = (payload: QuickLeadPayload) =>
   axios.post(
     API_ENDPOINTS.LEADS.QUICK_LEAD,
     payload,
-    {
-      headers:
-        getAuthHeaders(),
-    },
+    { headers: getAuthHeaders() },
   ).then(res => {
     CacheManager.invalidateLeads();
     return res;
   });
-
-/* =========================================================
-   SEARCH LEAD BY PHONE (in-call identification and call sync)
-   Looks in the user's leads first, then in the wider lead filter.
-========================================================= */
 
 export const searchLeadByPhone = async (phoneNumber: string) => {
   const cleanNumber = phoneNumber.replace(/\D/g, '');
@@ -1709,7 +1482,6 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
       response.data?.items ??
       [];
 
-    // Not found in the assigned leads: ask the full lead filter endpoint.
     if (!Array.isArray(leads) || leads.length === 0) {
       try {
         const filterRes = await axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeads/filter`, {
@@ -1726,7 +1498,7 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
           leads.push(...filterLeads);
         }
       } catch {
-        // ignore: no match from the wider search either
+        // ignore
       }
     }
 

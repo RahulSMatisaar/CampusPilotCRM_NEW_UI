@@ -22,7 +22,7 @@ const TAB_ORDER = ['student', 'academic', 'documents'];
 const toPreferenceId = (value: unknown): number | null => {
   if (value === null || value === undefined || value === '') return null;
   const id = Number(value);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
+  return Number.isSafeInteger(id) && id >= 0 ? id : null; // 👈 Changed > 0 to >= 0
 };
 
 const emptyForm: LeadFormState = {
@@ -35,7 +35,6 @@ const emptyForm: LeadFormState = {
 
 const getStudentStepError = (form: LeadFormState, locks: FieldLocks = {}): string | null => {
   const name = (form.studentName || '').trim();
-  // A locked field already has a value that this user cannot change, so it is not re-checked.
   if (!locks.studentName) {
     const nameError = getStudentNameError(name);
     if (nameError) return nameError;
@@ -80,7 +79,7 @@ const getAcademicStepIssue = (form: LeadFormState, locks: FieldLocks = {}): { fi
     { field: 'entranceExamPercentile', label: 'Entrance Exam Percentile', value: a.entranceExamPercentile, type: 'percent' },
   ];
   for (const item of fields) {
-    if (locks[item.field]) continue; // locked: existing value, not changed by this user
+    if (locks[item.field]) continue; 
     const value = item.value;
     if (value === null || value === undefined || value === 0) continue;
     if (!Number.isFinite(value)) return { field: item.field, message: `${item.label} must be a valid number.` };
@@ -116,7 +115,6 @@ export default function EditLeadScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
-  // Fields this user cannot change (empty for admins). Worked out when the lead is loaded.
   const [locks, setLocks] = useState<FieldLocks>({});
   const hasLockedFields = Object.values(locks).some(Boolean);
 
@@ -234,7 +232,8 @@ export default function EditLeadScreen() {
       setSaving(true);
       
       const cleanPreferences = form.preferences.map((p) => ({
-        preferenceId: p.preferenceId || null,
+        // 👈 Fixed: Preserve 0 instead of converting to null
+        preferenceId: p.preferenceId != null ? Number(p.preferenceId) : null,
         programIds: p.programIds,
         courseId: p.courseId,
         shiftId: p.shiftId || null, admissionTypeId: p.admissionTypeId || null, admissionCategoryId: p.admissionCategoryId || null, escalationCallId: p.escalationCallId || null,
@@ -324,7 +323,6 @@ function mapApiLeadToForm(lead: any): LeadFormState {
   const academic = lead?.academic || {};
   const journey = lead?.leadJourney || {};
 
-  // Safely extract programId from all possible backend formats
   let programIds: number[] = [];
   if (preference?.programId !== undefined && preference?.programId !== null) {
     programIds = [Number(preference.programId)];
@@ -332,7 +330,6 @@ function mapApiLeadToForm(lead: any): LeadFormState {
     programIds = preference.programIds.map(Number);
   }
 
-  // Safely extract courseId from all possible backend formats
   let courseId = 0;
   if (Array.isArray(preference?.courseIds) && preference.courseIds.length > 0) {
     courseId = Number(preference.courseIds[0]);
