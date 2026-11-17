@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
-  ScrollView, // 👈 ADDED
+  ScrollView,
   TextInput,
 } from 'react-native';
 
@@ -28,7 +28,6 @@ import {
   getLookupDropdown,
   getLeadTimeline,
   createLeadCommunicationNote,
-  getLeadCommunicationNotes,
   DropdownOption,
   DropdownResponse,
   MatchingCounsellor,
@@ -42,9 +41,9 @@ interface Props {
   onStatusChanged?: () => void;
   showAgeMetricsModal?: boolean;
   onCloseAgeMetricsModal?: () => void;
-  showOwnerHistoryModal?: boolean; // 👈 ADDED
-  onCloseOwnerHistoryModal?: () => void; // 👈 ADDED
-  children?: React.ReactNode; 
+  showOwnerHistoryModal?: boolean;
+  onCloseOwnerHistoryModal?: () => void;
+  children?: React.ReactNode;
 }
 
 const MONTHS = [
@@ -119,8 +118,8 @@ export default function LeadDetails({
   onStatusChanged,
   showAgeMetricsModal = false,
   onCloseAgeMetricsModal,
-  showOwnerHistoryModal = false, // 👈 ADDED
-  onCloseOwnerHistoryModal, // 👈 ADDED
+  showOwnerHistoryModal = false,
+  onCloseOwnerHistoryModal,
   children,
 }: Props) {
   const isAdmin = useRole() === 'admin';
@@ -181,7 +180,6 @@ export default function LeadDetails({
     useState(false);
   const [reassignComment, setReassignComment] = useState('');
   const [communicationNote, setCommunicationNote] = useState('');
-  const [communicationNotes, setCommunicationNotes] = useState<any[]>([]);
   const [savingCommunicationNote, setSavingCommunicationNote] = useState(false);
 
   const [allDropdowns, setAllDropdowns] =
@@ -264,23 +262,6 @@ export default function LeadDetails({
     lead?.districtId,
   ]);
 
-  useEffect(() => {
-    let alive = true;
-    if (!lead?.id) { setCommunicationNotes([]); return () => { alive = false; }; }
-    (async () => {
-      try {
-        const response = await getLeadCommunicationNotes(lead.id);
-        const raw: any = response.data;
-        const rows = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : Array.isArray(raw?.items) ? raw.items : [];
-        if (alive) setCommunicationNotes(rows);
-      } catch (error) {
-        console.warn('[LeadDetails] communication notes load failed', error);
-        if (alive) setCommunicationNotes([]);
-      }
-    })();
-    return () => { alive = false; };
-  }, [lead?.id]);
-
   const handleAddCommunicationNote = async () => {
     const note = communicationNote.trim();
     const createdBy = Number(authUserId ?? store.getState().auth.user?.loginId);
@@ -288,9 +269,7 @@ export default function LeadDetails({
     if (!createdBy) { showToast('Unable to identify user session'); return; }
     setSavingCommunicationNote(true);
     try {
-      const response = await createLeadCommunicationNote({ leadId: Number(lead.id), note, createdBy });
-      const saved: any = response.data;
-      setCommunicationNotes(current => [saved, ...current]);
+      await createLeadCommunicationNote({ leadId: Number(lead.id), note, createdBy });
       setCommunicationNote('');
       showToast('Communication note added');
       onStatusChanged?.();
@@ -777,6 +756,22 @@ export default function LeadDetails({
             }
           />
         </View>
+
+        {/* REASSIGN REMARK: shown only after a new owner has been picked */}
+        {ownerDirty && (
+          <View style={{ marginTop: 12 }}>
+            <Text style={styles.reassignRemarkLabel}>Remark</Text>
+            <TextInput
+              value={reassignComment}
+              onChangeText={setReassignComment}
+              placeholder="Enter remark"
+              multiline
+              maxLength={1000}
+              textAlignVertical="top"
+              style={styles.reassignRemarkInput}
+            />
+          </View>
+        )}
       </View>
 
       {/* ACADEMIC & ADMISSION */}
@@ -899,16 +894,10 @@ export default function LeadDetails({
         >
           {savingCommunicationNote ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.addCommunicationNoteText}>Add Note</Text>}
         </TouchableOpacity>
-        {communicationNotes.map((item, index) => (
-          <View key={String(item.id ?? `${item.createdAt}-${index}`)} style={styles.communicationNoteRow}>
-            <Text style={styles.communicationNoteText}>{item.note}</Text>
-            <Text style={styles.communicationNoteMeta}>{item.createdByName || 'User'} · {formatDateTime(item.createdAt)}</Text>
-          </View>
-        ))}
       </View>
 
       {/* ============================================
-          OWNERSHIP HISTORY MODAL (NEW)
+          OWNERSHIP HISTORY MODAL
       ============================================ */}
       <Modal
         visible={showOwnerHistoryModal}
@@ -1269,16 +1258,6 @@ export default function LeadDetails({
                 }}
               />
             )}
-            <Text style={styles.reassignRemarkLabel}>Remark (optional)</Text>
-            <TextInput
-              value={reassignComment}
-              onChangeText={setReassignComment}
-              placeholder="Enter remark"
-              multiline
-              maxLength={1000}
-              textAlignVertical="top"
-              style={styles.reassignRemarkInput}
-            />
           </View>
         </TouchableOpacity>
       </Modal>

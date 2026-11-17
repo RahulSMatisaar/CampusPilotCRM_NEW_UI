@@ -1106,19 +1106,35 @@ export const getLeadCommunicationNotes = (leadId: string | number) =>
     `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
     { params: { leadId }, headers: getAuthHeaders() },
   );
+/*
+ * Same request the web CRM sends: a multipart form (not JSON) with the note under
+ * the three names the server reads, and the lead id in the URL. There is no
+ * attachment field, and the server takes the author from the login token, so
+ * createdBy is not sent. (A JSON body with attachments: [] is what made the
+ * server answer "attachment is required".)
+ */
 export const createLeadCommunicationNote = (payload: {
   leadId: number;
   note: string;
-  createdBy: number;
-}) =>
-  axios.post<LeadCommunicationNote>(
+  createdBy?: number;
+}) => {
+  const form = new FormData();
+  form.append('Note', payload.note);
+  form.append('note', payload.note);
+  form.append('notes', payload.note);
+
+  return axios.post<LeadCommunicationNote>(
     `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
-    { ...payload, attachments: [] },
+    form,
     {
       params: { leadId: payload.leadId },
-      headers: getAuthHeaders(),
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'multipart/form-data',
+      },
     },
   );
+};
 
 /* =========================================================
    CHANGE LEAD STATUS
