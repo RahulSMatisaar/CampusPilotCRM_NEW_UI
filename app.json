@@ -51,7 +51,8 @@
       "expo-font",
       "expo-asset",
       "./plugins/withCampusPilotNative",
-      "./plugins/withOptionalFirebase"
+      "./plugins/withOptionalFirebase",
+      "./plugins/withInAppUpdates"
     ],
     "owner": "matisaar1805",
     "extra": {
