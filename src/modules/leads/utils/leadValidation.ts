@@ -1,5 +1,6 @@
 export const STUDENT_NAME_ERROR = "Student Name can only contain letters, spaces, dots, hyphens, and apostrophes.";
 export const STUDENT_MOBILE_ERROR = 'Student Mobile must contain 10 to 15 digits.';
+export const STUDENT_MOBILE_START_ERROR = 'Student Mobile must start with 0, 6, 7, 8, or 9.';
 
 const STUDENT_NAME_PATTERN = /^[\p{L}\p{M}\s.'-]+$/u;
 const STUDENT_LETTER_PATTERN = /\p{L}/u;
@@ -13,19 +14,35 @@ export function getStudentNameError(value: string): string | null {
   return null;
 }
 
-/** Preserve digits and an optional leading plus, allowing international prefixes such as +91. */
+/** Preserve digits, strip 91 prefix if it exceeds 10 digits, and limit to 15. */
 export function normalizeStudentMobileInput(value: string): string {
-  const input = String(value ?? '');
-  const hasLeadingPlus = input.trimStart().startsWith('+');
-  const digits = input.replace(/\D/g, '').slice(0, 15);
-  return `${hasLeadingPlus ? '+' : ''}${digits}`;
+  let input = String(value ?? '').trim();
+  let digits = input.replace(/\D/g, '');
+
+  // Strip 91 prefix if the number is longer than 10 digits
+  if (digits.startsWith('91') && digits.length > 10) {
+    digits = digits.slice(2);
+  }
+
+  digits = digits.slice(0, 15);
+  const hasPlus = input.startsWith('+');
+  return `${hasPlus ? '+' : ''}${digits}`;
 }
 
 /** Count digits only; the optional leading '+' is a formatting prefix, not a digit. */
 export function getStudentMobileError(value: string): string | null {
   const mobile = String(value ?? '').trim();
   if (!mobile) return 'Student Mobile Number is required.';
+  
+  // Check length (10-15 digits with optional +)
   if (!/^\+?\d{10,15}$/.test(mobile)) return STUDENT_MOBILE_ERROR;
+
+  // Check starting digit (0, 6, 7, 8, or 9)
+  const digitsOnly = mobile.replace(/\D/g, '');
+  if (!/^[06789]/.test(digitsOnly)) {
+    return STUDENT_MOBILE_START_ERROR;
+  }
+
   return null;
 }
 
