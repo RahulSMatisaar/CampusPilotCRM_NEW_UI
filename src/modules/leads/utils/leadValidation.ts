@@ -14,36 +14,43 @@ export function getStudentNameError(value: string): string | null {
   return null;
 }
 
-/** Preserve digits, strip 91 prefix if it exceeds 10 digits, and limit to 15. */
+/**
+ * Mobile numbers: up to 15 digits, with an optional leading "+" (for example +91...).
+ * Nothing is removed or rewritten while typing (no change to a "91" or "0" at the start);
+ * the number is only checked when the form is saved.
+ */
 export function normalizeStudentMobileInput(value: string): string {
-  let input = String(value ?? '').trim();
-  let digits = input.replace(/\D/g, '');
-
-  // Strip 91 prefix if the number is longer than 10 digits
-  if (digits.startsWith('91') && digits.length > 10) {
-    digits = digits.slice(2);
-  }
-
-  digits = digits.slice(0, 15);
-  const hasPlus = input.startsWith('+');
-  return `${hasPlus ? '+' : ''}${digits}`;
+  const input = String(value ?? '').trim();
+  const digits = input.replace(/\D/g, '').slice(0, 15);
+  return `${input.startsWith('+') ? '+' : ''}${digits}`;
 }
 
-/** Count digits only; the optional leading '+' is a formatting prefix, not a digit. */
+/**
+ * Checked on save:
+ *  - 10 to 15 digits (the optional leading "+" is not counted);
+ *  - without a "+": must start with 0, 6, 7, 8 or 9 (0 = trunk prefix, 6-9 = Indian mobiles);
+ *  - with a "+": any country code is accepted, only the length is checked.
+ * Returns null when the number is valid.
+ */
+function getMobileFormatError(mobile: string, label: string): string | null {
+  if (!/^\+?\d{10,15}$/.test(mobile)) return `${label} must contain 10 to 15 digits.`;
+  if (!mobile.startsWith('+') && !/^[06789]/.test(mobile)) {
+    return `${label} must start with 0, 6, 7, 8, or 9.`;
+  }
+  return null;
+}
+
 export function getStudentMobileError(value: string): string | null {
   const mobile = String(value ?? '').trim();
   if (!mobile) return 'Student Mobile Number is required.';
-  
-  // Check length (10-15 digits with optional +)
-  if (!/^\+?\d{10,15}$/.test(mobile)) return STUDENT_MOBILE_ERROR;
+  return getMobileFormatError(mobile, 'Student Mobile');
+}
 
-  // Check starting digit (0, 6, 7, 8, or 9)
-  const digitsOnly = mobile.replace(/\D/g, '');
-  if (!/^[06789]/.test(digitsOnly)) {
-    return STUDENT_MOBILE_START_ERROR;
-  }
-
-  return null;
+/** Parent mobile is optional; when given it follows the same rules. */
+export function getParentMobileError(value: string): string | null {
+  const mobile = String(value ?? '').trim();
+  if (!mobile) return null;
+  return getMobileFormatError(mobile, 'Parent Mobile');
 }
 
 /** Progressive age display matching the web CRM's Lead Age formatting. */

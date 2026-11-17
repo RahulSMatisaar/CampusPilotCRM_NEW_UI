@@ -15,7 +15,7 @@ import {
 
 import { LeadFormState } from '../types/leadForm';
 import { validateEmail } from '../../../utils/emailValidation';
-import { getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
+import { getParentMobileError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 interface Props {
   form: LeadFormState;
@@ -45,13 +45,6 @@ const getStaticOptions = (dropdowns: DropdownResponse, key: string): SelectionOp
   const provider = dropdowns?.[key];
   if (!provider || !provider.data) return [];
   return toOptions(provider.data);
-};
-
-const getParentMobileError = (v: string): string | null => {
-  const value = (v || '').trim();
-  if (!value) return null;
-  if (!/^\d{10}$/.test(value)) return 'Parent mobile must be a valid 10-digit number.';
-  return null;
 };
 
 const getEmailError = (v: string): string | null => {
@@ -208,7 +201,7 @@ export default function StudentDetailsTab({
 
       <Field label="Student Name" locked={!!locks.studentName} required value={form.studentName} onChangeText={(v) => updateForm({ studentName: v })} onBlur={() => markTouched('studentName')} onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)} placeholder="Enter student name" error={showStudentNameError} />
       <Field label="Student Mobile" locked={!!locks.studentMobile} required value={form.studentMobile} onChangeText={(v) => updateForm({ studentMobile: normalizeStudentMobileInput(v) })} onBlur={() => markTouched('studentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)} placeholder="Enter student mobile" keyboardType="phone-pad" maxLength={16} error={showStudentMobileError} />
-      <Field label="Parent Mobile" locked={!!locks.parentMobile} value={form.parentMobile} onChangeText={(v) => updateForm({ parentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('parentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)} placeholder="Enter parent mobile" keyboardType="phone-pad" error={showParentMobileError} />
+      <Field label="Parent Mobile" locked={!!locks.parentMobile} value={form.parentMobile} onChangeText={(v) => updateForm({ parentMobile: normalizeStudentMobileInput(v) })} onBlur={() => markTouched('parentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)} placeholder="Enter parent mobile" keyboardType="phone-pad" maxLength={16} error={showParentMobileError} />
       <Field label="Email" locked={!!locks.email} value={form.email} onChangeText={(v) => updateForm({ email: v.replace(/[A-Z]/g, '') })} onBlur={() => markTouched('email')} onLayoutY={(y) => onStudentFieldLayout?.('email', y)} placeholder="Enter email" keyboardType="email-address" autoCapitalize="none" error={showEmailError} />
 
       <LeadDropdown label="Gender" disabled={!!locks.gender} value={selectedName(genderOptions, form.gender)} onPress={() => setModal('gender')} />

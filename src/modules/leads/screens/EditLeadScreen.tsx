@@ -15,7 +15,7 @@ import { LeadFormState } from '../types/leadForm';
 import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
-import { getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
+import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -46,7 +46,10 @@ const getStudentStepError = (form: LeadFormState, locks: FieldLocks = {}): strin
   }
 
   const parentMobile = (form.parentMobile || '').trim();
-  if (!locks.parentMobile && parentMobile && !/^\d{10}$/.test(parentMobile)) return 'Parent mobile must be a valid 10-digit number.';
+  if (!locks.parentMobile) {
+    const parentMobileError = getParentMobileError(parentMobile);
+    if (parentMobileError) return parentMobileError;
+  }
 
   const email = (form.email || '').trim();
   if (!locks.email && email) { const emailError = validateEmail(email); if (emailError) return emailError; }
@@ -199,7 +202,7 @@ export default function EditLeadScreen() {
     else if (message?.startsWith('Sub-status is required.')) scrollToSubStatus();
     else if (message?.startsWith('Student Name')) scrollToStudentField('studentName');
     else if (message?.startsWith('Student Mobile')) scrollToStudentField('studentMobile');
-    else if (message?.startsWith('Parent mobile')) scrollToStudentField('parentMobile');
+    else if (message?.startsWith('Parent Mobile')) scrollToStudentField('parentMobile');
     else if (validateEmail(form.email.trim())) scrollToStudentField('email');
   };
 
