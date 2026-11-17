@@ -103,6 +103,14 @@ export default function LeadCard({
 
   const syncStatusText =
     getSyncStatusText();
+  const programDetails = [
+    ...(Array.isArray(lead.programs) ? lead.programs : []),
+    lead.programName,
+    ...(Array.isArray(lead.courseNames) ? lead.courseNames : []),
+  ]
+    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+    .filter((value, index, values) => values.indexOf(value) === index)
+    .join(' • ');
 
   const initials = lead.studentName
     ? lead.studentName
@@ -197,9 +205,7 @@ export default function LeadCard({
           style={styles.program}
           numberOfLines={2}
         >
-          {lead.programs?.length
-            ? lead.programs.join(' • ')
-            : 'No Program'}
+          {programDetails || 'No Program'}
         </Text>
       </View>
 

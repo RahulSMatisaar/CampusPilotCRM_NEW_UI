@@ -15,6 +15,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {
   getLeadTimeline,
 } from '../../../api/leadApi';
+import { getRecordingsByLeadId } from '../../../api/callDetailsApi';
 
 import {
   TimelineItem,
@@ -37,6 +38,97 @@ import {
   DateRange,
 } from '../../calendar/types/calendar.types';
 import { ActivityTimelineSkeleton } from '../../../components/skeleton';
+
+const extractRows = (value: any): any[] => {
+  if (Array.isArray(value)) return value;
+  if (!value || typeof value !== 'object') return [];
+  if (Array.isArray(value.data)) return value.data;
+  if (Array.isArray(value.items)) return value.items;
+  if (Array.isArray(value.data?.data)) return value.data.data;
+  if (Array.isArray(value.data?.items)) return value.data.items;
+  return [];
+};
+
+const toCallTimelineItem = (record: any): TimelineItem | null => {
+  const metadataRaw = record?.metadata ?? record?.Metadata;
+  let metadata: any = {};
+  if (typeof metadataRaw === 'string') {
+    try {
+      metadata = JSON.parse(metadataRaw);
+    } catch {
+      metadata = {};
+    }
+  } else if (metadataRaw && typeof metadataRaw === 'object') {
+    metadata = metadataRaw;
+  }
+
+  const callId = record?.callId ?? record?.CallId ?? record?.id ?? record?.Id;
+  const leadId = record?.leadId ?? record?.LeadId;
+  const callType = String(metadata?.callType ?? record?.callType ?? record?.CallType ?? '').toLowerCase();
+  const isIncoming = callType === 'incoming';
+  const callStatus = String(
+    metadata?.callStatus ?? record?.callStatus ?? record?.CallStatus ?? '',
+  ).trim().toLowerCase();
+  const callOutcome = ['missed', 'unanswered', 'rejected'].includes(callStatus)
+    ? callStatus.charAt(0).toUpperCase() + callStatus.slice(1)
+    : null;
+  const phoneNumber = metadata?.number ?? metadata?.phoneNumber ?? record?.phoneNumber ?? record?.number;
+  const duration = Number(metadata?.duration ?? record?.duration ?? record?.Duration ?? 0);
+  const activityDate = metadata?.callDateTime
+    ?? metadata?.callStartedAt
+    ?? record?.callDateTime
+    ?? record?.CallDateTime
+    ?? record?.createdAt
+    ?? record?.CreatedAt;
+
+  if (!activityDate) return null;
+
+  const durationText = duration > 0 ? `Duration: ${duration}s` : null;
+  const hasRecording = Boolean(
+    metadata?.hasRecording ??
+    record?.hasRecording ??
+    record?.downloadUrl ??
+    record?.DownloadUrl ??
+    record?.fileName ??
+    record?.FileName,
+  );
+  const details = [
+    phoneNumber ? `Contact: ${phoneNumber}` : null,
+    durationText,
+    !hasRecording ? 'Recording unavailable' : null,
+  ].filter(Boolean).join(' • ');
+  const counsellorId = record?.counsellorLoginId ?? record?.CounsellorLoginId;
+
+  return {
+    id: `call-${callId ?? `${leadId ?? 'lead'}-${activityDate}`}`,
+    activityType: 'Communication',
+    title: `${callOutcome ? `${callOutcome} ` : ''}${isIncoming ? 'Incoming' : 'Outgoing'} Call`,
+    description: details || 'Call activity',
+    activityDate: String(activityDate),
+    referenceId: callId != null ? String(callId) : null,
+    userName: record?.userName ?? record?.counsellorName ?? (counsellorId != null ? `User ${counsellorId}` : null),
+    userId: counsellorId ?? null,
+    durationFromPrevious: null,
+    comment: null,
+    remark: null,
+  };
+};
+
+const mergeCallTimelineItems = (timelineRows: any[], callRows: any[]): TimelineItem[] => {
+  const timelineItems = timelineRows as TimelineItem[];
+  const existingCallIds = new Set(
+    timelineItems
+      .filter(item => /call/i.test(`${item.title ?? ''} ${item.activityType ?? ''}`))
+      .flatMap(item => [String(item.id), item.referenceId == null ? '' : String(item.referenceId)]),
+  );
+
+  const callItems = callRows
+    .map(toCallTimelineItem)
+    .filter((item): item is TimelineItem => item !== null)
+    .filter(item => !existingCallIds.has(String(item.referenceId ?? item.id)));
+
+  return [...timelineItems, ...callItems];
+};
 
 export default function ActivityTimeline({
   leadId,
@@ -81,18 +173,31 @@ export default function ActivityTimeline({
   ]);
 
   const loadTimeline = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const response =
-        await getLeadTimeline({
-          leadId,
-        });
+      const [timelineResult, callsResult] = await Promise.allSettled([
+        getLeadTimeline({ leadId }),
+        getRecordingsByLeadId(leadId),
+      ]);
 
-      setTimeline(
-        response.data ?? [],
-      );
+      const timelineRows = timelineResult.status === 'fulfilled'
+        ? extractRows(timelineResult.value?.data)
+        : [];
+      const callRows = callsResult.status === 'fulfilled'
+        ? extractRows(callsResult.value?.data)
+        : [];
+
+      if (timelineResult.status === 'rejected') {
+        console.warn('[ActivityTimeline] Timeline API failed:', timelineResult.reason);
+      }
+      if (callsResult.status === 'rejected') {
+        console.warn('[ActivityTimeline] Call log API failed:', callsResult.reason);
+      }
+
+      setTimeline(mergeCallTimelineItems(timelineRows, callRows));
     } catch (error) {
-      console.log(error);
+      console.log('[ActivityTimeline] Failed to load activity:', error);
+      setTimeline([]);
     } finally {
       setLoading(false);
     }
