@@ -15,37 +15,36 @@ import { LeadFormState } from '../types/leadForm';
 import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
+import { getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
-const createPreferenceId = (): string => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-  const r = (Math.random() * 16) | 0;
-  const v = c === 'x' ? r : (r & 0x3) | 0x8;
-  return v.toString(16);
-});
+const toPreferenceId = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
 
 const emptyForm: LeadFormState = {
   studentName: '', studentMobile: '', parentMobile: '', email: '', stateId: 0, cityId: 0, districtId: 0, talukaId: 0, casteId: 0, gender: 0, remarks: '',
   academic: { tenthPercentage: 0, twelthPercentage: 0, diplomaPercentage: 0, graduationPercentage: 0, hscPcmTotal: 0, hscPmsTotal: 0, jeeScore: 0, cetPcmScore: 0, diplomaStreamId: 0, entranceExamId: 0, entranceExamPercentile: 0, lastInstitute: '', comment: '' },
-  preferences: [{ preferenceId: createPreferenceId(), courseId: 0, programIds: [], shiftId: 0, admissionTypeId: 0, admissionCategoryId: 0, escalationCallId: 0 }],
+  preferences: [{ preferenceId: null, courseId: 0, programIds: [], shiftId: 0, admissionTypeId: 0, admissionCategoryId: 0, escalationCallId: 0 }],
   leadJourney: { channelId: 0, sourceIds: [], leadStatusMasterId: 0, subStatusId: 0, leadOwnerId: 0, sendEmail: false, sendSms: false, enquiredForId: 0, notes: '', uniqueSourceId: 0, nextActionAt: new Date().toISOString() },
   leadDocuments: [], submittedDocumentTypeIds: [],
 };
 
-const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
-const MOBILE_REGEX = /^\d{10}$/;
-
 const getStudentStepError = (form: LeadFormState, locks: FieldLocks = {}): string | null => {
   const name = (form.studentName || '').trim();
   // A locked field already has a value that this user cannot change, so it is not re-checked.
-  if (!locks.studentName && !name) return 'Student Name is required.';
-  if (!locks.studentName && /^\d/.test(name)) return 'Student Name cannot start with a number.';
-  if (!locks.studentName && /\d/.test(name)) return 'Student Name cannot contain numbers.';
-  if (!locks.studentName && !NAME_REGEX.test(name)) return 'Student Name should only contain alphabetic characters.';
+  if (!locks.studentName) {
+    const nameError = getStudentNameError(name);
+    if (nameError) return nameError;
+  }
 
-  const mobile = (form.studentMobile || '').trim();
-  if (!locks.studentMobile && !mobile) return 'Student Mobile Number is required.';
-  if (!locks.studentMobile && !MOBILE_REGEX.test(mobile)) return 'Student Mobile must be a valid 10-digit number.';
+  if (!locks.studentMobile) {
+    const mobileError = getStudentMobileError(form.studentMobile || '');
+    if (mobileError) return mobileError;
+  }
 
   const parentMobile = (form.parentMobile || '').trim();
   if (!locks.parentMobile && parentMobile && !/^\d{10}$/.test(parentMobile)) return 'Parent mobile must be a valid 10-digit number.';
@@ -351,7 +350,7 @@ function mapApiLeadToForm(lead: any): LeadFormState {
       diplomaStreamId: Number(academic.diplomaStreamId ?? 0), entranceExamId: Number(academic.entranceExamId ?? 0), entranceExamPercentile: Number(academic.entranceExamPercentile ?? 0), lastInstitute: academic.lastInstitute ?? '', comment: academic.comment ?? '',
     },
     preferences: [{
-      preferenceId: preference?.preferenceId ?? createPreferenceId(),
+      preferenceId: toPreferenceId(preference?.preferenceId),
       courseId: courseId,
       programIds: programIds,
       shiftId: Number(preference?.shiftId ?? 0), admissionTypeId: Number(preference?.admissionTypeId ?? 0), admissionCategoryId: Number(preference?.admissionCategoryId ?? 0), escalationCallId: Number(preference?.escalationCallId ?? 0),

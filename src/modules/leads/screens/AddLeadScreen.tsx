@@ -13,30 +13,25 @@ import { createLead, getLeadDropdowns, DropdownResponse, CreateLeadPayload } fro
 import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
+import { getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
 const initialForm: LeadFormState = {
   studentName: '', studentMobile: '', parentMobile: '', email: '', stateId: 0, cityId: 0, districtId: 0, talukaId: 0, casteId: 0, gender: 0, remarks: '',
   academic: { tenthPercentage: 0, twelthPercentage: 0, diplomaPercentage: 0, graduationPercentage: 0, hscPcmTotal: 0, hscPmsTotal: 0, jeeScore: 0, cetPcmScore: 0, diplomaStreamId: 0, entranceExamId: 0, entranceExamPercentile: 0, lastInstitute: '', comment: '' },
-  preferences: [{ preferenceId: '', courseId: 0, programIds: [], shiftId: 0, admissionTypeId: 0, admissionCategoryId: 0, escalationCallId: 0 }],
+  preferences: [{ preferenceId: null, courseId: 0, programIds: [], shiftId: 0, admissionTypeId: 0, admissionCategoryId: 0, escalationCallId: 0 }],
   leadJourney: { channelId: 0, sourceIds: [], leadStatusMasterId: 0, subStatusId: 0, leadOwnerId: 0, sendEmail: false, sendSms: false, enquiredForId: 0, notes: '', uniqueSourceId: 0, nextActionAt: new Date().toISOString() },
   leadDocuments: [], submittedDocumentTypeIds: [],
 };
 
-const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
-const MOBILE_REGEX = /^\d{10}$/;
-
 const getStudentStepError = (form: LeadFormState): string | null => {
   const name = (form.studentName || '').trim();
-  if (!name) return 'Student Name is required.';
-  if (/^\d/.test(name)) return 'Student Name cannot start with a number.';
-  if (/\d/.test(name)) return 'Student Name cannot contain numbers.';
-  if (!NAME_REGEX.test(name)) return 'Student Name should only contain alphabetic characters.';
+  const nameError = getStudentNameError(name);
+  if (nameError) return nameError;
 
-  const mobile = (form.studentMobile || '').trim();
-  if (!mobile) return 'Student Mobile Number is required.';
-  if (!MOBILE_REGEX.test(mobile)) return 'Student Mobile must be a valid 10-digit number.';
+  const mobileError = getStudentMobileError(form.studentMobile || '');
+  if (mobileError) return mobileError;
 
   const parentMobile = (form.parentMobile || '').trim();
   if (parentMobile && !/^\d{10}$/.test(parentMobile)) return 'Parent mobile must be a valid 10-digit number.';

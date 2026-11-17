@@ -4,6 +4,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { quickLeadApi } from '../../../api/leadApi';
 import { showToast } from '../../../components/Toast';
+import { getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 export default function QuickLeadScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
@@ -14,10 +15,12 @@ export default function QuickLeadScreen({ navigation }: any) {
 
   const submit = async () => {
     const name = studentName.trim();
-    const mobile = studentMobile.replace(/\D/g, '');
+    const mobile = normalizeStudentMobileInput(studentMobile);
     const cleanEmail = email.trim();
-    if (!name) return showToast('Enter student name');
-    if (!/^\d{10}$/.test(mobile)) return showToast('Enter a valid 10-digit mobile number');
+    const nameError = getStudentNameError(name);
+    if (nameError) return showToast(nameError);
+    const mobileError = getStudentMobileError(mobile);
+    if (mobileError) return showToast(mobileError);
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return showToast('Enter a valid email address');
     setSaving(true);
     try {
@@ -47,7 +50,7 @@ export default function QuickLeadScreen({ navigation }: any) {
           <Text style={styles.label}>Student name <Text style={styles.required}>*</Text></Text>
           <TextInput value={studentName} onChangeText={setStudentName} placeholder="Enter student name" autoCapitalize="words" style={styles.input} returnKeyType="next" />
           <Text style={styles.label}>Student mobile <Text style={styles.required}>*</Text></Text>
-          <TextInput value={studentMobile} onChangeText={v => setStudentMobile(v.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit mobile number" keyboardType="phone-pad" style={styles.input} maxLength={10} returnKeyType="next" />
+          <TextInput value={studentMobile} onChangeText={v => setStudentMobile(normalizeStudentMobileInput(v))} placeholder="Mobile number (up to 15 digits)" keyboardType="phone-pad" style={styles.input} maxLength={16} returnKeyType="next" />
           <Text style={styles.label}>Email <Text style={styles.optional}>(optional)</Text></Text>
           <TextInput value={email} onChangeText={setEmail} placeholder="Enter email address" keyboardType="email-address" autoCapitalize="none" style={styles.input} returnKeyType="done" />
         </View>

@@ -19,6 +19,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useRole } from '../../../roles/useRole';
 
 import { store } from '../../../store';
+import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
 import { showToast } from '../../../components/Toast';
 import {
   getLeadDropdowns,
@@ -477,13 +478,7 @@ export default function LeadDetails({
     }
   };
 
-  const ageDays = lead?.leadAgeInDays;
-  const ageText =
-    ageDays == null
-      ? '--'
-      : Number(ageDays) === 0
-        ? 'Today'
-        : `${ageDays} ${Number(ageDays) === 1 ? 'day' : 'days'}`;
+  const ageText = formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays);
 
   const lastActivityText =
     formatLastActivity(

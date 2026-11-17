@@ -15,6 +15,7 @@ import {
 
 import { LeadFormState } from '../types/leadForm';
 import { validateEmail } from '../../../utils/emailValidation';
+import { getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 interface Props {
   form: LeadFormState;
@@ -44,23 +45,6 @@ const getStaticOptions = (dropdowns: DropdownResponse, key: string): SelectionOp
   const provider = dropdowns?.[key];
   if (!provider || !provider.data) return [];
   return toOptions(provider.data);
-};
-
-const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
-
-const getStudentNameError = (v: string): string | null => {
-  const t = (v || '').trim();
-  if (!t) return 'Student name is required.';
-  if (!NAME_REGEX.test(t)) return "Name can only contain letters, spaces, . ' -";
-  return null;
-};
-
-const getStudentMobileError = (v: string): string | null => {
-  const t = (v || '').trim();
-  if (!t) return 'Student mobile is required.';
-  if (!/^\d{10}$/.test(t))
-    return 'Mobile must be a valid 10-digit number.';
-  return null;
 };
 
 const getParentMobileError = (v: string): string | null => {
@@ -167,7 +151,7 @@ export default function StudentDetailsTab({
   const parentMobileError = getParentMobileError(form.parentMobile);
 
   const showStudentNameError = touched.studentName || showValidationErrors ? studentNameError : null;
-  const showStudentMobileError = touched.studentMobile || showValidationErrors ? studentMobileError : null;
+  const showStudentMobileError = showValidationErrors ? studentMobileError : null;
   const showEmailError = touched.email || showValidationErrors ? emailError : null;
   const showParentMobileError = touched.parentMobile || showValidationErrors ? parentMobileError : null;
 
@@ -222,8 +206,8 @@ export default function StudentDetailsTab({
     <View style={styles.container}>
       <Text style={styles.sectionTitle}>Student Information</Text>
 
-      <Field label="Student Name" locked={!!locks.studentName} required value={form.studentName} onChangeText={(v) => updateForm({ studentName: v.replace(/[0-9]/g, '') })} onBlur={() => markTouched('studentName')} onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)} placeholder="Enter student name" error={showStudentNameError} />
-      <Field label="Student Mobile" locked={!!locks.studentMobile} required value={form.studentMobile} onChangeText={(v) => updateForm({ studentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('studentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)} placeholder="Enter student mobile" keyboardType="phone-pad" error={showStudentMobileError} />
+      <Field label="Student Name" locked={!!locks.studentName} required value={form.studentName} onChangeText={(v) => updateForm({ studentName: v })} onBlur={() => markTouched('studentName')} onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)} placeholder="Enter student name" error={showStudentNameError} />
+      <Field label="Student Mobile" locked={!!locks.studentMobile} required value={form.studentMobile} onChangeText={(v) => updateForm({ studentMobile: normalizeStudentMobileInput(v) })} onBlur={() => markTouched('studentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)} placeholder="Enter student mobile" keyboardType="phone-pad" maxLength={16} error={showStudentMobileError} />
       <Field label="Parent Mobile" locked={!!locks.parentMobile} value={form.parentMobile} onChangeText={(v) => updateForm({ parentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('parentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)} placeholder="Enter parent mobile" keyboardType="phone-pad" error={showParentMobileError} />
       <Field label="Email" locked={!!locks.email} value={form.email} onChangeText={(v) => updateForm({ email: v.replace(/[A-Z]/g, '') })} onBlur={() => markTouched('email')} onLayoutY={(y) => onStudentFieldLayout?.('email', y)} placeholder="Enter email" keyboardType="email-address" autoCapitalize="none" error={showEmailError} />
 
@@ -275,14 +259,14 @@ export default function StudentDetailsTab({
   );
 }
 
-interface FieldProps { label: string; required?: boolean; value: string; onChangeText: (value: string) => void; onBlur?: () => void; placeholder?: string; keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'numeric' | 'decimal-pad'; multiline?: boolean; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'; error?: string | null; onLayoutY?: (y: number) => void; locked?: boolean; }
+interface FieldProps { label: string; required?: boolean; value: string; onChangeText: (value: string) => void; onBlur?: () => void; placeholder?: string; keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'numeric' | 'decimal-pad'; multiline?: boolean; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'; error?: string | null; onLayoutY?: (y: number) => void; locked?: boolean; maxLength?: number; }
 
-function Field({ label, required = false, value, onChangeText, onBlur, placeholder, keyboardType = 'default', multiline = false, autoCapitalize = 'sentences', error, onLayoutY, locked = false }: FieldProps) {
+function Field({ label, required = false, value, onChangeText, onBlur, placeholder, keyboardType = 'default', multiline = false, autoCapitalize = 'sentences', error, onLayoutY, locked = false, maxLength }: FieldProps) {
   const hasError = Boolean(error);
   return (
     <View style={styles.fieldContainer} onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}>
       <Text style={styles.label}>{label}{required && <Text style={styles.required}> *</Text>}</Text>
-      <TextInput value={value} onChangeText={onChangeText} onBlur={onBlur} placeholder={placeholder} placeholderTextColor="#A0A9AE" keyboardType={keyboardType} multiline={multiline} autoCapitalize={autoCapitalize} autoCorrect={false} editable={!locked} style={[styles.input, hasError && styles.inputError, multiline && styles.multiline, locked && styles.inputLocked]} />
+      <TextInput value={value} onChangeText={onChangeText} onBlur={onBlur} placeholder={placeholder} placeholderTextColor="#A0A9AE" keyboardType={keyboardType} multiline={multiline} maxLength={maxLength} autoCapitalize={autoCapitalize} autoCorrect={false} editable={!locked} style={[styles.input, hasError && styles.inputError, multiline && styles.multiline, locked && styles.inputLocked]} />
       {hasError && <Text style={styles.errorText}>{error}</Text>}
     </View>
   );

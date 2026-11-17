@@ -505,7 +505,7 @@ export interface AcademicPayload {
  * has not been updated yet keeps working.
  */
 export interface PreferencePayload {
-  preferenceId: string | null;
+  preferenceId: number | null;
   programId?: number | null;
   courseIds?: number[];
   programIds?: number[];
@@ -764,7 +764,10 @@ export const updateLead = (
     ...payload,
     preferences: Array.isArray(payload.preferences)
       ? payload.preferences.map((p) => ({
-          preferenceId: p.preferenceId ?? null,
+          preferenceId:
+            p.preferenceId !== null && p.preferenceId !== undefined && Number.isSafeInteger(Number(p.preferenceId)) && Number(p.preferenceId) > 0
+              ? Number(p.preferenceId)
+              : null,
           programId: p.programId ?? p.programIds?.[0] ?? null,
           courseIds: p.courseIds?.length
             ? p.courseIds
