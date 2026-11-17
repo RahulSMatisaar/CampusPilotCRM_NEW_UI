@@ -26,7 +26,7 @@ import ProfileDetails from '../components/ProfileDetails';
 import LeadStatusOverview from '../components/LeadStatusOverview';
 import DeviceSettings from '../components/DeviceSettings';
 import LogoutSheet from '../../auth/screens/LogoutSheet';
-import { getAdminPersonId, getAdminUserDetails, logoutApi } from '../../../api/authApi';
+import { getAdminProfileDetails, logoutApi } from '../../../api/authApi';
 import { mobileCallingSession } from '../../calling/services/mobileCallingSession';
 import { dialerService } from '../../calling/services/dialerService';
 import { CacheManager } from '../../../services/cache';
@@ -42,6 +42,7 @@ export default function ProfileScreen() {
   const role = useRole();
   const userFullName = user?.fullName;
   const userEmail = user?.email;
+  const userPersonId = user?.personId;
   const userRoleName = ((user as any)?.roleNames?.[0] as string | undefined) ?? user?.roles?.[0];
 
   const [profile, setProfile] = useState<CounselorProfile | null>(null);
@@ -62,8 +63,7 @@ export default function ProfileScreen() {
 
     try {
       if (role === 'admin') {
-        const personId = await getAdminPersonId(loginId, userEmail);
-        const details = await getAdminUserDetails(personId);
+        const details = await getAdminProfileDetails(loginId, userPersonId, userEmail);
         setProfile({
           id: Number(details.id),
           firstName: details.firstName ?? null,
@@ -112,6 +112,7 @@ export default function ProfileScreen() {
       setProfile({ ...result, capacity });
       setError(null);
     } catch (e: any) {
+      console.warn('[Profile] Could not load profile:', e?.response?.status, e?.message);
       setError(
         e?.response?.data?.message ??
           'Could not load your profile details.'
@@ -120,7 +121,7 @@ export default function ProfileScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loginId, role, userFullName, userEmail, userRoleName]);
+  }, [loginId, role, userFullName, userEmail, userPersonId, userRoleName]);
 
   useFocusEffect(
     useCallback(() => {

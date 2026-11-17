@@ -46,7 +46,8 @@ interface AdminUserListItem {
 }
 export async function getAdminPersonId(loginId: number | string, email?: string | null): Promise<number> {
   const response = await axios.get(API_ENDPOINTS.AUTH.USERS, {
-    params: { PageNumber: 1, PageSize: 100 },
+    // The web sends every spelling of the paging names, so do the same.
+    params: { Page: 1, page: 1, PageNumber: 1, pageNumber: 1, PageSize: 100, pageSize: 100 },
     headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
   });
   const body = response?.data;
@@ -72,6 +73,28 @@ export async function getAdminUserDetails(id: number | string): Promise<AdminUse
     throw new Error(body?.message ?? 'Admin profile data is unavailable');
   }
   return profile as AdminUserDetails;
+}
+
+/**
+ * Loads the signed-in admin's profile.
+ * The login response already has the person id, so it is used directly
+ * (GET /Users/details/{id}). Only if that fails is the Users list searched.
+ */
+export async function getAdminProfileDetails(
+  loginId: number | string,
+  personId?: number | string | null,
+  email?: string | null,
+): Promise<AdminUserDetails> {
+  const firstId = personId ?? loginId;
+  try {
+    return await getAdminUserDetails(firstId);
+  } catch (firstError) {
+    const lookedUpId = await getAdminPersonId(loginId, email);
+    if (String(lookedUpId) === String(firstId)) {
+      throw firstError;
+    }
+    return getAdminUserDetails(lookedUpId);
+  }
 }
 
 export const loginApi = (
