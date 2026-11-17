@@ -27,6 +27,7 @@ export interface AdminUserDetails {
   roleCode?: string | null;
   organizationId?: number | null;
   organizationName?: string | null;
+  campusName?: string | null;
   reportingToUserId?: number | null;
   reportingToName?: string | null;
   reportingToEmail?: string | null;
@@ -35,6 +36,31 @@ export interface AdminUserDetails {
   talukaName?: string | null;
   stateName?: string | null;
   pincode?: string | number | null;
+}
+interface AdminUserListItem {
+  id?: number;
+  personId?: number | null;
+  email?: string | null;
+  fullName?: string | null;
+  roleName?: string | null;
+}
+export async function getAdminPersonId(loginId: number | string, email?: string | null): Promise<number> {
+  const response = await axios.get(API_ENDPOINTS.AUTH.USERS, {
+    params: { PageNumber: 1, PageSize: 100 },
+    headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
+  });
+  const body = response?.data;
+  const candidates = [body?.data, body?.items, body?.data?.data, body?.data?.items];
+  const users: AdminUserListItem[] = candidates.find(Array.isArray) ?? [];
+  const normalizedEmail = String(email ?? '').trim().toLowerCase();
+  const match = (normalizedEmail
+    ? users.find(item => String(item.email ?? '').trim().toLowerCase() === normalizedEmail)
+    : undefined) ?? users.find(item => item.id !== undefined && String(item.id) === String(loginId));
+  const personId = Number(match?.personId ?? match?.id);
+  if (!Number.isFinite(personId) || personId <= 0) {
+    throw new Error('Could not find the signed-in Admin in the Users list');
+  }
+  return personId;
 }
 export async function getAdminUserDetails(id: number | string): Promise<AdminUserDetails> {
   const response = await axios.get(`${API_ENDPOINTS.AUTH.USER_DETAILS}/${encodeURIComponent(String(id))}`, {

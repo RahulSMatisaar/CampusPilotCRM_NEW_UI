@@ -26,7 +26,7 @@ import ProfileDetails from '../components/ProfileDetails';
 import LeadStatusOverview from '../components/LeadStatusOverview';
 import DeviceSettings from '../components/DeviceSettings';
 import LogoutSheet from '../../auth/screens/LogoutSheet';
-import { getAdminUserDetails, logoutApi } from '../../../api/authApi';
+import { getAdminPersonId, getAdminUserDetails, logoutApi } from '../../../api/authApi';
 import { mobileCallingSession } from '../../calling/services/mobileCallingSession';
 import { dialerService } from '../../calling/services/dialerService';
 import { CacheManager } from '../../../services/cache';
@@ -62,7 +62,8 @@ export default function ProfileScreen() {
 
     try {
       if (role === 'admin') {
-        const details = await getAdminUserDetails(loginId);
+        const personId = await getAdminPersonId(loginId, userEmail);
+        const details = await getAdminUserDetails(personId);
         setProfile({
           id: Number(details.id),
           firstName: details.firstName ?? null,
@@ -72,6 +73,7 @@ export default function ProfileScreen() {
           emailId: details.email ?? null,
           organizationId: details.organizationId ?? null,
           institute: details.organizationName ?? null,
+          campus: details.campusName ?? null,
           roleType: details.roleName ?? details.roleCode ?? userRoleName ?? 'Admin',
           reportingManager: details.reportingToName ?? null,
           reportingManagerId: details.reportingToUserId ?? null,
