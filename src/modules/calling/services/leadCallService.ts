@@ -24,9 +24,13 @@ export interface StartCallOptions {
    */
   direct?: boolean;
   /**
-   * Optional SIM slot index (0 for SIM 1, 1 for SIM 2).
+   * Verified SIM slot index (0 for SIM 1, 1 for SIM 2).
    */
   simSlotIndex?: number;
+  /**
+   * Verified Android Telephony Subscription ID.
+   */
+  subscriptionId?: number;
 }
 
 class LeadCallService {
@@ -43,6 +47,17 @@ class LeadCallService {
     if (!lead.studentMobile) {
       throw new Error(
         'Cannot start call: lead phone number is missing.',
+      );
+    }
+
+    // Critical Rule: Never place a call without a verified matching SIM subscription.
+    // Never fall back to Android default SIM.
+    if (
+      typeof options.simSlotIndex !== 'number' &&
+      typeof options.subscriptionId !== 'number'
+    ) {
+      throw new Error(
+        'Outgoing call blocked: A verified registered SIM is required to make calls through LeadNest.',
       );
     }
 
@@ -83,21 +98,16 @@ const callStartedAt = getLocalDateTimeString();
       );
 
       /*
-       * Place the call directly (ACTION_CALL) without going to dialer.
-       * If a specific SIM slot index is provided, call using that SIM.
-       * If options.direct is explicitly set to false, falls back to openDialer.
+       * Place the call directly (ACTION_CALL) strictly using the explicitly matched SIM subscription.
+       * NEVER delegate SIM selection or fall back to default SIM.
        */
-      const opened =
-        options.direct !== false
-          ? Boolean(
-              await dialerService.placeCall(
-                lead.studentMobile,
-                options.simSlotIndex,
-              ),
-            )
-          : await dialerService.openDialer(
-              lead.studentMobile,
-            );
+      const opened = Boolean(
+        await dialerService.placeCall(
+          lead.studentMobile,
+          options.simSlotIndex,
+          options.subscriptionId,
+        ),
+      );
 
       if (!opened) {
         callSyncService.updateStatus(

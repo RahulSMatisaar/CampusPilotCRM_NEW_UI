@@ -8,6 +8,8 @@ import { dialerService } from './dialerService';
 
 import { leadCallService } from './leadCallService';
 
+import { registeredSimService } from './registeredSimService';
+
 import type {
   RemoteCallAckStatus,
   RemoteCallRequest,
@@ -243,13 +245,32 @@ class RemoteCallService {
     try {
       await dialerService.cancelCallRequestNotification(request.requestId);
 
+      const evaluation = await registeredSimService.evaluateSimForCall();
+      if (evaluation.status !== 'MATCHED') {
+        const blockMessage =
+          'Your registered mobile number does not match any active SIM card in this phone. Please insert your registered SIM card to make calls through LeadNest.';
+
+        console.warn(
+          `[RemoteCall] Outgoing call blocked: registered SIM not available (status: ${evaluation.status})`,
+        );
+
+        if (reportFailure && request.ackToken) {
+          await acknowledge(request, 'Failed', blockMessage);
+        }
+        return false;
+      }
+
       await leadCallService.startCall(
         {
           id: request.leadId,
           studentMobile: request.phone,
           studentName: request.leadName,
         },
-        { direct: true },
+        {
+          direct: true,
+          simSlotIndex: evaluation.simSlotIndex,
+          subscriptionId: evaluation.subscriptionId,
+        },
       );
 
       setHandledState(request.requestId, 'dialed');

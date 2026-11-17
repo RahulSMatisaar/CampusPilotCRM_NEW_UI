@@ -17,11 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 
 import type { AppDispatch, RootState } from '../../../store';
-import { logout } from '../../../store/slices/authSlice';
-import { logoutApi } from '../../../api/authApi';
+import { logout, userProfileUpdated } from '../../../store/slices/authSlice';
+import { logoutApi, getUserDetailsApi } from '../../../api/authApi';
 import { CacheManager } from '../../../services/cache';
 import { showToast } from '../../../components/Toast';
 import { colors } from '../../../theme/colors';
+
+import { getRegisteredUserRawPhone, formatDisplayMobile } from '../../calling/utils/registeredNumberUtils';
 
 import { dialerService } from '../../calling/services/dialerService';
 import { mobileCallingSession } from '../../calling/services/mobileCallingSession';
@@ -67,6 +69,8 @@ export default function SettingsScreen({ navigation }: any) {
 
   const userName = user?.fullName || user?.username || 'Counselor';
   const userEmail = user?.email || 'counselor@campuspilot.in';
+  const registeredRawMobile = getRegisteredUserRawPhone(user);
+  const formattedMobile = formatDisplayMobile(registeredRawMobile);
   const userRole =
     user?.roles && user.roles.length > 0 ? user.roles[0] : 'Admissions Counselor';
   const userInitials = getInitials(userName);
@@ -128,7 +132,21 @@ export default function SettingsScreen({ navigation }: any) {
     } catch {
       setCacheCount(0);
     }
-  }, []);
+
+    if (user && !user.mobileNumber) {
+      const userId = user.personId || user.loginId || (user as any).id;
+      if (userId) {
+        try {
+          const res = await getUserDetailsApi(userId);
+          if (res?.data?.data) {
+            dispatch(userProfileUpdated(res.data.data));
+          }
+        } catch {
+          // ignore network failure
+        }
+      }
+    }
+  }, [user, dispatch]);
 
   useFocusEffect(
     useCallback(() => {
@@ -317,6 +335,9 @@ export default function SettingsScreen({ navigation }: any) {
               </Text>
               <Text style={styles.profileEmail} numberOfLines={1}>
                 {userEmail}
+              </Text>
+              <Text style={styles.profileMobile} numberOfLines={1}>
+                {formattedMobile ? `Mobile: ${formattedMobile}` : 'Mobile: Not available'}
               </Text>
               <View style={styles.roleBadge}>
                 <Text style={styles.roleText}>{userRole}</Text>
@@ -956,6 +977,12 @@ const styles = StyleSheet.create({
   profileEmail: {
     fontSize: 12.5,
     color: '#6B7280',
+    marginBottom: 2,
+  },
+  profileMobile: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#374151',
     marginBottom: 6,
   },
   roleBadge: {

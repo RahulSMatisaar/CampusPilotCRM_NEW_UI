@@ -69,6 +69,23 @@ function decodeBase64(input: string): string {
 }
 
 /**
+ * Decodes and returns the JWT token's payload object, or null if invalid.
+ */
+export function parseJwtPayload(token: string): Record<string, any> | null {
+  if (!token || typeof token !== 'string') return null;
+
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+
+    const payloadJson = decodeBase64(parts[1]);
+    return JSON.parse(payloadJson);
+  } catch (error) {
+    return null;
+  }
+}
+
+/**
  * Extracts expiration time in milliseconds from a JWT token's `exp` claim.
  * Returns null if token is invalid or does not contain `exp`.
  */
@@ -268,6 +285,33 @@ export const AuthSessionManager = {
       console.log('🔄 [AuthSession] Auth session tokens updated in persistent cache.');
     } catch (error) {
       console.warn('[AuthSession] Failed to update session tokens in cache:', error);
+    }
+  },
+
+  /**
+   * Update user profile fields (e.g. mobileNumber) in persistent MMKV session.
+   */
+  updateUser(userData: Partial<User>): void {
+    try {
+      const session = AuthSessionManager.getStoredSession();
+      if (!session) return;
+
+      session.user = {
+        ...session.user,
+        ...userData,
+      };
+      session.savedAt = Date.now();
+
+      const storage = getAuthStorage();
+      const serialized = JSON.stringify(session);
+      if (storage) {
+        storage.set(AUTH_STORAGE_KEY, serialized);
+      } else {
+        authMemoryFallback.set(AUTH_STORAGE_KEY, serialized);
+      }
+      console.log('🔄 [AuthSession] User profile updated in persistent cache.');
+    } catch (error) {
+      console.warn('[AuthSession] Failed to update user profile in cache:', error);
     }
   },
 

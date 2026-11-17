@@ -25,6 +25,7 @@ import { dialerService } from '../modules/calling/services/dialerService';
 import { CacheManager } from '../services/cache';
 import { logout } from '../store/slices/authSlice';
 import LogoutSheet from '../modules/auth/screens/LogoutSheet';
+import { getRegisteredUserRawPhone, formatDisplayMobile } from '../modules/calling/utils/registeredNumberUtils';
 
 import BottomTabNavigator from './BottomTabNavigator';
 import SettingsScreen from '../modules/settings/screens/SettingsScreen';
@@ -59,6 +60,8 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
   // No made-up fallbacks: a placeholder email/role would look like the signed-in user's real details.
   const userName = user?.fullName || user?.username || user?.email || 'User';
   const userEmail = user?.email || '';
+  const registeredRawMobile = getRegisteredUserRawPhone(user);
+  const formattedMobile = formatDisplayMobile(registeredRawMobile);
   const userRole = user?.roles && user.roles.length > 0 ? user.roles[0] : '';
   const userInitials = getInitials(userName);
 
@@ -139,6 +142,9 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
                 {userEmail}
               </Text>
             ) : null}
+            <Text style={styles.userMobile} numberOfLines={1}>
+              {formattedMobile ? `Mobile: ${formattedMobile}` : 'Mobile: Not available'}
+            </Text>
 
             {userRole ? (
               <View style={styles.roleTag}>
@@ -415,6 +421,12 @@ const styles = StyleSheet.create({
   userEmail: {
     fontSize: 11.5,
     color: '#6B7280',
+    marginBottom: 2,
+  },
+  userMobile: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#374151',
     marginBottom: 4,
   },
   roleTag: {

@@ -102,3 +102,32 @@ export const resetPasswordApi = (
     data,
   );
 };
+
+export const getUserDetailsApi = (
+  id: number | string,
+  token?: string | null,
+) => {
+  const authToken =
+    token ||
+    store.getState().auth.accessToken ||
+    AuthSessionManager.getStoredSession()?.accessToken ||
+    null;
+
+  return axios.get<{
+    message: string;
+    data: {
+      id: number;
+      fullName: string;
+      email: string;
+      mobileNumber?: string;
+      roleName?: string;
+      roleId?: number;
+      [key: string]: any;
+    };
+  }>(API_ENDPOINTS.AUTH.USER_DETAILS(id), {
+    headers: {
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    },
+    timeout: 10000,
+  });
+};
