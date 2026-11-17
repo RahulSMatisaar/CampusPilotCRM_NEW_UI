@@ -763,11 +763,10 @@ export const updateLead = (
   const body = {
     ...payload,
     preferences: Array.isArray(payload.preferences)
-      ? payload.preferences.map((p) => ({
-          preferenceId:
-            p.preferenceId !== null && p.preferenceId !== undefined && Number.isSafeInteger(Number(p.preferenceId)) && Number(p.preferenceId) > 0
-              ? Number(p.preferenceId)
-              : null,
+      ? payload.preferences
+          .filter((p) => p.preferenceId !== null && p.preferenceId !== undefined && Number.isSafeInteger(Number(p.preferenceId)) && Number(p.preferenceId) > 0)
+          .map((p) => ({
+          preferenceId: Number(p.preferenceId),
           programId: p.programId ?? p.programIds?.[0] ?? null,
           courseIds: p.courseIds?.length
             ? p.courseIds
