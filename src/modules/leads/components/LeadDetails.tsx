@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useRole } from '../../../roles/useRole';
 
 import { store } from '../../../store';
 import { showToast } from '../../../components/Toast';
@@ -23,7 +24,6 @@ import {
   getLeadDropdowns,
   getMatchingCounsellors,
   referLead,
-  isCurrentUserManagerOrAdmin,
   getOwnershipHistory,
   getLookupDropdown,
   getLeadTimeline,
@@ -35,7 +35,6 @@ import {
   OwnershipHistory,
 } from '../../../api/leadApi';
 
-const ADMIN_ONLY_REASSIGN = false;
 
 interface Props {
   lead: any;
@@ -124,6 +123,7 @@ export default function LeadDetails({
   onCloseOwnerHistoryModal, // 👈 ADDED
   children,
 }: Props) {
+  const isAdmin = useRole() === 'admin';
   const DetailItem = ({
     icon,
     label,
@@ -400,13 +400,8 @@ export default function LeadDetails({
   const isDirty = ownerDirty;
 
   const openOwnerPicker = async () => {
-    if (
-      ADMIN_ONLY_REASSIGN &&
-      !isCurrentUserManagerOrAdmin()
-    ) {
-      showToast(
-        'Only managers and admins can reassign leads',
-      );
+    if (!isAdmin) {
+      showToast('Only Admin users can reassign leads');
       return;
     }
 
@@ -441,6 +436,10 @@ export default function LeadDetails({
 
   const handleSave = async () => {
     if (!isDirty || saving) return;
+    if (ownerDirty && !isAdmin) {
+      showToast('Only Admin users can reassign leads');
+      return;
+    }
 
     setSaving(true);
 
@@ -724,41 +723,26 @@ export default function LeadDetails({
         <View style={styles.divider} />
 
         <View style={styles.grid}>
-          <TouchableOpacity
-            style={styles.item}
-            activeOpacity={0.75}
-            onPress={openOwnerPicker}
-          >
-            <View style={styles.iconBox}>
-              <MaterialIcons
-                name="person"
-                size={17}
-                color="#596AF0"
-              />
-            </View>
-
-            <View style={styles.itemContent}>
-              <Text style={styles.label}>
-                Lead Owner
-              </Text>
-
-              <View style={styles.valueRow}>
-                <Text
-                  style={styles.value}
-                  numberOfLines={1}
-                >
-                  {selectedOwnerName ||
-                    '--'}
-                </Text>
-
-                <MaterialIcons
-                  name="arrow-drop-down"
-                  size={18}
-                  color="#596AF0"
-                />
+          {isAdmin ? (
+            <TouchableOpacity
+              style={styles.item}
+              activeOpacity={0.75}
+              onPress={openOwnerPicker}
+            >
+              <View style={styles.iconBox}>
+                <MaterialIcons name="person" size={17} color="#596AF0" />
               </View>
-            </View>
-          </TouchableOpacity>
+              <View style={styles.itemContent}>
+                <Text style={styles.label}>Lead Owner</Text>
+                <View style={styles.valueRow}>
+                  <Text style={styles.value} numberOfLines={1}>{selectedOwnerName || '--'}</Text>
+                  <MaterialIcons name="arrow-drop-down" size={18} color="#596AF0" />
+                </View>
+              </View>
+            </TouchableOpacity>
+          ) : (
+            <DetailItem icon="person" label="Lead Owner" value={selectedOwnerName} />
+          )}
 
           <DetailItem
             icon="share"
@@ -1150,7 +1134,7 @@ export default function LeadDetails({
 
       {/* OWNER PICKER MODAL */}
       <Modal
-        visible={openPicker === 'owner'}
+        visible={isAdmin && openPicker === 'owner'}
         transparent
         animationType="fade"
         onRequestClose={() =>

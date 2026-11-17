@@ -63,6 +63,11 @@ export default function FollowUpsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayKey(new Date()));
   const [monthDate, setMonthDate] = useState(new Date());
+  const goToToday = () => {
+    const now = new Date();
+    setSelectedDate(todayKey(now));
+    setMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  };
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
   const [listTab, setListTab] = useState<ListTab>('today');
   const [sheetVisible, setSheetVisible] = useState(false);
@@ -245,6 +250,10 @@ export default function FollowUpsScreen() {
   const emptyBody = viewMode === 'list' && listTab === 'overdue'
     ? 'You are all caught up.'
     : 'Plan ahead by scheduling a call, meeting or message.';
+  const currentDate = new Date();
+  const isViewingToday = selectedDate === todayKey(currentDate)
+    && monthDate.getMonth() === currentDate.getMonth()
+    && monthDate.getFullYear() === currentDate.getFullYear();
 
   return <View style={styles.screen}>
     <FollowUpHeader navigation={navigation} viewMode={viewMode} onChangeView={setViewMode} />
@@ -252,13 +261,20 @@ export default function FollowUpsScreen() {
       {viewMode === 'calendar' && (
         <View style={styles.calendarCard}>
           <View style={styles.monthHeader}>
-            <TouchableOpacity onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1))}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1))}>
               <MaterialIcons name="chevron-left" size={24} color="#475569" />
             </TouchableOpacity>
             <Text style={styles.monthTitle}>{formatDate(monthDate, { month: 'long', year: 'numeric' })}</Text>
-            <TouchableOpacity onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1))}>
-              <MaterialIcons name="chevron-right" size={24} color="#475569" />
-            </TouchableOpacity>
+            <View style={styles.monthActions}>
+              {!isViewingToday && (
+                <TouchableOpacity accessibilityRole="button" onPress={goToToday} style={styles.todayButton}>
+                  <Text style={styles.todayButtonText}>Today</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next month" onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1))}>
+                <MaterialIcons name="chevron-right" size={24} color="#475569" />
+              </TouchableOpacity>
+            </View>
           </View>
           <View style={styles.weekLabels}>
             {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map(day => <Text key={day} style={styles.weekLabel}>{day}</Text>)}
@@ -340,7 +356,7 @@ export default function FollowUpsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F5F7FB' }, header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: { fontSize: 21, fontWeight: '800', color: '#172033' }, subtitle: { fontSize: 11, color: '#7B8498', marginTop: 2 }, toggle: { flexDirection: 'row', backgroundColor: '#E9EDF6', padding: 3, borderRadius: 10 }, toggleButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 7 }, toggleActive: { backgroundColor: '#fff', elevation: 1 }, toggleText: { color: '#7B8498', fontSize: 11, fontWeight: '600' }, toggleTextActive: { color: BLUE }, content: { paddingHorizontal: 12, paddingBottom: 24 },
-  calendarCard: { backgroundColor: '#fff', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#E8ECF4', marginBottom: 12 }, monthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }, monthTitle: { fontSize: 14, fontWeight: '800', color: '#253047' }, weekLabels: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 6 }, weekLabel: { width: '13.8%', textAlign: 'center', fontSize: 9, color: '#8992A5', fontWeight: '700' }, monthGrid: { flexDirection: 'row', flexWrap: 'wrap' }, monthCell: { width: '14.285%', height: 42, borderWidth: 1, borderColor: '#EDF0F6', borderRadius: 7, marginBottom: 3, alignItems: 'center', justifyContent: 'center' }, monthCellActive: { backgroundColor: '#EAF0FF', borderColor: BLUE }, monthCellOutside: { backgroundColor: '#FAFBFD' }, monthCellText: { fontSize: 11, color: '#344054' }, monthCellTextActive: { color: BLUE, fontWeight: '800' }, outsideText: { color: '#C1C7D2' }, countDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#F59E0B', marginTop: 2 }, countDotActive: { backgroundColor: BLUE },
+  calendarCard: { backgroundColor: '#fff', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#E8ECF4', marginBottom: 12 }, monthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }, monthTitle: { flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '800', color: '#253047' }, monthActions: { flexDirection: 'row', alignItems: 'center' }, todayButton: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: 7, backgroundColor: '#EEF2FF', marginRight: 2 }, todayButtonText: { color: BLUE, fontSize: 11, fontWeight: '700' }, weekLabels: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 6 }, weekLabel: { width: '13.8%', textAlign: 'center', fontSize: 9, color: '#8992A5', fontWeight: '700' }, monthGrid: { flexDirection: 'row', flexWrap: 'wrap' }, monthCell: { width: '14.285%', height: 42, borderWidth: 1, borderColor: '#EDF0F6', borderRadius: 7, marginBottom: 3, alignItems: 'center', justifyContent: 'center' }, monthCellActive: { backgroundColor: '#EAF0FF', borderColor: BLUE }, monthCellOutside: { backgroundColor: '#FAFBFD' }, monthCellText: { fontSize: 11, color: '#344054' }, monthCellTextActive: { color: BLUE, fontWeight: '800' }, outsideText: { color: '#C1C7D2' }, countDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#F59E0B', marginTop: 2 }, countDotActive: { backgroundColor: BLUE },
   weekStrip: { flexDirection: 'row', gap: 5, marginBottom: 13 }, weekDay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, borderRadius: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#EDF0F6' }, weekDayActive: { backgroundColor: BLUE, borderColor: BLUE }, weekName: { fontSize: 9, color: '#737D91', fontWeight: '600' }, weekNameActive: { color: '#DDE5FF' }, weekNumber: { fontSize: 14, fontWeight: '800', color: '#263248', marginTop: 3 }, weekNumberActive: { color: '#fff' }, weekDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#F59E0B', marginTop: 3 }, weekDotActive: { backgroundColor: '#fff' },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, dayTitle: { fontSize: 13, fontWeight: '800', color: '#253047' }, daySubtitle: { fontSize: 10, color: '#8992A5', marginTop: 2 }, addButton: { backgroundColor: BLUE, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 3 }, addButtonText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   followCard: { backgroundColor: '#fff', borderRadius: 12, padding: 11, borderWidth: 1, borderColor: '#E8ECF4', marginBottom: 8, overflow: 'hidden' }, doneCard: { backgroundColor: '#FBFCFE' }, cardTop: { flexDirection: 'row', gap: 9 }, statusDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: '#D6DDEB', alignItems: 'center', justifyContent: 'center', marginTop: 1 }, statusDotDone: { backgroundColor: '#13A66A', borderColor: '#13A66A' }, cardBody: { flex: 1 }, timeLine: { flexDirection: 'row', alignItems: 'center', gap: 6 }, timeText: { fontSize: 11, fontWeight: '800', color: BLUE }, typeChip: { fontSize: 9, color: '#596579', backgroundColor: '#F0F3F9', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 3 }, statusChip: { fontSize: 9, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' }, doneChip: { color: '#07865A', backgroundColor: '#DDF8EC' }, dueChip: { color: '#2449C4', backgroundColor: '#E8EEFF' }, upcomingChip: { color: '#8A5B00', backgroundColor: '#FFF3D7' }, leadName: { color: '#263248', fontSize: 12, fontWeight: '800', marginTop: 5 }, mutedText: { color: '#9AA3B2' }, leadMeta: { color: '#8992A5', fontSize: 10, marginTop: 2 }, remark: { color: '#657086', fontSize: 11, marginTop: 6, backgroundColor: '#F7F9FC', borderRadius: 7, padding: 8 }, cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, marginLeft: 27 }, actionButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 7, paddingHorizontal: 8, paddingVertical: 7 }, actionPrimary: { backgroundColor: BLUE, borderColor: BLUE }, actionText: { fontSize: 10, color: '#475569', fontWeight: '600' }, actionTextPrimary: { color: '#fff' }, cardBusy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' }, empty: { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 22, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E8ECF4' }, emptyTitle: { fontSize: 13, fontWeight: '800', color: '#344054', marginTop: 10 }, emptyText: { fontSize: 11, color: '#8992A5', textAlign: 'center', lineHeight: 17, marginTop: 5 }, emptyAdd: { marginTop: 13, backgroundColor: '#EEF2FF', paddingHorizontal: 13, paddingVertical: 8, borderRadius: 8 }, emptyAddText: { color: BLUE, fontWeight: '700', fontSize: 11 }, listHint: { fontSize: 10, color: '#8992A5', textAlign: 'center', marginTop: 10 },

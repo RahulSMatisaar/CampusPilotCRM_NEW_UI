@@ -26,7 +26,7 @@ import ProfileDetails from '../components/ProfileDetails';
 import LeadStatusOverview from '../components/LeadStatusOverview';
 import DeviceSettings from '../components/DeviceSettings';
 import LogoutSheet from '../../auth/screens/LogoutSheet';
-import { logoutApi } from '../../../api/authApi';
+import { getAdminUserDetails, logoutApi } from '../../../api/authApi';
 import { mobileCallingSession } from '../../calling/services/mobileCallingSession';
 import { dialerService } from '../../calling/services/dialerService';
 import { CacheManager } from '../../../services/cache';
@@ -61,16 +61,26 @@ export default function ProfileScreen() {
     }
 
     try {
-      // Admin: there is no profile API yet, so show what the login response has.
       if (role === 'admin') {
-        const parts = (userFullName ?? '').trim().split(/\s+/).filter(Boolean);
+        const details = await getAdminUserDetails(loginId);
         setProfile({
-          id: Number(loginId),
-          firstName: parts[0] ?? null,
-          middleName: parts.length > 2 ? parts.slice(1, -1).join(' ') : null,
-          lastName: parts.length > 1 ? parts[parts.length - 1] : null,
-          emailId: userEmail ?? null,
-          roleType: userRoleName ?? 'Admin',
+          id: Number(details.id),
+          firstName: details.firstName ?? null,
+          middleName: details.middleName ?? null,
+          lastName: details.lastName ?? null,
+          mobileNumber: details.mobileNumber ?? null,
+          emailId: details.email ?? null,
+          organizationId: details.organizationId ?? null,
+          institute: details.organizationName ?? null,
+          roleType: details.roleName ?? details.roleCode ?? userRoleName ?? 'Admin',
+          reportingManager: details.reportingToName ?? null,
+          reportingManagerId: details.reportingToUserId ?? null,
+          city: details.cityName ?? null,
+          district: details.districtName ?? null,
+          taluka: details.talukaName ?? null,
+          state: details.stateName ?? null,
+          pincode: details.pincode ?? null,
+          location: null,
         });
         setError(null);
         return;
