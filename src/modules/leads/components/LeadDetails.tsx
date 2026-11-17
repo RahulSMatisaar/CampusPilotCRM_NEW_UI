@@ -742,14 +742,7 @@ export default function LeadDetails({
             label="Unique Source"
             value={uniqueSourceText}
           />
-
-          <DetailItem
-            icon="event"
-            label="Next Follow-up"
-            value={
-              lead.leadJourney?.nextActionAt
-            }
-          />
+          
         </View>
 
         {/* REASSIGN REMARK: shown only after a new owner has been picked */}
