@@ -469,7 +469,7 @@ export default function LeadsScreen({
 
   const loadStatusCounts = useCallback(async () => {
     try {
-      const response = await getLeadStatusCounts();
+      const response = await getLeadStatusCounts({}, { forceRefresh: true });
       const raw = response.data?.data ?? response.data;
       const counts = Array.isArray(raw) ? raw : [];
       setAllStatusCounts(counts);
@@ -507,10 +507,6 @@ export default function LeadsScreen({
       void loadStatusCounts();
     }, [loadStatusCounts]),
   );
-
-  useEffect(() => {
-    loadStatusCounts();
-  }, [loadStatusCounts]);
 
   const handleStatusSelect = (status: string) => {
     if (status === selectedStatus) return;
