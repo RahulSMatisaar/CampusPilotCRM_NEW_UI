@@ -140,7 +140,7 @@ class PhoneCallService {
     callType: CallDirection,
   ): Promise<any> {
     let cleanPhone = phoneNumber?.trim() || '';
-    if (!cleanPhone) {
+    if (!cleanPhone && callType === 'outgoing') {
       try {
         cleanPhone = (await dialerService.getLatestCallNumber()).trim();
       } catch {}
@@ -188,15 +188,30 @@ class PhoneCallService {
 
     // Search lead by phone
     try {
-      const lead = await searchLeadByPhone(cleanPhone);
+      const targetPhone = cleanPhone;
+      const targetCallId = this.currentCallId;
+      const lead = await searchLeadByPhone(targetPhone);
+
+      // Verify the active call is still ongoing and matches targetPhone before updating overlay
+      const cleanCur = this.cleanPhoneNumber(this.currentPhone);
+      const cleanTarget = this.cleanPhoneNumber(targetPhone);
+      if (!this.activeCall || !cleanCur || cleanCur !== cleanTarget) {
+        console.log('[PhoneCallService] Lead lookup resolved for inactive or different call, skipping overlay update:', {
+          targetPhone,
+          currentPhone: this.currentPhone,
+          activeCall: this.activeCall,
+        });
+        return lead;
+      }
+
       if (lead && lead.id) {
         this.currentLeadId = lead.id;
-        if (this.currentCallId) {
-          callSyncService.associateLead(this.currentCallId, lead.id);
+        if (targetCallId) {
+          callSyncService.associateLead(targetCallId, lead.id);
         }
 
         void dialerService.showOverlay(
-          cleanPhone,
+          targetPhone,
           callType,
           lead.studentName,
           lead.id != null ? String(lead.id) : undefined,
@@ -205,12 +220,11 @@ class PhoneCallService {
         );
         return lead;
       } else {
-        void dialerService.showOverlay(cleanPhone, callType);
+        void dialerService.showOverlay(targetPhone, callType);
         return null;
       }
     } catch (err) {
       console.warn('[PhoneCallService] Lead lookup error:', err);
-      void dialerService.showOverlay(cleanPhone, callType);
       return null;
     }
   }
