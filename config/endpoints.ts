@@ -9,6 +9,7 @@ export const API_ENDPOINTS = {
     VERIFY_OTP: `${ENV.AUTH_API_URL}/Auth/verify-otp?tenantId=${ENV.TENANT_ID}`,
     RESET_PASSWORD: `${ENV.AUTH_API_URL}/Auth/reset-password?tenantId=${ENV.TENANT_ID}`,
     SEND_OTP: `${ENV.AUTH_API_URL}/Auth/send-otp`,
+    USER_DETAILS: (id: number | string) => `${ENV.AUTH_API_URL}/Users/details/${id}`,
   },
   LEADS: {
     SEARCH: `${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`,

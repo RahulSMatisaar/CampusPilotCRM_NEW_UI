@@ -1,11 +1,18 @@
 import React, { useCallback, useState } from 'react';
-import { dialerService, SimCardInfo } from '../services/dialerService';
-import { leadCallService, CallableLead } from '../services/leadCallService';
-import SimSelectionModal from '../components/SimSelectionModal';
+import { Alert } from 'react-native';
+import { leadCallService, type CallableLead } from '../services/leadCallService';
+import {
+  registeredSimService,
+  type SimEvaluationResult,
+} from '../services/registeredSimService';
+import { dialerService, type SimCardInfo } from '../services/dialerService';
+import SimVerificationModal from '../components/SimVerificationModal';
 
 export function useSimCall() {
-  const [visible, setVisible] = useState(false);
-  const [simCards, setSimCards] = useState<SimCardInfo[]>([]);
+  const [verificationModalVisible, setVerificationModalVisible] = useState(false);
+  const [evaluationData, setEvaluationData] = useState<
+    Extract<SimEvaluationResult, { status: 'CONFIRMATION_REQUIRED' }> | null
+  >(null);
   const [currentLead, setCurrentLead] = useState<CallableLead | null>(null);
 
   const startCallWithSimCheck = useCallback(async (lead: CallableLead) => {
@@ -15,61 +22,132 @@ export function useSimCall() {
     }
 
     try {
-      const sims = await dialerService.getSimCards();
+      // 1. Evaluate active SIMs against the logged-in user's registered mobile number
+      const evaluation = await registeredSimService.evaluateSimForCall();
 
-      if (sims && sims.length > 1) {
-        // Multi-SIM device: show SIM 1, SIM 2 option
-        setSimCards(sims);
-        setCurrentLead(lead);
-        setVisible(true);
-      } else {
-        // Single SIM or fallback: do direct call immediately without going to dialer
-        const simSlot = sims && sims.length === 1 ? sims[0].simSlotIndex : undefined;
+      if (evaluation.status === 'MATCHED') {
+        // Case A: Exact phone number match or verified mapping confirmed.
+        // Direct outgoing call through the matched SIM immediately (zero popup/chooser).
         await leadCallService.startCall(lead, {
           direct: true,
-          simSlotIndex: simSlot,
+          simSlotIndex: evaluation.simSlotIndex,
+          subscriptionId: evaluation.subscriptionId,
         });
+        return;
       }
-    } catch (error) {
-      console.warn('[useSimCall] Error determining SIMs, falling back to direct call:', error);
-      await leadCallService.startCall(lead, { direct: true });
+
+      if (evaluation.status === 'NO_REGISTERED_NUMBER') {
+        Alert.alert(
+          'Registered Mobile Required',
+          evaluation.message,
+          [{ text: 'OK' }],
+        );
+        return;
+      }
+
+      if (
+        evaluation.status === 'NO_ACTIVE_SIM' ||
+        evaluation.status === 'MISMATCH'
+      ) {
+        // Scenario 2, 3 & 4: Registered SIM not available or removed.
+        // Never fall back to default SIM. Block outgoing call completely.
+        Alert.alert(
+          'Registered SIM Not Available',
+          'Your registered mobile number does not match any active SIM card in this phone. Please insert your registered SIM card to make calls through LeadNest.',
+          [{ text: 'OK' }],
+        );
+        return;
+      }
+
+      if (evaluation.status === 'CONFIRMATION_REQUIRED') {
+        // Scenario 5: Carrier restricts phone number from Android.
+        // Prompt user once to confirm which SIM corresponds to their registered mobile.
+        setCurrentLead(lead);
+        setEvaluationData(evaluation);
+        setVerificationModalVisible(true);
+        return;
+      }
+    } catch (error: any) {
+      console.warn('[useSimCall] Error initiating call:', error);
+      Alert.alert(
+        'Call Error',
+        error?.message || 'Could not place outgoing call. Please verify your SIM status and try again.',
+      );
     }
   }, []);
 
-  const handleSelectSim = useCallback(async (sim: SimCardInfo) => {
-    setVisible(false);
-    if (currentLead) {
-      try {
-        await leadCallService.startCall(currentLead, {
-          direct: true,
-          simSlotIndex: sim.simSlotIndex,
-        });
-      } catch (error) {
-        console.warn('[useSimCall] Error starting call with selected SIM:', error);
-      } finally {
-        setCurrentLead(null);
-      }
-    }
-  }, [currentLead]);
+  const handleConfirmSim = useCallback(
+    async (sim: SimCardInfo) => {
+      setVerificationModalVisible(false);
+      if (evaluationData && currentLead) {
+        try {
+          // Revalidate active SIM subscriptions before placing the call
+          const freshSims = await dialerService.getSimCards();
+          const targetSim = freshSims.find(
+            (s: SimCardInfo) =>
+              s.subscriptionId === sim.subscriptionId ||
+              s.simSlotIndex === sim.simSlotIndex,
+          );
 
-  const handleClose = useCallback(() => {
-    setVisible(false);
+          if (!targetSim) {
+            Alert.alert(
+              'Registered SIM Not Available',
+              'Your registered mobile number does not match any active SIM card in this phone. Please insert your registered SIM card to make calls through LeadNest.',
+              [{ text: 'OK' }],
+            );
+            return;
+          }
+
+          // Persist the verified mapping so subsequent calls dial directly without prompting
+          registeredSimService.saveVerifiedSimMapping(
+            targetSim,
+            evaluationData.registeredMobile,
+          );
+
+          await leadCallService.startCall(currentLead, {
+            direct: true,
+            simSlotIndex: targetSim.simSlotIndex,
+            subscriptionId: targetSim.subscriptionId,
+          });
+        } catch (error) {
+          console.warn('[useSimCall] Error starting call with verified SIM:', error);
+        } finally {
+          setCurrentLead(null);
+          setEvaluationData(null);
+        }
+      }
+    },
+    [evaluationData, currentLead],
+  );
+
+  const handleCloseModal = useCallback(() => {
+    setVerificationModalVisible(false);
     setCurrentLead(null);
+    setEvaluationData(null);
   }, []);
 
   const SimPickerModalComponent = useCallback(() => {
-    if (!visible) return null;
+    if (!verificationModalVisible || !evaluationData) return null;
     return (
-      <SimSelectionModal
-        visible={visible}
-        simCards={simCards}
-        phoneNumber={currentLead?.studentMobile || ''}
-        contactName={currentLead?.studentName}
-        onSelectSim={handleSelectSim}
-        onClose={handleClose}
+      <SimVerificationModal
+        visible={verificationModalVisible}
+        type={evaluationData.type}
+        registeredMobile={evaluationData.registeredMobile}
+        displayRegisteredNumber={evaluationData.displayRegisteredNumber}
+        activeSims={evaluationData.activeSims}
+        leadName={currentLead?.studentName}
+        leadMobile={currentLead?.studentMobile || ''}
+        onConfirmSim={handleConfirmSim}
+        onClose={handleCloseModal}
       />
     );
-  }, [visible, simCards, currentLead, handleSelectSim, handleClose]);
+  }, [
+    verificationModalVisible,
+    evaluationData,
+    currentLead,
+    handleConfirmSim,
+    handleCloseModal,
+  ]);
 
   return {
     startCallWithSimCheck,

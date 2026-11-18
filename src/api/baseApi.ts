@@ -2,18 +2,64 @@ import axios from 'axios';
 import { ENV } from '../../config/env';
 import { store } from '../store';
 
+// Many modules (leadApi, followUpApi, ...) call the default axios instance directly. Without a default
+// timeout those requests can hang forever on a bad network and leave screens spinning.
+// Requests that upload/download files set their own, longer timeout.
+axios.defaults.timeout = 30000;
+
 const baseApi = axios.create({
-baseURL: ENV.LEAD_API_URL,
+  baseURL: ENV.LEAD_API_URL,
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
+/* =========================================================
+   DEV-ONLY REQUEST LOGGING (secrets masked)
+   Never log in release builds: logcat is readable by anyone with adb access,
+   and bodies/headers carry passwords, OTPs and bearer tokens.
+========================================================= */
+
+const SENSITIVE_KEY =
+  /pass(word)?|otp|token|secret|authorization|ack/i;
+
+const redact = (value: unknown, depth = 0): unknown => {
+  if (depth > 5 || value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => redact(item, depth + 1));
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    out[key] = SENSITIVE_KEY.test(key) ? '***' : redact(val, depth + 1);
+  }
+  return out;
+};
+
+const redactBody = (data: unknown): unknown => {
+  if (typeof data === 'string') {
+    try {
+      return redact(JSON.parse(data));
+    } catch {
+      return '[string body]';
+    }
+  }
+  if (data && typeof (data as any).append === 'function') {
+    return '[FormData]';
+  }
+  return redact(data);
+};
+
+const devLog = (...args: unknown[]) => {
+  if (__DEV__) {
+    console.log(...args);
+  }
+};
+
 baseApi.interceptors.request.use((config) => {
   const token = store.getState().auth.accessToken;
-
-  // console.log('TOKEN =>', token);
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -31,28 +77,24 @@ baseApi.interceptors.request.use((config) => {
     }
   }
 
- console.log('REQUEST =>', config.method?.toUpperCase(), config.url);
-console.log('BASE URL =>', config.baseURL);
-console.log('BODY =>', config.data);
-console.log('HEADERS =>', config.headers);
+  devLog('REQUEST =>', config.method?.toUpperCase(), config.url, redactBody(config.data));
 
   return config;
 });
 
 baseApi.interceptors.response.use(
   (response) => {
-    console.log('STATUS =>', response.status);
-    console.log('RESPONSE =>', response.data);
-
+    devLog('RESPONSE =>', response.status, response.config?.url, redact(response.data));
     return response;
   },
   (error) => {
-    console.log('ERROR =>', error.message);
-    console.log('STATUS =>', error.response?.status);
-    console.log('REQUEST URL =>',error.config?.url,);
-    console.log('REQUEST BODY =>',error.config?.data,);
-    console.log('DATA =>',error.response?.data,);
-
+    devLog(
+      'ERROR =>',
+      error.message,
+      error.response?.status,
+      error.config?.url,
+      redact(error.response?.data),
+    );
     return Promise.reject(error);
   },
 );

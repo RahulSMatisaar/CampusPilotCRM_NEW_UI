@@ -82,6 +82,8 @@ export const sendEmail = async (
         // Let Axios/native networking set the multipart boundary.
         'Content-Type': 'multipart/form-data',
       },
+      // baseApi's 15s default is too short to upload attachments on a mobile connection.
+      timeout: request.attachments?.length ? 90000 : 30000,
     },
   );
 

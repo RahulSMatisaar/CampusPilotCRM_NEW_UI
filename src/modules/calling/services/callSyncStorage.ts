@@ -1,13 +1,12 @@
-import {createMMKV,} from 'react-native-mmkv';
 import type {CallSyncRecord,} from '../types/callSync.types';
+import { createEncryptedMMKV } from '../../../services/storage/encryptedMMKV';
 
 const STORAGE_KEY =
   'campusPilot.callSync.records';
 
+// Call history with lead phone numbers: encrypted at rest.
 const storage =
-  createMMKV({
-    id: 'campuspilot-call-sync',
-  });
+  createEncryptedMMKV('campuspilot-call-sync');
 
 class CallSyncStorage {
   load(): CallSyncRecord[] {

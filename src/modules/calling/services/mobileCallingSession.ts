@@ -67,12 +67,8 @@ class MobileCallingSession {
         this.registration = null;
         void this.ensure();
       }),
-      pushNotificationService.subscribeForegroundMessages(data => {
-        const request = parseRemoteCallRequest(data);
-        if (request) {
-          void remoteCallService.handleIncoming(request, 'foreground');
-        }
-      }),
+      // Foreground FCM call requests are handled by initNotifications (src/firebase/notifications.ts),
+      // which is active whenever the app runs; a second onMessage listener here would handle each twice.
     );
 
     this.appStateSubscription =

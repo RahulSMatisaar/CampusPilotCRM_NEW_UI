@@ -2095,6 +2095,7 @@ class CampusPilotOverlayService : Service() {
             if (!initialTab.isNullOrBlank()) putExtra("initialTab", initialTab)
             if (!programId.isNullOrBlank()) putExtra("programId", programId)
             if (!courseId.isNullOrBlank()) putExtra("courseId", courseId)
+            com.matisaar.campuspilotcrm.dialer.OverlayIntentAuth.sign(this@CampusPilotOverlayService, this)
         }
         try {
             startActivity(intent)
