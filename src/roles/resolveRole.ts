@@ -33,19 +33,41 @@ const isReportingManager = (key: string) =>
 const isAdmin = (key: string) =>
   key === 'admin' || key === 'administrator' || key === 'tenantadmin';
 
-export function resolveRole(roles?: string[] | null): RoleKey {
-  const keys = (roles ?? []).map(squash);
+// Highest role found in one list of role names (admin > reporting manager > counsellor), or null.
+const findRole = (values?: string[] | null): RoleKey | null => {
+  const keys = (Array.isArray(values) ? values : []).map(squash);
 
-  // If a user has several roles, the highest one wins.
-  if (keys.some(isAdmin)) {
-    return 'admin';
+  if (keys.some(isAdmin)) return 'admin';
+  if (keys.some(isReportingManager)) return 'reporting-manager';
+  if (keys.some(isCounselor)) return 'counselor';
+  return null;
+};
+
+export function resolveRole(roles?: string[] | null): RoleKey {
+  // Unknown or missing role: counselor app.
+  return findRole(roles) ?? 'counselor';
+}
+
+/** The role fields the login response can carry. */
+export interface RoleSource {
+  roles?: string[] | null;
+  roleNames?: string[] | null;
+  systemRoles?: string[] | null;
+  userTypes?: string[] | null;
+}
+
+/**
+ * Same rule as resolveRole, but every role field of the login response is checked,
+ * in this order: roles, roleNames, systemRoles, userTypes.
+ * The first field that contains a recognised role decides. If "roles" holds
+ * something unusual (for example only a name), the next field is used.
+ * Nothing recognised anywhere: counselor.
+ */
+export function resolveUserRole(user?: RoleSource | null): RoleKey {
+  const lists = [user?.roles, user?.roleNames, user?.systemRoles, user?.userTypes];
+  for (const list of lists) {
+    const found = findRole(list);
+    if (found) return found;
   }
-  if (keys.some(isReportingManager)) {
-    return 'reporting-manager';
-  }
-  if (keys.some(isCounselor)) {
-    return 'counselor';
-  }
-  // Unknown or missing role: same behaviour as today (counselor app).
   return 'counselor';
 }
