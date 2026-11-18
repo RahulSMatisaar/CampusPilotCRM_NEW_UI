@@ -835,11 +835,39 @@ export const searchLeads = (params: SearchLeadsParams) => {
   });
 };
 
+/* =========================================================
+   LEAD STATUS COUNTS — COUNSELLOR-SCOPED
+========================================================= */
+
 export const getLeadStatusCounts = async (
   params: GetLeadsParams = {},
   options?: { forceRefresh?: boolean },
 ) => {
-  const cacheKey = CACHE_KEYS.statusCounts(params as any);
+  const user = store.getState().auth.user;
+  const loginId = user?.loginId;
+  const isAdmin = isCurrentUserManagerOrAdmin();
+
+  if (loginId === undefined || loginId === null) {
+    throw new Error(
+      'Cannot fetch lead status counts because the authenticated user login ID is unavailable.',
+    );
+  }
+
+  // Same scoping the assigned-leads list/count uses, so the chips
+  // reflect what this user can actually see (counsellor → only own).
+  const scopedParams: Record<string, any> = {
+    PageNumber: params.pageNumber ?? 1,
+    PageSize: params.pageSize ?? 100,
+    UserId: loginId,
+    ...(!isAdmin ? { AssignedTo: loginId } : {}),
+    ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
+    ...(params.search?.trim() ? { Search: params.search.trim() } : {}),
+    ...(params.status && params.status !== 'All'
+      ? { Status: params.status }
+      : {}),
+  };
+
+  const cacheKey = CACHE_KEYS.statusCounts(scopedParams as any);
 
   if (!options?.forceRefresh) {
     const cached = CacheManager.get<any>(cacheKey);
@@ -858,7 +886,7 @@ export const getLeadStatusCounts = async (
     const response = await axios.get(
       `${ENV.LEAD_API_URL}/Leads/GetLeadStatusCounts/status-counts`,
       {
-        params,
+        params: scopedParams,
         headers: getAuthHeaders(),
       },
     );
