@@ -2,6 +2,7 @@ import axios from 'axios';
 import { ENV } from '../../../../config/env';
 import { store } from '../../../store';
 import { getAssignedLeadsCount, getLeadStatusCounts } from '../../../api/leadApi';
+import { getStatusCountsTotal } from '../../leads/utils/statusCounts';
 import type { RoleKey } from '../../../roles/types';
 import { getFollowUps, isFollowUpDone, isOverdueFollowUp, OVERDUE_STATUSES } from '../../followup/services/followUpApi';
 import type { FollowUp, FollowUpPage } from '../../followup/types/followUp.types';
@@ -97,6 +98,9 @@ export async function getDashboardData(role: RoleKey = 'counselor'): Promise<Das
   if (statusResult.status === 'fulfilled') {
     const raw = unwrap(statusResult.value);
     const counts = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : Array.isArray(raw?.items) ? raw.items : [];
+    // Same number as the Leads tabs and the Profile tiles: the status-counts "All" row.
+    const statusTotal = getStatusCountsTotal(counts);
+    if (statusTotal > 0) myLeads = statusTotal;
     const hot = counts.find((item: any) => String(item?.status ?? item?.statusName ?? '').trim().toLowerCase() === 'hot leads');
     hotLeads = Number(hot?.count ?? hot?.totalCount ?? 0) || 0;
     const admittedRow = counts.find((item: any) => String(item?.status ?? item?.statusName ?? '').trim().toLowerCase() === 'admitted leads');

@@ -5,9 +5,10 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
 import { getAssignedLeads, getLeadStatusCounts } from '../../../api/leadApi';
 import type { Lead, LeadStatusCount } from '../../leads/types/lead.types';
+import { getStatusCountByName, getStatusCountsTotal } from '../../leads/utils/statusCounts';
 
 // Same statuses as the tabs on the Leads page (see LeadStatusTabs). Keep the two in sync.
-const LEAD_STATUSES = ['Hot Leads', 'Warm Leads', 'Cold Leads', 'Closed Leads', 'Admitted Leads'];
+const LEAD_STATUSES = ['New', 'Hot Leads', 'Warm Leads', 'Cold Leads', 'Closed Leads', 'Admitted Leads'];
 
 const extractLeads = (response: any): Lead[] => {
   const raw = response?.data?.data ?? response?.data;
@@ -96,11 +97,8 @@ export default function LeadStatusOverview({ refreshSignal = 0 }: Props) {
     void loadPreview(selectedRef.current ?? 'All', true);
   }, [refreshSignal, loadCounts, loadPreview]);
 
-  const allRow = counts.find(item => String(item?.status ?? '').trim().toLowerCase() === 'all');
-const total = allRow
-  ? Number(allRow.count) || 0
-  : counts.reduce((sum, item) => sum + (Number(item?.count) || 0), 0);
-  const countFor = (status: string) => Number(counts.find(item => item.status === status)?.count ?? 0);
+  const total = getStatusCountsTotal(counts);
+  const countFor = (status: string) => getStatusCountByName(counts, status);
 
   const tiles = [
     { status: 'All', label: 'All Leads', count: total },
