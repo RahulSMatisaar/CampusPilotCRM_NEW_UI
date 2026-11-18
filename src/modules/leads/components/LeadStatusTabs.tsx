@@ -22,9 +22,9 @@ interface Props {
 
 /*
  * IMPORTANT:
- * These are your EXISTING CRM statuses.
- * Do not replace with the sample
- * New / Contacted / Qualified tabs.
+ * Keep the CRM's existing lead statuses and ordering.
+ * "New" is handled separately because the API may label it
+ * "New", "New Lead", or "New Leads".
  */
 const REQUIRED_STATUSES = [
   'Hot Leads',
@@ -34,15 +34,58 @@ const REQUIRED_STATUSES = [
   'Admitted Leads',
 ];
 
+/**
+ * Normalize a status label for comparison:
+ *  - trim
+ *  - lowercase
+ *  - strip a trailing "lead" / "leads"
+ *
+ * So "New", "New Lead", "New Leads", "new leads" all → "new".
+ */
+const normalizeStatus = (value: string) =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+leads?$/, '');
+
+/** Find a status entry whose normalized label matches any candidate. */
+const findStatusEntry = (
+  statusCounts: LeadStatusCount[] = [],
+  candidates: string[],
+) => {
+  if (!statusCounts || statusCounts.length === 0) return undefined;
+
+  const normalizedCandidates = candidates.map(normalizeStatus);
+
+  return statusCounts.find((x) =>
+    normalizedCandidates.includes(
+      normalizeStatus(String(x.status ?? '')),
+    ),
+  );
+};
+
+/** Count for a given status label (fuzzy match). */
 const getStatusCount = (
   statusCounts: LeadStatusCount[] = [],
   status: string,
 ) => {
-  const item = statusCounts.find(
-    (x) => x.status === status,
-  );
+  const item = findStatusEntry(statusCounts, [status]);
+  return Number(item?.count) || 0;
+};
 
-  return item?.count ?? 0;
+/**
+ * Resolve the API's canonical label for the "New" bucket.
+ * Falls back to "New" so the chip always renders.
+ */
+const resolveNewStatusLabel = (
+  statusCounts: LeadStatusCount[] = [],
+): string => {
+  const entry = findStatusEntry(statusCounts, [
+    'New',
+    'New Lead',
+    'New Leads',
+  ]);
+  return entry?.status ? String(entry.status) : 'New';
 };
 
 export default function LeadStatusTabs({
@@ -51,25 +94,43 @@ export default function LeadStatusTabs({
   selected,
   onSelect,
 }: Props) {
-  // The server already sends the total in an "All" row; adding every row would count each lead twice.
+  // The server already sends the total in an "All" row; adding every row
+  // would double-count each lead.
   const countsTotal = (() => {
     if (!statusCounts || statusCounts.length === 0) return 0;
-    const allRow = statusCounts.find(item => String(item?.status ?? '').trim().toLowerCase() === 'all');
+
+    const allRow = statusCounts.find(
+      (item) =>
+        String(item?.status ?? '').trim().toLowerCase() === 'all',
+    );
+
     return allRow
       ? Number(allRow.count) || 0
-      : statusCounts.reduce((sum, item) => sum + (Number(item?.count) || 0), 0);
+      : statusCounts.reduce(
+          (sum, item) => sum + (Number(item?.count) || 0),
+          0,
+        );
   })();
 
-  const effectiveTotal =
-    totalRecords > 0 && totalRecords !== 1427
-      ? totalRecords
-      : countsTotal || totalRecords;
+  // Prefer the status-count API's All row; the list total may be
+  // cached or scoped.
+  const effectiveTotal = countsTotal || totalRecords;
+
+  // Canonical API label for the "New" bucket — used as the selected value
+  // so server-side filtering receives exactly what the API expects.
+  const newStatusLabel = resolveNewStatusLabel(statusCounts);
 
   const tabs = [
     {
       status: 'All',
       label: 'All Leads',
       count: effectiveTotal,
+    },
+
+    {
+      status: newStatusLabel,
+      label: 'New',
+      count: getStatusCount(statusCounts, 'New'),
     },
 
     ...REQUIRED_STATUSES.map(
