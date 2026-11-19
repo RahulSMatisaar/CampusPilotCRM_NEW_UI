@@ -18,6 +18,21 @@ export interface TimelineItem {
   durationFromPrevious: string | null;
 
   /* =========================================================
+     CALL & RECORDING INTEGRATION
+  ========================================================= */
+
+  isCall?: boolean;
+  rawRecording?: any;
+  callType?: 'incoming' | 'outgoing' | 'unknown';
+  callStatus?: string;
+  duration?: number;
+  hasRecording?: boolean;
+  phoneNumber?: string;
+  callStartedAt?: string;
+  callEndedAt?: string;
+  rawFileName?: string;
+
+  /* =========================================================
      SYSTEM (Assignment / Reassignment)
   ========================================================= */
 

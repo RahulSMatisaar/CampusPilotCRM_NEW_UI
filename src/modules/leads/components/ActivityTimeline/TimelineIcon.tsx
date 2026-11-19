@@ -3,7 +3,6 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 interface TimelineIconProps {
   icon?: string;
@@ -11,23 +10,16 @@ interface TimelineIconProps {
 }
 
 const TimelineIcon = ({
-  icon = 'history',
   color = '#596AF0',
 }: TimelineIconProps) => {
   return (
     <View style={styles.container}>
       <View
         style={[
-          styles.iconContainer,
-          { backgroundColor: color },
+          styles.ringNode,
+          { borderColor: color },
         ]}
-      >
-        <MaterialCommunityIcons
-          name={icon}
-          size={14}
-          color="#FFFFFF"
-        />
-      </View>
+      />
     </View>
   );
 };
@@ -38,14 +30,16 @@ const styles = StyleSheet.create({
   container: {
     width: 38,
     alignItems: 'center',
+    paddingTop: 12,
+    zIndex: 2,
   },
 
-  iconContainer: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 2,
+  ringNode: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 2.5,
+    borderColor: '#596AF0',
+    backgroundColor: '#FFFFFF',
   },
 });

@@ -5,24 +5,18 @@ import {
 } from 'react-native';
 
 interface TimelineConnectorProps {
-  showLine?: boolean;
+  showUpperLine?: boolean;
+  showLowerLine?: boolean;
 }
 
 const TimelineConnector = ({
-  showLine = true,
+  showUpperLine = true,
+  showLowerLine = true,
 }: TimelineConnectorProps) => {
-  if (!showLine) {
-    return <View style={styles.spacer} />;
-  }
-
   return (
-    <View style={styles.container}>
-      {Array.from({ length: 12 }).map((_, index) => (
-        <View
-          key={index}
-          style={styles.dot}
-        />
-      ))}
+    <View style={styles.container} pointerEvents="none">
+      {showUpperLine && <View style={styles.upperLine} />}
+      {showLowerLine && <View style={styles.lowerLine} />}
     </View>
   );
 };
@@ -31,20 +25,28 @@ export default TimelineConnector;
 
 const styles = StyleSheet.create({
   container: {
-    width: 38,
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
     alignItems: 'center',
-    paddingVertical: 4,
+    zIndex: 1,
   },
 
-  dot: {
-    width: 2,
-    height: 5,
-    borderRadius: 1,
-    backgroundColor: '#D8DDF4',
-    marginVertical: 1.5,
+  upperLine: {
+    position: 'absolute',
+    top: 0,
+    height: 20,
+    width: 1.5,
+    backgroundColor: '#E2E8F0',
   },
 
-  spacer: {
-    width: 38,
+  lowerLine: {
+    position: 'absolute',
+    top: 20,
+    bottom: 0,
+    width: 1.5,
+    backgroundColor: '#E2E8F0',
   },
 });
