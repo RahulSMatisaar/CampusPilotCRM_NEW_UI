@@ -159,7 +159,7 @@ export interface AdminUserDetails {
 }
 
 export async function getAdminUserDetails(id: number | string): Promise<AdminUserDetails> {
-  const response = await axios.get(`${API_ENDPOINTS.AUTH.USER_DETAILS}/${encodeURIComponent(String(id))}`, {
+  const response = await axios.get(API_ENDPOINTS.AUTH.USER_DETAILS(id), {
     headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
   });
   const body = response?.data;
@@ -178,16 +178,13 @@ export async function getAdminUserDetails(id: number | string): Promise<AdminUse
 export async function getAdminProfileDetails(
   loginId: number | string,
   personId?: number | string | null,
-  email?: string | null,
+  _email?: string | null,
 ): Promise<AdminUserDetails> {
-  const firstId = personId ?? loginId;
+  const primaryId = personId ?? loginId;
   try {
-    return await getAdminUserDetails(firstId);
-  } catch (firstError) {
-    const lookedUpId = await getAdminPersonId(loginId, email);
-    if (String(lookedUpId) === String(firstId)) {
-      throw firstError;
-    }
-    return getAdminUserDetails(lookedUpId);
+    return await getAdminUserDetails(primaryId);
+  } catch (primaryError) {
+    if (String(primaryId) === String(loginId)) throw primaryError;
+    return getAdminUserDetails(loginId);
   }
 }
