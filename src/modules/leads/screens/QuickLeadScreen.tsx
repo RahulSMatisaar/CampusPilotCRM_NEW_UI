@@ -4,6 +4,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createLead, getLeadDropdowns, getLookupDropdown, getSubStatusesForStatus, DropdownResponse, DropdownOption } from '../../../api/leadApi';
 import { showToast } from '../../../components/Toast';
+import { store } from '../../../store';
 import { getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 export default function QuickLeadScreen({ navigation }: any) {
@@ -119,6 +120,9 @@ export default function QuickLeadScreen({ navigation }: any) {
     if (!leadStatusMasterId) return showToast('Lead Status is required.');
     if (!subStatusId) return showToast('Sub-Status is required.');
 
+    const leadOwnerId = Number(store.getState().auth.user?.loginId) || 0;
+    if (!leadOwnerId) return showToast('Unable to identify the signed-in counselor. Please sign in again.');
+
     setSaving(true);
     try {
       const payload: any = {
@@ -151,7 +155,7 @@ export default function QuickLeadScreen({ navigation }: any) {
           sourceIds: sourceId ? [sourceId] : [],
           leadStatusMasterId: leadStatusMasterId,
           subStatusId: subStatusId,
-          leadOwnerId: 0, 
+          leadOwnerId, 
           sendEmail: false, sendSms: false,
           enquiredForId: null, notes: '', uniqueSourceId: null, nextActionAt: null,
         },
