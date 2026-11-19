@@ -14,6 +14,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import {
   getLeadTimeline,
+  getLeadCommunicationNotes,
 } from '../../../api/leadApi';
 import { getRecordingsByLeadId } from '../../../api/callDetailsApi';
 
@@ -114,8 +115,25 @@ const toCallTimelineItem = (record: any): TimelineItem | null => {
   };
 };
 
+const normalizeTimelineItem = (row: any): TimelineItem => {
+  const text = (row?.comment ?? row?.Comment ?? row?.remark ?? row?.Remark ?? row?.communicationNote ?? row?.CommunicationNote ?? row?.note ?? row?.Note ?? row?.notes ?? row?.Notes ?? null);
+  return {
+    ...row,
+    id: String(row?.id ?? row?.Id ?? `${row?.activityType ?? row?.ActivityType ?? 'activity'}-${row?.activityDate ?? row?.ActivityDate ?? Math.random()}`),
+    activityType: String(row?.activityType ?? row?.ActivityType ?? ''),
+    title: String(row?.title ?? row?.Title ?? ''),
+    description: String(row?.description ?? row?.Description ?? ''),
+    activityDate: String(row?.activityDate ?? row?.ActivityDate ?? row?.createdAt ?? row?.CreatedAt ?? ''),
+    referenceId: row?.referenceId ?? row?.ReferenceId ?? null,
+    userName: row?.userName ?? row?.UserName ?? null,
+    userId: row?.userId ?? row?.UserId ?? null,
+    durationFromPrevious: row?.durationFromPrevious ?? row?.DurationFromPrevious ?? null,
+    comment: row?.comment ?? row?.Comment ?? text,
+    remark: row?.remark ?? row?.Remark ?? text,
+  } as TimelineItem;
+};
 const mergeCallTimelineItems = (timelineRows: any[], callRows: any[]): TimelineItem[] => {
-  const timelineItems = timelineRows as TimelineItem[];
+  const timelineItems = timelineRows.map(normalizeTimelineItem);
   const existingCallIds = new Set(
     timelineItems
       .filter(item => /call/i.test(`${item.title ?? ''} ${item.activityType ?? ''}`))
@@ -175,9 +193,10 @@ export default function ActivityTimeline({
   const loadTimeline = async () => {
     setLoading(true);
     try {
-      const [timelineResult, callsResult] = await Promise.allSettled([
+      const [timelineResult, callsResult, notesResult] = await Promise.allSettled([
         getLeadTimeline({ leadId }),
         getRecordingsByLeadId(leadId),
+        getLeadCommunicationNotes(leadId),
       ]);
 
       const timelineRows = timelineResult.status === 'fulfilled'
@@ -185,6 +204,9 @@ export default function ActivityTimeline({
         : [];
       const callRows = callsResult.status === 'fulfilled'
         ? extractRows(callsResult.value?.data)
+        : [];
+      const communicationRows = notesResult.status === 'fulfilled'
+        ? extractRows(notesResult.value?.data)
         : [];
 
       if (timelineResult.status === 'rejected') {
@@ -194,7 +216,20 @@ export default function ActivityTimeline({
         console.warn('[ActivityTimeline] Call log API failed:', callsResult.reason);
       }
 
-      setTimeline(mergeCallTimelineItems(timelineRows, callRows));
+      const communicationItems: TimelineItem[] = communicationRows.map((note: any) => ({
+        id: `communication-note-${note.id ?? note.Id ?? note.createdAt ?? note.CreatedAt}`,
+        activityType: 'Communication',
+        title: 'Lead Communication Note',
+        description: note.note ?? note.Note ?? 'Communication note',
+        activityDate: String(note.createdAt ?? note.CreatedAt ?? ''),
+        referenceId: String(note.id ?? note.Id ?? ''),
+        userName: note.createdByName ?? note.CreatedByName ?? null,
+        userId: note.createdBy ?? note.CreatedBy ?? null,
+        durationFromPrevious: null,
+        comment: note.note ?? note.Note ?? null,
+        remark: null,
+      }));
+      setTimeline(mergeCallTimelineItems(timelineRows, callRows).concat(communicationItems));
     } catch (error) {
       console.log('[ActivityTimeline] Failed to load activity:', error);
       setTimeline([]);

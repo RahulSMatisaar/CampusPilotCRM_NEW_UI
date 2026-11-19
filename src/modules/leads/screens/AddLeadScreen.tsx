@@ -13,6 +13,7 @@ import { createLead, getLeadDropdowns, DropdownResponse, CreateLeadPayload } fro
 import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
+import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -24,38 +25,24 @@ const initialForm: LeadFormState = {
   leadDocuments: [], submittedDocumentTypeIds: [],
 };
 
-const NAME_REGEX = /^[a-zA-Z\s.'-]+$/;
-const MOBILE_REGEX = /^\d{10}$/;
 
 const getStudentStepError = (form: LeadFormState): string | null => {
-  const name = (form.studentName || '').trim();
-  if (!name) return 'Student Name is required.';
-  if (/^\d/.test(name)) return 'Student Name cannot start with a number.';
-  if (/\d/.test(name)) return 'Student Name cannot contain numbers.';
-  if (!NAME_REGEX.test(name)) return 'Student Name should only contain alphabetic characters.';
-
-  const mobile = (form.studentMobile || '').trim();
-  if (!mobile) return 'Student Mobile Number is required.';
-  if (!MOBILE_REGEX.test(mobile)) return 'Student Mobile must be a valid 10-digit number.';
-
-  const parentMobile = (form.parentMobile || '').trim();
-  if (parentMobile && !/^\d{10}$/.test(parentMobile)) return 'Parent mobile must be a valid 10-digit number.';
-
+  const nameError = getStudentNameError(form.studentName || '');
+  if (nameError) return nameError;
+  const mobileError = getStudentMobileError(form.studentMobile || '');
+  if (mobileError) return mobileError;
+  const parentMobileError = getParentMobileError(form.parentMobile || '');
+  if (parentMobileError) return parentMobileError;
   const email = (form.email || '').trim();
   if (email) { const emailError = validateEmail(email); if (emailError) return emailError; }
-
   const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
   if (!programId) return 'Program is required. Please select a program.';
-
   const courseId = form.preferences?.[0]?.courseId ?? 0;
   if (!courseId) return 'Preferred Course is required. Please select a course.';
-
   if (!form.leadJourney?.leadStatusMasterId) return 'Lead Status is required. Please select a status.';
   if (!form.leadJourney?.subStatusId) return 'Sub-status is required. Please select a sub-status.';
-
   return null;
 };
-
 const isStudentStepValid = (form: LeadFormState): boolean => getStudentStepError(form) === null;
 
 const getAcademicStepIssue = (

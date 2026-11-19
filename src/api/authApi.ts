@@ -131,3 +131,63 @@ export const getUserDetailsApi = (
     timeout: 10000,
   });
 };
+
+export interface AdminUserDetails {
+  id: number;
+  firstName?: string | null;
+  middleName?: string | null;
+  lastName?: string | null;
+  fullName?: string | null;
+  email?: string | null;
+  mobileNumber?: string | null;
+  avatarUrl?: string | null;
+  designation?: string | null;
+  roleId?: number | null;
+  roleName?: string | null;
+  roleCode?: string | null;
+  organizationId?: number | null;
+  organizationName?: string | null;
+  campusName?: string | null;
+  reportingToUserId?: number | null;
+  reportingToName?: string | null;
+  reportingToEmail?: string | null;
+  cityName?: string | null;
+  districtName?: string | null;
+  talukaName?: string | null;
+  stateName?: string | null;
+  pincode?: string | number | null;
+}
+
+export async function getAdminUserDetails(id: number | string): Promise<AdminUserDetails> {
+  const response = await axios.get(`${API_ENDPOINTS.AUTH.USER_DETAILS}/${encodeURIComponent(String(id))}`, {
+    headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
+  });
+  const body = response?.data;
+  const profile = body?.data && typeof body.data === 'object' ? body.data : body;
+  if (!profile || profile.id === undefined || profile.id === null) {
+    throw new Error(body?.message ?? 'Admin profile data is unavailable');
+  }
+  return profile as AdminUserDetails;
+}
+
+/**
+ * Loads the signed-in admin's profile.
+ * The login response already has the person id, so it is used directly
+ * (GET /Users/details/{id}). Only if that fails is the Users list searched.
+ */
+export async function getAdminProfileDetails(
+  loginId: number | string,
+  personId?: number | string | null,
+  email?: string | null,
+): Promise<AdminUserDetails> {
+  const firstId = personId ?? loginId;
+  try {
+    return await getAdminUserDetails(firstId);
+  } catch (firstError) {
+    const lookedUpId = await getAdminPersonId(loginId, email);
+    if (String(lookedUpId) === String(firstId)) {
+      throw firstError;
+    }
+    return getAdminUserDetails(lookedUpId);
+  }
+}

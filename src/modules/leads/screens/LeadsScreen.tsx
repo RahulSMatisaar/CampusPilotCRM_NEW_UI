@@ -37,6 +37,7 @@ import {
   LeadStatusCount,
 } from '../types/lead.types';
 
+import { getStatusCountByName, getStatusCountsTotal } from '../utils/statusCounts';
 import { showToast } from '../../../components/Toast';
 import LeadListHeader from '../components/LeadListHeader';
 import LeadStatusTabs from '../components/LeadStatusTabs';
@@ -135,6 +136,7 @@ export default function LeadsScreen({
   const listRef =
     useRef<FlatList<Lead>>(null);
   const searchRequestIdRef = useRef(0);
+  const statusCountsRef = useRef<LeadStatusCount[]>([]);
   const searchAbortControllerRef = useRef<AbortController | null>(null);
   const baselineLeadsRef = useRef<Lead[]>([]);
 
@@ -403,6 +405,12 @@ export default function LeadsScreen({
         }
       }
 
+      // With no search or filter, the total is the number shown on the selected tab.
+      if (!hasSearch && !hasFilters) {
+        const tabCount = getStatusCountByName(statusCountsRef.current, selectedStatus);
+        if (tabCount > 0) currentTotalRecords = tabCount;
+      }
+
       if (!currentTotalRecords) {
         currentTotalRecords = leadData.length;
       }
@@ -467,21 +475,23 @@ export default function LeadsScreen({
     }
   }, [appliedFilters, appliedSearch, page, pageSize, searchTrigger, selectedStatus]);
 
+  // The header and the "All Leads" tab show the same number: the status-counts "All" row.
+  const displayTotal = getStatusCountsTotal(allStatusCounts) || allTotalRecords;
+
   const loadStatusCounts = useCallback(async () => {
     try {
       const response = await getLeadStatusCounts();
       const raw = response.data?.data ?? response.data;
       const counts = Array.isArray(raw) ? raw : [];
       setAllStatusCounts(counts);
+      statusCountsRef.current = counts;
 
       console.log('[LeadsScreen] Status counts response:', response.data);
 
-      const totalFromCounts = counts.reduce(
-        (sum: number, item: LeadStatusCount) => sum + (Number(item?.count) || 0),
-        0,
-      );
+      // One source for every count on this screen: the status-counts response.
+      const totalFromCounts = getStatusCountsTotal(counts);
       if (totalFromCounts > 0 && totalFromCounts !== 1427) {
-        setAllTotalRecords(prev => (prev <= 0 || prev === 1427 ? totalFromCounts : prev));
+        setAllTotalRecords(totalFromCounts);
       }
     } catch (error: any) {
       console.log('Status Count Error:', error.message);
@@ -506,6 +516,22 @@ export default function LeadsScreen({
     loadStatusCounts();
   }, [loadStatusCounts]);
 
+  // With no search or filter, the pager total is the number shown on the selected tab,
+  // even when the counts arrive after the list.
+  useEffect(() => {
+    const hasSearch = appliedSearch.trim().length > 0;
+    const hasFilters = Boolean(
+      appliedFilters &&
+        Object.keys(appliedFilters).filter(k => k !== 'PageNumber' && k !== 'PageSize').length > 0,
+    );
+    if (hasSearch || hasFilters) return;
+    const tabCount = getStatusCountByName(allStatusCounts, selectedStatus);
+    if (tabCount <= 0) return;
+    const pages = Math.max(1, Math.ceil(tabCount / pageSize));
+    setTotalPages(pages);
+    setHasNextPage(page < pages);
+  }, [allStatusCounts, selectedStatus, appliedSearch, appliedFilters, page, pageSize]);
+
   const handleStatusSelect = (status: string) => {
     if (status === selectedStatus) return;
 
@@ -527,6 +553,17 @@ export default function LeadsScreen({
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
     navigation.setParams({ initialStatus: undefined });
   }, [route?.params?.initialStatus, navigation]);
+
+  // The Team tab opens Leads for one counsellor (sent to the server as AssignedTo).
+  useEffect(() => {
+    const ownerId = route?.params?.initialOwnerId;
+    if (ownerId === undefined || ownerId === null) return;
+    setPage(1);
+    setSelectedStatus('All');
+    setAppliedFilters((current: any) => ({ ...(current ?? {}), LeadOwnerId: Number(ownerId) }));
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    navigation.setParams({ initialOwnerId: undefined, initialOwnerName: undefined });
+  }, [route?.params?.initialOwnerId, navigation]);
 
   const handleSearch = (term?: string) => {
     const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
@@ -635,7 +672,7 @@ export default function LeadsScreen({
     <View style={styles.container}>
       <LeadListHeader
         navigation={navigation}
-        totalRecords={allTotalRecords}
+        totalRecords={displayTotal}
       />
 
       <View style={styles.headerDivider} />
@@ -701,7 +738,7 @@ export default function LeadsScreen({
 
         <LeadStatusTabs
           statusCounts={allStatusCounts}
-          totalRecords={allTotalRecords}
+          totalRecords={displayTotal}
           selected={selectedStatus}
           onSelect={handleStatusSelect}
         />
@@ -765,7 +802,7 @@ export default function LeadsScreen({
           },
         ]}
         activeOpacity={0.85}
-        onPress={() => navigation.navigate('AddLead')}
+        onPress={() => navigation.navigate('QuickLead')}
       >
         <MaterialIcons
           name="person-add"
