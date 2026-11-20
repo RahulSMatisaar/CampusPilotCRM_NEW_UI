@@ -90,7 +90,6 @@ export default function StudentDetailsTab({
   const casteOptions = getStaticOptions(dropdowns, 'Caste');
   const stateOptions = getStaticOptions(dropdowns, 'State');
   const programOptions = getStaticOptions(dropdowns, 'Program');
-  const shiftOptions = getStaticOptions(dropdowns, 'Shift');
   const channelOptions = getStaticOptions(dropdowns, 'Channel');
   const statusOptions = getStaticOptions(dropdowns, 'LeadStatus');
   const ownerOptions = getStaticOptions(dropdowns, 'Users');
@@ -194,7 +193,6 @@ export default function StudentDetailsTab({
         if (Number.isFinite(id) && id > 0) updatePreference({ courseId: id });
         break;
       }
-      case 'shift': updatePreference({ shiftId: Number(option.id) }); break;
       case 'channel': updateJourney({ channelId: Number(option.id), sourceIds: [] }); break;
       case 'source': updateJourney({ sourceIds: [Number(option.id)] }); break;
       case 'status': {
@@ -236,7 +234,7 @@ export default function StudentDetailsTab({
         <Text style={styles.sectionTitle}>Course Preference</Text>
         <LeadDropdown label="Program" required value={selectedName(programOptions, preference?.programIds?.[0])} onPress={() => setModal('program')} error={showValidationErrors && !preference?.programIds?.[0] ? 'Program is required.' : null} />
         <LeadDropdown label="Preferred Course" required value={selectedName(courseOptions, preference?.courseId)} onPress={() => setModal('course')} error={showValidationErrors && !preference?.courseId ? 'Preferred course is required.' : null} />
-        <LeadDropdown label="Shift" value={selectedName(shiftOptions, preference?.shiftId)} onPress={() => setModal('shift')} />
+        {/* Shift dropdown REMOVED here */}
       </View>
 
       <Text style={styles.sectionTitle}>Lead Journey</Text>
@@ -262,7 +260,7 @@ export default function StudentDetailsTab({
       {renderModal('caste', 'Select Caste', casteOptions, form.casteId)}
       {renderModal('program', 'Select Program', programOptions, preference?.programIds?.[0] || 0)}
       {renderModal('course', 'Select Course', courseOptions, preference?.courseId || 0)}
-      {renderModal('shift', 'Select Shift', shiftOptions, preference?.shiftId || 0)}
+      {/* Shift modal renderer REMOVED here */}
       {renderModal('channel', 'Select Channel', channelOptions, form.leadJourney.channelId)}
       {renderModal('source', 'Select Source', sourceOptions, form.leadJourney.sourceIds?.[0] || 0)}
       {renderModal('status', 'Select Status', statusOptions, form.leadJourney.leadStatusMasterId)}
