@@ -51,3 +51,12 @@ export async function rescheduleFollowUp(id: number | string, nextActionDate: st
 export function isFollowUpDone(item: FollowUp) {
   return String(item.status ?? '').toLowerCase() === 'done' || Number(item.statusId) === 1;
 }
+
+// Statuses the API uses for follow-ups that are past due ("Escalated" = stayed overdue long enough).
+// The dashboard Overdue card and the Overdue tab both use this, so their numbers always agree.
+// Remove 'escalated' here if it should not count as overdue.
+export const OVERDUE_STATUSES = ['overdue', 'escalated'];
+
+export function isOverdueFollowUp(item: FollowUp) {
+  return !isFollowUpDone(item) && OVERDUE_STATUSES.includes(String(item.status ?? '').trim().toLowerCase());
+}

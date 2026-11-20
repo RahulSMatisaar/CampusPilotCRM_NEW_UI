@@ -41,9 +41,9 @@ const TimelineCard = ({
       </Text>
     </View>
 
-    {item.activityType === 'Status' && (item.remark || item.comment) ? (
+    {(item.activityType !== 'Communication' && (item.remark || item.comment)) ? (
       <View style={styles.remarkRow}>
-        <Text style={styles.remarkLabel}>Remark</Text>
+        <Text style={styles.remarkLabel}>{/communication|note/i.test(`${item.activityType} ${item.title}`) ? 'Communication note' : 'Remark'}</Text>
         <Text style={styles.remark}>
           {item.remark || item.comment}
         </Text>

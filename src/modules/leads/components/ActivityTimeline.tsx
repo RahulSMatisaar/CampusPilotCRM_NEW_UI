@@ -14,6 +14,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import {
   getLeadTimeline,
+  getLeadCommunicationNotes,
 } from '../../../api/leadApi';
 import {
   getRecordingsByLeadId,
@@ -72,6 +73,19 @@ const mergeCallTimelineItems = (
       );
 
       if (!isCall) {
+        const text =
+          item?.comment ??
+          item?.Comment ??
+          item?.remark ??
+          item?.Remark ??
+          item?.communicationNote ??
+          item?.CommunicationNote ??
+          item?.note ??
+          item?.Note ??
+          item?.notes ??
+          item?.Notes ??
+          null;
+
         return {
           id: String(item.id ?? `timeline-${idx}`),
           activityType: item.activityType || 'General',
@@ -82,8 +96,8 @@ const mergeCallTimelineItems = (
           userName: item.userName ?? null,
           userId: item.userId ?? null,
           durationFromPrevious: item.durationFromPrevious ?? null,
-          comment: item.comment ?? null,
-          remark: item.remark ?? null,
+          comment: item.comment ?? item.Comment ?? text,
+          remark: item.remark ?? item.Remark ?? text,
           statusName: item.statusName ?? null,
           previousStatusName: item.previousStatusName ?? null,
           subStatusName: item.subStatusName ?? null,
@@ -247,9 +261,10 @@ export default function ActivityTimeline({
   const loadTimeline = async () => {
     setLoading(true);
     try {
-      const [timelineResult, callsResult] = await Promise.allSettled([
+      const [timelineResult, callsResult, notesResult] = await Promise.allSettled([
         getLeadTimeline({ leadId }),
         getRecordingsByLeadId(leadId),
+        getLeadCommunicationNotes(leadId),
       ]);
 
       const timelineRows =
@@ -259,6 +274,10 @@ export default function ActivityTimeline({
       const calls =
         callsResult.status === 'fulfilled'
           ? extractRows(callsResult.value?.data)
+          : [];
+      const communicationRows =
+        notesResult.status === 'fulfilled'
+          ? extractRows(notesResult.value?.data)
           : [];
 
       if (timelineResult.status === 'rejected') {
@@ -273,9 +292,34 @@ export default function ActivityTimeline({
           callsResult.reason,
         );
       }
+      if (notesResult.status === 'rejected') {
+        console.warn(
+          '[ActivityTimeline] Communication notes API failed:',
+          notesResult.reason,
+        );
+      }
 
       setCallRows(calls);
-      setTimeline(mergeCallTimelineItems(timelineRows, calls));
+
+      const communicationItems: TimelineItem[] = communicationRows.map(
+        (note: any) => ({
+          id: `communication-note-${note.id ?? note.Id ?? note.createdAt ?? note.CreatedAt}`,
+          activityType: 'Communication',
+          title: 'Lead Communication Note',
+          description: note.note ?? note.Note ?? 'Communication note',
+          activityDate: String(note.createdAt ?? note.CreatedAt ?? ''),
+          referenceId: String(note.id ?? note.Id ?? ''),
+          userName: note.createdByName ?? note.CreatedByName ?? null,
+          userId: note.createdBy ?? note.CreatedBy ?? null,
+          durationFromPrevious: null,
+          comment: note.note ?? note.Note ?? null,
+          remark: null,
+        }),
+      );
+
+      setTimeline(
+        mergeCallTimelineItems(timelineRows, calls).concat(communicationItems),
+      );
     } catch (error) {
       console.log('[ActivityTimeline] Failed to load activity:', error);
       setTimeline([]);

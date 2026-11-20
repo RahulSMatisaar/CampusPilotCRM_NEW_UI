@@ -1,99 +1,17 @@
 import React from 'react';
 
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-} from 'react-native';
-
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import AppHeader from '../../../components/AppHeader';
 
 interface Props {
-  navigation: any;
+  navigation?: any;
   totalRecords: number;
 }
 
-export default function LeadListHeader({
-  navigation,
-  totalRecords,
-}: Props) {
+export default function LeadListHeader({ totalRecords }: Props) {
   return (
-    <View style={styles.container}>
-      <View style={styles.leftSection}>
-        {/* EXISTING SIDEBAR */}
-        <TouchableOpacity
-          style={styles.menuButton}
-          activeOpacity={0.8}
-          onPress={() =>
-            navigation.openDrawer()
-          }
-        >
-          <MaterialIcons
-            name="menu"
-            size={21}
-            color="#252A3A"
-          />
-        </TouchableOpacity>
-
-        <View style={styles.titleContainer}>
-          <Text style={styles.title}>
-            Leads
-          </Text>
-
-          <Text style={styles.subtitle}>
-            {Number(totalRecords || 0).toLocaleString('en-IN')} Total Leads
-          </Text>
-        </View>
-      </View>
-    </View>
+    <AppHeader
+      title="Leads"
+      subtitle={`${Number(totalRecords || 0).toLocaleString('en-IN')} Total Leads`}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    minHeight: 64,
-
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-
-    backgroundColor: '#F4F5FA',
-  },
-
-  leftSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  menuButton: {
-    width: 35,
-    height: 35,
-
-    borderRadius: 18,
-
-    backgroundColor: '#ECEEF4',
-
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  titleContainer: {
-    marginLeft: 10,
-  },
-
-  title: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#222738',
-  },
-
-  subtitle: {
-    fontSize: 9.5,
-    color: '#7B8190',
-    marginTop: 2,
-  },
-});

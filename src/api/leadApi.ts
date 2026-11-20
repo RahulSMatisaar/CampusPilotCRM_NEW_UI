@@ -760,3 +760,42 @@ export const getSavedFilterById = (id: string | number) =>
     `${ENV.LEAD_API_URL}/Leads/GetSavedFilterById/saved-filters/${id}`,
     { headers: getAuthHeaders() },
   );
+
+export interface LeadCommunicationNote {
+  id: number;
+  leadId: number;
+  note: string;
+  createdBy: number;
+  createdByName?: string | null;
+  createdAt: string;
+  attachments?: any[];
+}
+
+export const getLeadCommunicationNotes = (leadId: string | number) =>
+  axios.get<LeadCommunicationNote[]>(
+    `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
+    { params: { leadId }, headers: getAuthHeaders() },
+  );
+
+export const createLeadCommunicationNote = (payload: {
+  leadId: number;
+  note: string;
+  createdBy?: number;
+}) => {
+  const form = new FormData();
+  form.append('Note', payload.note);
+  form.append('note', payload.note);
+  form.append('notes', payload.note);
+
+  return axios.post<LeadCommunicationNote>(
+    `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
+    form,
+    {
+      params: { leadId: payload.leadId },
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'multipart/form-data',
+      },
+    },
+  );
+};
