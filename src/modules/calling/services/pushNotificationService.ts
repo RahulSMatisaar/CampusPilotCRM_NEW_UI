@@ -3,20 +3,11 @@ import {
   Platform,
 } from 'react-native';
 
-import { getApp } from '@react-native-firebase/app';
-
-import {
-  AuthorizationStatus,
-  getMessaging,
-  getToken,
-  onMessage,
-  onTokenRefresh,
-  requestPermission,
-  setBackgroundMessageHandler,
+import messaging, {
+  FirebaseMessagingTypes,
 } from '@react-native-firebase/messaging';
 
-type Messaging =
-  ReturnType<typeof getMessaging>;
+type Messaging = FirebaseMessagingTypes.Module;
 
 export type PushData =
   Record<string, string | object | undefined>;
@@ -30,7 +21,7 @@ let warned = false;
  */
 function messagingOrNull(): Messaging | null {
   try {
-    return getMessaging(getApp());
+    return messaging();
   } catch (error) {
     if (!warned) {
       warned = true;
@@ -54,10 +45,10 @@ class PushNotificationService {
    * notifications; only the "Tap to call" fallback notification needs the permission.
    */
   async getTokenWithPermission(): Promise<string | null> {
-    const messaging =
+    const instance =
       messagingOrNull();
 
-    if (!messaging) {
+    if (!instance) {
       return null;
     }
 
@@ -71,14 +62,14 @@ class PushNotificationService {
         );
       } else if (Platform.OS === 'ios') {
         const status =
-          await requestPermission(messaging);
+          await instance.requestPermission();
 
-        if (status === AuthorizationStatus.DENIED) {
+        if (status === messaging.AuthorizationStatus.DENIED) {
           console.warn('[Push] Notification permission denied on iOS.');
         }
       }
 
-      return await getToken(messaging);
+      return await instance.getToken();
     } catch (error) {
       console.warn('[Push] Could not get the FCM token:', error);
       return null;
@@ -88,11 +79,11 @@ class PushNotificationService {
   subscribeTokenRefresh(
     callback: (token: string) => void,
   ): () => void {
-    const messaging =
+    const instance =
       messagingOrNull();
 
-    return messaging
-      ? onTokenRefresh(messaging, callback)
+    return instance
+      ? instance.onTokenRefresh(callback)
       : () => {};
   }
 
@@ -100,11 +91,13 @@ class PushNotificationService {
   subscribeForegroundMessages(
     callback: (data: PushData) => void,
   ): () => void {
-    const messaging =
+    const instance =
       messagingOrNull();
 
-    return messaging
-      ? onMessage(messaging, message => callback(message.data ?? {}))
+    return instance
+      ? instance.onMessage((message: FirebaseMessagingTypes.RemoteMessage) =>
+          callback(message.data ?? {}),
+        )
       : () => {};
   }
 
@@ -115,13 +108,13 @@ class PushNotificationService {
   registerBackgroundHandler(
     handler: (data: PushData) => Promise<void>,
   ): void {
-    const messaging =
+    const instance =
       messagingOrNull();
 
-    if (messaging) {
-      setBackgroundMessageHandler(
-        messaging,
-        message => handler(message.data ?? {}),
+    if (instance) {
+      instance.setBackgroundMessageHandler(
+        (message: FirebaseMessagingTypes.RemoteMessage) =>
+          handler(message.data ?? {}),
       );
     }
   }
