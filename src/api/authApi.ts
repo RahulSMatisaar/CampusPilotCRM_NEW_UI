@@ -45,6 +45,24 @@ interface AdminUserListItem {
   fullName?: string | null;
   roleName?: string | null;
 }
+const apiField = (object: any, name: string): any => {
+  if (!object || typeof object !== 'object') return undefined;
+  if (object[name] !== undefined && object[name] !== null) return object[name];
+  const key = Object.keys(object).find(candidate => candidate.toLowerCase() === name.toLowerCase());
+  return key ? object[key] : undefined;
+};
+const arrayFrom = (body: any): any[] => {
+  if (Array.isArray(body)) return body;
+  for (const key of ['data', 'items', 'results', 'result', 'users']) {
+    const nested = apiField(body, key);
+    if (Array.isArray(nested)) return nested;
+    if (nested && typeof nested === 'object') {
+      const rows = arrayFrom(nested);
+      if (rows.length) return rows;
+    }
+  }
+  return [];
+};
 export async function getAdminPersonId(loginId: number | string, email?: string | null): Promise<number> {
   const response = await axios.get(`${ENV.AUTH_API_URL}/Users`, {
     // The web sends every spelling of the paging names, so do the same.
@@ -52,13 +70,12 @@ export async function getAdminPersonId(loginId: number | string, email?: string 
     headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
   });
   const body = response?.data;
-  const candidates = [body?.data, body?.items, body?.data?.data, body?.data?.items];
-  const users: AdminUserListItem[] = candidates.find(Array.isArray) ?? [];
+  const users: AdminUserListItem[] = arrayFrom(body);
   const normalizedEmail = String(email ?? '').trim().toLowerCase();
   const match = (normalizedEmail
-    ? users.find(item => String(item.email ?? '').trim().toLowerCase() === normalizedEmail)
-    : undefined) ?? users.find(item => item.id !== undefined && String(item.id) === String(loginId));
-  const personId = Number(match?.personId ?? match?.id);
+    ? users.find(item => String(apiField(item, 'email') ?? '').trim().toLowerCase() === normalizedEmail)
+    : undefined) ?? users.find(item => apiField(item, 'id') !== undefined && String(apiField(item, 'id')) === String(loginId));
+  const personId = Number(apiField(match, 'personId') ?? apiField(match, 'id'));
   if (!Number.isFinite(personId) || personId <= 0) {
     throw new Error('Could not find the signed-in Admin in the Users list');
   }
@@ -69,11 +86,23 @@ export async function getAdminUserDetails(id: number | string): Promise<AdminUse
     headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
   });
   const body = response?.data;
-  const profile = body?.data && typeof body.data === 'object' ? body.data : body;
-  if (!profile || profile.id === undefined || profile.id === null) {
+  let profile: any = body;
+  for (let depth = 0; depth < 3 && profile && typeof profile === 'object' && !Array.isArray(profile); depth += 1) {
+    const nested = apiField(profile, 'data') ?? apiField(profile, 'result');
+    if (!nested || typeof nested !== 'object' || Array.isArray(nested)) break;
+    profile = nested;
+  }
+  const mapped: Record<string, any> = {};
+  for (const key of [
+    'id', 'firstName', 'middleName', 'lastName', 'fullName', 'email', 'mobileNumber', 'avatarUrl',
+    'designation', 'roleId', 'roleName', 'roleCode', 'organizationId', 'organizationName', 'campusName',
+    'reportingToUserId', 'reportingToName', 'reportingToEmail', 'cityName', 'districtName', 'talukaName',
+    'stateName', 'pincode',
+  ]) mapped[key] = apiField(profile, key);
+  if (!profile || mapped.id === undefined || mapped.id === null) {
     throw new Error(body?.message ?? 'Admin profile data is unavailable');
   }
-  return profile as AdminUserDetails;
+  return mapped as AdminUserDetails;
 }
 
 /**
