@@ -22,6 +22,7 @@ import {
   navigationRef,
   navigate,
   flushPendingNavigation,
+  clearPendingNavigation,
   getCurrentRouteName,
 } from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
@@ -33,7 +34,11 @@ import { remoteCallService } from '../modules/calling/services/remoteCallService
 import { ENV } from '../../config/env';
 import { initNotifications } from '../firebase/notifications';
 import { notificationInbox } from '../modules/notifications/services/notificationInbox';
-import { openDeepLink, openPushTarget } from '../modules/notifications/services/notificationLinks';
+import {
+  openDeepLink,
+  openPushTarget,
+  handleNotificationNavigation,
+} from '../modules/notifications/services/notificationLinks';
 import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
 import AppErrorBoundary from '../components/AppErrorBoundary';
 import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
@@ -158,88 +163,37 @@ function AuthSessionWatcher() {
 }
 
 // Shared by the call overlay and push notification taps. Notifications
-// deep-link by sending the same fields in their `data` payload,
-// e.g. { action: 'LeadDetails', leadId: '123' }.
+// deep-link by sending entity fields or action in their `data` payload.
 const handleOverlayAction = (event: any) => {
-  console.log('[App] Received notification/overlay action:', event);
-  // CRM notifications (Settings > Notification Settings) open their `link`, else their lead, else the Alerts tab.
-  if (event?.type === 'notification') {
-    void notificationInbox.markReadFromPush(event.notificationId);
-    openPushTarget(event);
-    return;
-  }
-  // Any other push may carry just a leadnest:// link.
-  if (!event?.action && typeof event?.link === 'string') {
-    openDeepLink(event.link);
-    return;
-  }
-  if (!event?.action) return;
-  console.log('[App] Handling navigation action:', event);
-
-  switch (event.action) {
-    case 'AddLead':
-      navigate('AddLead', {
-        phone: event.phone || '',
-        name: event.name || '',
-        email: event.email || '',
-        programId: event.programId ? Number(event.programId) : undefined,
-        courseId: event.courseId ? Number(event.courseId) : undefined,
-      });
-      break;
-
-    case 'LeadDetails':
-      navigate('LeadDetails', {
-        leadId: event.leadId || '',
-        initialTab: event.initialTab || 'details',
-      });
-      break;
-
-    case 'EditLead':
-      navigate('EditLead', {
-        leadId: event.leadId || '',
-      });
-      break;
-
-    case 'Activities':
-      navigate('Main', {
-        screen: 'Home',
-        params: {
-          screen: 'Activities',
-        },
-      });
-      break;
-
-    case 'WhatsAppSend':
-      navigate('WhatsAppSend', {
-        leadId: event.leadId || '',
-      });
-      break;
-
-    case 'RemoteCall':
-      // "Tap to call" notification for a call requested from the web CRM.
-      void remoteCallService.handleNotificationTap(event);
-      break;
-
-    default:
-      break;
-  }
+  console.warn('[App] Received notification/overlay action:', event);
+  handleNotificationNavigation(event, 'overlay_action');
 };
 
 function FirebaseMonitor() {
   useEffect(() => {
     const unsubscribeNotifications = initNotifications({
-      onToken: () => {
-        // The token is registered with the Lead API by mobileCallingSession (mobile-devices/register,
-        // re-registered on rotation) while the user is logged in. Not logged: it is a device credential.
+      onToken: token => {
+        console.warn(`[FirebaseMonitor] FCM token available (length: ${token?.length || 0})`);
+        if (token) {
+          mobileCallingSession.updatePushToken(token);
+        }
       },
       onForegroundMessage: message => {
+        console.warn('[FirebaseMonitor] Foreground notification received:', message.messageId);
         // Firebase notifications are displayed directly in the mobile's notification bar;
         // a CRM notification also bumps the Alerts badge.
         if (message.data?.type === 'notification') void notificationInbox.refresh();
       },
       onNotificationOpened: message => {
+        console.warn('[FirebaseMonitor] Notification opened/tapped:', message.messageId);
         try {
-          handleOverlayAction(message.data);
+          handleNotificationNavigation(
+            {
+              ...(message.data || {}),
+              _messageId: message.messageId,
+            },
+            'fcm_opened',
+          );
         } catch (error) {
           reportError(error, '[Notifications] Opening a tapped notification failed');
         }

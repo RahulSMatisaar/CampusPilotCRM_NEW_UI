@@ -2,32 +2,115 @@ import { createNavigationContainerRef } from '@react-navigation/native';
 
 export const navigationRef = createNavigationContainerRef<any>();
 
-type PendingNavigation = { name: string; params?: any };
+type PendingNavigation = {
+  name: string;
+  params?: any;
+  timestamp: number;
+};
 
 /**
- * The latest navigation requested before the signed-in screens exist (cold start from a notification or a
- * leadnest:// link, or while the login screen is showing). Opened by flushPendingNavigation once they do.
+ * Tab routes inside BottomTabNavigator (which is inside Drawer 'Main' -> 'Home').
  */
+const TAB_ROUTES = new Set([
+  'Dashboard',
+  'Leads',
+  'FollowUps',
+  'Alerts',
+  'Profile',
+  'Activities',
+]);
+
 let pending: PendingNavigation | null = null;
 
-/** True when the signed-in stack (AppStackNavigator) is mounted, so its screens can be navigated to. */
-const isMainStackMounted = () =>
-  navigationRef.isReady() && !!navigationRef.getRootState()?.routeNames?.includes('Main');
+/**
+ * True when the signed-in stack (AppStackNavigator) is mounted, so its screens can be navigated to.
+ */
+export const isMainStackMounted = (): boolean =>
+  navigationRef.isReady() && Boolean(navigationRef.getRootState()?.routeNames?.includes('Main'));
 
-export function navigate(name: string, params?: any) {
-  if (isMainStackMounted()) {
+/**
+ * True when the NavigationContainer has mounted and is ready to accept commands.
+ */
+export const isNavigationReady = (): boolean => navigationRef.isReady();
+
+/**
+ * Dispatches navigation to the target screen, correctly resolving nested tab / drawer structures.
+ */
+function performNavigate(name: string, params?: any): boolean {
+  if (!navigationRef.isReady()) return false;
+
+  try {
+    // 1. Bottom tabs (Main -> Home -> TabScreen)
+    if (TAB_ROUTES.has(name)) {
+      navigationRef.navigate('Main', {
+        screen: 'Home',
+        params: {
+          screen: name,
+          params,
+        },
+      });
+      return true;
+    }
+
+    // 2. Drawer Settings screen (Main -> Settings)
+    if (name === 'Settings') {
+      navigationRef.navigate('Main', {
+        screen: 'Settings',
+        params,
+      });
+      return true;
+    }
+
+    // 3. Direct AppStackNavigator screens (LeadDetails, AddLead, EditLead, etc.)
     navigationRef.navigate(name, params);
-    return;
+    return true;
+  } catch (error) {
+    console.warn(`[NavigationService] Failed to navigate to "${name}":`, error);
+    return false;
   }
-  pending = { name, params };
 }
 
-/** Called from NavigationContainer onReady / onStateChange, e.g. right after sign-in. */
+/**
+ * Navigates to a screen if the authenticated main stack is mounted,
+ * or queues the navigation intent until the user signs in / main stack mounts.
+ */
+export function navigate(name: string, params?: any) {
+  if (isMainStackMounted()) {
+    const success = performNavigate(name, params);
+    if (success) return;
+  }
+
+  console.warn(`[NavigationService] Queuing navigation to "${name}" (main stack mounted: ${isMainStackMounted()})`);
+  pending = { name, params, timestamp: Date.now() };
+}
+
+/**
+ * Called from NavigationContainer onReady / onStateChange, or right after sign-in.
+ * Executes any queued navigation intent if the main stack is ready.
+ */
 export function flushPendingNavigation() {
-  if (!pending || !isMainStackMounted()) return;
+  if (!pending) return;
+
+  // Discard intents older than 5 minutes to avoid stale jumps
+  if (Date.now() - pending.timestamp > 300000) {
+    console.warn(`[NavigationService] Discarding stale pending navigation to "${pending.name}"`);
+    pending = null;
+    return;
+  }
+
+  if (!isMainStackMounted()) return;
+
   const { name, params } = pending;
   pending = null;
-  navigationRef.navigate(name, params);
+  console.warn(`[NavigationService] Executing queued navigation to "${name}"`);
+  performNavigate(name, params);
+}
+
+/**
+ * Clears any pending navigation intent (e.g. on explicit logout).
+ */
+export function clearPendingNavigation() {
+  pending = null;
 }
 
 /** The focused screen's name, for crash breadcrumbs. */

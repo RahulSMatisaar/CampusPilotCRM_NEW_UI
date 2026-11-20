@@ -78,6 +78,12 @@ class CallingHubClient {
         .build();
 
     connection.on('TriggerCall', options.onTriggerCall);
+    connection.on('MobilePresenceChanged', (_data?: unknown) => {
+      // Backend broadcast when presence updates
+    });
+    connection.on('mobilepresencechanged', (_data?: unknown) => {
+      // Case variant from backend broadcast
+    });
 
     connection.onclose(() => {
       if (!this.stopped) {

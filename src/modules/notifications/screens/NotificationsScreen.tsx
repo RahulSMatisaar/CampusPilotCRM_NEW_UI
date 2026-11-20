@@ -120,7 +120,7 @@ export default function NotificationsScreen({ navigation }: any) {
       notificationInbox.setUnreadCount(unreadCount - 1);
       markNotificationReadApi(item.id).catch(() => notificationInbox.refresh());
     }
-    if (item.leadId) openNotificationTarget(item);
+    openNotificationTarget(item);
   };
 
   const handleMarkAllRead = () => {
