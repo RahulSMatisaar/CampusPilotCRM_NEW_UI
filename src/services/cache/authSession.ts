@@ -67,6 +67,22 @@ function decodeBase64(input: string): string {
 }
 
 /**
+ * Returns the payload (claims) of a JWT access token, or null if it cannot be read.
+ */
+export function parseJwtPayload(token: string | null | undefined): Record<string, any> | null {
+  if (!token || typeof token !== 'string') return null;
+
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const payload = JSON.parse(decodeBase64(parts[1]));
+    return payload && typeof payload === 'object' ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Extracts expiration time in milliseconds from a JWT token's `exp` claim.
  * Returns null if token is invalid or does not contain `exp`.
  */

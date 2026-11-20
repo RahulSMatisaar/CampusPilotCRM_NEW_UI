@@ -4,6 +4,7 @@ import { store } from '../store';
 import { AuthSessionManager } from '../services/cache/authSession';
 
 import { API_ENDPOINTS } from '../../config/endpoints';
+import { ENV } from '../../config/env';
 
 import {
   LoginFormData,
@@ -45,7 +46,7 @@ interface AdminUserListItem {
   roleName?: string | null;
 }
 export async function getAdminPersonId(loginId: number | string, email?: string | null): Promise<number> {
-  const response = await axios.get(API_ENDPOINTS.AUTH.USERS, {
+  const response = await axios.get(`${ENV.AUTH_API_URL}/Users`, {
     // The web sends every spelling of the paging names, so do the same.
     params: { Page: 1, page: 1, PageNumber: 1, pageNumber: 1, PageSize: 100, pageSize: 100 },
     headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
@@ -64,7 +65,7 @@ export async function getAdminPersonId(loginId: number | string, email?: string 
   return personId;
 }
 export async function getAdminUserDetails(id: number | string): Promise<AdminUserDetails> {
-  const response = await axios.get(`${API_ENDPOINTS.AUTH.USER_DETAILS}/${encodeURIComponent(String(id))}`, {
+  const response = await axios.get(API_ENDPOINTS.AUTH.USER_DETAILS(encodeURIComponent(String(id))), {
     headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
   });
   const body = response?.data;

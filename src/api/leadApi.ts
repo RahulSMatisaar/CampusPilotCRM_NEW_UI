@@ -12,6 +12,7 @@ import { API_ENDPOINTS } from '../../config/endpoints';
 import { ENV } from '../../config/env';
 import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../services/cache';
 import { resolveUserRole } from '../roles/resolveRole';
+import { getTokenRoles } from '../roles/tokenRoles';
 
 /* =========================================================
    AUTH HEADERS
@@ -744,6 +745,8 @@ export const isCurrentUserAdmin = (): boolean => {
     ...(Array.isArray(user?.roleNames) ? user.roleNames : []),
     ...(Array.isArray(user?.systemRoles) ? user.systemRoles : []),
     ...(Array.isArray(user?.userTypes) ? user.userTypes : []),
+    // the role claim of the access token
+    ...getTokenRoles(store.getState().auth.accessToken),
   ];
   return roleValues.some(value =>
     /(^|[^a-z])(admin|administrator|superadmin)([^a-z]|$)/i.test(String(value)),
@@ -752,7 +755,8 @@ export const isCurrentUserAdmin = (): boolean => {
 
 export const isCurrentUserManagerOrAdmin = (): boolean => {
   if (isCurrentUserAdmin()) return true;
-  return resolveUserRole(store.getState().auth.user) !== 'counselor';
+  const auth = store.getState().auth;
+  return resolveUserRole(auth.user, getTokenRoles(auth.accessToken)) !== 'counselor';
 };
 
 export const getAssignedLeads = (
