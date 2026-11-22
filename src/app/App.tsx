@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, AppState, Linking, type AppStateStatus } from 'react-native';
+import { View, AppState, Linking, StyleSheet, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
@@ -52,7 +52,7 @@ setupAuthInterceptors();
  * Keeps users logged in continuously for 7 days via refresh token rotation, even after
  * the 15-minute access token expires.
  */
-function AuthSessionWatcher() {
+function useAuthSessionWatcher() {
   const dispatch = useDispatch();
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated,
@@ -158,8 +158,6 @@ function AuthSessionWatcher() {
       subscription.remove();
     };
   }, [isAuthenticated, accessToken, refreshToken, accessTokenExpiry, refreshTokenExpiry, dispatch]);
-
-  return null;
 }
 
 // Shared by the call overlay and push notification taps. Notifications
@@ -169,7 +167,7 @@ const handleOverlayAction = (event: any) => {
   handleNotificationNavigation(event, 'overlay_action');
 };
 
-function FirebaseMonitor() {
+function useFirebaseMonitor() {
   useEffect(() => {
     const unsubscribeNotifications = initNotifications({
       onToken: token => {
@@ -216,8 +214,6 @@ function FirebaseMonitor() {
       unsubscribeStore();
     };
   }, []);
-
-  return null;
 }
 
 function PhoneCallMonitor() {
@@ -452,7 +448,7 @@ function PhoneCallMonitor() {
  * Opens leadnest:// links (app launched from a link, or a link opened while running). Links that arrive before
  * sign-in are queued by navigationService and opened once the signed-in screens mount.
  */
-function DeepLinkMonitor() {
+function useDeepLinkMonitor() {
   useEffect(() => {
     void Linking.getInitialURL()
       .then(url => {
@@ -463,8 +459,6 @@ function DeepLinkMonitor() {
     const subscription = Linking.addEventListener('url', ({ url }) => openDeepLink(url));
     return () => subscription.remove();
   }, []);
-
-  return null;
 }
 
 /** Opens queued deep links once the signed-in screens exist and leaves a screen breadcrumb in crash reports. */
@@ -479,7 +473,7 @@ const handleNavigationStateChange = () => {
 };
 
 /** Keeps this phone available for Click-to-Call from the web CRM while the user is logged in. */
-function MobileCallingBridge() {
+function useMobileCallingBridge() {
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated,
   );
@@ -498,8 +492,32 @@ function MobileCallingBridge() {
       void mobileCallingSession.stop({ unregister: false });
     };
   }, [isAuthenticated]);
+}
 
-  return null;
+function AppContent() {
+  useAuthSessionWatcher();
+  useMobileCallingBridge();
+  useFirebaseMonitor();
+  useDeepLinkMonitor();
+
+  return (
+    <View style={styles.rootContainer}>
+      <NavigationContainer
+        ref={navigationRef}
+        onReady={handleNavigationStateChange}
+        onStateChange={handleNavigationStateChange}
+      >
+        <View style={styles.navigationWrapper}>
+          <StatusBar style="light" />
+          <RootNavigator />
+        </View>
+      </NavigationContainer>
+
+      {/* Floating UI overlays and modals mounted stably above NavigationContainer */}
+      <PhoneCallMonitor />
+      <InAppUpdateMonitor />
+    </View>
+  );
 }
 
 export default function App() {
@@ -507,31 +525,20 @@ export default function App() {
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AppErrorBoundary>
         <Provider store={store}>
-          <AuthSessionWatcher />
-          <PhoneCallMonitor />
-          <MobileCallingBridge />
-          <FirebaseMonitor />
-          <DeepLinkMonitor />
-          <InAppUpdateMonitor />
-
-          <NavigationContainer
-            ref={navigationRef}
-            onReady={handleNavigationStateChange}
-            onStateChange={handleNavigationStateChange}
-          >
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: '#596AF0',
-              }}
-            >
-              <StatusBar style="light" />
-
-              <RootNavigator />
-            </View>
-          </NavigationContainer>
+          <AppContent />
         </Provider>
       </AppErrorBoundary>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  rootContainer: {
+    flex: 1,
+    backgroundColor: '#596AF0',
+  },
+  navigationWrapper: {
+    flex: 1,
+    backgroundColor: '#596AF0',
+  },
+});

@@ -32,8 +32,6 @@ export default function OverlayPermissionModal({
   denyText = "Don't allow",
   badgeIcon = 'layers',
 }: OverlayPermissionModalProps) {
-  if (!visible) return null;
-
   return (
     <Modal
       transparent
