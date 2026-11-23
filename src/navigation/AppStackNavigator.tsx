@@ -128,10 +128,8 @@ export default function AppStackNavigator() {
         name="QuickLead"
         component={QuickLeadScreen}
       />
-      <Stack.Screen
-        name="QuickLead"
-        component={QuickLeadScreen}
-      />
+      
+      
 
       <Stack.Screen
         name="CalendarScreen"
