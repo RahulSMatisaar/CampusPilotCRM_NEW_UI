@@ -58,13 +58,36 @@ export default function DocumentDetailsTab({
      CURRENT VALUES
   ========================================================= */
 
-  const selectedDocumentId = form.submittedDocumentTypeIds?.[0] || 0;
-  const selectedAdmissionCategoryId = form.preferences?.[0]?.admissionCategoryId || 0;
+  const selectedDocumentIds = form.submittedDocumentTypeIds ?? [];
+  const preference = form.preferences?.[0] ?? ({} as LeadFormState['preferences'][0]);
+  const selectedAdmissionCategoryIds = preference.admissionCategoryIds?.length
+    ? preference.admissionCategoryIds
+    : preference.admissionCategoryId
+      ? [preference.admissionCategoryId]
+      : [];
   const selectedAdmissionTypeId = form.preferences?.[0]?.admissionTypeId || 0;
   const selectedUniqueSourceId = form.leadJourney?.uniqueSourceId || 0;
 
   const getSelectedLabel = (options: SelectionOption[], selectedId: number) => {
     return options.find((option) => String(option.id) === String(selectedId))?.label || '';
+  };
+
+  const getSelectedDocumentsLabel = () => {
+    const selected = documentOptions.filter(option =>
+      selectedDocumentIds.some(id => String(id) === String(option.id)),
+    );
+    if (selected.length === 1) return selected[0].label;
+    if (selected.length > 1) return `${selected.length} selected`;
+    return '';
+  };
+
+  const getSelectedAdmissionCategoriesLabel = () => {
+    const selected = admissionCategoryOptions.filter(option =>
+      selectedAdmissionCategoryIds.some(id => String(id) === String(option.id)),
+    );
+    if (selected.length === 1) return selected[0].label;
+    if (selected.length > 1) return `${selected.length} selected`;
+    return '';
   };
 
   /* =========================================================
@@ -98,8 +121,7 @@ export default function DocumentDetailsTab({
         {admissionCategoryOptions.length > 0 && (
           <LeadDropdown
             label="Category of Admission"
-            disabled={!!locks.admissionCategoryId}
-            value={getSelectedLabel(admissionCategoryOptions, selectedAdmissionCategoryId)}
+            value={getSelectedAdmissionCategoriesLabel()}
             onPress={() => openModal('admissionCategory', admissionCategoryOptions)}
           />
         )}
@@ -117,21 +139,8 @@ export default function DocumentDetailsTab({
         {/* 3. Documents Submitted */}
         <LeadDropdown
           label="Documents Submitted"
-          disabled={!!locks.documents}
-          value={getSelectedLabel(
-            documentOptions.length > 0
-              ? documentOptions
-              : [{ id: 'none', label: 'No documents available' }],
-            selectedDocumentId,
-          )}
-          onPress={() =>
-            openModal(
-              'document',
-              documentOptions.length > 0
-                ? documentOptions
-                : [{ id: 'none', label: 'No documents available' }],
-            )
-          }
+          value={getSelectedDocumentsLabel()}
+          onPress={() => openModal('document', documentOptions)}
         />
 
         {/* 4. Unique Source */}
@@ -166,13 +175,21 @@ export default function DocumentDetailsTab({
         visible={modal === 'admissionCategory'}
         title="Select Category of Admission"
         options={admissionCategoryOptions}
-        selectedId={selectedAdmissionCategoryId}
+        selectionMode="multiple"
+        selectedIds={selectedAdmissionCategoryIds}
+        showSelectAll
+        searchable
         onClose={() => setModal(null)}
-        onSelect={(option) => {
+        onSelect={() => {}}
+        onSelectMultiple={(options) => {
+          const ids = options.map(option => Number(option.id)).filter(Number.isFinite);
           updateForm({
-            preferences: [{ ...form.preferences[0], admissionCategoryId: Number(option.id) }],
+            preferences: [{
+              ...preference,
+              admissionCategoryIds: ids,
+              admissionCategoryId: ids[0] ?? 0,
+            }],
           });
-          setModal(null);
         }}
       />
 
@@ -193,16 +210,15 @@ export default function DocumentDetailsTab({
       <SelectionModal
         visible={modal === 'document'}
         title="Select Document Submitted"
-        options={documentOptions.length > 0 ? documentOptions : [{ id: 'none', label: 'No documents available' }]}
-        selectedId={selectedDocumentId}
+        options={documentOptions}
+        selectionMode="multiple"
+        selectedIds={selectedDocumentIds}
+        showSelectAll
+        searchable
         onClose={() => setModal(null)}
-        onSelect={(option) => {
-          if (option.id === 'none') {
-            setModal(null);
-            return;
-          }
-          updateDocuments([Number(option.id)]);
-          setModal(null);
+        onSelect={() => {}}
+        onSelectMultiple={(options) => {
+          updateDocuments(options.map(option => Number(option.id)).filter(Number.isFinite));
         }}
       />
 

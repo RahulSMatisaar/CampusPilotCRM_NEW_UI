@@ -256,9 +256,8 @@ export default function AcademicDetailsTab({
           label="Last School/College Attended"
           value={form.academic.lastInstitute}
           onChange={(v) => updateAcademic({ lastInstitute: v })}
-          locked={!!locks.lastInstitute}
         />
-       
+        
       </View>
     </View>
   );
