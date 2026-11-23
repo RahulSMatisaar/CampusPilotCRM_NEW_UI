@@ -5,8 +5,15 @@
 //  - Brought in from the production (counsellor-only) app: the Program -> Course change
 //    (dropdown keys, preference payload), call association after create / update,
 //    the wider phone search, and the looser lead-filter parameters.
+//
+// 2024-06 FIXES (search for "// FIX:"):
+//  - updateLead / createLead: force Content-Type: application/json
+//  - updateLead / createLead: sanitize body (drop undefined / NaN / Infinity)
+//  - updateLead: guard against unresolved API_ENDPOINTS.LEADS.UPDATE
+//  - updateLead: strip server-echoed leadDocuments from the PUT body
+//  - updateLead / createLead: log resolved URL + body size + full error shape
 
-import axios from 'axios';
+import axios, { AxiosError, AxiosResponse } from 'axios';
 import { store } from '../store';
 import { API_ENDPOINTS } from '../../config/endpoints';
 import { ENV } from '../../config/env';
@@ -18,12 +25,52 @@ import { getTokenRoles } from '../roles/tokenRoles';
    AUTH HEADERS
 ========================================================= */
 
-const getAuthHeaders = () => {
+const getAuthHeaders = (): Record<string, string> => {
   const token = store.getState().auth.accessToken;
-
   return {
     Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json', // FIX: pin content-type on every request
   };
+};
+
+/* =========================================================
+   PAYLOAD SANITIZER
+=========================================================
+   Recursively drops:
+     - undefined
+     - NaN / Infinity (JSON.stringify turns NaN into null; some backends
+       reject that, and it makes debugging impossible)
+     - functions and symbols (never valid in JSON)
+   Leaves null, numbers, strings, booleans, arrays, plain objects intact.
+========================================================= */
+
+const sanitizeJsonBody = <T>(value: T): T => {
+  if (value === null) return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeJsonBody(item)) as unknown as T;
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v === undefined) continue;
+      if (typeof v === 'number' && !Number.isFinite(v)) continue; // NaN, Infinity
+      if (typeof v === 'function' || typeof v === 'symbol') continue;
+      out[k] = sanitizeJsonBody(v);
+    }
+    return out as T;
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return undefined as unknown as T;
+  }
+  return value;
+};
+
+const estimateBytes = (value: unknown): number => {
+  try {
+    return JSON.stringify(value).length;
+  } catch {
+    return -1;
+  }
 };
 
 /* =========================================================
@@ -42,8 +89,7 @@ export interface DropdownProvider {
   data?: DropdownOption[] | null;
 }
 
-export type DropdownResponse =
-  Record<string, DropdownProvider>;
+export type DropdownResponse = Record<string, DropdownProvider>;
 
 /* =========================================================
    LEAD FORM DROPDOWN KEYS
@@ -78,9 +124,7 @@ export const DOCUMENT_DROPDOWN_KEYS = [
    NORMALIZER
 ========================================================= */
 
-export const normalizeDropdown = (
-  raw: any,
-): DropdownOption[] => {
+export const normalizeDropdown = (raw: any): DropdownOption[] => {
   if (!raw) return [];
 
   let items: any[] = [];
@@ -99,365 +143,312 @@ export const normalizeDropdown = (
     if ('success' in raw || 'error' in raw || 'data' in raw) {
       return [];
     }
-
-    items = Object.entries(raw).map(
-      ([k, v]) => ({
-        id: k,
-        name: String(v),
-      }),
-    );
+    items = Object.entries(raw).map(([k, v]) => ({ id: k, name: String(v) }));
   }
 
   return items
     .filter(Boolean)
-    .map(
-      (item, idx): DropdownOption => {
-        if (
-          typeof item === 'string' ||
-          typeof item === 'number'
-        ) {
-          return {
-            id: String(item),
-            name: String(item),
-          };
-        }
+    .map((item, idx): DropdownOption => {
+      if (typeof item === 'string' || typeof item === 'number') {
+        return { id: String(item), name: String(item) };
+      }
 
-        const id =
-          item?.id ??
-          item?.Id ??
-          item?.subStatusId ??
-          item?.SubStatusId ??
-          item?.statusId ??
-          item?.StatusId ??
-          item?.leadStatusMasterId ??
-          item?.LeadStatusMasterId ??
-          item?.courseId ??
-          item?.CourseId ??
-          item?.programId ??
-          item?.ProgramId ??
-          item?.districtId ??
-          item?.DistrictId ??
-          item?.talukaId ??
-          item?.TalukaId ??
-          item?.cityId ??
-          item?.CityId ??
-          item?.stateId ??
-          item?.StateId ??
-          item?.casteId ??
-          item?.CasteId ??
-          item?.genderId ??
-          item?.GenderId ??
-          item?.shiftId ??
-          item?.ShiftId ??
-          item?.channelId ??
-          item?.ChannelId ??
-          item?.sourceId ??
-          item?.SourceId ??
-          item?.uniqueSourceId ??
-          item?.UniqueSourceId ??
-          item?.communicationTypeId ??
-          item?.CommunicationTypeId ??
-          item?.value ??
-          item?.Value ??
-          item?.key ??
-          item?.Key ??
-          idx + 1;
+      const id =
+        item?.id ??
+        item?.Id ??
+        item?.subStatusId ??
+        item?.SubStatusId ??
+        item?.statusId ??
+        item?.StatusId ??
+        item?.leadStatusMasterId ??
+        item?.LeadStatusMasterId ??
+        item?.courseId ??
+        item?.CourseId ??
+        item?.programId ??
+        item?.ProgramId ??
+        item?.districtId ??
+        item?.DistrictId ??
+        item?.talukaId ??
+        item?.TalukaId ??
+        item?.cityId ??
+        item?.CityId ??
+        item?.stateId ??
+        item?.StateId ??
+        item?.casteId ??
+        item?.CasteId ??
+        item?.genderId ??
+        item?.GenderId ??
+        item?.shiftId ??
+        item?.ShiftId ??
+        item?.channelId ??
+        item?.ChannelId ??
+        item?.sourceId ??
+        item?.SourceId ??
+        item?.uniqueSourceId ??
+        item?.UniqueSourceId ??
+        item?.communicationTypeId ??
+        item?.CommunicationTypeId ??
+        item?.value ??
+        item?.Value ??
+        item?.key ??
+        item?.Key ??
+        idx + 1;
 
-        const name =
-          item?.name ??
-          item?.Name ??
-          item?.subStatusName ??
-          item?.SubStatusName ??
-          item?.statusName ??
-          item?.StatusName ??
-          item?.leadStatusName ??
-          item?.LeadStatusName ??
-          item?.courseName ??
-          item?.CourseName ??
-          item?.programName ??
-          item?.ProgramName ??
-          item?.districtName ??
-          item?.DistrictName ??
-          item?.talukaName ??
-          item?.TalukaName ??
-          item?.cityName ??
-          item?.CityName ??
-          item?.stateName ??
-          item?.StateName ??
-          item?.casteName ??
-          item?.CasteName ??
-          item?.genderName ??
-          item?.GenderName ??
-          item?.shiftName ??
-          item?.ShiftName ??
-          item?.channelName ??
-          item?.ChannelName ??
-          item?.sourceName ??
-          item?.SourceName ??
-          item?.uniqueSourceName ??
-          item?.UniqueSourceName ??
-          item?.communicationTypeName ??
-          item?.CommunicationTypeName ??
-          item?.label ??
-          item?.Label ??
-          item?.text ??
-          item?.Text ??
-          item?.title ??
-          item?.Title ??
-          String(id);
+      const name =
+        item?.name ??
+        item?.Name ??
+        item?.subStatusName ??
+        item?.SubStatusName ??
+        item?.statusName ??
+        item?.StatusName ??
+        item?.leadStatusName ??
+        item?.LeadStatusName ??
+        item?.courseName ??
+        item?.CourseName ??
+        item?.programName ??
+        item?.ProgramName ??
+        item?.districtName ??
+        item?.DistrictName ??
+        item?.talukaName ??
+        item?.TalukaName ??
+        item?.cityName ??
+        item?.CityName ??
+        item?.stateName ??
+        item?.StateName ??
+        item?.casteName ??
+        item?.CasteName ??
+        item?.genderName ??
+        item?.GenderName ??
+        item?.shiftName ??
+        item?.ShiftName ??
+        item?.channelName ??
+        item?.ChannelName ??
+        item?.sourceName ??
+        item?.SourceName ??
+        item?.uniqueSourceName ??
+        item?.UniqueSourceName ??
+        item?.communicationTypeName ??
+        item?.CommunicationTypeName ??
+        item?.label ??
+        item?.Label ??
+        item?.text ??
+        item?.Text ??
+        item?.title ??
+        item?.Title ??
+        String(id);
 
-        return {
-          id,
-          name: String(name),
-        };
-      },
-    );
+      return { id, name: String(name) };
+    });
 };
 
 /* =========================================================
    GET MULTIPLE DROPDOWNS
 ========================================================= */
 
-const getGenderDropdown =
-  async (): Promise<DropdownProvider> => {
-    try {
-      const response = await axios.get<any>(
-        `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
-        {
-          params: { keys: 'Gender' },
-          headers: getAuthHeaders(),
-        },
-      );
+const getGenderDropdown = async (): Promise<DropdownProvider> => {
+  try {
+    const response = await axios.get<any>(
+      `${ENV.LEAD_API_URL}/Dropdown/GetMultiple`,
+      {
+        params: { keys: 'Gender' },
+        headers: getAuthHeaders(),
+      },
+    );
 
-      const raw =
-        response.data?.data ??
-        response.data ??
-        {};
+    const raw = response.data?.data ?? response.data ?? {};
+    const provider = raw?.Gender ?? raw?.gender;
+    const list = Array.isArray(provider) ? provider : provider?.data;
 
-      const provider = raw?.Gender ?? raw?.gender;
-      const list = Array.isArray(provider)
-        ? provider
-        : provider?.data;
-
-      if (!Array.isArray(list)) {
-        console.warn(
-          '[getGenderDropdown] No gender list returned',
-          provider?.error ?? '',
-        );
-        return { success: false, error: provider?.error ?? null, data: [] };
-      }
-
-      return {
-        success: provider?.success ?? true,
-        error: provider?.error ?? null,
-        data: normalizeDropdown(list),
-      };
-    } catch (err: any) {
+    if (!Array.isArray(list)) {
       console.warn(
-        '[getGenderDropdown] failed:',
-        err?.response?.status,
-        err?.response?.data?.message ?? err?.message,
+        '[getGenderDropdown] No gender list returned',
+        provider?.error ?? '',
       );
-      return { success: false, error: 'Gender request failed', data: [] };
-    }
-  };
-
-export const getLeadDropdowns =
-  async (options?: { forceRefresh?: boolean }): Promise<DropdownResponse> => {
-    const cacheKey = CACHE_KEYS.leadDropdowns();
-
-    if (!options?.forceRefresh) {
-      const cached = CacheManager.get<DropdownResponse>(cacheKey);
-      if (cached.data && !cached.isStale) {
-        return cached.data;
-      }
+      return { success: false, error: provider?.error ?? null, data: [] };
     }
 
-    try {
-      let failures = 0;
-      const safe = (request: Promise<any>) =>
-        request.catch(() => {
-          failures += 1;
-          return { data: {} };
-        });
+    return {
+      success: provider?.success ?? true,
+      error: provider?.error ?? null,
+      data: normalizeDropdown(list),
+    };
+  } catch (err: any) {
+    console.warn(
+      '[getGenderDropdown] failed:',
+      err?.response?.status,
+      err?.response?.data?.message ?? err?.message,
+    );
+    return { success: false, error: 'Gender request failed', data: [] };
+  }
+};
 
-      const [mainResponse, docResponse, genderProvider] = await Promise.all([
-        safe(
-          axios.get<any>(`${ENV.LEAD_API_URL}/Dropdown/GetMultiple`, {
-            params: { keys: LEAD_DROPDOWN_KEYS.join(',') },
-            headers: getAuthHeaders(),
-          }),
-        ),
-        safe(
-          axios.get<any>(`${ENV.LEAD_API_URL}/Dropdown/GetMultiple`, {
-            params: { keys: DOCUMENT_DROPDOWN_KEYS.join(',') },
-            headers: getAuthHeaders(),
-          }),
-        ),
-        getGenderDropdown(),
-      ]);
+export const getLeadDropdowns = async (options?: {
+  forceRefresh?: boolean;
+}): Promise<DropdownResponse> => {
+  const cacheKey = CACHE_KEYS.leadDropdowns();
 
-      if (failures >= 2) {
-        throw new Error('Dropdowns could not be loaded');
-      }
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<DropdownResponse>(cacheKey);
+    if (cached.data && !cached.isStale) {
+      return cached.data;
+    }
+  }
 
-      const mainRaw = mainResponse.data?.data ?? mainResponse.data ?? {};
-      const docRaw = docResponse.data?.data ?? docResponse.data ?? {};
-
-      const normalized: DropdownResponse = {};
-
-      [mainRaw, docRaw].forEach((raw) => {
-        Object.keys(raw).forEach((key) => {
-          const provider = raw[key];
-
-          normalized[key] = {
-            success: provider?.success ?? true,
-            error: provider?.error ?? null,
-            data: normalizeDropdown(provider),
-          };
-        });
+  try {
+    let failures = 0;
+    const safe = (request: Promise<any>) =>
+      request.catch(() => {
+        failures += 1;
+        return { data: {} };
       });
 
-      normalized.Gender = genderProvider;
+    const [mainResponse, docResponse, genderProvider] = await Promise.all([
+      safe(
+        axios.get<any>(`${ENV.LEAD_API_URL}/Dropdown/GetMultiple`, {
+          params: { keys: LEAD_DROPDOWN_KEYS.join(',') },
+          headers: getAuthHeaders(),
+        }),
+      ),
+      safe(
+        axios.get<any>(`${ENV.LEAD_API_URL}/Dropdown/GetMultiple`, {
+          params: { keys: DOCUMENT_DROPDOWN_KEYS.join(',') },
+          headers: getAuthHeaders(),
+        }),
+      ),
+      getGenderDropdown(),
+    ]);
 
-      CacheManager.set(cacheKey, normalized, CACHE_TTL.STATIC_METADATA);
-
-      return normalized;
-    } catch (err) {
-      const cached = CacheManager.get<DropdownResponse>(cacheKey);
-      if (cached.data) {
-        return cached.data;
-      }
-      throw err;
+    if (failures >= 2) {
+      throw new Error('Dropdowns could not be loaded');
     }
-  };
+
+    const mainRaw = mainResponse.data?.data ?? mainResponse.data ?? {};
+    const docRaw = docResponse.data?.data ?? docResponse.data ?? {};
+
+    const normalized: DropdownResponse = {};
+
+    [mainRaw, docRaw].forEach((raw) => {
+      Object.keys(raw).forEach((key) => {
+        const provider = raw[key];
+        normalized[key] = {
+          success: provider?.success ?? true,
+          error: provider?.error ?? null,
+          data: normalizeDropdown(provider),
+        };
+      });
+    });
+
+    normalized.Gender = genderProvider;
+
+    CacheManager.set(cacheKey, normalized, CACHE_TTL.STATIC_METADATA);
+
+    return normalized;
+  } catch (err) {
+    const cached = CacheManager.get<DropdownResponse>(cacheKey);
+    if (cached.data) {
+      return cached.data;
+    }
+    throw err;
+  }
+};
 
 /* =========================================================
    CASCADING LOOKUP
 ========================================================= */
 
-export const getLookupDropdown =
-  async (
-    type: string,
-    parentId: number | string,
-    options?: { forceRefresh?: boolean },
-  ): Promise<DropdownOption[]> => {
-    if (
-      parentId === null ||
-      parentId === undefined ||
-      parentId === 0 ||
-      parentId === '0' ||
-      parentId === ''
-    ) {
-      return [];
+export const getLookupDropdown = async (
+  type: string,
+  parentId: number | string,
+  options?: { forceRefresh?: boolean },
+): Promise<DropdownOption[]> => {
+  if (
+    parentId === null ||
+    parentId === undefined ||
+    parentId === 0 ||
+    parentId === '0' ||
+    parentId === ''
+  ) {
+    return [];
+  }
+
+  const cacheKey = CACHE_KEYS.lookupDropdown(type, parentId);
+
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+    if (cached.data && !cached.isStale) {
+      return cached.data;
     }
+  }
 
-    const cacheKey = CACHE_KEYS.lookupDropdown(type, parentId);
+  try {
+    const response = await axios.get<any>(
+      `${ENV.LEAD_API_URL}/Dropdown/lookup/${type}`,
+      {
+        params: { parentId },
+        headers: getAuthHeaders(),
+      },
+    );
 
-    if (!options?.forceRefresh) {
-      const cached = CacheManager.get<DropdownOption[]>(cacheKey);
-      if (cached.data && !cached.isStale) {
-        return cached.data;
-      }
+    const raw = response.data?.data ?? response.data ?? [];
+    const normalized = normalizeDropdown(raw);
+
+    CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
+
+    return normalized;
+  } catch (err) {
+    const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+    if (cached.data) {
+      return cached.data;
     }
-
-    try {
-      const response =
-        await axios.get<any>(
-          `${ENV.LEAD_API_URL}/Dropdown/lookup/${type}`,
-          {
-            params: {
-              parentId,
-            },
-            headers: getAuthHeaders(),
-          },
-        );
-
-      const raw =
-        response.data?.data ??
-        response.data ??
-        [];
-
-      const normalized = normalizeDropdown(raw);
-
-      CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
-
-      return normalized;
-    } catch (err) {
-      const cached = CacheManager.get<DropdownOption[]>(cacheKey);
-      if (cached.data) {
-        return cached.data;
-      }
-
-      console.error(
-        `[getLookupDropdown] ${type} failed`,
-        err,
-      );
-
-      return [];
-    }
-  };
+    console.error(`[getLookupDropdown] ${type} failed`, err);
+    return [];
+  }
+};
 
 /* =========================================================
    SUBSTATUS
 ========================================================= */
 
-export const getSubStatusesForStatus =
-  async (
-    statusId: number | string,
-    options?: { forceRefresh?: boolean },
-  ): Promise<DropdownOption[]> => {
-    if (
-      !statusId ||
-      statusId === 0 ||
-      statusId === '0'
-    ) {
-      return [];
+export const getSubStatusesForStatus = async (
+  statusId: number | string,
+  options?: { forceRefresh?: boolean },
+): Promise<DropdownOption[]> => {
+  if (!statusId || statusId === 0 || statusId === '0') {
+    return [];
+  }
+
+  const cacheKey = CACHE_KEYS.subStatuses(statusId);
+
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+    if (cached.data && !cached.isStale) {
+      return cached.data;
     }
+  }
 
-    const cacheKey = CACHE_KEYS.subStatuses(statusId);
+  try {
+    const response = await axios.get<any>(
+      `${ENV.LEAD_API_URL}/Dropdown/lookup/SubStatus`,
+      {
+        params: { parentId: statusId },
+        headers: getAuthHeaders(),
+      },
+    );
 
-    if (!options?.forceRefresh) {
-      const cached = CacheManager.get<DropdownOption[]>(cacheKey);
-      if (cached.data && !cached.isStale) {
-        return cached.data;
-      }
+    const normalized = normalizeDropdown(response.data?.data ?? response.data);
+
+    CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
+
+    return normalized;
+  } catch (err) {
+    const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+    if (cached.data) {
+      return cached.data;
     }
-
-    try {
-      const response =
-        await axios.get<any>(
-          `${ENV.LEAD_API_URL}/Dropdown/lookup/SubStatus`,
-          {
-            params: {
-              parentId: statusId,
-            },
-            headers: getAuthHeaders(),
-          },
-        );
-
-      const normalized = normalizeDropdown(
-        response.data?.data ??
-          response.data,
-      );
-
-      CacheManager.set(cacheKey, normalized, CACHE_TTL.LOOKUP_METADATA);
-
-      return normalized;
-    } catch (err) {
-      const cached = CacheManager.get<DropdownOption[]>(cacheKey);
-      if (cached.data) {
-        return cached.data;
-      }
-
-      console.error(
-        '[getSubStatusesForStatus] failed',
-        err,
-      );
-
-      return [];
-    }
-  };
+    console.error('[getSubStatusesForStatus] failed', err);
+    return [];
+  }
+};
 
 /* =========================================================
    FORM PAYLOAD TYPES
@@ -581,31 +572,57 @@ const associateCallsWithLead = (
 };
 
 /* =========================================================
+   PREFERENCE NORMALIZER (shared by create + update)
+   The form sends `programIds` / `courseId`; the API expects
+   `programId` / `courseIds`. This keeps both paths consistent.
+========================================================= */
+
+const normalizePreferencesForApi = (
+  preferences: PreferencePayload[] | undefined,
+  options: { keepPreferenceId: boolean },
+): Array<{
+  preferenceId: number | null;
+  programId: number | null;
+  courseIds: number[];
+  shiftId: number | null;
+  admissionTypeId: number | null;
+  admissionCategoryId: number | null;
+  escalationCallId: number | null;
+}> => {
+  if (!Array.isArray(preferences)) return [];
+  return preferences.map((p) => {
+    const programId =
+      p.programId ?? p.programIds?.[0] ?? null;
+
+    let courseIds: number[] = [];
+    if (Array.isArray(p.courseIds) && p.courseIds.length > 0) {
+      courseIds = p.courseIds.filter((n) => Number.isFinite(n));
+    } else if (typeof p.courseId === 'number' && p.courseId > 0) {
+      courseIds = [p.courseId];
+    }
+
+    return {
+      preferenceId: options.keepPreferenceId
+        ? p.preferenceId != null
+          ? Number(p.preferenceId)
+          : null
+        : null,
+      programId: programId != null ? Number(programId) || null : null,
+      courseIds,
+      shiftId: p.shiftId || null,
+      admissionTypeId: p.admissionTypeId || null,
+      admissionCategoryId: p.admissionCategoryId || null,
+      escalationCallId: p.escalationCallId || null,
+    };
+  });
+};
+
+/* =========================================================
    CREATE LEAD
 ========================================================= */
 
-export const createLead = (
-  payload: CreateLeadPayload,
-) => {
-  const cleanedPreferences =
-    Array.isArray(payload.preferences)
-      ? payload.preferences.map((p) => ({
-          preferenceId: null,
-          programId: p.programId || p.programIds?.[0] || null,
-          courseIds:
-            p.courseIds && p.courseIds.length > 0
-              ? p.courseIds
-              : p.courseId
-                ? [p.courseId]
-                : [],
-          shiftId: p.shiftId || null,
-          admissionTypeId: p.admissionTypeId || null,
-          admissionCategoryId: p.admissionCategoryId || null,
-          escalationCallId: p.escalationCallId || null,
-        }))
-      : [];
-
-  const body = {
+export const createLead = (payload: CreateLeadPayload) => {
+  const body = sanitizeJsonBody({
     studentName: payload.studentName,
     studentMobile: payload.studentMobile,
     parentMobile: payload.parentMobile,
@@ -622,108 +639,155 @@ export const createLead = (
       diplomaStreamId: payload.academic.diplomaStreamId || null,
       entranceExamId: payload.academic.entranceExamId || null,
     },
-    preferences: cleanedPreferences,
+    preferences: normalizePreferencesForApi(payload.preferences, {
+      keepPreferenceId: false,
+    }),
     leadJourney: payload.leadJourney,
     leadDocuments: payload.leadDocuments,
     submittedDocumentTypeIds: payload.submittedDocumentTypeIds,
-  };
-
-  return axios.post(
-    API_ENDPOINTS.LEADS.CREATE,
-    body,
-    { headers: getAuthHeaders() },
-  ).then(async (res) => {
-    console.log('[leadApi.createLead] SUCCESS:', res.status, res.data);
-    CacheManager.invalidateLeads();
-
-    try {
-      const rawData = res.data?.data !== undefined ? res.data.data : res.data;
-      let newLeadId: string | null = null;
-
-      if (
-        typeof rawData === 'number' ||
-        (typeof rawData === 'string' && rawData.trim() !== '')
-      ) {
-        newLeadId = String(rawData);
-      } else if (typeof rawData === 'object' && rawData !== null) {
-        const rawId = rawData.id ?? rawData.Id ?? rawData.leadId ?? rawData.LeadId;
-        if (rawId != null) newLeadId = String(rawId);
-      }
-
-      if (!newLeadId && res.data) {
-        const topId = res.data.id ?? res.data.Id ?? res.data.leadId ?? res.data.LeadId;
-        if (topId != null) newLeadId = String(topId);
-      }
-
-      if (!newLeadId && payload.studentMobile) {
-        try {
-          const foundLead = await searchLeadByPhone(payload.studentMobile);
-          const foundId = foundLead?.id ?? foundLead?.Id ?? foundLead?.leadId ?? foundLead?.LeadId;
-          if (foundId != null) newLeadId = String(foundId);
-        } catch {
-          // ignore
-        }
-      }
-
-      if (newLeadId) {
-        associateCallsWithLead(payload.studentMobile, newLeadId);
-        associateCallsWithLead(payload.parentMobile, newLeadId);
-      }
-    } catch (assocErr) {
-      console.warn('[leadApi.createLead] Failed to associate pending calls:', assocErr);
-    }
-
-    return res;
-  }).catch(err => {
-    console.error('[leadApi.createLead] FAILED:', {
-      status: err?.response?.status,
-      statusText: err?.response?.statusText,
-      data: err?.response?.data,
-      sentStatusId: body.leadJourney?.leadStatusMasterId,
-      sentSubStatusId: body.leadJourney?.subStatusId,
-    });
-    throw err;
   });
+
+  console.log('[leadApi.createLead] POST', API_ENDPOINTS.LEADS.CREATE, 'bytes:', estimateBytes(body)); // FIX: diagnostics
+
+  return axios
+    .post(API_ENDPOINTS.LEADS.CREATE, body, { headers: getAuthHeaders() })
+    .then(async (res) => {
+      console.log('[leadApi.createLead] SUCCESS:', res.status, res.data);
+      CacheManager.invalidateLeads();
+
+      try {
+        const rawData = res.data?.data !== undefined ? res.data.data : res.data;
+        let newLeadId: string | null = null;
+
+        if (
+          typeof rawData === 'number' ||
+          (typeof rawData === 'string' && rawData.trim() !== '')
+        ) {
+          newLeadId = String(rawData);
+        } else if (typeof rawData === 'object' && rawData !== null) {
+          const rawId = rawData.id ?? rawData.Id ?? rawData.leadId ?? rawData.LeadId;
+          if (rawId != null) newLeadId = String(rawId);
+        }
+
+        if (!newLeadId && res.data) {
+          const topId =
+            res.data.id ?? res.data.Id ?? res.data.leadId ?? res.data.LeadId;
+          if (topId != null) newLeadId = String(topId);
+        }
+
+        if (!newLeadId && payload.studentMobile) {
+          try {
+            const foundLead = await searchLeadByPhone(payload.studentMobile);
+            const foundId =
+              foundLead?.id ??
+              foundLead?.Id ??
+              foundLead?.leadId ??
+              foundLead?.LeadId;
+            if (foundId != null) newLeadId = String(foundId);
+          } catch {
+            // ignore
+          }
+        }
+
+        if (newLeadId) {
+          associateCallsWithLead(payload.studentMobile, newLeadId);
+          associateCallsWithLead(payload.parentMobile, newLeadId);
+        }
+      } catch (assocErr) {
+        console.warn(
+          '[leadApi.createLead] Failed to associate pending calls:',
+          assocErr,
+        );
+      }
+
+      return res;
+    })
+    .catch((err) => {
+      console.error('[leadApi.createLead] FAILED:', {
+        status: err?.response?.status,
+        statusText: err?.response?.statusText,
+        data: err?.response?.data,
+        code: err?.code,
+        url: err?.config?.url,
+        sentStatusId: (body as any).leadJourney?.leadStatusMasterId,
+        sentSubStatusId: (body as any).leadJourney?.subStatusId,
+      });
+      throw err;
+    });
 };
 
 /* =========================================================
-   UPDATE LEAD (FIXED)
+   UPDATE LEAD  (FIXED)
+=========================================================
+   Prior failure mode: AxiosError: Network Error (no `error.response`).
+   Root cause candidates fixed here:
+     1. API_ENDPOINTS.LEADS.UPDATE resolving to undefined / wrong host
+     2. body containing NaN / undefined / non-serializable values
+     3. body containing large echoed `leadDocuments` (server-returned blobs)
+     4. stray `Content-Type: multipart/form-data` from another call bleeding in
 ========================================================= */
 
 export const updateLead = (
   leadId: string | number,
   payload: UpdateLeadPayload,
 ) => {
-  const body = {
-    ...payload,
-    preferences: Array.isArray(payload.preferences)
-      ? payload.preferences.map((p) => ({
-          // Keep whatever ID the backend assigned (even 0), or null
-          preferenceId: p.preferenceId != null ? Number(p.preferenceId) : null,
-          programId: p.programId ?? p.programIds?.[0] ?? null,
-          courseIds: p.courseIds?.length
-            ? p.courseIds
-            : p.courseId
-              ? [p.courseId]
-              : [],
-          shiftId: p.shiftId || null,
-          admissionTypeId: p.admissionTypeId || null,
-          admissionCategoryId: p.admissionCategoryId || null,
-          escalationCallId: p.escalationCallId || null,
-        }))
-      : [],
-  };
+  // FIX 1: verify the endpoint is resolvable before building the URL.
+  const base = API_ENDPOINTS.LEADS.UPDATE;
+  if (!base || typeof base !== 'string' || base.trim() === '') {
+    const msg =
+      '[leadApi.updateLead] API_ENDPOINTS.LEADS.UPDATE is not configured ' +
+      '(resolved to: ' + String(base) + '). Check config/endpoints.ts.';
+    console.error(msg);
+    throw new Error(msg);
+  }
 
-  return axios.put(
-    `${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`,
-    body,
-    { headers: getAuthHeaders() },
-  ).then(res => {
-    CacheManager.invalidateLead(leadId);
-    associateCallsWithLead(payload.leadBasic?.studentMobile, leadId);
-    associateCallsWithLead(payload.leadBasic?.parentMobile, leadId);
-    return res;
+  const url = `${base}/${leadId}`;
+
+  // FIX 2: strip server-echoed documents from the update body.
+  // The backend already has them. Only NEW uploads made in this session
+  // should be sent — those will carry a `documentId` of null.
+  const newDocuments = Array.isArray(payload.leadDocuments)
+    ? payload.leadDocuments.filter((doc: any) => !doc?.documentId)
+    : [];
+
+  const body = sanitizeJsonBody({
+    ...payload,
+    preferences: normalizePreferencesForApi(payload.preferences, {
+      keepPreferenceId: true,
+    }),
+    leadDocuments: newDocuments,
   });
+
+  // FIX 3 + 4: diagnostics + forced Content-Type.
+  console.log('[leadApi.updateLead] PUT', url, 'bytes:', estimateBytes(body), 'newDocs:', newDocuments.length);
+
+  return axios
+    .put(url, body, { headers: getAuthHeaders() })
+    .then((res: AxiosResponse) => {
+      console.log('[leadApi.updateLead] SUCCESS:', res.status);
+      CacheManager.invalidateLead(leadId);
+      associateCallsWithLead(payload.leadBasic?.studentMobile, leadId);
+      associateCallsWithLead(payload.leadBasic?.parentMobile, leadId);
+      return res;
+    })
+    .catch((err: AxiosError<any>) => {
+      // FIX 5: full diagnostic so the next failure is self-explaining.
+      console.error('[leadApi.updateLead] FAILED:', {
+        name: err?.name,
+        message: err?.message,
+        code: (err as any)?.code, // e.g. ERR_NETWORK, ECONNABORTED, ETIMEDOUT
+        url: err?.config?.url,
+        method: err?.config?.method,
+        baseURL: err?.config?.baseURL,
+        timeout: err?.config?.timeout,
+        hasResponse: !!err?.response,
+        status: err?.response?.status,
+        statusText: err?.response?.statusText,
+        responseData: err?.response?.data,
+        bodyBytes: estimateBytes(body),
+      });
+      throw err;
+    });
 };
 
 /* =========================================================
@@ -745,10 +809,9 @@ export const isCurrentUserAdmin = (): boolean => {
     ...(Array.isArray(user?.roleNames) ? user.roleNames : []),
     ...(Array.isArray(user?.systemRoles) ? user.systemRoles : []),
     ...(Array.isArray(user?.userTypes) ? user.userTypes : []),
-    // the role claim of the access token
     ...getTokenRoles(store.getState().auth.accessToken),
   ];
-  return roleValues.some(value =>
+  return roleValues.some((value) =>
     /(^|[^a-z])(admin|administrator|superadmin)([^a-z]|$)/i.test(String(value)),
   );
 };
@@ -759,23 +822,16 @@ export const isCurrentUserManagerOrAdmin = (): boolean => {
   return resolveUserRole(auth.user, getTokenRoles(auth.accessToken)) !== 'counselor';
 };
 
-export const getAssignedLeads = (
-  params: GetLeadsParams,
-) => {
+export const getAssignedLeads = (params: GetLeadsParams) => {
   const { signal, ...restParams } = params;
-  return axios.get(
-    API_ENDPOINTS.LEADS.GET_ASSIGNED,
-    {
-      params: restParams,
-      headers: getAuthHeaders(),
-      signal,
-    },
-  );
+  return axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, {
+    params: restParams,
+    headers: getAuthHeaders(),
+    signal,
+  });
 };
 
-export const getAssignedLeadsCount = (
-  params: GetLeadsParams = {},
-) => {
+export const getAssignedLeadsCount = (params: GetLeadsParams = {}) => {
   const user = store.getState().auth.user;
   const loginId = user?.loginId;
   const isAdmin = isCurrentUserManagerOrAdmin();
@@ -795,7 +851,9 @@ export const getAssignedLeadsCount = (
         ...(!isAdmin ? { AssignedTo: loginId } : {}),
         ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
         ...(params.search?.trim() ? { Search: params.search.trim() } : {}),
-        ...(params.status && params.status !== 'All' ? { Status: params.status } : {}),
+        ...(params.status && params.status !== 'All'
+          ? { Status: params.status }
+          : {}),
       },
       headers: getAuthHeaders(),
     },
@@ -857,8 +915,6 @@ export const getLeadStatusCounts = async (
     );
   }
 
-  // Same scoping the assigned-leads list/count uses, so the chips
-  // reflect what this user can actually see (counsellor → only own).
   const scopedParams: Record<string, any> = {
     PageNumber: params.pageNumber ?? 1,
     PageSize: params.pageSize ?? 100,
@@ -866,9 +922,7 @@ export const getLeadStatusCounts = async (
     ...(!isAdmin ? { AssignedTo: loginId } : {}),
     ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
     ...(params.search?.trim() ? { Search: params.search.trim() } : {}),
-    ...(params.status && params.status !== 'All'
-      ? { Status: params.status }
-      : {}),
+    ...(params.status && params.status !== 'All' ? { Status: params.status } : {}),
   };
 
   const cacheKey = CACHE_KEYS.statusCounts(scopedParams as any);
@@ -937,9 +991,7 @@ export const getLeadById = async (
   try {
     const response = await axios.get(
       `${API_ENDPOINTS.LEADS.GET_BY_ID}/${leadId}`,
-      {
-        headers: getAuthHeaders(),
-      },
+      { headers: getAuthHeaders() },
     );
 
     if (response?.data) {
@@ -971,12 +1023,10 @@ export interface GetTimelineParams {
 
 export type GetLeadTimelineParams = GetTimelineParams;
 
-export const getLeadTimeline = async ({
-  leadId,
-  startDate,
-  endDate,
-  activityTypes,
-}: GetTimelineParams, options?: { forceRefresh?: boolean }) => {
+export const getLeadTimeline = async (
+  { leadId, startDate, endDate, activityTypes }: GetTimelineParams,
+  options?: { forceRefresh?: boolean },
+) => {
   const cacheKey = CACHE_KEYS.leadTimeline(leadId, {
     startDate,
     endDate,
@@ -1057,6 +1107,8 @@ export const createLeadCommunicationNote = (payload: {
     {
       params: { leadId: payload.leadId },
       headers: {
+        // NOTE: this is the only call that intentionally overrides Content-Type.
+        // All others inherit 'application/json' from getAuthHeaders().
         ...getAuthHeaders(),
         'Content-Type': 'multipart/form-data',
       },
@@ -1073,17 +1125,15 @@ export interface UpdateLeadStatusRequest {
   remarks: string;
 }
 
-export const updateLeadStatus = (
-  payload: UpdateLeadStatusRequest,
-) =>
-  axios.put(
-    `${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`,
-    payload,
-    { headers: getAuthHeaders() },
-  ).then(res => {
-    CacheManager.invalidateLead(payload.leadId);
-    return res;
-  });
+export const updateLeadStatus = (payload: UpdateLeadStatusRequest) =>
+  axios
+    .put(`${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`, payload, {
+      headers: getAuthHeaders(),
+    })
+    .then((res) => {
+      CacheManager.invalidateLead(payload.leadId);
+      return res;
+    });
 
 export interface MatchingCounsellor {
   loginId: number;
@@ -1120,16 +1170,12 @@ export interface ReferLeadRequest {
   comment: string;
 }
 
-export const referLead = (
-  payload: ReferLeadRequest,
-) =>
+export const referLead = (payload: ReferLeadRequest) =>
   axios
-    .post(
-      `${ENV.LEAD_API_URL}/Leads/ReferLead`,
-      payload,
-      { headers: getAuthHeaders() },
-    )
-    .then(res => {
+    .post(`${ENV.LEAD_API_URL}/Leads/ReferLead`, payload, {
+      headers: getAuthHeaders(),
+    })
+    .then((res) => {
       CacheManager.invalidateLead(payload.leadId);
       CacheManager.invalidateTimeline(payload.leadId);
       return res;
@@ -1157,9 +1203,7 @@ export const getOwnershipHistory = async (
 
   return {
     currentOwner: raw?.currentOwner ?? null,
-    previousOwners: Array.isArray(raw?.previousOwners)
-      ? raw.previousOwners
-      : [],
+    previousOwners: Array.isArray(raw?.previousOwners) ? raw.previousOwners : [],
   };
 };
 
@@ -1196,8 +1240,7 @@ const buildAssignedLeadFilterQuery = (
 
   if (params.PreferredCourseId != null) {
     query.PreferredCourseIds = [params.PreferredCourseId];
-    query.PreferredCourseOperator =
-      params.PreferredCourseOperator ?? 'Equal To';
+    query.PreferredCourseOperator = params.PreferredCourseOperator ?? 'Equal To';
   }
 
   if (params.SourceId != null) {
@@ -1343,21 +1386,17 @@ export interface SavedFilterResponse<T> {
   errors?: string[] | null;
 }
 
-export const createSavedFilter = (
-  payload: CreateSavedFilterRequest,
-) =>
-  axios.post<
-    SavedFilterResponse<{
-      id: string;
-    }>
-  >(
-    `${ENV.LEAD_API_URL}/Leads/CreateSavedFilter/saved-filters`,
-    payload,
-    { headers: getAuthHeaders() },
-  ).then(res => {
-    CacheManager.remove(CACHE_KEYS.savedFilters());
-    return res;
-  });
+export const createSavedFilter = (payload: CreateSavedFilterRequest) =>
+  axios
+    .post<SavedFilterResponse<{ id: string }>>(
+      `${ENV.LEAD_API_URL}/Leads/CreateSavedFilter/saved-filters`,
+      payload,
+      { headers: getAuthHeaders() },
+    )
+    .then((res) => {
+      CacheManager.remove(CACHE_KEYS.savedFilters());
+      return res;
+    });
 
 const SAVED_FILTERS_LIST_URLS = [
   `${ENV.LEAD_API_URL}/Leads/GetSavedFilters/saved-filters`,
@@ -1425,12 +1464,8 @@ export const getSavedFilters = async (options?: { forceRefresh?: boolean }) => {
   }
 };
 
-export const getSavedFilterById = (
-  id: string,
-) =>
-  axios.get<
-    SavedFilterResponse<SavedFilterDetails>
-  >(
+export const getSavedFilterById = (id: string) =>
+  axios.get<SavedFilterResponse<SavedFilterDetails>>(
     `${ENV.LEAD_API_URL}/Leads/GetSavedFilterById/saved-filters/${id}`,
     { headers: getAuthHeaders() },
   );
@@ -1439,29 +1474,27 @@ export const updateSavedFilter = (
   id: string,
   payload: CreateSavedFilterRequest,
 ) =>
-  axios.put<
-    SavedFilterResponse<any>
-  >(
-    `${ENV.LEAD_API_URL}/Leads/UpdateSavedFilter/saved-filters/${id}`,
-    payload,
-    { headers: getAuthHeaders() },
-  ).then(res => {
-    CacheManager.remove(CACHE_KEYS.savedFilters());
-    return res;
-  });
+  axios
+    .put<SavedFilterResponse<any>>(
+      `${ENV.LEAD_API_URL}/Leads/UpdateSavedFilter/saved-filters/${id}`,
+      payload,
+      { headers: getAuthHeaders() },
+    )
+    .then((res) => {
+      CacheManager.remove(CACHE_KEYS.savedFilters());
+      return res;
+    });
 
-export const deleteSavedFilter = (
-  id: string,
-) =>
-  axios.delete<
-    SavedFilterResponse<any>
-  >(
-    `${ENV.LEAD_API_URL}/Leads/DeleteSavedFilter/saved-filters/${id}`,
-    { headers: getAuthHeaders() },
-  ).then(res => {
-    CacheManager.remove(CACHE_KEYS.savedFilters());
-    return res;
-  });
+export const deleteSavedFilter = (id: string) =>
+  axios
+    .delete<SavedFilterResponse<any>>(
+      `${ENV.LEAD_API_URL}/Leads/DeleteSavedFilter/saved-filters/${id}`,
+      { headers: getAuthHeaders() },
+    )
+    .then((res) => {
+      CacheManager.remove(CACHE_KEYS.savedFilters());
+      return res;
+    });
 
 export interface QuickLeadPayload {
   studentName: string;
@@ -1470,14 +1503,14 @@ export interface QuickLeadPayload {
 }
 
 export const quickLeadApi = (payload: QuickLeadPayload) =>
-  axios.post(
-    API_ENDPOINTS.LEADS.QUICK_LEAD,
-    payload,
-    { headers: getAuthHeaders() },
-  ).then(res => {
-    CacheManager.invalidateLeads();
-    return res;
-  });
+  axios
+    .post(API_ENDPOINTS.LEADS.QUICK_LEAD, payload, {
+      headers: getAuthHeaders(),
+    })
+    .then((res) => {
+      CacheManager.invalidateLeads();
+      return res;
+    });
 
 export const searchLeadByPhone = async (phoneNumber: string) => {
   const cleanNumber = phoneNumber.replace(/\D/g, '');
@@ -1517,10 +1550,13 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
 
     if (!Array.isArray(leads) || leads.length === 0) {
       try {
-        const filterRes = await axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeads/filter`, {
-          params: { Search: searchNumber, PageNumber: 1, PageSize: 10 },
-          headers: getAuthHeaders(),
-        });
+        const filterRes = await axios.get(
+          `${ENV.LEAD_API_URL}/Leads/GetLeads/filter`,
+          {
+            params: { Search: searchNumber, PageNumber: 1, PageSize: 10 },
+            headers: getAuthHeaders(),
+          },
+        );
         const filterLeads =
           filterRes.data?.data?.data ??
           filterRes.data?.data?.items ??

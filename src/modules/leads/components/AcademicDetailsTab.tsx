@@ -258,13 +258,7 @@ export default function AcademicDetailsTab({
           onChange={(v) => updateAcademic({ lastInstitute: v })}
           locked={!!locks.lastInstitute}
         />
-        <TextField
-          label="Comment"
-          value={form.academic.comment}
-          onChange={(v) => updateAcademic({ comment: v })}
-          locked={!!locks.comment}
-          multiline
-        />
+       
       </View>
     </View>
   );

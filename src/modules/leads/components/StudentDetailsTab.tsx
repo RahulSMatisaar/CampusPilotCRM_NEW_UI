@@ -667,12 +667,7 @@ export default function StudentDetailsTab({
         }}
       />
 
-      <Field
-        label="Additional Information"
-        value={form.remarks}
-        onChangeText={(v) => updateForm({ remarks: v })}
-        placeholder="Enter additional notes or comments"
-      />
+      
 
       {/* ---- Modals ---- */}
 
