@@ -245,12 +245,7 @@ export default function AcademicDetailsTab({
           value={form.academic.lastInstitute}
           onChange={(v) => updateAcademic({ lastInstitute: v })}
         />
-        <TextField
-          label="Comment"
-          value={form.academic.comment}
-          onChange={(v) => updateAcademic({ comment: v })}
-          multiline
-        />
+        
       </View>
     </View>
   );

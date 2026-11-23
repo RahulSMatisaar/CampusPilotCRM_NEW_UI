@@ -6,9 +6,45 @@ import { API_ENDPOINTS } from '../../config/endpoints';
 import { ENV } from '../../config/env';
 import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../services/cache';
 
-const getAuthHeaders = () => {
+// FIX: pin Content-Type on every request so a stray multipart/form-data
+// default from another call can't leak into the PUT and cause Network Error.
+const getAuthHeaders = (): Record<string, string> => {
   const token = store.getState().auth.accessToken;
-  return { Authorization: `Bearer ${token}` };
+  return {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  };
+};
+
+// FIX: recursive sanitizer — drops undefined / NaN / Infinity / functions
+// so JSON.stringify cannot produce invalid values that break the PUT.
+const sanitizeJsonBody = <T>(value: T): T => {
+  if (value === null) return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeJsonBody(item)) as unknown as T;
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v === undefined) continue;
+      if (typeof v === 'number' && !Number.isFinite(v)) continue;
+      if (typeof v === 'function' || typeof v === 'symbol') continue;
+      out[k] = sanitizeJsonBody(v);
+    }
+    return out as T;
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return undefined as unknown as T;
+  }
+  return value;
+};
+
+const estimateBytes = (value: unknown): number => {
+  try {
+    return JSON.stringify(value).length;
+  } catch {
+    return -1;
+  }
 };
 
 /* =========================================================
@@ -58,10 +94,10 @@ export const normalizeDropdown = (raw: any): DropdownOption[] => {
 
   return items.filter(Boolean).map((item, idx): DropdownOption => {
     if (typeof item === 'string' || typeof item === 'number') return { id: String(item), name: String(item) };
-    
+
     const id = item?.id ?? item?.Id ?? item?.subStatusId ?? item?.courseId ?? item?.programId ?? item?.districtId ?? item?.stateId ?? idx + 1;
     const name = item?.name ?? item?.Name ?? item?.subStatusName ?? item?.courseName ?? item?.programName ?? item?.districtName ?? item?.stateName ?? String(id);
-    
+
     return { id, name: String(name) };
   });
 };
@@ -110,7 +146,7 @@ export const getLeadDropdowns = async (options?: { forceRefresh?: boolean }): Pr
 export const getLookupDropdown = async (type: string, parentId: number | string, options?: { forceRefresh?: boolean }): Promise<DropdownOption[]> => {
   if (!parentId || parentId === 0 || parentId === '0') return [];
   const cacheKey = CACHE_KEYS.lookupDropdown(type, parentId);
-  
+
   if (!options?.forceRefresh) {
     const cached = CacheManager.get<DropdownOption[]>(cacheKey);
     if (cached.data && !cached.isStale) return cached.data;
@@ -269,7 +305,8 @@ export const createLead = (payload: CreateLeadPayload) => {
       }))
     : [];
 
-  const body = {
+  // FIX: sanitize the create body too (drops undefined / NaN / Infinity)
+  const body = sanitizeJsonBody({
     studentName: payload.studentName,
     studentMobile: payload.studentMobile,
     parentMobile: payload.parentMobile,
@@ -290,7 +327,10 @@ export const createLead = (payload: CreateLeadPayload) => {
     leadJourney: payload.leadJourney,
     leadDocuments: payload.leadDocuments,
     submittedDocumentTypeIds: payload.submittedDocumentTypeIds,
-  };
+  });
+
+  // FIX: diagnostics
+  console.log('[leadApi.createLead] POST', API_ENDPOINTS.LEADS.CREATE, 'bytes:', estimateBytes(body));
 
   return axios.post(API_ENDPOINTS.LEADS.CREATE, body, { headers: getAuthHeaders() })
     .then(async (res) => {
@@ -349,7 +389,17 @@ export const createLead = (payload: CreateLeadPayload) => {
       return res;
     })
     .catch((err) => {
-      console.error('[leadApi.createLead] FAILED:', err?.response?.data);
+      // FIX: full diagnostic shape for create too
+      console.error('[leadApi.createLead] FAILED:', {
+        name: err?.name,
+        message: err?.message,
+        code: err?.code,
+        url: err?.config?.url,
+        hasResponse: !!err?.response,
+        status: err?.response?.status,
+        responseData: err?.response?.data,
+        bodyBytes: estimateBytes(body),
+      });
       throw err;
     });
 };
@@ -358,7 +408,24 @@ export const updateLead = (
   leadId: string | number,
   payload: UpdateLeadPayload,
 ) => {
-  const body = {
+  // FIX 1: guard against unresolved endpoint config
+  const base = API_ENDPOINTS.LEADS.UPDATE;
+  if (!base || typeof base !== 'string' || base.trim() === '') {
+    const msg =
+      '[leadApi.updateLead] API_ENDPOINTS.LEADS.UPDATE is not configured ' +
+      '(resolved to: ' + String(base) + '). Check config/endpoints.ts.';
+    console.error(msg);
+    throw new Error(msg);
+  }
+  const url = `${base}/${leadId}`;
+
+  // FIX 2: strip server-echoed documents — only send new uploads
+  const newDocuments = Array.isArray(payload.leadDocuments)
+    ? payload.leadDocuments.filter((doc: any) => !doc?.documentId)
+    : [];
+
+  // FIX 3: sanitize body + normalized preferences
+  const body = sanitizeJsonBody({
     ...payload,
     preferences: Array.isArray(payload.preferences)
       ? payload.preferences.map((p) => ({
@@ -375,15 +442,20 @@ export const updateLead = (
           escalationCallId: p.escalationCallId || null,
         }))
       : [],
-  };
+    leadDocuments: newDocuments,
+  });
+
+  // FIX 4: diagnostics before the request
+  console.log(
+    '[leadApi.updateLead] PUT', url,
+    'bytes:', estimateBytes(body),
+    'newDocs:', newDocuments.length,
+  );
 
   return axios
-    .put(
-      `${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`,
-      body,
-      { headers: getAuthHeaders() },
-    )
+    .put(url, body, { headers: getAuthHeaders() })
     .then((res) => {
+      console.log('[leadApi.updateLead] SUCCESS:', res.status);
       CacheManager.invalidateLead(leadId);
       try {
         const studentMobile = payload.leadBasic?.studentMobile;
@@ -415,6 +487,24 @@ export const updateLead = (
         );
       }
       return res;
+    })
+    .catch((err: any) => {
+      // FIX 5: full diagnostic — code, url, hasResponse, body size
+      console.error('[leadApi.updateLead] FAILED:', {
+        name: err?.name,
+        message: err?.message,
+        code: err?.code, // ERR_NETWORK / ECONNABORTED / ETIMEDOUT
+        url: err?.config?.url,
+        method: err?.config?.method,
+        baseURL: err?.config?.baseURL,
+        timeout: err?.config?.timeout,
+        hasResponse: !!err?.response,
+        status: err?.response?.status,
+        statusText: err?.response?.statusText,
+        responseData: err?.response?.data,
+        bodyBytes: estimateBytes(body),
+      });
+      throw err;
     });
 };
 
