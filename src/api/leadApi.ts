@@ -219,6 +219,7 @@ export interface PreferencePayload {
   admissionTypeId: number | null;
   admissionCategoryId: number | null;
   escalationCallId: number | null;
+  admissionCategoryIds?: number[];
 }
 
 export interface LeadJourneyPayload {
