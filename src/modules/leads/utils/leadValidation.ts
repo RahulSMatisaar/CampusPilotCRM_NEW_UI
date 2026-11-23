@@ -1,3 +1,5 @@
+import { validateEmail } from '../../../utils/emailValidation';
+
 export const STUDENT_NAME_ERROR = "Student Name can only contain letters, spaces, dots, hyphens, and apostrophes.";
 export const STUDENT_MOBILE_ERROR = 'Student Mobile must contain 10 to 15 digits.';
 export const STUDENT_MOBILE_START_ERROR = 'Student Mobile must start with 0, 6, 7, 8, or 9.';
@@ -11,6 +13,19 @@ export function getStudentNameError(value: string): string | null {
   if (!STUDENT_NAME_PATTERN.test(name) || !STUDENT_LETTER_PATTERN.test(name)) {
     return STUDENT_NAME_ERROR;
   }
+  return null;
+}
+
+/** Lead contact emails are optional, but when supplied must be valid Gmail addresses. */
+export function getLeadEmailError(value: string): string | null {
+  const email = String(value ?? '').trim();
+  if (!email) return null;
+
+  const formatError = validateEmail(email);
+  if (formatError) return formatError;
+
+  const domain = email.slice(email.lastIndexOf('@') + 1);
+  if (domain !== 'gmail.com') return 'Email must use a Gmail address ending in @gmail.com.';
   return null;
 }
 

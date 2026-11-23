@@ -14,7 +14,7 @@ import {
 } from '../../../api/leadApi';
 
 import { LeadFormState } from '../types/leadForm';
-import { validateEmail } from '../../../utils/emailValidation';
+import { getLeadEmailError } from '../utils/leadValidation';
 
 interface Props {
   form: LeadFormState;
@@ -71,7 +71,7 @@ const getParentMobileError = (v: string): string | null => {
 const getEmailError = (v: string): string | null => {
   const t = (v || '').trim();
   if (!t) return null;
-  return validateEmail(t);
+  return getLeadEmailError(t);
 };
 
 export default function StudentDetailsTab({

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createLead, getLeadDropdowns, getLookupDropdown, getSubStatusesForStatus, DropdownResponse, DropdownOption } from '../../../api/leadApi';
 import { showToast } from '../../../components/Toast';
 import { store } from '../../../store';
-import { getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
+import { getLeadEmailError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 export default function QuickLeadScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
@@ -29,8 +29,10 @@ export default function QuickLeadScreen({ navigation }: any) {
 
   // Dependent Dropdowns (Cascading)
   const [courses, setCourses] = useState<DropdownOption[]>([]);
+  const [sources, setSources] = useState<DropdownOption[]>([]);
   const [subStatuses, setSubStatuses] = useState<DropdownOption[]>([]);
   const [loadingCourses, setLoadingCourses] = useState(false);
+  const [loadingSources, setLoadingSources] = useState(false);
   const [loadingSubStatuses, setLoadingSubStatuses] = useState(false);
 
   // Picker Modal State
@@ -88,6 +90,32 @@ export default function QuickLeadScreen({ navigation }: any) {
     }
   }, [leadStatusMasterId]);
 
+  // Channel -> Source: Source options depend on the selected Channel.
+  useEffect(() => {
+    let cancelled = false;
+    setSourceId(0);
+    setSources([]);
+
+    if (!channelId) {
+      setLoadingSources(false);
+      return () => { cancelled = true; };
+    }
+
+    setLoadingSources(true);
+    getLookupDropdown('Source', channelId)
+      .then((options) => {
+        if (!cancelled) setSources(options || []);
+      })
+      .catch(() => {
+        if (!cancelled) setSources([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSources(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [channelId]);
+
   const openPicker = (
     title: string, 
     data: DropdownOption[] | null | undefined, 
@@ -113,7 +141,8 @@ export default function QuickLeadScreen({ navigation }: any) {
     const mobileError = getStudentMobileError(mobile);
     if (mobileError) return showToast(mobileError);
     
-    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return showToast('Enter a valid email address');
+    const emailError = getLeadEmailError(cleanEmail);
+    if (emailError) return showToast(emailError);
     
     if (!programId) return showToast('Program is required.');
     if (!courseId) return showToast('Course is required.');
@@ -232,11 +261,17 @@ export default function QuickLeadScreen({ navigation }: any) {
 
             <View style={{ flex: 1, marginLeft: 8 }}>
               <Text style={styles.label}>Source</Text>
-              <TouchableOpacity style={styles.pickerInput} onPress={() => openPicker('Source', dropdowns.Source?.data, sourceId, setSourceId)}>
-                <Text style={[styles.pickerText, !sourceId && styles.placeholderText]} numberOfLines={1}>
-                  {getDropdownName(dropdowns.Source?.data, sourceId) || 'Select Source'}
-                </Text>
-                <MaterialIcons name="keyboard-arrow-down" size={20} color="#8A91A2" />
+              <TouchableOpacity style={styles.pickerInput} onPress={() => openPicker('Source', sources, sourceId, setSourceId)} disabled={loadingSources || !channelId}>
+                {loadingSources ? (
+                  <ActivityIndicator size="small" color="#8A91A2" />
+                ) : (
+                  <>
+                    <Text style={[styles.pickerText, !sourceId && styles.placeholderText]} numberOfLines={1}>
+                      {getDropdownName(sources, sourceId) || (channelId ? 'Select Source' : 'Select Channel first')}
+                    </Text>
+                    <MaterialIcons name="keyboard-arrow-down" size={20} color="#8A91A2" />
+                  </>
+                )}
               </TouchableOpacity>
             </View>
           </View>
