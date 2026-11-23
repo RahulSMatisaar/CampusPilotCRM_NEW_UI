@@ -2,6 +2,7 @@ import { registerRootComponent } from 'expo';
 
 import App from './App';
 import { initCrashlytics } from './src/firebase/crashlytics';
+import { installPulseErrorHandler } from './src/monitoring/pulse';
 import {
   registerBackgroundMessageHandler,
   registerNotifeeBackgroundHandler,
@@ -21,6 +22,8 @@ if (!__DEV__) {
 // in the mobile's notification bar; the Notifee handler takes taps on those notifications.
 try {
   void initCrashlytics();
+  // Uncaught JavaScript errors to Matisaar Pulse too (then on to Crashlytics' / React Native's handler).
+  installPulseErrorHandler();
   registerBackgroundMessageHandler();
   registerNotifeeBackgroundHandler();
 } catch (error) {

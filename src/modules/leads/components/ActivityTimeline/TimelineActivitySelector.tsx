@@ -9,10 +9,10 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   Pressable,
   ScrollView,
 } from 'react-native';
+import Modal from '../../../../components/TrackedModal';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

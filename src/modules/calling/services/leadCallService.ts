@@ -11,6 +11,7 @@ import {
 import {
   getLocalDateTimeString,
 } from '../utils/callDateUtils';
+import { trackAction } from '../../../monitoring/pulse';
 
 /** The lead fields a call needs (a full Lead also fits). */
 export type CallableLead =
@@ -38,6 +39,8 @@ class LeadCallService {
     lead: CallableLead,
     options: StartCallOptions = {},
   ): Promise<void> {
+    // Mobile only: a call to a lead started from the app (a Pulse action).
+    trackAction('call.dial');
     if (!lead.id) {
       throw new Error(
         'Cannot start call: lead ID is missing.',
