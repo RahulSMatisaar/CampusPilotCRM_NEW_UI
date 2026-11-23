@@ -22,6 +22,7 @@ export default function QuickLeadScreen({ navigation }: any) {
   // Selected Values
   const [channelId, setChannelId] = useState<number>(0);
   const [sourceId, setSourceId] = useState<number>(0);
+  const [sourceDataId, setSourceDataId] = useState<number>(0);
   const [programId, setProgramId] = useState<number>(0);
   const [courseId, setCourseId] = useState<number>(0);
   const [leadStatusMasterId, setLeadStatusMasterId] = useState<number>(0);
@@ -30,9 +31,12 @@ export default function QuickLeadScreen({ navigation }: any) {
   // Dependent Dropdowns (Cascading)
   const [courses, setCourses] = useState<DropdownOption[]>([]);
   const [sources, setSources] = useState<DropdownOption[]>([]);
+  const [allSources, setAllSources] = useState<DropdownOption[]>([]);
+  const [sourceDataList, setSourceDataList] = useState<DropdownOption[]>([]);
   const [subStatuses, setSubStatuses] = useState<DropdownOption[]>([]);
   const [loadingCourses, setLoadingCourses] = useState(false);
   const [loadingSources, setLoadingSources] = useState(false);
+  const [loadingSourceData, setLoadingSourceData] = useState(false);
   const [loadingSubStatuses, setLoadingSubStatuses] = useState(false);
 
   // Picker Modal State
@@ -90,13 +94,57 @@ export default function QuickLeadScreen({ navigation }: any) {
     }
   }, [leadStatusMasterId]);
 
-  // Channel -> Source: Source options depend on the selected Channel.
+  // Load all sources across channels so Source is never empty
+  useEffect(() => {
+    let cancelled = false;
+    const channels = dropdowns?.Channel?.data ?? [];
+    const staticSources = dropdowns?.Source?.data ?? [];
+
+    if (channels.length > 0) {
+      Promise.all(
+        channels.map((ch) => getLookupDropdown('Source', ch.id).catch(() => []))
+      ).then((lists) => {
+        if (cancelled) return;
+        const seen = new Set<string>();
+        const merged: DropdownOption[] = [];
+        staticSources.forEach((s) => {
+          const key = String(s.id);
+          if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(s);
+          }
+        });
+        lists.forEach((list) => {
+          list.forEach((item) => {
+            const key = String(item.id);
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(item);
+            }
+          });
+        });
+        setAllSources(merged);
+        if (!channelId) {
+          setSources(merged);
+        }
+      });
+    } else if (staticSources.length > 0) {
+      setAllSources(staticSources);
+      if (!channelId) {
+        setSources(staticSources);
+      }
+    }
+
+    return () => { cancelled = true; };
+  }, [dropdowns?.Channel?.data, dropdowns?.Source?.data]);
+
+  // Channel -> Source: When channel is chosen, filter to channel sources or fall back to allSources
   useEffect(() => {
     let cancelled = false;
     setSourceId(0);
-    setSources([]);
 
     if (!channelId) {
+      setSources(allSources);
       setLoadingSources(false);
       return () => { cancelled = true; };
     }
@@ -104,17 +152,50 @@ export default function QuickLeadScreen({ navigation }: any) {
     setLoadingSources(true);
     getLookupDropdown('Source', channelId)
       .then((options) => {
-        if (!cancelled) setSources(options || []);
+        if (!cancelled) {
+          setSources(options && options.length > 0 ? options : allSources);
+        }
       })
       .catch(() => {
-        if (!cancelled) setSources([]);
+        if (!cancelled) setSources(allSources);
       })
       .finally(() => {
         if (!cancelled) setLoadingSources(false);
       });
 
     return () => { cancelled = true; };
-  }, [channelId]);
+  }, [channelId, allSources]);
+
+  // Source -> Source Data cascading
+  useEffect(() => {
+    let cancelled = false;
+    const masterSourceData = (dropdowns?.SourceData?.data || dropdowns?.UniqueSource?.data || []) as DropdownOption[];
+
+    if (!sourceId) {
+      setSourceDataList(masterSourceData);
+      setLoadingSourceData(false);
+      return () => { cancelled = true; };
+    }
+
+    setLoadingSourceData(true);
+    Promise.all([
+      getLookupDropdown('SourceData', sourceId).catch(() => []),
+      getLookupDropdown('UniqueSource', sourceId).catch(() => []),
+    ])
+      .then(([bySourceData, byUniqueSource]) => {
+        if (cancelled) return;
+        const lookupResults = [...bySourceData, ...byUniqueSource];
+        setSourceDataList(lookupResults.length > 0 ? lookupResults : masterSourceData);
+      })
+      .catch(() => {
+        if (!cancelled) setSourceDataList(masterSourceData);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSourceData(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [sourceId, dropdowns?.SourceData?.data, dropdowns?.UniqueSource?.data]);
 
   const openPicker = (
     title: string, 
@@ -186,7 +267,7 @@ export default function QuickLeadScreen({ navigation }: any) {
           subStatusId: subStatusId,
           leadOwnerId, 
           sendEmail: false, sendSms: false,
-          enquiredForId: null, notes: '', uniqueSourceId: null, nextActionAt: null,
+          enquiredForId: null, notes: '', uniqueSourceId: sourceDataId || null, nextActionAt: null,
         },
         leadDocuments: [],
         submittedDocumentTypeIds: [],
@@ -241,7 +322,7 @@ export default function QuickLeadScreen({ navigation }: any) {
           <TextInput value={email} onChangeText={setEmail} placeholder="Email" keyboardType="email-address" autoCapitalize="none" style={styles.input} returnKeyType="next" />
           
           <Text style={styles.label}>Student mobile <Text style={styles.required}>*</Text></Text>
-          <TextInput value={studentMobile} onChangeText={v => setStudentMobile(normalizeStudentMobileInput(v))} placeholder="Mobile Number" keyboardType="phone-pad" style={styles.input} maxLength={16} returnKeyType="done" />
+          <TextInput value={studentMobile} onChangeText={v => setStudentMobile(normalizeStudentMobileInput(v))} placeholder="Mobile Number" keyboardType="phone-pad" style={styles.input} maxLength={10} returnKeyType="done" />
         </View>
 
         {/* ATTRIBUTION & ACADEMIC */}
@@ -261,19 +342,35 @@ export default function QuickLeadScreen({ navigation }: any) {
 
             <View style={{ flex: 1, marginLeft: 8 }}>
               <Text style={styles.label}>Source</Text>
-              <TouchableOpacity style={styles.pickerInput} onPress={() => openPicker('Source', sources, sourceId, setSourceId)} disabled={loadingSources || !channelId}>
+              <TouchableOpacity style={styles.pickerInput} onPress={() => openPicker('Source', sources, sourceId, setSourceId)}>
                 {loadingSources ? (
                   <ActivityIndicator size="small" color="#8A91A2" />
                 ) : (
                   <>
                     <Text style={[styles.pickerText, !sourceId && styles.placeholderText]} numberOfLines={1}>
-                      {getDropdownName(sources, sourceId) || (channelId ? 'Select Source' : 'Select Channel first')}
+                      {getDropdownName(sources, sourceId) || 'Select Source'}
                     </Text>
                     <MaterialIcons name="keyboard-arrow-down" size={20} color="#8A91A2" />
                   </>
                 )}
               </TouchableOpacity>
             </View>
+          </View>
+
+          <View style={{ marginBottom: 4 }}>
+            <Text style={styles.label}>Source Data</Text>
+            <TouchableOpacity style={styles.pickerInput} onPress={() => openPicker('Source Data', sourceDataList, sourceDataId, setSourceDataId)}>
+              {loadingSourceData ? (
+                <ActivityIndicator size="small" color="#8A91A2" />
+              ) : (
+                <>
+                  <Text style={[styles.pickerText, !sourceDataId && styles.placeholderText]} numberOfLines={1}>
+                    {getDropdownName(sourceDataList, sourceDataId) || 'Select Source Data'}
+                  </Text>
+                  <MaterialIcons name="keyboard-arrow-down" size={20} color="#8A91A2" />
+                </>
+              )}
+            </TouchableOpacity>
           </View>
 
           <View style={styles.row}>

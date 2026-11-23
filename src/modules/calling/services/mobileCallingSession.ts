@@ -123,7 +123,7 @@ class MobileCallingSession {
   updatePushToken(token: string): void {
     if (!token) return;
     if (this.pushToken !== token) {
-      console.warn(`[MobileCalling] Updating push token (length: ${token.length})`);
+      console.log('[MobileCalling] Push token:', token);
       this.pushToken = token;
       this.registration = null;
       if (this.active) {

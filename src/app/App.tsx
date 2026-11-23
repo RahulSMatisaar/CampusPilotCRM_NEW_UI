@@ -171,7 +171,9 @@ function useFirebaseMonitor() {
   useEffect(() => {
     const unsubscribeNotifications = initNotifications({
       onToken: token => {
-        console.warn(`[FirebaseMonitor] FCM token available (length: ${token?.length || 0})`);
+        console.log('================ [FCM TOKEN] ================');
+        console.log('[FirebaseMonitor] FCM token:', token);
+        console.log('==============================================');
         if (token) {
           mobileCallingSession.updatePushToken(token);
         }

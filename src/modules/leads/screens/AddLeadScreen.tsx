@@ -13,7 +13,7 @@ import { createLead, getLeadDropdowns, DropdownResponse, CreateLeadPayload } fro
 import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
-import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
+import { getParentMobileError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -100,7 +100,7 @@ export default function AddLeadScreen() {
       ...initialForm,
       leadJourney: { ...initialForm.leadJourney, leadOwnerId: loggedInUserId },
       studentName: route.params?.name ?? '',
-      studentMobile: route.params?.phone ?? '',
+      studentMobile: route.params?.phone ? normalizeStudentMobileInput(route.params.phone) : '',
       email: route.params?.email ?? '',
       preferences: initialForm.preferences.map((p, idx) => {
         if (idx !== 0) return p;
@@ -190,7 +190,7 @@ export default function AddLeadScreen() {
     else if (message?.startsWith('Sub-status is required.')) scrollToSubStatus();
     else if (message?.startsWith('Student Name')) scrollToStudentField('studentName');
     else if (message?.startsWith('Student Mobile')) scrollToStudentField('studentMobile');
-    else if (message?.startsWith('Parent mobile')) scrollToStudentField('parentMobile');
+    else if (message?.toLowerCase().startsWith('parent mobile')) scrollToStudentField('parentMobile');
     else if (validateEmail(form.email.trim())) scrollToStudentField('email');
   };
 

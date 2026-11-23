@@ -327,7 +327,9 @@ export const getFcmToken = async (): Promise<string | null> => {
     if (!instance) return null;
     const token = await instance.getToken();
     if (token) {
-      console.warn(`[FCM] Device registration token generated (length: ${token.length})`);
+      console.log('================ [FCM TOKEN] ================');
+      console.log('[FCM] Device registration token:', token);
+      console.log('==============================================');
     } else {
       console.warn('[FCM] Device registration token returned null');
     }
@@ -446,7 +448,9 @@ export const initNotifications = ({
 
   // Listen for FCM token rotations
   const unsubscribeToken = instance.onTokenRefresh(token => {
-    console.warn(`[FCM] Token refresh event fired (length: ${token.length})`);
+    console.log('================ [FCM TOKEN REFRESHED] ================');
+    console.log('[FCM] Token refreshed:', token);
+    console.log('========================================================');
     onToken(token);
   });
 

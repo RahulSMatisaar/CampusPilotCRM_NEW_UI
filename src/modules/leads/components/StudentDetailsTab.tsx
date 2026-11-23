@@ -14,7 +14,8 @@ import {
 } from '../../../api/leadApi';
 
 import { LeadFormState } from '../types/leadForm';
-import { getLeadEmailError } from '../utils/leadValidation';
+import { getLeadEmailError, getParentMobileError, getStudentMobileError, normalizeStudentMobileInput } from '../utils/leadValidation';
+import { showToast } from '../../../components/Toast';
 
 interface Props {
   form: LeadFormState;
@@ -53,20 +54,6 @@ const getStudentNameError = (v: string): string | null => {
   return null;
 };
 
-const getStudentMobileError = (v: string): string | null => {
-  const t = (v || '').trim();
-  if (!t) return 'Student mobile is required.';
-  if (!/^\d{10}$/.test(t))
-    return 'Mobile must be a valid 10-digit number.';
-  return null;
-};
-
-const getParentMobileError = (v: string): string | null => {
-  const value = (v || '').trim();
-  if (!value) return null;
-  if (!/^\d{10}$/.test(value)) return 'Parent mobile must be a valid 10-digit number.';
-  return null;
-};
 
 const getEmailError = (v: string): string | null => {
   const t = (v || '').trim();
@@ -99,8 +86,11 @@ export default function StudentDetailsTab({
   const [talukaOptions, setTalukaOptions] = useState<SelectionOption[]>([]);
   const [courseOptions, setCourseOptions] = useState<SelectionOption[]>([]);
   const [sourceOptions, setSourceOptions] = useState<SelectionOption[]>([]);
+  const [allSourceOptions, setAllSourceOptions] = useState<SelectionOption[]>([]);
+  const [sourceDataOptions, setSourceDataOptions] = useState<SelectionOption[]>([]);
   const [subStatusOptions, setSubStatusOptions] = useState<SelectionOption[]>([]);
 
+  /* State -> District */
   useEffect(() => {
     let cancel = false;
     (async () => {
@@ -122,6 +112,7 @@ export default function StudentDetailsTab({
     return () => { cancel = true; };
   }, [form.districtId]);
 
+  /* Program -> Course */
   const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
   useEffect(() => {
     let cancel = false;
@@ -133,17 +124,95 @@ export default function StudentDetailsTab({
     return () => { cancel = true; };
   }, [programId]);
 
+  /* Load master / all sources across channels */
+  useEffect(() => {
+    let cancel = false;
+    const channels = dropdowns?.Channel?.data ?? [];
+    const staticSources = toOptions(dropdowns?.Source?.data ?? []);
+
+    if (channels.length > 0) {
+      Promise.all(
+        channels.map((ch) => getLookupDropdown('Source', ch.id).catch(() => []))
+      ).then((lists) => {
+        if (cancel) return;
+        const seen = new Set<string>();
+        const merged: SelectionOption[] = [];
+        staticSources.forEach((s) => {
+          const key = String(s.id);
+          if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(s);
+          }
+        });
+        lists.forEach((list) => {
+          list.forEach((item) => {
+            const key = String(item.id);
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push({ id: item.id, label: item.name });
+            }
+          });
+        });
+        setAllSourceOptions(merged);
+        if (!form.leadJourney?.channelId) {
+          setSourceOptions(merged);
+        }
+      });
+    } else if (staticSources.length > 0) {
+      setAllSourceOptions(staticSources);
+      if (!form.leadJourney?.channelId) {
+        setSourceOptions(staticSources);
+      }
+    }
+    return () => { cancel = true; };
+  }, [dropdowns?.Channel?.data, dropdowns?.Source?.data]);
+
   /* Channel -> Source */
   const channelId = form.leadJourney?.channelId ?? 0;
   useEffect(() => {
     let cancel = false;
     (async () => {
-      if (!channelId) { if (!cancel) setSourceOptions([]); return; }
+      if (!channelId) {
+        if (!cancel) setSourceOptions(allSourceOptions);
+        return;
+      }
       const s = await getLookupDropdown('Source', channelId);
-      if (!cancel) setSourceOptions(toOptions(s));
+      if (!cancel) {
+        const channelSources = toOptions(s);
+        setSourceOptions(channelSources.length > 0 ? channelSources : allSourceOptions);
+      }
     })();
     return () => { cancel = true; };
-  }, [channelId]);
+  }, [channelId, allSourceOptions]);
+
+  /* Source -> Source Data */
+  const sourceId = form.leadJourney?.sourceIds?.[0] ?? 0;
+  useEffect(() => {
+    let cancel = false;
+    const masterSourceData = toOptions(dropdowns?.SourceData?.data ?? dropdowns?.UniqueSource?.data ?? []);
+    (async () => {
+      if (sourceId) {
+        try {
+          const [bySourceData, byUniqueSource] = await Promise.all([
+            getLookupDropdown('SourceData', sourceId).catch(() => []),
+            getLookupDropdown('UniqueSource', sourceId).catch(() => []),
+          ]);
+          if (cancel) return;
+          const lookupResults = toOptions([...bySourceData, ...byUniqueSource]);
+          if (lookupResults.length > 0) {
+            setSourceDataOptions(lookupResults);
+            return;
+          }
+        } catch {
+          // fallback to master
+        }
+      }
+      if (!cancel) {
+        setSourceDataOptions(masterSourceData);
+      }
+    })();
+    return () => { cancel = true; };
+  }, [sourceId, dropdowns?.SourceData?.data, dropdowns?.UniqueSource?.data]);
 
   /* Status -> SubStatus */
   const statusId = form.leadJourney?.leadStatusMasterId ?? 0;
@@ -195,6 +264,7 @@ export default function StudentDetailsTab({
       }
       case 'channel': updateJourney({ channelId: Number(option.id), sourceIds: [] }); break;
       case 'source': updateJourney({ sourceIds: [Number(option.id)] }); break;
+      case 'sourceData': updateJourney({ uniqueSourceId: Number(option.id) }); break;
       case 'status': {
         const newStatusId = Number(option.id);
         if (newStatusId !== Number(form.leadJourney.leadStatusMasterId || 0)) {
@@ -218,8 +288,8 @@ export default function StudentDetailsTab({
       <Text style={styles.sectionTitle}>Student Information</Text>
 
       <Field label="Student Name" required value={form.studentName} onChangeText={(v) => updateForm({ studentName: v.replace(/[0-9]/g, '') })} onBlur={() => markTouched('studentName')} onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)} placeholder="Enter student name" error={showStudentNameError} />
-      <Field label="Student Mobile" required value={form.studentMobile} onChangeText={(v) => updateForm({ studentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('studentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)} placeholder="Enter student mobile" keyboardType="phone-pad" error={showStudentMobileError} />
-      <Field label="Parent Mobile" value={form.parentMobile} onChangeText={(v) => updateForm({ parentMobile: v.replace(/\D/g, '').slice(0, 10) })} onBlur={() => markTouched('parentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)} placeholder="Enter parent mobile" keyboardType="phone-pad" error={showParentMobileError} />
+      <Field label="Student Mobile" required value={form.studentMobile} onChangeText={(v) => updateForm({ studentMobile: normalizeStudentMobileInput(v) })} onBlur={() => markTouched('studentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)} placeholder="Enter student mobile" keyboardType="phone-pad" maxLength={10} error={showStudentMobileError} />
+      <Field label="Parent Mobile" value={form.parentMobile} onChangeText={(v) => updateForm({ parentMobile: normalizeStudentMobileInput(v) })} onBlur={() => markTouched('parentMobile')} onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)} placeholder="Enter parent mobile" keyboardType="phone-pad" maxLength={10} error={showParentMobileError} />
       <Field label="Email" value={form.email} onChangeText={(v) => updateForm({ email: v.replace(/[A-Z]/g, '') })} onBlur={() => markTouched('email')} onLayoutY={(y) => onStudentFieldLayout?.('email', y)} placeholder="Enter email" keyboardType="email-address" autoCapitalize="none" error={showEmailError} />
 
       <LeadDropdown label="Gender" value={selectedName(genderOptions, form.gender)} onPress={() => setModal('gender')} />
@@ -233,13 +303,26 @@ export default function StudentDetailsTab({
       <View onLayout={(event) => onPreferredCourseLayout?.(event.nativeEvent.layout.y)}>
         <Text style={styles.sectionTitle}>Course Preference</Text>
         <LeadDropdown label="Program" required value={selectedName(programOptions, preference?.programIds?.[0])} onPress={() => setModal('program')} error={showValidationErrors && !preference?.programIds?.[0] ? 'Program is required.' : null} />
-        <LeadDropdown label="Preferred Course" required value={selectedName(courseOptions, preference?.courseId)} onPress={() => setModal('course')} error={showValidationErrors && !preference?.courseId ? 'Preferred course is required.' : null} />
+        <LeadDropdown
+          label="Preferred Course"
+          required
+          value={selectedName(courseOptions, preference?.courseId)}
+          onPress={() => {
+            if (!programId) {
+              showToast('Please select a Program first.');
+              return;
+            }
+            setModal('course');
+          }}
+          error={showValidationErrors && !preference?.courseId ? 'Preferred course is required.' : null}
+        />
         {/* Shift dropdown REMOVED here */}
       </View>
 
       <Text style={styles.sectionTitle}>Lead Journey</Text>
       <LeadDropdown label="Channel" value={selectedName(channelOptions, form.leadJourney.channelId)} onPress={() => setModal('channel')} />
       <LeadDropdown label="Source" value={selectedName(sourceOptions, form.leadJourney.sourceIds?.[0])} onPress={() => setModal('source')} />
+      <LeadDropdown label="Source Data" value={selectedName(sourceDataOptions, form.leadJourney.uniqueSourceId)} onPress={() => setModal('sourceData')} />
 
       <View onLayout={(event) => onStatusLayout?.(event.nativeEvent.layout.y)}>
         <LeadDropdown label="Status" required value={selectedName(statusOptions, form.leadJourney.leadStatusMasterId)} onPress={() => setModal('status')} error={showValidationErrors && !form.leadJourney.leadStatusMasterId ? 'Lead Status is required.' : null} />
@@ -263,6 +346,7 @@ export default function StudentDetailsTab({
       {/* Shift modal renderer REMOVED here */}
       {renderModal('channel', 'Select Channel', channelOptions, form.leadJourney.channelId)}
       {renderModal('source', 'Select Source', sourceOptions, form.leadJourney.sourceIds?.[0] || 0)}
+      {renderModal('sourceData', 'Select Source Data', sourceDataOptions, form.leadJourney.uniqueSourceId || 0)}
       {renderModal('status', 'Select Status', statusOptions, form.leadJourney.leadStatusMasterId)}
       {renderModal('subStatus', 'Select Sub Status', subStatusOptions, form.leadJourney.subStatusId)}
       {renderModal('owner', 'Select Lead Owner', ownerOptions, form.leadJourney.leadOwnerId)}
@@ -270,14 +354,14 @@ export default function StudentDetailsTab({
   );
 }
 
-interface FieldProps { label: string; required?: boolean; value: string; onChangeText: (value: string) => void; onBlur?: () => void; placeholder?: string; keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'numeric' | 'decimal-pad'; multiline?: boolean; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'; error?: string | null; onLayoutY?: (y: number) => void; }
+interface FieldProps { label: string; required?: boolean; value: string; onChangeText: (value: string) => void; onBlur?: () => void; placeholder?: string; keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'numeric' | 'decimal-pad'; multiline?: boolean; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'; maxLength?: number; error?: string | null; onLayoutY?: (y: number) => void; }
 
-function Field({ label, required = false, value, onChangeText, onBlur, placeholder, keyboardType = 'default', multiline = false, autoCapitalize = 'sentences', error, onLayoutY }: FieldProps) {
+function Field({ label, required = false, value, onChangeText, onBlur, placeholder, keyboardType = 'default', multiline = false, autoCapitalize = 'sentences', maxLength, error, onLayoutY }: FieldProps) {
   const hasError = Boolean(error);
   return (
     <View style={styles.fieldContainer} onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}>
       <Text style={styles.label}>{label}{required && <Text style={styles.required}> *</Text>}</Text>
-      <TextInput value={value} onChangeText={onChangeText} onBlur={onBlur} placeholder={placeholder} placeholderTextColor="#A0A9AE" keyboardType={keyboardType} multiline={multiline} autoCapitalize={autoCapitalize} autoCorrect={false} style={[styles.input, hasError && styles.inputError, multiline && styles.multiline]} />
+      <TextInput value={value} onChangeText={onChangeText} onBlur={onBlur} placeholder={placeholder} placeholderTextColor="#A0A9AE" keyboardType={keyboardType} multiline={multiline} autoCapitalize={autoCapitalize} maxLength={maxLength} autoCorrect={false} style={[styles.input, hasError && styles.inputError, multiline && styles.multiline]} />
       {hasError && <Text style={styles.errorText}>{error}</Text>}
     </View>
   );

@@ -1,8 +1,7 @@
 import { validateEmail } from '../../../utils/emailValidation';
 
 export const STUDENT_NAME_ERROR = "Student Name can only contain letters, spaces, dots, hyphens, and apostrophes.";
-export const STUDENT_MOBILE_ERROR = 'Student Mobile must contain 10 to 15 digits.';
-export const STUDENT_MOBILE_START_ERROR = 'Student Mobile must start with 0, 6, 7, 8, or 9.';
+export const STUDENT_MOBILE_ERROR = 'Student Mobile must be a valid 10-digit number.';
 
 const STUDENT_NAME_PATTERN = /^[\p{L}\p{M}\s.'-]+$/u;
 const STUDENT_LETTER_PATTERN = /\p{L}/u;
@@ -30,28 +29,24 @@ export function getLeadEmailError(value: string): string | null {
 }
 
 /**
- * Mobile numbers: up to 15 digits, with an optional leading "+" (for example +91...).
- * Nothing is removed or rewritten while typing (no change to a "91" or "0" at the start);
- * the number is only checked when the form is saved.
+ * Mobile numbers: exactly 10 digits only.
+ * Strips country code prefix if supplied (+91) and non-digits, capped at 10 digits.
  */
 export function normalizeStudentMobileInput(value: string): string {
-  const input = String(value ?? '').trim();
-  const digits = input.replace(/\D/g, '').slice(0, 15);
-  return `${input.startsWith('+') ? '+' : ''}${digits}`;
+  let input = String(value ?? '').trim();
+  if (input.startsWith('+91')) {
+    input = input.slice(3);
+  }
+  return input.replace(/\D/g, '').slice(0, 10);
 }
 
 /**
  * Checked on save:
- *  - 10 to 15 digits (the optional leading "+" is not counted);
- *  - without a "+": must start with 0, 6, 7, 8 or 9 (0 = trunk prefix, 6-9 = Indian mobiles);
- *  - with a "+": any country code is accepted, only the length is checked.
+ *  - Must be exactly 10 digits only (not less, not more).
  * Returns null when the number is valid.
  */
 function getMobileFormatError(mobile: string, label: string): string | null {
-  if (!/^\+?\d{10,15}$/.test(mobile)) return `${label} must contain 10 to 15 digits.`;
-  if (!mobile.startsWith('+') && !/^[06789]/.test(mobile)) {
-    return `${label} must start with 0, 6, 7, 8, or 9.`;
-  }
+  if (!/^\d{10}$/.test(mobile)) return `${label} must be a valid 10-digit number.`;
   return null;
 }
 

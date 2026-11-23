@@ -3,6 +3,8 @@ import { View, StyleSheet, Text, TextInput } from 'react-native';
 
 import { DropdownResponse } from '../../../api/leadApi';
 import { LeadFormState } from '../types/leadForm';
+import LeadDropdown from './LeadDropdown';
+import SelectionModal, { SelectionOption } from './SelectionModal';
 
 interface Props {
   form: LeadFormState;
@@ -38,12 +40,26 @@ const getScoreError = (
   return null;
 };
 
+const toOptions = (list: any[]): SelectionOption[] =>
+  (list || []).map((item) => ({ id: item.id, label: item.name }));
+
+const selectedName = (list: SelectionOption[], id: number | null | undefined): string => {
+  if (!id) return '';
+  const found = list.find((o) => Number(o.id) === Number(id));
+  return found ? found.label : '';
+};
+
 export default function AcademicDetailsTab({
   form,
+  dropdowns,
   updateAcademic,
   showValidationErrors = false,
   onAcademicFieldLayout,
 }: Props) {
+  const [modal, setModal] = useState<'diplomaStream' | 'entranceExam' | null>(null);
+  const diplomaStreamOptions = toOptions(dropdowns?.DiplomaStream?.data ?? []);
+  const entranceExamOptions = toOptions(dropdowns?.EntranceExam?.data ?? []);
+
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const sectionOffsets = useRef<Record<string, number>>({});
   const markTouched = (key: string) =>
@@ -240,13 +256,46 @@ export default function AcademicDetailsTab({
       </Text>
 
       <View style={styles.sectionCard}>
+        <LeadDropdown
+          label="Diploma Stream"
+          value={selectedName(diplomaStreamOptions, form.academic.diplomaStreamId)}
+          onPress={() => setModal('diplomaStream')}
+        />
+        <LeadDropdown
+          label="Entrance Exam"
+          value={selectedName(entranceExamOptions, form.academic.entranceExamId)}
+          onPress={() => setModal('entranceExam')}
+        />
         <TextField
           label="Last School/College Attended"
           value={form.academic.lastInstitute}
           onChange={(v) => updateAcademic({ lastInstitute: v })}
         />
-        
       </View>
+
+      <SelectionModal
+        visible={modal === 'diplomaStream'}
+        title="Select Diploma Stream"
+        options={diplomaStreamOptions}
+        selectedId={form.academic.diplomaStreamId || 0}
+        onClose={() => setModal(null)}
+        onSelect={(option) => {
+          updateAcademic({ diplomaStreamId: Number(option.id) });
+          setModal(null);
+        }}
+      />
+
+      <SelectionModal
+        visible={modal === 'entranceExam'}
+        title="Select Entrance Exam"
+        options={entranceExamOptions}
+        selectedId={form.academic.entranceExamId || 0}
+        onClose={() => setModal(null)}
+        onSelect={(option) => {
+          updateAcademic({ entranceExamId: Number(option.id) });
+          setModal(null);
+        }}
+      />
     </View>
   );
 }

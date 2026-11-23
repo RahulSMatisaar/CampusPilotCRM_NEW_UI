@@ -181,7 +181,7 @@ export default function EditLeadScreen() {
     else if (message?.startsWith('Sub-status is required.')) scrollToSubStatus();
     else if (message?.startsWith('Student Name')) scrollToStudentField('studentName');
     else if (message?.startsWith('Student Mobile')) scrollToStudentField('studentMobile');
-    else if (message?.startsWith('Parent mobile')) scrollToStudentField('parentMobile');
+    else if (message?.toLowerCase().startsWith('parent mobile')) scrollToStudentField('parentMobile');
     else if (validateEmail(form.email.trim())) scrollToStudentField('email');
   };
 

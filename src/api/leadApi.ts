@@ -68,10 +68,11 @@ export type DropdownResponse = Record<string, DropdownProvider>;
 export const LEAD_DROPDOWN_KEYS = [
   'Users', 'Caste', 'State', 'Program', 'Shift', 'Channel',
   'LeadStatus', 'EnquiryFor', 'Expertise', 'Gender',
+  'DiplomaStream', 'EntranceExam', 'Source', 'SourceData', 'UniqueSource',
 ];
 
 export const DOCUMENT_DROPDOWN_KEYS = [
-  'AdmissionCategory', 'AdmissionType', 'DocumentStatus', 'UniqueSource', 'DocumentSubmitted',
+  'AdmissionCategory', 'AdmissionType', 'DocumentStatus', 'UniqueSource', 'DocumentSubmitted', 'SourceData',
 ];
 
 /* =========================================================
