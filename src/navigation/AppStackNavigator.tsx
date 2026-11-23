@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  createNativeStackNavigator,
+  createNativeStackNavigator, 
 } from '@react-navigation/native-stack';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
@@ -27,7 +27,6 @@ export type AppStackParamList = {
   LeadDetails: any;
   EditLead: any;
   AddLead: any;
-  QuickLead: undefined;
   QuickLead: undefined;
   CalendarScreen: any;
 

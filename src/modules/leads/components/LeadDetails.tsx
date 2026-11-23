@@ -13,15 +13,12 @@ import {
   FlatList,
   ScrollView,
   TextInput,
-  ScrollView,
-  TextInput,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useRole } from '../../../roles/useRole';
 
 import { store } from '../../../store';
-import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
 import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
 import { showToast } from '../../../components/Toast';
 import {
@@ -31,7 +28,6 @@ import {
   getOwnershipHistory,
   getLookupDropdown,
   getLeadTimeline,
-  createLeadCommunicationNote,
   createLeadCommunicationNote,
   DropdownOption,
   DropdownResponse,
@@ -46,9 +42,6 @@ interface Props {
   onStatusChanged?: () => void;
   showAgeMetricsModal?: boolean;
   onCloseAgeMetricsModal?: () => void;
-  showOwnerHistoryModal?: boolean;
-  onCloseOwnerHistoryModal?: () => void;
-  children?: React.ReactNode;
   showOwnerHistoryModal?: boolean;
   onCloseOwnerHistoryModal?: () => void;
   children?: React.ReactNode;
@@ -128,8 +121,6 @@ export default function LeadDetails({
   onCloseAgeMetricsModal,
   showOwnerHistoryModal = false,
   onCloseOwnerHistoryModal,
-  showOwnerHistoryModal = false,
-  onCloseOwnerHistoryModal,
   children,
 }: Props) {
   const isAdmin = useRole() === 'admin';
@@ -188,9 +179,6 @@ export default function LeadDetails({
 
   const [loadingOwners, setLoadingOwners] =
     useState(false);
-  const [reassignComment, setReassignComment] = useState('');
-  const [communicationNote, setCommunicationNote] = useState('');
-  const [savingCommunicationNote, setSavingCommunicationNote] = useState(false);
   const [reassignComment, setReassignComment] = useState('');
   const [communicationNote, setCommunicationNote] = useState('');
   const [savingCommunicationNote, setSavingCommunicationNote] = useState(false);
@@ -274,22 +262,6 @@ export default function LeadDetails({
     lead?.stateId,
     lead?.districtId,
   ]);
-
-  const handleAddCommunicationNote = async () => {
-    const note = communicationNote.trim();
-    const createdBy = Number(authUserId ?? store.getState().auth.user?.loginId);
-    if (!note) { showToast('Enter a communication note'); return; }
-    if (!createdBy) { showToast('Unable to identify user session'); return; }
-    setSavingCommunicationNote(true);
-    try {
-      await createLeadCommunicationNote({ leadId: Number(lead.id), note, createdBy });
-      setCommunicationNote('');
-      showToast('Communication note added');
-      onStatusChanged?.();
-    } catch (error: any) {
-      showToast(error?.response?.data?.message ?? error?.message ?? 'Unable to add communication note');
-    } finally { setSavingCommunicationNote(false); }
-  };
 
   const handleAddCommunicationNote = async () => {
     const note = communicationNote.trim();
@@ -467,11 +439,9 @@ export default function LeadDetails({
                   ?.leadOwnerId ?? 0,
               ) || 0,
             comment: reassignComment.trim(),
-            comment: reassignComment.trim(),
           });
 
           ownerSaved = true;
-          setReassignComment('');
           setReassignComment('');
           ownerMessage =
             response?.data?.message ??
@@ -508,7 +478,6 @@ export default function LeadDetails({
     }
   };
 
-  const ageText = formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays);
   const ageText = formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays);
 
   const lastActivityText =
@@ -791,24 +760,6 @@ export default function LeadDetails({
             />
           </View>
         )}
-          
-        </View>
-
-        {/* REASSIGN REMARK: shown only after a new owner has been picked */}
-        {ownerDirty && (
-          <View style={{ marginTop: 12 }}>
-            <Text style={styles.reassignRemarkLabel}>Remark</Text>
-            <TextInput
-              value={reassignComment}
-              onChangeText={setReassignComment}
-              placeholder="Enter remark"
-              multiline
-              maxLength={1000}
-              textAlignVertical="top"
-              style={styles.reassignRemarkInput}
-            />
-          </View>
-        )}
       </View>
 
       {/* ACADEMIC & ADMISSION */}
@@ -903,16 +854,12 @@ export default function LeadDetails({
       {children}
 
       {/* LEAD COMMUNICATION NOTES */}
-      {/* LEAD COMMUNICATION NOTES */}
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionIcon}>
             <MaterialIcons name="notes" size={18} color="#596AF0" />
-            <MaterialIcons name="notes" size={18} color="#596AF0" />
           </View>
           <View>
-            <Text style={styles.sectionTitle}>Lead Communication Notes</Text>
-            <Text style={styles.sectionSubtitle}>Notes appear in the activity timeline</Text>
             <Text style={styles.sectionTitle}>Lead Communication Notes</Text>
             <Text style={styles.sectionSubtitle}>Notes appear in the activity timeline</Text>
           </View>
@@ -935,27 +882,9 @@ export default function LeadDetails({
         >
           {savingCommunicationNote ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.addCommunicationNoteText}>Add Note</Text>}
         </TouchableOpacity>
-        <TextInput
-          value={communicationNote}
-          onChangeText={setCommunicationNote}
-          placeholder="Enter lead communication note"
-          multiline
-          maxLength={2000}
-          textAlignVertical="top"
-          style={styles.communicationNoteInput}
-        />
-        <TouchableOpacity
-          style={[styles.addCommunicationNoteButton, (savingCommunicationNote || !communicationNote.trim()) && { opacity: 0.55 }]}
-          onPress={handleAddCommunicationNote}
-          disabled={savingCommunicationNote || !communicationNote.trim()}
-          activeOpacity={0.8}
-        >
-          {savingCommunicationNote ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.addCommunicationNoteText}>Add Note</Text>}
-        </TouchableOpacity>
       </View>
 
       {/* ============================================
-          OWNERSHIP HISTORY MODAL
           OWNERSHIP HISTORY MODAL
       ============================================ */}
       <Modal
@@ -1540,34 +1469,6 @@ const styles = StyleSheet.create({
     maxHeight: '75%',
   },
 
-  communicationNoteInput: {
-    minHeight: 80, maxHeight: 150, borderWidth: 1, borderColor: '#E1E5ED', borderRadius: 9,
-    paddingHorizontal: 11, paddingVertical: 9, fontSize: 13, color: '#374151', backgroundColor: '#FFFFFF',
-  },
-  addCommunicationNoteButton: { alignSelf: 'flex-end', marginTop: 9, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8, backgroundColor: '#596AF0', minWidth: 86, alignItems: 'center' },
-  addCommunicationNoteText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  communicationNoteRow: { marginTop: 10, padding: 10, borderRadius: 8, backgroundColor: '#F5F6FA' },
-  communicationNoteText: { color: '#454C5C', fontSize: 12, lineHeight: 17 },
-  communicationNoteMeta: { marginTop: 5, color: '#8A91A2', fontSize: 10 },
-  reassignRemarkLabel: {
-    marginTop: 12,
-    marginBottom: 6,
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#596174',
-  },
-  reassignRemarkInput: {
-    minHeight: 72,
-    maxHeight: 120,
-    borderWidth: 1,
-    borderColor: '#E1E5ED',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 13,
-    color: '#374151',
-    backgroundColor: '#FFFFFF',
-  },
   communicationNoteInput: {
     minHeight: 80, maxHeight: 150, borderWidth: 1, borderColor: '#E1E5ED', borderRadius: 9,
     paddingHorizontal: 11, paddingVertical: 9, fontSize: 13, color: '#374151', backgroundColor: '#FFFFFF',

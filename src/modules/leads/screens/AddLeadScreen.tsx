@@ -14,7 +14,6 @@ import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
 import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
-import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -24,7 +23,7 @@ const initialForm: LeadFormState = {
   preferences: [{ preferenceId: null, courseId: 0, programIds: [], shiftId: 0, admissionTypeId: 0, admissionCategoryId: 0, escalationCallId: 0 }],
   leadJourney: { channelId: 0, sourceIds: [], leadStatusMasterId: 0, subStatusId: 0, leadOwnerId: 0, sendEmail: false, sendSms: false, enquiredForId: 0, notes: '', uniqueSourceId: 0, nextActionAt: new Date().toISOString() },
   leadDocuments: [], submittedDocumentTypeIds: [],
-};
+}; 
 
 const getStudentStepError = (form: LeadFormState): string | null => {
   const name = (form.studentName || '').trim();

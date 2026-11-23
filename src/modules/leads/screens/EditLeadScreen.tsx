@@ -16,7 +16,6 @@ import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
 import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
-import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -374,4 +373,4 @@ const styles = StyleSheet.create({
   lockBannerText: { marginLeft: 6, flex: 1, fontSize: 11, fontWeight: '600', color: '#7A5A00' },
   saveButtonText: { marginLeft: 8, color: '#FFFFFF', fontSize: 15, fontWeight: '700', letterSpacing: 0.2 },
   savingText: { marginLeft: 8, color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-});
+}); 
