@@ -16,6 +16,7 @@ import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
 import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
+import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -56,13 +57,10 @@ const getStudentStepError = (form: LeadFormState, locks: FieldLocks = {}): strin
 
   const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
   if (!programId) return 'Program is required. Please select a program.';
-
   const courseId = form.preferences?.[0]?.courseId ?? 0;
   if (!courseId) return 'Preferred Course is required. Please select a course.';
-
   if (!form.leadJourney?.leadStatusMasterId) return 'Lead Status is required. Please select a status.';
   if (!form.leadJourney?.subStatusId) return 'Sub-status is required. Please select a sub-status.';
-
   return null;
 };
 

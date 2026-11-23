@@ -28,6 +28,7 @@ export type AppStackParamList = {
   EditLead: any;
   AddLead: any;
   QuickLead: undefined;
+  QuickLead: undefined;
   CalendarScreen: any;
 
   WhatsAppSend: {
@@ -123,6 +124,10 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="AddLead"
         component={AddLeadScreen}
+      />
+      <Stack.Screen
+        name="QuickLead"
+        component={QuickLeadScreen}
       />
       <Stack.Screen
         name="QuickLead"

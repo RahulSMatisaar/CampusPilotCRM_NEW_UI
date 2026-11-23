@@ -31,7 +31,10 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+.env.local
+!.env.example
 
 # typescript
 *.tsbuildinfo
@@ -40,7 +43,6 @@ yarn-error.*
 
 /ios
 /android
-config/env.ts
 
 android/app/.cxx/
 android/app/build/
@@ -48,5 +50,8 @@ android/build/
 android/.gradle/
 # Private Android signing credentials
 credentials.json
+credentials*.json
 credentials/
+*.keystore
+*.bks
 

@@ -26,6 +26,7 @@ import { dialerService } from '../modules/calling/services/dialerService';
 import { CacheManager } from '../services/cache';
 import { logout } from '../store/slices/authSlice';
 import LogoutSheet from '../modules/auth/screens/LogoutSheet';
+import { getRegisteredUserRawPhone, formatDisplayMobile } from '../modules/calling/utils/registeredNumberUtils';
 
 import BottomTabNavigator from './BottomTabNavigator';
 import { getInitials } from '../utils/getInitials';
@@ -48,10 +49,12 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
   const user = useSelector((state: RootState) => state.auth.user);
   const refreshToken = useSelector((state: RootState) => state.auth.refreshToken);
 
-  const userName = user?.fullName || user?.username || 'Counselor';
-  const userEmail = user?.email || 'counselor@campuspilot.in';
-  const userRole =
-    user?.roles && user.roles.length > 0 ? user.roles[0] : 'Admissions Counselor';
+  // No made-up fallbacks: a placeholder email/role would look like the signed-in user's real details.
+  const userName = user?.fullName || user?.username || user?.email || 'User';
+  const userEmail = user?.email || '';
+  const registeredRawMobile = getRegisteredUserRawPhone(user);
+  const formattedMobile = formatDisplayMobile(registeredRawMobile);
+  const userRole = user?.roles && user.roles.length > 0 ? user.roles[0] : '';
   const userInitials = getInitials(userName);
 
   const focusedTab = getFocusedRouteNameFromRoute(props.state.routes[props.state.index]);
@@ -126,16 +129,23 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
             <Text style={styles.userName} numberOfLines={1}>
               {userName}
             </Text>
-            <Text style={styles.userEmail} numberOfLines={1}>
-              {userEmail}
+            {userEmail ? (
+              <Text style={styles.userEmail} numberOfLines={1}>
+                {userEmail}
+              </Text>
+            ) : null}
+            <Text style={styles.userMobile} numberOfLines={1}>
+              {formattedMobile ? `Mobile: ${formattedMobile}` : 'Mobile: Not available'}
             </Text>
 
-            <View style={styles.roleTag}>
-              <MaterialIcons name="verified-user" size={11} color="#4F46E5" />
-              <Text style={styles.roleTagText} numberOfLines={1}>
-                {userRole}
-              </Text>
-            </View>
+            {userRole ? (
+              <View style={styles.roleTag}>
+                <MaterialIcons name="verified-user" size={11} color="#4F46E5" />
+                <Text style={styles.roleTagText} numberOfLines={1}>
+                  {userRole}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
       </SafeAreaView>
@@ -399,6 +409,12 @@ const styles = StyleSheet.create({
   userEmail: {
     fontSize: 11.5,
     color: '#6B7280',
+    marginBottom: 2,
+  },
+  userMobile: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#374151',
     marginBottom: 4,
   },
   roleTag: {

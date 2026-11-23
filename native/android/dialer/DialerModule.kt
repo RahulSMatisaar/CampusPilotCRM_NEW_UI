@@ -37,6 +37,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableType
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 
 class DialerModule(
@@ -79,6 +80,14 @@ fun removeListeners(
 
         private const val REMOTE_CALL_ACTION =
             "RemoteCall"
+
+        private const val TAG = "DialerModule"
+
+        /** String extras passed through to JS with an overlay/notification action. */
+        private val OVERLAY_EXTRA_KEYS = listOf(
+            "leadId", "phone", "name", "email", "programId", "courseId",
+            "initialTab", "requestId", "ackToken",
+        )
     }
 
     private var pendingPromise: Promise? =
@@ -225,12 +234,17 @@ fun openDialer(
         try {
             val simList = Arguments.createArray()
 
-            val hasPermission = ContextCompat.checkSelfPermission(
+            val hasPhoneState = ContextCompat.checkSelfPermission(
                 reactContext,
                 Manifest.permission.READ_PHONE_STATE,
             ) == PackageManager.PERMISSION_GRANTED
 
-            if (!hasPermission) {
+            val hasPhoneNumbers = ContextCompat.checkSelfPermission(
+                reactContext,
+                Manifest.permission.READ_PHONE_NUMBERS,
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!hasPhoneState && !hasPhoneNumbers) {
                 promise.resolve(simList)
                 return
             }
@@ -262,6 +276,30 @@ fun openDialer(
 
                         map.putString("displayName", simLabel)
                         map.putString("carrierName", carrier)
+
+                        var simPhoneNumber = ""
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                simPhoneNumber = subscriptionManager.getPhoneNumber(info.subscriptionId).orEmpty().trim()
+                            }
+                        } catch (_: Exception) {}
+
+                        if (simPhoneNumber.isBlank()) {
+                            try {
+                                @Suppress("DEPRECATION")
+                                simPhoneNumber = info.number?.toString().orEmpty().trim()
+                            } catch (_: Exception) {}
+                        }
+
+                        val countryIso = info.countryIso?.toString().orEmpty().trim()
+                        map.putString("countryIso", countryIso)
+
+                        val iccId = try {
+                            info.iccId?.toString().orEmpty().trim()
+                        } catch (_: Exception) { "" }
+                        map.putString("iccId", iccId)
+
+                        map.putString("phoneNumber", simPhoneNumber)
                         simList.pushMap(map)
                     }
                 }
@@ -275,25 +313,136 @@ fun openDialer(
     }
 
     @ReactMethod
+    fun findMatchingSim(registeredMobile: String, promise: Promise) {
+        try {
+            val resultMap = Arguments.createMap()
+            val cleanRegistered = registeredMobile.replace(Regex("[^0-9]"), "")
+            if (cleanRegistered.isBlank() || cleanRegistered.length < 5) {
+                resultMap.putString("status", "INVALID_REGISTERED_NUMBER")
+                promise.resolve(resultMap)
+                return
+            }
+
+            val hasPhoneState = ContextCompat.checkSelfPermission(
+                reactContext,
+                Manifest.permission.READ_PHONE_STATE,
+            ) == PackageManager.PERMISSION_GRANTED
+
+            val hasPhoneNumbers = ContextCompat.checkSelfPermission(
+                reactContext,
+                Manifest.permission.READ_PHONE_NUMBERS,
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!hasPhoneState && !hasPhoneNumbers) {
+                resultMap.putString("status", "PERMISSION_DENIED")
+                promise.resolve(resultMap)
+                return
+            }
+
+            val subscriptionManager =
+                reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+            val activeList: List<SubscriptionInfo>? = subscriptionManager?.activeSubscriptionInfoList
+
+            if (activeList.isNullOrEmpty()) {
+                resultMap.putString("status", "NO_SIM")
+                promise.resolve(resultMap)
+                return
+            }
+
+            val regTarget = if (cleanRegistered.length >= 10) {
+                cleanRegistered.substring(cleanRegistered.length - 10)
+            } else {
+                cleanRegistered
+            }
+
+            var hasAnyPhoneNumber = false
+            for (info in activeList) {
+                var simPhoneNumber = ""
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        simPhoneNumber = subscriptionManager.getPhoneNumber(info.subscriptionId).orEmpty().trim()
+                    }
+                } catch (_: Exception) {}
+
+                if (simPhoneNumber.isBlank()) {
+                    try {
+                        @Suppress("DEPRECATION")
+                        simPhoneNumber = info.number?.toString().orEmpty().trim()
+                    } catch (_: Exception) {}
+                }
+
+                val cleanSimNumber = simPhoneNumber.replace(Regex("[^0-9]"), "")
+                if (cleanSimNumber.isNotBlank() && cleanSimNumber.length >= 5) {
+                    hasAnyPhoneNumber = true
+                    val simTarget = if (cleanSimNumber.length >= 10) {
+                        cleanSimNumber.substring(cleanSimNumber.length - 10)
+                    } else {
+                        cleanSimNumber
+                    }
+
+                    if (cleanSimNumber == cleanRegistered || simTarget == regTarget) {
+                        resultMap.putString("status", "MATCHED")
+                        resultMap.putInt("simSlotIndex", info.simSlotIndex)
+                        resultMap.putInt("subscriptionId", info.subscriptionId)
+                        resultMap.putString("carrierName", info.carrierName?.toString().orEmpty().trim())
+                        resultMap.putString("phoneNumber", simPhoneNumber)
+                        promise.resolve(resultMap)
+                        return
+                    }
+                }
+            }
+
+            if (hasAnyPhoneNumber) {
+                resultMap.putString("status", "MISMATCH")
+            } else {
+                resultMap.putString("status", "NUMBER_UNAVAILABLE")
+            }
+            promise.resolve(resultMap)
+        } catch (e: Exception) {
+            Log.w(MODULE_NAME, "Failed to find matching SIM: ${e.message}")
+            val errorMap = Arguments.createMap()
+            errorMap.putString("status", "ERROR")
+            errorMap.putString("error", e.message.orEmpty())
+            promise.resolve(errorMap)
+        }
+    }
+
+    @ReactMethod
     fun placeCall(
         phoneNumber: String,
         promise: Promise,
     ) {
-        placeCallInternal(phoneNumber, -1, promise)
+        // Generic call without explicit verified SIM is strictly blocked.
+        promise.reject(
+            "CALL_BLOCKED_NO_SIM",
+            "Outgoing call blocked: Outgoing calls require a verified registered SIM subscription."
+        )
+    }
+
+    @ReactMethod
+    fun placeCallWithSubscription(
+        phoneNumber: String,
+        simSlotIndex: Int,
+        subscriptionId: Int,
+        promise: Promise,
+    ) {
+        placeCallInternal(phoneNumber, simSlotIndex, subscriptionId, promise)
     }
 
     @ReactMethod
     fun placeCallWithSim(
         phoneNumber: String,
         simSlotIndex: Int,
+        subscriptionId: Int,
         promise: Promise,
     ) {
-        placeCallInternal(phoneNumber, simSlotIndex, promise)
+        placeCallInternal(phoneNumber, simSlotIndex, subscriptionId, promise)
     }
 
     private fun placeCallInternal(
         phoneNumber: String,
         simSlotIndex: Int,
+        subscriptionId: Int,
         promise: Promise,
     ) {
         try {
@@ -304,7 +453,14 @@ fun openDialer(
                 return
             }
 
-            CampusPilotOverlayService.setLastKnownNumber(cleanedNumber)
+            // Critical Rule: Never place a call without a verified matching subscription.
+            if (simSlotIndex < 0 && subscriptionId <= 0) {
+                promise.reject(
+                    "CALL_BLOCKED_NO_SIM",
+                    "Outgoing call blocked: A verified registered SIM subscription is required."
+                )
+                return
+            }
 
             val canCallDirectly =
                 ContextCompat.checkSelfPermission(
@@ -312,65 +468,87 @@ fun openDialer(
                     Manifest.permission.CALL_PHONE,
                 ) == PackageManager.PERMISSION_GRANTED
 
+            if (!canCallDirectly) {
+                promise.reject(
+                    "CALL_PERMISSION_DENIED",
+                    "CALL_PHONE permission is required to place calls through LeadNest."
+                )
+                return
+            }
+
+            val subscriptionManager =
+                reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+            val activeList: List<SubscriptionInfo>? = subscriptionManager?.activeSubscriptionInfoList
+
+            if (activeList.isNullOrEmpty()) {
+                promise.reject(
+                    "CALL_BLOCKED_NO_ACTIVE_SIM",
+                    "Outgoing call blocked: No active SIM cards found on device."
+                )
+                return
+            }
+
+            // Strictly locate the active SubscriptionInfo
+            val subInfo = activeList.find { info ->
+                (subscriptionId > 0 && info.subscriptionId == subscriptionId) ||
+                (subscriptionId <= 0 && simSlotIndex >= 0 && info.simSlotIndex == simSlotIndex)
+            }
+
+            if (subInfo == null) {
+                Log.w(
+                    MODULE_NAME,
+                    "Call blocked: Target subscriptionId=$subscriptionId / slot=$simSlotIndex not active in SIM list"
+                )
+                promise.reject(
+                    "CALL_BLOCKED_SIM_NOT_FOUND",
+                    "Outgoing call blocked: Registered SIM is not available on this phone."
+                )
+                return
+            }
+
+            CampusPilotOverlayService.setLastKnownNumber(cleanedNumber)
+
             val targetUri = Uri.fromParts("tel", cleanedNumber, null)
             val intent =
                 Intent(
-                    if (canCallDirectly) Intent.ACTION_CALL else Intent.ACTION_DIAL,
+                    Intent.ACTION_CALL,
                     targetUri,
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-            if (canCallDirectly && simSlotIndex >= 0) {
-                applySimSlotToIntent(intent, simSlotIndex)
-            }
+            applySimInfoToIntent(intent, subInfo)
 
-            try {
-                reactContext.startActivity(intent)
-                promise.resolve(if (canCallDirectly) "call" else "dial")
-            } catch (secEx: SecurityException) {
-                Log.w(MODULE_NAME, "Direct ACTION_CALL security exception, falling back to ACTION_DIAL: ${secEx.message}")
-                val dialIntent = Intent(
-                    Intent.ACTION_DIAL,
-                    targetUri,
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                reactContext.startActivity(dialIntent)
-                promise.resolve("dial")
-            }
+            reactContext.startActivity(intent)
+            promise.resolve("call")
         } catch (error: Exception) {
             promise.reject("PLACE_CALL_ERROR", error.message, error)
         }
     }
 
-    private fun applySimSlotToIntent(intent: Intent, simSlotIndex: Int) {
+    private fun applySimInfoToIntent(intent: Intent, subInfo: SubscriptionInfo) {
+        val actualSlot = subInfo.simSlotIndex
+        val actualSubId = subInfo.subscriptionId
+
         try {
             val telecomManager =
                 reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-            val subscriptionManager =
-                reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
             val telephonyManager =
                 reactContext.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
 
-            var targetSubscriptionId = -1
+            var selectedHandle: PhoneAccountHandle? = null
+
             if (ContextCompat.checkSelfPermission(
                     reactContext,
                     Manifest.permission.READ_PHONE_STATE,
                 ) == PackageManager.PERMISSION_GRANTED
             ) {
-                val subList = subscriptionManager?.activeSubscriptionInfoList
-                val subInfo = subList?.find { it.simSlotIndex == simSlotIndex }
-                if (subInfo != null) {
-                    targetSubscriptionId = subInfo.subscriptionId
-                }
-
                 val accounts = telecomManager?.callCapablePhoneAccounts
-                if (accounts != null && subInfo != null) {
-                    var selectedHandle: PhoneAccountHandle? = null
-
+                if (accounts != null) {
                     // 1. Android 10+ (API 29+): query TelephonyManager for the exact subscriptionId of each handle
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && telephonyManager != null && targetSubscriptionId != -1) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && telephonyManager != null && actualSubId != -1) {
                         for (handle in accounts) {
                             try {
                                 val subId = telephonyManager.getSubscriptionId(handle)
-                                if (SubscriptionManager.isValidSubscriptionId(subId) && subId == targetSubscriptionId) {
+                                if (SubscriptionManager.isValidSubscriptionId(subId) && subId == actualSubId) {
                                     selectedHandle = handle
                                     break
                                 }
@@ -387,7 +565,7 @@ fun openDialer(
                             if (!isTelephony) continue
 
                             val handleId = handle.id.orEmpty()
-                            if (targetSubscriptionId != -1 && handleId == targetSubscriptionId.toString()) {
+                            if (actualSubId != -1 && handleId == actualSubId.toString()) {
                                 selectedHandle = handle
                                 break
                             }
@@ -395,7 +573,7 @@ fun openDialer(
                                 selectedHandle = handle
                                 break
                             }
-                            if (handleId.endsWith("_$simSlotIndex") || handleId.endsWith(":$simSlotIndex")) {
+                            if (handleId.endsWith("_$actualSlot") || handleId.endsWith(":$actualSlot")) {
                                 selectedHandle = handle
                                 break
                             }
@@ -417,24 +595,24 @@ fun openDialer(
             }
 
             // Samsung One UI dual SIM intent extras
-            intent.putExtra("com.samsung.android.app.telephony.currentSim", simSlotIndex)
-            intent.putExtra("phone_id", simSlotIndex)
+            intent.putExtra("com.samsung.android.app.telephony.currentSim", actualSlot)
+            intent.putExtra("phone_id", actualSlot)
 
             // Standard OEM slot extras (Do not set Cdma_SimId or force.slot as they cause modern LTE/5G calls to disconnect)
-            intent.putExtra("simSlot", simSlotIndex)
-            intent.putExtra("slot", simSlotIndex)
-            intent.putExtra("slotId", simSlotIndex)
-            intent.putExtra("sim_slot", simSlotIndex)
-            intent.putExtra("sim_index", simSlotIndex)
-            intent.putExtra("simId", simSlotIndex)
-            intent.putExtra("com.android.phone.extra.slot", simSlotIndex)
-            if (targetSubscriptionId != -1) {
-                intent.putExtra("Subscription", targetSubscriptionId)
-                intent.putExtra("subscription", targetSubscriptionId)
-                intent.putExtra("sub_id", targetSubscriptionId)
+            intent.putExtra("simSlot", actualSlot)
+            intent.putExtra("slot", actualSlot)
+            intent.putExtra("slotId", actualSlot)
+            intent.putExtra("sim_slot", actualSlot)
+            intent.putExtra("sim_index", actualSlot)
+            intent.putExtra("simId", actualSlot)
+            intent.putExtra("com.android.phone.extra.slot", actualSlot)
+            if (actualSubId != -1) {
+                intent.putExtra("Subscription", actualSubId)
+                intent.putExtra("subscription", actualSubId)
+                intent.putExtra("sub_id", actualSubId)
             }
         } catch (e: Exception) {
-            Log.w(MODULE_NAME, "Failed to apply SIM slot: ${e.message}")
+            Log.w(MODULE_NAME, "Failed to apply SIM info: ${e.message}")
         }
     }
 
@@ -484,6 +662,7 @@ fun openDialer(
                     if (!leadName.isNullOrBlank()) putExtra("name", leadName)
                     if (!leadId.isNullOrBlank()) putExtra("leadId", leadId)
                     if (!ackToken.isNullOrBlank()) putExtra("ackToken", ackToken)
+                    OverlayIntentAuth.sign(reactContext, this)
                 }
 
             val pendingIntent =
@@ -1335,23 +1514,33 @@ fun getRecentAudioRecordings(
     override fun onNewIntent(
         intent: Intent,
     ) {
-        val action = intent.getStringExtra("overlay_action")
-        if (!action.isNullOrBlank()) {
-            val map = Arguments.createMap().apply {
-                putString("action", action)
-                intent.getStringExtra("leadId")?.let { putString("leadId", it) }
-                intent.getStringExtra("phone")?.let { putString("phone", it) }
-                intent.getStringExtra("name")?.let { putString("name", it) }
-                intent.getStringExtra("email")?.let { putString("email", it) }
-                intent.getStringExtra("programId")?.let { putString("programId", it) }
-                intent.getStringExtra("courseId")?.let { putString("courseId", it) }
-                intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
-                intent.getStringExtra("requestId")?.let { putString("requestId", it) }
-                intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
-            }
-            intent.removeExtra("overlay_action")
-            emitEvent("overlay-navigate", map)
+        readOverlayAction(intent)?.let { emitEvent("overlay-navigate", it) }
+    }
+
+    /**
+     * Reads (and consumes) an overlay/notification action from an intent that opened MainActivity.
+     * Only intents signed by this app are accepted: MainActivity is exported, so other apps could
+     * otherwise send e.g. overlay_action=RemoteCall with any phone number and make the app dial it.
+     */
+    private fun readOverlayAction(intent: Intent?): WritableMap? {
+        if (intent == null) return null
+        val action = intent.getStringExtra(OverlayIntentAuth.EXTRA_ACTION)
+        if (action.isNullOrBlank()) return null
+
+        if (!OverlayIntentAuth.isTrusted(reactContext, intent)) {
+            Log.w(TAG, "Ignoring unsigned overlay_action '$action' from an external intent")
+            OverlayIntentAuth.consume(intent)
+            return null
         }
+
+        val map = Arguments.createMap().apply {
+            putString("action", action)
+            for (key in OVERLAY_EXTRA_KEYS) {
+                intent.getStringExtra(key)?.let { putString(key, it) }
+            }
+        }
+        OverlayIntentAuth.consume(intent)
+        return map
     }
 
     // ============================================================
@@ -1997,28 +2186,7 @@ fun getRecentAudioRecordings(
     @ReactMethod
     fun getPendingOverlayAction(promise: Promise) {
         try {
-            val activity = reactContext.currentActivity
-            val intent = activity?.intent
-            val action = intent?.getStringExtra("overlay_action")
-            if (!action.isNullOrBlank()) {
-                val map = Arguments.createMap().apply {
-                    putString("action", action)
-                    intent.getStringExtra("leadId")?.let { putString("leadId", it) }
-                    intent.getStringExtra("phone")?.let { putString("phone", it) }
-                    intent.getStringExtra("name")?.let { putString("name", it) }
-                    intent.getStringExtra("email")?.let { putString("email", it) }
-                intent.getStringExtra("programId")?.let { putString("programId", it) }
-                intent.getStringExtra("courseId")?.let { putString("courseId", it) }
-
-                    intent.getStringExtra("initialTab")?.let { putString("initialTab", it) }
-                    intent.getStringExtra("requestId")?.let { putString("requestId", it) }
-                    intent.getStringExtra("ackToken")?.let { putString("ackToken", it) }
-                }
-                intent.removeExtra("overlay_action")
-                promise.resolve(map)
-            } else {
-                promise.resolve(null)
-            }
+            promise.resolve(readOverlayAction(reactContext.currentActivity?.intent))
         } catch (e: Exception) {
             promise.reject("GET_OVERLAY_ACTION_ERROR", e.message, e)
         }

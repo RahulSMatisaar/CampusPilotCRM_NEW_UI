@@ -92,10 +92,10 @@ class PhoneStateObserver(
                             val resolvedNumber = when (state) {
                                 TelephonyManager.CALL_STATE_RINGING -> {
                                     PhoneStateReceiver.getLastIncoming()
-                                        ?: CampusPilotOverlayService.getLastKnownNumber()
                                 }
                                 TelephonyManager.CALL_STATE_OFFHOOK -> {
                                     PhoneStateReceiver.getLastIncoming()
+                                        ?: PhoneStateReceiver.getLastOutgoing()
                                         ?: CampusPilotOverlayService.getLastKnownNumber()
                                 }
                                 else -> null
@@ -128,8 +128,13 @@ class PhoneStateObserver(
                             phoneNumber: String?,
                         ) {
                             val resolved = phoneNumber?.takeIf { it.isNotBlank() }
-                                ?: PhoneStateReceiver.getLastIncoming()
-                                ?: CampusPilotOverlayService.getLastKnownNumber()
+                                ?: if (state == TelephonyManager.CALL_STATE_RINGING) {
+                                    PhoneStateReceiver.getLastIncoming()
+                                } else {
+                                    PhoneStateReceiver.getLastIncoming()
+                                        ?: PhoneStateReceiver.getLastOutgoing()
+                                        ?: CampusPilotOverlayService.getLastKnownNumber()
+                                }
 
                             emit(
                                 state = state,

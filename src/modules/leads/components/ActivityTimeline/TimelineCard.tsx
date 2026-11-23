@@ -69,7 +69,7 @@ export default TimelineCard;
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: 9,
   },  
 header: {
   flexDirection: 'row',

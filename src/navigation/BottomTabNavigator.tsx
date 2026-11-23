@@ -85,6 +85,10 @@ export default function BottomTabNavigator() {
               iconName = 'person';
               break;
 
+            case 'Profile':
+              iconName = 'person';
+              break;
+
             default:
               iconName = 'dashboard';
           }

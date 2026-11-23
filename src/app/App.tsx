@@ -5,7 +5,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { store, type RootState } from '../store';
-import { logout } from '../store/slices/authSlice';
+import { logout, userProfileUpdated } from '../store/slices/authSlice';
+import { getUserDetailsApi } from '../api/authApi';
 import {
   isJwtSessionExpired,
   isRefreshTokenExpired,
@@ -36,6 +37,7 @@ import { openDeepLink, openPushTarget } from '../modules/notifications/services/
 import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
 import AppErrorBoundary from '../components/AppErrorBoundary';
 import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
+import { InAppUpdateMonitor } from '../modules/inAppUpdate';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
 setupAuthInterceptors();
@@ -104,6 +106,23 @@ function AuthSessionWatcher() {
           console.log('⏰ [AuthSessionWatcher] Refresh token has exceeded the 7-day lifetime. Logging out.');
           handleSessionExpired();
         }
+      }
+
+      // Hydrate user profile with registered mobile number if missing from login payload
+      try {
+        const currentUser = store.getState().auth.user;
+        if (currentUser && !currentUser.mobileNumber) {
+          const userId = currentUser.personId || currentUser.loginId || currentUser.id;
+          const currentToken = store.getState().auth.accessToken || effectiveAccessToken;
+          if (userId && currentToken) {
+            const detailsRes = await getUserDetailsApi(userId, currentToken);
+            if (detailsRes?.data?.data) {
+              dispatch(userProfileUpdated(detailsRes.data.data));
+            }
+          }
+        }
+      } catch (profileErr) {
+        console.warn('[AuthSessionWatcher] User profile hydration deferred:', profileErr);
       }
     };
 
@@ -209,10 +228,9 @@ const handleOverlayAction = (event: any) => {
 function FirebaseMonitor() {
   useEffect(() => {
     const unsubscribeNotifications = initNotifications({
-      onToken: token => {
-        // TODO: send the token to the backend once a device-registration
-        // endpoint exists, so the server can target this device.
-        console.log('[FCM] Token:', token);
+      onToken: () => {
+        // The token is registered with the Lead API by mobileCallingSession (mobile-devices/register,
+        // re-registered on rotation) while the user is logged in. Not logged: it is a device credential.
       },
       onForegroundMessage: message => {
         // Firebase notifications are displayed directly in the mobile's notification bar;
@@ -540,6 +558,7 @@ export default function App() {
           <MobileCallingBridge />
           <FirebaseMonitor />
           <DeepLinkMonitor />
+          <InAppUpdateMonitor />
 
           <NavigationContainer
             ref={navigationRef}

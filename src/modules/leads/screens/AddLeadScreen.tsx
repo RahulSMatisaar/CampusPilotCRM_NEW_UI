@@ -14,6 +14,7 @@ import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
 import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
+import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -39,19 +40,14 @@ const getStudentStepError = (form: LeadFormState): string | null => {
 
   const email = (form.email || '').trim();
   if (email) { const emailError = validateEmail(email); if (emailError) return emailError; }
-
   const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
   if (!programId) return 'Program is required. Please select a program.';
-
   const courseId = form.preferences?.[0]?.courseId ?? 0;
   if (!courseId) return 'Preferred Course is required. Please select a course.';
-
   if (!form.leadJourney?.leadStatusMasterId) return 'Lead Status is required. Please select a status.';
   if (!form.leadJourney?.subStatusId) return 'Sub-status is required. Please select a sub-status.';
-
   return null;
 };
-
 const isStudentStepValid = (form: LeadFormState): boolean => getStudentStepError(form) === null;
 
 const getAcademicStepIssue = (

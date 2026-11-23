@@ -162,7 +162,13 @@ class CampusPilotOverlayService : Service() {
         fun getLastKnownNumber(): String? = lastKnownNumber
         fun getLastKnownTimestamp(): Long = lastKnownTimestamp
 
-        fun isShowing(): Boolean = isServiceRunning
+        fun clearLastKnownNumber() {
+            lastKnownNumber = null
+            lastKnownTimestamp = 0L
+            Log.i(TAG, "clearLastKnownNumber: cleared stale numbers")
+        }
+
+        fun isShowing(): Boolean = isServiceRunning && (instance?.isViewAttached == true)
 
         fun start(context: Context) {
             if (!isUserLoggedIn(context)) {
@@ -274,6 +280,7 @@ class CampusPilotOverlayService : Service() {
             val running = instance
             if (running != null) {
                 running.mainHandler.post {
+                    running.isDismissedForCurrentSession = true
                     running.removeOverlayView()
                 }
                 return
@@ -311,7 +318,7 @@ class CampusPilotOverlayService : Service() {
             return ""
         }
 
-        fun queryLatestOutgoingCallLog(context: Context): String? {
+        fun queryLatestOutgoingCallLog(context: Context, maxAgeMs: Long = 60_000L): String? {
             if (ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.READ_CALL_LOG,
@@ -355,11 +362,11 @@ class CampusPilotOverlayService : Service() {
                             val callType = if (typeIndex >= 0) cursor.getInt(typeIndex) else -1
                             val diff = Math.abs(System.currentTimeMillis() - callDate)
 
-                            if (!num.isNullOrBlank() && callType == CallLog.Calls.OUTGOING_TYPE && diff < 1_800_000L) {
+                            if (!num.isNullOrBlank() && callType == CallLog.Calls.OUTGOING_TYPE && diff < maxAgeMs) {
                                 return num
                             }
 
-                            if (fallbackNum == null && !num.isNullOrBlank() && diff < 300_000L) {
+                            if (fallbackNum == null && !num.isNullOrBlank() && diff < maxAgeMs) {
                                 fallbackNum = num
                             }
                         }
@@ -372,7 +379,7 @@ class CampusPilotOverlayService : Service() {
             }
         }
 
-        fun queryLatestIncomingCallLog(context: Context): String? {
+        fun queryLatestIncomingCallLog(context: Context, maxAgeMs: Long = 60_000L): String? {
             if (ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.READ_CALL_LOG,
@@ -416,11 +423,11 @@ class CampusPilotOverlayService : Service() {
                             val callType = if (typeIndex >= 0) cursor.getInt(typeIndex) else -1
                             val diff = Math.abs(System.currentTimeMillis() - callDate)
 
-                            if (!num.isNullOrBlank() && (callType == CallLog.Calls.INCOMING_TYPE || callType == CallLog.Calls.MISSED_TYPE || callType == 5 || callType == 6) && diff < 1_800_000L) {
+                            if (!num.isNullOrBlank() && (callType == CallLog.Calls.INCOMING_TYPE || callType == CallLog.Calls.MISSED_TYPE || callType == 5 || callType == 6) && diff < maxAgeMs) {
                                 return num
                             }
 
-                            if (fallbackNum == null && !num.isNullOrBlank() && diff < 300_000L) {
+                            if (fallbackNum == null && !num.isNullOrBlank() && diff < maxAgeMs) {
                                 fallbackNum = num
                             }
                         }
@@ -437,9 +444,16 @@ class CampusPilotOverlayService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
 
+    // Session-scoped call state tracking
+    @Volatile
+    private var currentCallSessionId: String = ""
+    @Volatile
+    private var isDismissedForCurrentSession: Boolean = false
+    private var sessionStartTimeMs: Long = 0L
+
     private var currentPhone = ""
     private var currentCallType = "Call"
-    private var currentCallState = "ringing"
+    private var currentCallState = "idle"
     private var matchedLeadId: String? = null
     private var matchedLeadName: String? = null
     private var matchedLeadEmail: String? = null
@@ -547,6 +561,58 @@ class CampusPilotOverlayService : Service() {
         }
     }
 
+    private fun isNewCallSession(incomingPhone: String, callType: String): Boolean {
+        if (currentCallSessionId.isBlank()) return true
+        if (currentCallState == "ended" || currentCallState == "idle") return true
+
+        // If call direction changed (e.g. outgoing -> incoming)
+        if (!currentCallType.equals(callType, ignoreCase = true) && currentCallType.isNotBlank() && callType.isNotBlank()) {
+            return true
+        }
+
+        // If incoming phone is provided and differs from current active phone
+        val cleanIncoming = incomingPhone.replace(Regex("[^0-9]"), "")
+        val cleanCurrent = currentPhone.replace(Regex("[^0-9]"), "")
+        if (cleanIncoming.isNotBlank() && cleanCurrent.isNotBlank()) {
+            val suffIncoming = if (cleanIncoming.length >= 10) cleanIncoming.takeLast(10) else cleanIncoming
+            val suffCurrent = if (cleanCurrent.length >= 10) cleanCurrent.takeLast(10) else cleanCurrent
+            if (suffIncoming != suffCurrent) {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    private fun startNewCallSession(phone: String, callType: String) {
+        currentCallSessionId = java.util.UUID.randomUUID().toString()
+        isDismissedForCurrentSession = false
+        sessionStartTimeMs = System.currentTimeMillis()
+        Log.i(TAG, "Starting new call session: id=$currentCallSessionId, callType=$callType, phone=$phone")
+
+        if (isViewAttached) {
+            removeOverlayView()
+        }
+
+        currentPhone = phone.trim()
+        currentCallType = callType
+        currentCallState = if (callType.equals("outgoing", ignoreCase = true)) "dialing" else "ringing"
+        matchedLeadName = null
+        matchedLeadId = null
+        matchedLeadEmail = null
+        matchedLeadStatus = null
+        matchedLeadProgram = null
+        selectedProgramId = null
+        selectedProgramName = null
+        currentNameDraft = ""
+        isProgramDropdownOpen = false
+        isMinimized = false
+
+        if (currentPhone.isNotBlank() && !callType.equals("incoming", ignoreCase = true)) {
+            setLastKnownNumber(currentPhone)
+        }
+    }
+
     fun handleShowAction(
         incomingPhone: String,
         callType: String,
@@ -555,47 +621,36 @@ class CampusPilotOverlayService : Service() {
         leadEmail: String?,
         leadStatus: String?,
     ) {
-        val cleanIncoming = incomingPhone.replace(Regex("[^0-9]"), "")
-        val cleanCurrent = currentPhone.replace(Regex("[^0-9]"), "")
-        val isDifferentPhone = if (cleanIncoming.isNotBlank() && cleanCurrent.isNotBlank()) {
-            val suffIncoming = if (cleanIncoming.length >= 10) cleanIncoming.takeLast(10) else cleanIncoming
-            val suffCurrent = if (cleanCurrent.length >= 10) cleanCurrent.takeLast(10) else cleanCurrent
-            suffIncoming != suffCurrent
-        } else {
-            false
-        }
+        val trimmedPhone = incomingPhone.trim()
 
-        if (isDifferentPhone) {
-            matchedLeadName = null
-            matchedLeadId = null
-            matchedLeadEmail = null
-            matchedLeadStatus = null
-            currentNameDraft = ""
-            matchedLeadProgram = null
-            selectedProgramId = null
-            selectedProgramName = null
-            isProgramDropdownOpen = false
-        }
-
-        var phone = incomingPhone
-        if (phone.isNotBlank()) {
-            setLastKnownNumber(phone)
+        if (isNewCallSession(trimmedPhone, callType)) {
+            startNewCallSession(trimmedPhone, callType)
         } else {
-            val lastKnown = getLastKnownNumber()
-            val recentKnown = if (!lastKnown.isNullOrBlank() && (System.currentTimeMillis() - getLastKnownTimestamp() < 30_000L)) lastKnown else null
-            phone = if (currentPhone.isNotBlank()) {
-                currentPhone
-            } else if (recentKnown != null) {
-                recentKnown
-            } else if (callType.equals("outgoing", ignoreCase = true)) {
-                getBestOutgoingNumber(this)
-            } else {
-                queryLatestIncomingCallLog(this).orEmpty()
+            // Same call session: if dismissed by user, do not recreate or reopen overlay
+            if (isDismissedForCurrentSession) {
+                Log.i(TAG, "Suppressed handleShowAction: session $currentCallSessionId was dismissed by user")
+                if (trimmedPhone.isNotBlank() && currentPhone.isBlank()) {
+                    currentPhone = trimmedPhone
+                    if (!callType.equals("incoming", ignoreCase = true)) {
+                        setLastKnownNumber(trimmedPhone)
+                    }
+                }
+                return
+            }
+
+            // Same active call session: update phone if previously blank and now resolved
+            if (currentPhone.isBlank() && trimmedPhone.isNotBlank()) {
+                currentPhone = trimmedPhone
+                if (!callType.equals("incoming", ignoreCase = true)) {
+                    setLastKnownNumber(trimmedPhone)
+                }
             }
         }
 
-        currentPhone = phone
-        currentCallType = callType
+        // Guard: if dismissed for this session, never show or recreate overlay
+        if (isDismissedForCurrentSession) {
+            return
+        }
 
         if (callType.equals("outgoing", ignoreCase = true)) {
             if (currentCallState != "ongoing" && currentCallState != "ended") {
@@ -662,6 +717,7 @@ class CampusPilotOverlayService : Service() {
                 handleUpdateStateAction(state)
             }
             ACTION_HIDE -> {
+                isDismissedForCurrentSession = true
                 removeOverlayView()
             }
             ACTION_STOP -> {
@@ -734,14 +790,13 @@ class CampusPilotOverlayService : Service() {
                     lastTelephonyState = TelephonyManager.CALL_STATE_RINGING
                     val phone = incomingNumber?.takeIf { it.isNotBlank() }
                         ?: com.matisaar.campuspilotcrm.dialer.PhoneStateReceiver.getLastIncoming()
-                        ?: getLastKnownNumber()
-                        ?: queryLatestIncomingCallLog(this).orEmpty()
+                        ?: ""
                     handleShowAction(phone, "incoming", null, null, null, null)
                 }
                 TelephonyManager.CALL_STATE_OFFHOOK -> {
                     if (lastTelephonyState == TelephonyManager.CALL_STATE_RINGING) {
                         handleUpdateStateAction("ongoing")
-                    } else if (lastTelephonyState == TelephonyManager.CALL_STATE_IDLE) {
+                    } else if (lastTelephonyState == TelephonyManager.CALL_STATE_IDLE || currentCallState == "ended" || currentCallState == "idle") {
                         val phone = getBestOutgoingNumber(this)
                         handleShowAction(phone, "outgoing", null, null, null, null)
                     }
@@ -752,6 +807,7 @@ class CampusPilotOverlayService : Service() {
                         handleUpdateStateAction("ended")
                     }
                     lastTelephonyState = TelephonyManager.CALL_STATE_IDLE
+                    clearLastKnownNumber()
                 }
             }
         }
@@ -813,20 +869,21 @@ class CampusPilotOverlayService : Service() {
         currentCallState = "ended"
         updateStatusBadge()
 
-        if (currentPhone.isBlank() && isViewAttached) {
+        val sessionId = currentCallSessionId
+        if (currentPhone.isBlank() && isViewAttached && !isDismissedForCurrentSession) {
             val delays = longArrayOf(150L, 500L, 1200L, 2500L)
             for (delay in delays) {
                 mainHandler.postDelayed({
-                    if (currentPhone.isBlank() && isViewAttached) {
+                    if (currentPhone.isBlank() && isViewAttached && !isDismissedForCurrentSession && currentCallSessionId == sessionId) {
                         backgroundExecutor.execute {
                             val num = if (currentCallType.equals("incoming", ignoreCase = true)) {
-                                queryLatestIncomingCallLog(applicationContext)
+                                queryLatestIncomingCallLog(applicationContext, 30_000L)
                             } else {
-                                queryLatestOutgoingCallLog(applicationContext)
+                                queryLatestOutgoingCallLog(applicationContext, 30_000L)
                             }
                             if (!num.isNullOrBlank()) {
                                 mainHandler.post {
-                                    if (currentPhone.isBlank() && isViewAttached) {
+                                    if (currentPhone.isBlank() && isViewAttached && !isDismissedForCurrentSession && currentCallSessionId == sessionId) {
                                         Log.i(TAG, "Resolved number after call end: $num")
                                         currentPhone = num
                                         if (!currentCallType.equals("incoming", ignoreCase = true)) {
@@ -845,14 +902,15 @@ class CampusPilotOverlayService : Service() {
 
     private fun startOutgoingNumberDetection() {
         val delays = longArrayOf(300L, 800L, 1800L, 3500L)
+        val sessionId = currentCallSessionId
         for (delay in delays) {
             mainHandler.postDelayed({
-                if (currentPhone.isBlank() && isViewAttached) {
+                if (currentPhone.isBlank() && isViewAttached && !isDismissedForCurrentSession && currentCallSessionId == sessionId) {
                     backgroundExecutor.execute {
-                        val num = queryLatestOutgoingCallLog(applicationContext)
+                        val num = queryLatestOutgoingCallLog(applicationContext, 15_000L)
                         if (!num.isNullOrBlank()) {
                             mainHandler.post {
-                                if (currentPhone.isBlank() && isViewAttached) {
+                                if (currentPhone.isBlank() && isViewAttached && !isDismissedForCurrentSession && currentCallSessionId == sessionId) {
                                     Log.i(TAG, "Outgoing number detected: $num")
                                     currentPhone = num
                                     setLastKnownNumber(num)
@@ -868,14 +926,15 @@ class CampusPilotOverlayService : Service() {
 
     private fun startIncomingNumberDetection() {
         val delays = longArrayOf(300L, 800L, 1800L, 3500L)
+        val sessionId = currentCallSessionId
         for (delay in delays) {
             mainHandler.postDelayed({
-                if (currentPhone.isBlank() && isViewAttached) {
+                if (currentPhone.isBlank() && isViewAttached && !isDismissedForCurrentSession && currentCallSessionId == sessionId) {
                     backgroundExecutor.execute {
-                        val num = queryLatestIncomingCallLog(applicationContext)
+                        val num = queryLatestIncomingCallLog(applicationContext, 15_000L)
                         if (!num.isNullOrBlank()) {
                             mainHandler.post {
-                                if (currentPhone.isBlank() && isViewAttached) {
+                                if (currentPhone.isBlank() && isViewAttached && !isDismissedForCurrentSession && currentCallSessionId == sessionId) {
                                     Log.i(TAG, "Incoming number detected: $num")
                                     currentPhone = num
                                     updateOverlayUI()
@@ -896,6 +955,12 @@ class CampusPilotOverlayService : Service() {
 
         if (!isUserLoggedIn(this)) {
             Log.i(TAG, "User not logged in; skipping overlay display")
+            return
+        }
+
+        // GUARD: If user dismissed the overlay for this session, never attach a new view
+        if (isDismissedForCurrentSession) {
+            Log.i(TAG, "displayOverlay: suppressed because session $currentCallSessionId is dismissed")
             return
         }
 
@@ -1017,6 +1082,8 @@ class CampusPilotOverlayService : Service() {
             setTextColor(Color.parseColor("#858A98"))
             setPadding(dpToPx(8), dpToPx(4), dpToPx(6), dpToPx(8))
             setOnClickListener {
+                isDismissedForCurrentSession = true
+                Log.i(TAG, "Overlay cross button tapped: session $currentCallSessionId dismissed by user")
                 removeOverlayView()
             }
         }
@@ -1182,6 +1249,7 @@ class CampusPilotOverlayService : Service() {
             if (matchedLeadEmail.isNullOrBlank() || matchedLeadStatus.isNullOrBlank() || matchedLeadProgram.isNullOrBlank()) {
                 val idToFetch = matchedLeadId.orEmpty()
                 val phoneToFetch = currentPhone
+                val sessionId = currentCallSessionId
                 backgroundExecutor.execute {
                     val details = if (idToFetch.isNotBlank()) {
                         fetchLeadDetailsById(idToFetch)
@@ -1192,7 +1260,7 @@ class CampusPilotOverlayService : Service() {
 
                     if (details != null) {
                         mainHandler.post {
-                            if (!isViewAttached || contentContainer == null) return@post
+                            if (!isViewAttached || contentContainer == null || isDismissedForCurrentSession || currentCallSessionId != sessionId) return@post
                             var changed = false
                             if (matchedLeadEmail.isNullOrBlank() && details.first.isNotBlank()) {
                                 matchedLeadEmail = details.first
@@ -1241,10 +1309,11 @@ class CampusPilotOverlayService : Service() {
         renderInstantCallerCard(container, currentPhone)
 
         val phoneToSearch = currentPhone
+        val sessionId = currentCallSessionId
         backgroundExecutor.execute {
             val lead = queryLeadByPhone(phoneToSearch)
             mainHandler.post {
-                if (!isViewAttached || contentContainer == null) return@post
+                if (!isViewAttached || contentContainer == null || isDismissedForCurrentSession || currentCallSessionId != sessionId) return@post
 
                 val cleanSearch = phoneToSearch.replace(Regex("[^0-9]"), "")
                 val cleanCurrent = currentPhone.replace(Regex("[^0-9]"), "")
@@ -2095,6 +2164,7 @@ class CampusPilotOverlayService : Service() {
             if (!initialTab.isNullOrBlank()) putExtra("initialTab", initialTab)
             if (!programId.isNullOrBlank()) putExtra("programId", programId)
             if (!courseId.isNullOrBlank()) putExtra("courseId", courseId)
+            com.matisaar.campuspilotcrm.dialer.OverlayIntentAuth.sign(this@CampusPilotOverlayService, this)
         }
         try {
             startActivity(intent)
@@ -2978,6 +3048,9 @@ class CampusPilotOverlayService : Service() {
     override fun onDestroy() {
         instance = null
         isServiceRunning = false
+        currentCallSessionId = ""
+        isDismissedForCurrentSession = false
+        clearLastKnownNumber()
         unregisterTelephonyListener()
         unregisterCallLogObserver()
         removeOverlayView()

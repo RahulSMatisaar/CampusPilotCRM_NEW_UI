@@ -1,18 +1,7 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import notifee, { AndroidImportance, AndroidStyle, EventType } from '@notifee/react-native';
-import {
-  AuthorizationStatus,
+import messaging, {
   FirebaseMessagingTypes,
-  getInitialNotification,
-  getMessaging,
-  getToken,
-  onMessage,
-  onNotificationOpenedApp,
-  onTokenRefresh,
-  requestPermission,
-  setBackgroundMessageHandler,
-  subscribeToTopic as fcmSubscribeToTopic,
-  unsubscribeFromTopic as fcmUnsubscribeFromTopic,
 } from '@react-native-firebase/messaging';
 import {
   parseRemoteCallRequest,
@@ -23,7 +12,7 @@ type RemoteMessage = FirebaseMessagingTypes.RemoteMessage;
 
 const getMessagingInstance = (): FirebaseMessagingTypes.Module | null => {
   try {
-    return getMessaging();
+    return messaging();
   } catch (error) {
     console.warn('[FCM] Not available or not initialized:', error);
     return null;
@@ -140,9 +129,9 @@ export const displayForegroundNotification = displayNotification;
  */
 export const subscribeToTopic = async (topic: string): Promise<boolean> => {
   try {
-    const messaging = getMessagingInstance();
-    if (!messaging) return false;
-    await fcmSubscribeToTopic(messaging, topic);
+    const instance = getMessagingInstance();
+    if (!instance) return false;
+    await instance.subscribeToTopic(topic);
     console.log(`[FCM] Subscribed to topic: ${topic}`);
     return true;
   } catch (error) {
@@ -156,9 +145,9 @@ export const subscribeToTopic = async (topic: string): Promise<boolean> => {
  */
 export const unsubscribeFromTopic = async (topic: string): Promise<boolean> => {
   try {
-    const messaging = getMessagingInstance();
-    if (!messaging) return false;
-    await fcmUnsubscribeFromTopic(messaging, topic);
+    const instance = getMessagingInstance();
+    if (!instance) return false;
+    await instance.unsubscribeFromTopic(topic);
     console.log(`[FCM] Unsubscribed from topic: ${topic}`);
     return true;
   } catch (error) {
@@ -176,10 +165,10 @@ export const unsubscribeFromTopic = async (topic: string): Promise<boolean> => {
  */
 export const registerBackgroundMessageHandler = () => {
   try {
-    const messaging = getMessagingInstance();
-    if (!messaging) return;
+    const instance = getMessagingInstance();
+    if (!instance) return;
 
-    setBackgroundMessageHandler(messaging, async remoteMessage => {
+    instance.setBackgroundMessageHandler(async (remoteMessage: RemoteMessage) => {
       console.log('[FCM] Background message received:', remoteMessage.messageId);
 
       // 1. Handle remote call requests from web CRM
@@ -212,13 +201,13 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
       return result === PermissionsAndroid.RESULTS.GRANTED;
     }
 
-    const messaging = getMessagingInstance();
-    if (!messaging) return false;
+    const instance = getMessagingInstance();
+    if (!instance) return false;
 
-    const status = await requestPermission(messaging);
+    const status = await instance.requestPermission();
     return (
-      status === AuthorizationStatus.AUTHORIZED ||
-      status === AuthorizationStatus.PROVISIONAL
+      status === messaging.AuthorizationStatus.AUTHORIZED ||
+      status === messaging.AuthorizationStatus.PROVISIONAL
     );
   } catch (error) {
     console.warn('[FCM] Permission request failed:', error);
@@ -228,9 +217,9 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
 
 export const getFcmToken = async (): Promise<string | null> => {
   try {
-    const messaging = getMessagingInstance();
-    if (!messaging) return null;
-    return await getToken(messaging);
+    const instance = getMessagingInstance();
+    if (!instance) return null;
+    return await instance.getToken();
   } catch (error) {
     console.warn('[FCM] Failed to get token:', error);
     return null;
@@ -291,8 +280,8 @@ export const initNotifications = ({
   onForegroundMessage,
   onNotificationOpened,
 }: NotificationHandlers) => {
-  const messaging = getMessagingInstance();
-  if (!messaging) {
+  const instance = getMessagingInstance();
+  if (!instance) {
     return () => {};
   }
 
@@ -322,7 +311,7 @@ export const initNotifications = ({
       void subscribeToTopic('all');
 
       // 5. Check if app was launched by tapping an FCM notification (killed state)
-      const initialMessage = await getInitialNotification(messaging);
+      const initialMessage = await instance.getInitialNotification();
       if (initialMessage) dispatchNotificationOpened(initialMessage);
 
       // 6. Check if app was launched by tapping a Notifee local notification (killed state)
@@ -338,10 +327,10 @@ export const initNotifications = ({
   void init();
 
   // Listen for FCM token rotations
-  const unsubscribeToken = onTokenRefresh(messaging, onToken);
+  const unsubscribeToken = instance.onTokenRefresh(onToken);
 
   // Listen for FCM messages while app is in foreground
-  const unsubscribeMessage = onMessage(messaging, async message => {
+  const unsubscribeMessage = instance.onMessage(async (message: RemoteMessage) => {
     // 1. Check if it's a remote call trigger
     const request = parseRemoteCallRequest(message.data);
     if (request) {
@@ -357,8 +346,7 @@ export const initNotifications = ({
   });
 
   // Listen for user tapping an FCM notification while app was in background
-  const unsubscribeOpened = onNotificationOpenedApp(
-    messaging,
+  const unsubscribeOpened = instance.onNotificationOpenedApp(
     dispatchNotificationOpened,
   );
 

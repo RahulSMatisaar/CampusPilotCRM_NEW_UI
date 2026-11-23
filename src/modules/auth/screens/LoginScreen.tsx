@@ -12,7 +12,7 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import type { AppDispatch } from '../../../store';
 
-import { loginApi } from '../../../api/authApi';
+import { loginApi, getUserDetailsApi } from '../../../api/authApi';
 import { AuthSessionManager } from '../../../services/cache/authSession';
 
 import { useForm } from 'react-hook-form';
@@ -132,12 +132,28 @@ export default function LoginScreen({
         AuthSessionManager.clearRememberedEmail();
       }
 
+      // Fetch rich user profile details (including mobileNumber) from /api/Users/details/{id}
+      let profileDetails: any = {};
+      const targetUserId = result?.personId || result?.loginId || result?.id;
+      if (targetUserId && accessToken) {
+        try {
+          const detailsResponse = await getUserDetailsApi(targetUserId, accessToken);
+          if (detailsResponse?.data?.data) {
+            profileDetails = detailsResponse.data.data;
+          }
+        } catch (detailErr) {
+          console.warn('[LoginScreen] Could not fetch user details:', detailErr);
+        }
+      }
+
       dispatch(
         loginSuccess({
           accessToken,
           refreshToken,
           user: {
             ...result,
+            ...profileDetails,
+            mobileNumber: profileDetails?.mobileNumber || result?.mobileNumber,
             accessToken,
             refreshToken,
             accessTokenExpiry,
