@@ -251,7 +251,7 @@ export default function StudentDetailsTab({
 
       <LeadDropdown label="Lead Owner" value={selectedName(ownerOptions, form.leadJourney.leadOwnerId)} onPress={() => setModal('owner')} />
 
-      <Field label="Additional Information" value={form.remarks} onChangeText={(v) => updateForm({ remarks: v })} placeholder="Enter additional notes or comments" multiline />
+      
 
       {renderModal('gender', 'Select Gender', genderOptions, form.gender)}
       {renderModal('state', 'Select State', stateOptions, form.stateId)}
