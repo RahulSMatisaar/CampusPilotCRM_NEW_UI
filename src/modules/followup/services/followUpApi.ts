@@ -2,6 +2,7 @@ import axios from 'axios';
 import { ENV } from '../../../../config/env';
 import { store } from '../../../store';
 import { CreateFollowUpPayload, FollowUp, FollowUpPage } from '../types/followUp.types';
+import { trackAction } from '../../../monitoring/pulse';
 
 const baseUrl = `${ENV.LEAD_API_URL}/LeadFollowUps`;
 const authConfig = () => ({
@@ -29,14 +30,17 @@ export async function getFollowUps(pageNumber = 1, pageSize = 100): Promise<Foll
 }
 
 export async function createFollowUp(payload: CreateFollowUpPayload) {
+  trackAction('followup.save');
   return axios.post(`${baseUrl}/createfollowup`, payload, authConfig());
 }
 
 export async function markFollowUpDone(id: number | string, remark: string) {
+  trackAction('followup.mark-done');
   return axios.put(`${baseUrl}/${id}/mark-as-done`, { remark }, authConfig());
 }
 
 export async function reopenFollowUp(id: number | string) {
+  trackAction('followup.reopen');
   return axios.put(`${baseUrl}/${id}/reopen`, {}, authConfig());
 }
 
@@ -44,6 +48,7 @@ export async function reopenFollowUp(id: number | string) {
 //   PUT /LeadFollowUps/bulk/reschedule
 //   body: { followUpIds: ["15"], nextActionDate: "2026-10-29T15:30:00", reason: "..." }
 export async function rescheduleFollowUp(id: number | string, nextActionDate: string, reason: string) {
+  trackAction('followup.reschedule');
   const payload = { followUpIds: [String(id)], nextActionDate, reason };
   return axios.put(`${baseUrl}/bulk/reschedule`, payload, authConfig());
 }

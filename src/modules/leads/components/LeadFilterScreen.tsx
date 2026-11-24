@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   FlatList,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../../../components/TrackedModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { showToast } from '../../../components/Toast';

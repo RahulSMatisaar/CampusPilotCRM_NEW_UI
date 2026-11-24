@@ -1,6 +1,7 @@
 import crashlytics, {
   FirebaseCrashlyticsTypes,
 } from '@react-native-firebase/crashlytics';
+import { trackPulseError } from '../monitoring/pulse';
 
 const getCrashlyticsInstance = (): FirebaseCrashlyticsTypes.Module | null => {
   try {
@@ -84,9 +85,11 @@ export const logCrashlytics = (message: string) => {
 };
 
 /**
- * Report a caught (non-fatal) error to Crashlytics.
+ * Report a caught (non-fatal) error to Crashlytics, and to Matisaar Pulse (grouped into issues there next to the
+ * server's and the web CRM's errors).
  */
 export const reportError = (error: unknown, context?: string) => {
+  trackPulseError(error, context);
   try {
     const instance = getCrashlyticsInstance();
     if (!instance) return;

@@ -9,8 +9,8 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Modal,
 } from 'react-native';
+import Modal from '../../../components/TrackedModal';
 
 import {
   getRecordingsByLeadId,

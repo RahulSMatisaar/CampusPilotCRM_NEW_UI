@@ -1,11 +1,11 @@
 import React from 'react';
 import {
-  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../../../components/TrackedModal';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { colors } from '../../../theme/colors';
