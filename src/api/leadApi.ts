@@ -68,11 +68,10 @@ export type DropdownResponse = Record<string, DropdownProvider>;
 export const LEAD_DROPDOWN_KEYS = [
   'Users', 'Caste', 'State', 'Program', 'Shift', 'Channel',
   'LeadStatus', 'EnquiryFor', 'Expertise', 'Gender',
-  'DiplomaStream', 'EntranceExam', 'Source', 'SourceData', 'UniqueSource',
 ];
 
 export const DOCUMENT_DROPDOWN_KEYS = [
-  'AdmissionCategory', 'AdmissionType', 'DocumentStatus', 'UniqueSource', 'DocumentSubmitted', 'SourceData',
+  'AdmissionCategory', 'AdmissionType', 'DocumentStatus', 'UniqueSource', 'DocumentSubmitted',
 ];
 
 /* =========================================================
@@ -220,7 +219,6 @@ export interface PreferencePayload {
   admissionTypeId: number | null;
   admissionCategoryId: number | null;
   escalationCallId: number | null;
-  admissionCategoryIds?: number[];
 }
 
 export interface LeadJourneyPayload {
@@ -351,7 +349,6 @@ export const createLead = (payload: CreateLeadPayload) => {
           if (topId != null) newLeadId = String(topId);
         }
 
-        // If ID wasn't directly in response, do an immediate search by phone
         if (!newLeadId && payload.studentMobile) {
           try {
             const foundLead = await searchLeadByPhone(payload.studentMobile);
@@ -391,7 +388,6 @@ export const createLead = (payload: CreateLeadPayload) => {
       return res;
     })
     .catch((err) => {
-      // FIX: full diagnostic shape for create too
       console.error('[leadApi.createLead] FAILED:', {
         name: err?.name,
         message: err?.message,
@@ -495,7 +491,7 @@ export const updateLead = (
       console.error('[leadApi.updateLead] FAILED:', {
         name: err?.name,
         message: err?.message,
-        code: err?.code, // ERR_NETWORK / ECONNABORTED / ETIMEDOUT
+        code: err?.code,
         url: err?.config?.url,
         method: err?.config?.method,
         baseURL: err?.config?.baseURL,
@@ -727,6 +723,39 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
     }
     console.warn('[searchLeadByPhone] error:', error);
     return null;
+  }
+};
+
+/* =========================================================
+   FULL-TABLE SEARCH (name / phone / anything)
+   Mirrors the /Leads/GetLeads/filter fallback that
+   searchLeadByPhone already uses, but as a reusable helper
+   so name searches can span the entire lead pool too.
+========================================================= */
+
+export const searchLeadsFull = async (
+  query: string,
+  pageSize: number = 20,
+): Promise<any[]> => {
+  const clean = query.trim();
+  if (!clean) return [];
+
+  try {
+    const res = await axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeads/filter`, {
+      params: { Search: clean, PageNumber: 1, PageSize: pageSize },
+      headers: getAuthHeaders(),
+    });
+
+    const list =
+      res.data?.data?.data ??
+      res.data?.data?.items ??
+      res.data?.data ??
+      res.data?.items ??
+      [];
+
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
   }
 };
 
