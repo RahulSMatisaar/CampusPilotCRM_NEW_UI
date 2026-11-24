@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Modal, FlatList } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createLead, getLeadDropdowns, getLookupDropdown, getSubStatusesForStatus, DropdownResponse, DropdownOption } from '../../../api/leadApi';
 import { showToast } from '../../../components/Toast';
 import { store } from '../../../store';
@@ -291,26 +291,27 @@ export default function QuickLeadScreen({ navigation }: any) {
 
   if (loadingDropdowns) {
     return (
-      <View style={styles.loadingContainer}>
+      <SafeAreaView style={styles.loadingContainer} edges={['bottom']}>
         <ActivityIndicator size="large" color="#596AF0" />
         <Text style={styles.loadingText}>Loading form...</Text>
-      </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityLabel="Go back">
-          <MaterialIcons name="arrow-back" size={22} color="#242A3A" />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Add Quick Lead</Text>
-          <Text style={styles.subtitle}>Capture the essential details to create a lead</Text>
+    <SafeAreaView style={styles.root} edges={['bottom']}>
+      <KeyboardAvoidingView style={styles.keyboardContainer} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+            <MaterialIcons name="arrow-back" size={22} color="#242A3A" />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Add Quick Lead</Text>
+            <Text style={styles.subtitle}>Capture the essential details to create a lead</Text>
+          </View>
         </View>
-      </View>
-      
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {/* BASIC INFO */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>STUDENT / PROSPECT DETAILS</Text>
@@ -482,11 +483,13 @@ export default function QuickLeadScreen({ navigation }: any) {
         </TouchableOpacity>
       </Modal>
     </KeyboardAvoidingView>
-  );
+  </SafeAreaView>
+);
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#F4F5FA' },
+  keyboardContainer: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F4F5FA' },
   loadingText: { marginTop: 10, color: '#858B9B', fontSize: 13 },
   header: { backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: '#E9EAF0' },
