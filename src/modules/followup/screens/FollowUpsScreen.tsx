@@ -1,12 +1,12 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Modal, Platform, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
-import { getAssignedLeads } from '../../../api/leadApi';
+import { getAssignedLeads, searchLeadByPhone, searchLeads } from '../../../api/leadApi';
 import { FollowUp } from '../types/followUp.types';
 import FollowUpHeader from '../components/FollowUpHeader';
 import FollowUpCard from '../components/FollowUpCard';
@@ -60,6 +60,14 @@ const responseLeads = (response: any): LeadOption[] => {
     studentMobile: l.studentMobile, preferredCourse: l.preferredCourse, leadOwner: l.leadOwner,
   }));
 };
+const mapLeadRows = (raw: any): LeadOption[] =>
+  (Array.isArray(raw) ? raw : []).map((l: any) => ({
+    id: l.id ?? l.leadId,
+    studentName: l.studentName ?? l.name ?? `Lead ${l.id ?? l.leadId}`,
+    studentMobile: l.studentMobile,
+    preferredCourse: l.preferredCourse,
+    leadOwner: l.leadOwner,
+  }));
 
 // Helper to resolve colors for the dots
 const getDotColor = (status: string) => {
@@ -99,6 +107,13 @@ export default function FollowUpsScreen() {
   const [leads, setLeads] = useState<LeadOption[]>([]);
   const [selectedLead, setSelectedLead] = useState<LeadOption | null>(null);
   const [leadPickerVisible, setLeadPickerVisible] = useState(false);
+
+  // ---- Stage 2: search state ----
+  const [leadSearch, setLeadSearch] = useState('');
+  const [remoteLeads, setRemoteLeads] = useState<LeadOption[]>([]);
+  const [remoteSearching, setRemoteSearching] = useState(false);
+  const [remoteSearched, setRemoteSearched] = useState(false);
+
   const [communicationType, setCommunicationType] = useState<CommOption>(COMMUNICATIONS[0]);
   const [scheduledDate, setScheduledDate] = useState(new Date());
   const [scheduledTime, setScheduledTime] = useState(() => { const d = new Date(); d.setHours(11, 30, 0, 0); return d; });
@@ -203,6 +218,13 @@ export default function FollowUpsScreen() {
     setScheduledDate(dateFromKey(selectedDate));
     setTimePickerTarget(null); setCustomSlotsVisible(false);
     setNote(''); setSelectedLead(null); setCommunicationType(COMMUNICATIONS[0]);
+
+    // ---- Stage 5: reset search state ----
+    setLeadSearch('');
+    setRemoteLeads([]);
+    setRemoteSearching(false);
+    setRemoteSearched(false);
+
     setSheetVisible(true);
     try {
       const response = await getAssignedLeads({ pageNumber: 1, pageSize: 100 });
@@ -318,6 +340,105 @@ export default function FollowUpsScreen() {
     return Array.from({ length: 42 }, (_, index) => { const day = new Date(start); day.setDate(start.getDate() + index); return day; });
   }, [datePickerMonth]);
 
+  // ---- Stage 3: debounced server search (name + phone) ----
+  useEffect(() => {
+    if (!leadPickerVisible) return;
+
+    const trimmed = leadSearch.trim();
+
+    if (trimmed.length < 2) {
+      setRemoteLeads([]);
+      setRemoteSearched(false);
+      setRemoteSearching(false);
+      return;
+    }
+
+    const q = trimmed.toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    const localHit = leads.some((l) => {
+      const name = (l.studentName ?? '').toLowerCase();
+      const mobile = (l.studentMobile ?? '').replace(/\D/g, '');
+      return name.includes(q) || (digits.length > 0 && mobile.includes(digits));
+    });
+    if (localHit) {
+      setRemoteLeads([]);
+      setRemoteSearched(false);
+      setRemoteSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setRemoteSearching(true);
+
+    const handle = setTimeout(async () => {
+      try {
+        const res = await searchLeads({
+          search: trimmed,
+          pageNumber: 1,
+          pageSize: 20,
+        });
+
+        const rawList =
+          res.data?.data?.data ??
+          res.data?.data?.items ??
+          res.data?.data ??
+          res.data?.items ??
+          res.data ??
+          [];
+
+        let mapped = mapLeadRows(rawList);
+
+        if (mapped.length === 0 && digits.length >= 3) {
+          const byPhone = await searchLeadByPhone(digits);
+          if (byPhone) {
+            mapped = [
+              {
+                id: byPhone.id ?? byPhone.leadId,
+                studentName:
+                  byPhone.studentName ?? byPhone.name ?? `Lead ${byPhone.id ?? byPhone.leadId}`,
+                studentMobile: byPhone.studentMobile,
+                preferredCourse: byPhone.preferredCourse,
+                leadOwner: byPhone.leadOwner,
+              },
+            ];
+          }
+        }
+
+        if (cancelled) return;
+        setRemoteLeads(mapped);
+        setRemoteSearched(true);
+      } catch {
+        if (cancelled) return;
+        setRemoteLeads([]);
+        setRemoteSearched(true);
+      } finally {
+        if (!cancelled) setRemoteSearching(false);
+      }
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [leadSearch, leadPickerVisible, leads]);
+
+  // ---- Stage 4: merged local+remote filter ----
+  const filteredLeads = useMemo(() => {
+    const q = leadSearch.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
+    const map = new Map<string, LeadOption>();
+    [...leads, ...remoteLeads].forEach((l) => map.set(String(l.id), l));
+    const all = Array.from(map.values());
+
+    if (!q) return all;
+
+    return all.filter((l) => {
+      const name = (l.studentName ?? '').toLowerCase();
+      const mobile = (l.studentMobile ?? '').replace(/\D/g, '');
+      return name.includes(q) || (qDigits.length > 0 && mobile.includes(qDigits));
+    });
+  }, [leads, remoteLeads, leadSearch]);
+
   const renderCard = (item: FollowUp) => <FollowUpCard key={String(item.id)} item={item} busy={actionBusyId === item.id} onDone={doDone} onReopen={doReopen} onReschedule={beginReschedule} onOpenLead={followUp => navigation.navigate('LeadDetails', { leadId: followUp.leadId })} />;
 
   const renderList = () => {
@@ -377,7 +498,6 @@ export default function FollowUpsScreen() {
               const inMonth = day.getMonth() === monthDate.getMonth();
               const dayData = dateCounts[key];
               
-              // Determine dot color based on highest priority status for this day
               let dotColor = null;
               if (dayData) {
                 if (dayData.statuses['missed'] || dayData.statuses['escalated']) dotColor = getDotColor('missed');
@@ -398,7 +518,6 @@ export default function FollowUpsScreen() {
                     !inMonth && styles.monthCellOutside
                   ]}
                 >
-                  {/* Date Number centered */}
                   <Text style={[
                     styles.monthCellText, 
                     active && styles.monthCellTextActive, 
@@ -408,14 +527,12 @@ export default function FollowUpsScreen() {
                     {day.getDate()}
                   </Text>
                   
-                  {/* Only showing the color dot */}
                   {!!dotColor && <View style={[styles.countDot, { backgroundColor: dotColor }]} />}
                 </TouchableOpacity>
               );
             })}
           </View>
           
-          {/* Legend */}
           <View style={styles.legendContainer}>
              <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#FF3B30' }]} /><Text style={styles.legendText}>Missed / Escalated</Text></View>
              <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#8E8E93' }]} /><Text style={styles.legendText}>Overdue</Text></View>
@@ -481,7 +598,80 @@ export default function FollowUpsScreen() {
       </View></View>
     </Modal>
 
-    <Modal visible={leadPickerVisible} transparent animationType="fade" onRequestClose={() => setLeadPickerVisible(false)}><View style={styles.pickerBackdrop}><View style={styles.leadPicker}><View style={styles.sheetHeader}><Text style={styles.sheetTitle}>Select lead</Text><TouchableOpacity onPress={() => setLeadPickerVisible(false)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View>{leads.length === 0 ? <Text style={styles.emptyText}>No leads available</Text> : <FlatList data={leads} keyExtractor={item => String(item.id)} renderItem={({ item }) => <TouchableOpacity style={styles.leadOption} onPress={() => { setSelectedLead(item); setLeadPickerVisible(false); }}><Text style={styles.leadOptionName}>{item.studentName}</Text><Text style={styles.leadMeta}>{item.studentMobile ?? ''}</Text></TouchableOpacity>} />}</View></View></Modal>
+    {/* ---- Stage 6: searchable lead picker ---- */}
+    <Modal visible={leadPickerVisible} transparent animationType="fade" onRequestClose={() => setLeadPickerVisible(false)}>
+      <View style={styles.pickerBackdrop}>
+        <View style={styles.leadPicker}>
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>Select lead</Text>
+            <TouchableOpacity onPress={() => setLeadPickerVisible(false)}>
+              <MaterialIcons name="close" size={22} color="#667085" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.leadSearchWrapper}>
+            <MaterialIcons name="search" size={18} color="#98A2B3" />
+            <TextInput
+              value={leadSearch}
+              onChangeText={setLeadSearch}
+              placeholder="Search by name or mobile"
+              placeholderTextColor="#98A2B3"
+              style={styles.leadSearchInput}
+              autoCorrect={false}
+              autoCapitalize="none"
+            />
+            {remoteSearching ? (
+              <ActivityIndicator size="small" color={BLUE} />
+            ) : leadSearch.length > 0 ? (
+              <TouchableOpacity onPress={() => setLeadSearch('')} hitSlop={6}>
+                <MaterialIcons name="close" size={16} color="#98A2B3" />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {leads.length === 0 ? (
+            <Text style={styles.emptyText}>No leads available</Text>
+          ) : filteredLeads.length === 0 ? (
+            <View style={styles.leadEmpty}>
+              <MaterialIcons
+                name={remoteSearching ? 'hourglass-empty' : 'search-off'}
+                size={26}
+                color="#C7CEDB"
+              />
+              <Text style={styles.leadEmptyText}>
+                {remoteSearching
+                  ? 'Searching all leads…'
+                  : remoteSearched
+                  ? `No lead found for "${leadSearch.trim()}"`
+                  : `No leads match "${leadSearch.trim()}"`}
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={filteredLeads}
+              keyExtractor={(item) => String(item.id)}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.leadOption}
+                  onPress={() => {
+                    setSelectedLead(item);
+                    setLeadPickerVisible(false);
+                    setLeadSearch('');
+                    setRemoteLeads([]);
+                    setRemoteSearched(false);
+                  }}
+                >
+                  <Text style={styles.leadOptionName}>{item.studentName}</Text>
+                  <Text style={styles.leadMeta}>{item.studentMobile ?? ''}</Text>
+                </TouchableOpacity>
+              )}
+            />
+          )}
+        </View>
+      </View>
+    </Modal>
 
     <Modal visible={!!rescheduleTarget} transparent animationType="slide" onRequestClose={() => setRescheduleTarget(null)}><View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} /><View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}><View style={styles.sheetHandle} /><View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Reschedule follow-up</Text><Text style={styles.sheetSubtitle}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text></View><TouchableOpacity onPress={() => setRescheduleTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View><Text style={styles.fieldLabel}>New date</Text><TouchableOpacity style={styles.selectField} onPress={openRescheduleDatePicker}><Text style={styles.selectText}>{formatDate(rescheduleDate, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}</Text><MaterialIcons name="calendar-today" size={18} color={BLUE} /></TouchableOpacity><View style={styles.timeLabelRow}><Text style={styles.fieldLabel}>New time</Text><View style={styles.timeModeSwitch}>{(['slots', 'custom'] as const).map(mode => <TouchableOpacity key={mode} accessibilityRole="button" accessibilityState={{ selected: rescheduleTimeMode === mode }} onPress={() => { setRescheduleTimeMode(mode); setTimePickerTarget(null); setRescheduleSlotsVisible(false); }} style={[styles.timeModeButton, rescheduleTimeMode === mode && styles.timeModeButtonActive]}><Text style={[styles.timeModeText, rescheduleTimeMode === mode && styles.timeModeTextActive]}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text></TouchableOpacity>)}</View></View><TouchableOpacity style={styles.selectField} onPress={() => rescheduleTimeMode === 'slots' ? setRescheduleSlotsVisible(value => !value) : openCustomTimePicker('reschedule')}><Text style={styles.selectText}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text><MaterialIcons name="schedule" size={18} color={BLUE} /></TouchableOpacity>{rescheduleTimeMode === 'slots' && rescheduleSlotsVisible && <ScrollView style={styles.customTimeList} nestedScrollEnabled keyboardShouldPersistTaps="handled">{CUSTOM_TIME_SLOTS.map(slot => { const active = rescheduleTime.getHours() === slot.hour && rescheduleTime.getMinutes() === slot.minute; return <TouchableOpacity key={slot.label} style={[styles.customTimeOption, active && styles.customTimeOptionActive]} onPress={() => { const next = new Date(rescheduleTime); next.setHours(slot.hour, slot.minute, 0, 0); setRescheduleTime(next); setRescheduleSlotsVisible(false); }}><Text style={[styles.customTimeOptionText, active && styles.customTimeOptionTextActive]}>{slot.label}</Text></TouchableOpacity>; })}</ScrollView>}<Text style={styles.fieldLabel}>Reason</Text><TextInput value={rescheduleReason} onChangeText={setRescheduleReason} placeholder="Reason for rescheduling" placeholderTextColor="#98A2B3" style={styles.noteInput} /><TouchableOpacity style={styles.saveButton} onPress={saveReschedule}><Text style={styles.saveButtonText}>Save new schedule</Text></TouchableOpacity></View></View></Modal>
 
@@ -522,7 +712,6 @@ const styles = StyleSheet.create({
   weekLabel: { width: '13.8%', textAlign: 'center', fontSize: 9, color: '#8992A5', fontWeight: '700' }, 
   monthGrid: { flexDirection: 'row', flexWrap: 'wrap' }, 
   
-  // Restored original cell style
   monthCell: { width: '14.285%', height: 42, borderWidth: 1, borderColor: '#EDF0F6', borderRadius: 7, marginBottom: 3, alignItems: 'center', justifyContent: 'center' }, 
   monthCellActive: { backgroundColor: '#EAF0FF', borderColor: BLUE }, 
   monthCellToday: { borderColor: BLUE, borderWidth: 1.5 }, 
@@ -655,6 +844,32 @@ const styles = StyleSheet.create({
   leadPicker: { backgroundColor: '#fff', borderRadius: 18, maxHeight: '75%', padding: 16 }, 
   leadOption: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F2F7' }, 
   leadOptionName: { color: '#263248', fontSize: 13, fontWeight: '700' }, 
+
+  // ---- Stage 6 styles ----
+  leadSearchWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#DDE3EF',
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    marginBottom: 10,
+    backgroundColor: '#F8FAFC',
+  },
+  leadSearchInput: {
+    flex: 1,
+    fontSize: 12.5,
+    color: '#344054',
+    paddingVertical: Platform.OS === 'ios' ? 10 : 8,
+  },
+  leadEmpty: { alignItems: 'center', paddingVertical: 26, gap: 8 },
+  leadEmptyText: {
+    color: '#8992A5',
+    fontSize: 12,
+    textAlign: 'center',
+  },
+
   toast: { position: 'absolute', bottom: 75, alignSelf: 'center', backgroundColor: '#1D2939', borderRadius: 9, paddingHorizontal: 14, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 8, elevation: 8, maxWidth: '88%' }, 
   toastText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 });
