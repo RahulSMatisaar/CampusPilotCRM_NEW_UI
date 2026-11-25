@@ -1,9 +1,9 @@
 
 import React, { useEffect } from 'react';
-import { AppState, TouchableOpacity, View, Text, StyleSheet } from 'react-native';
+import { AppState, TouchableOpacity } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomBarInset } from './useBottomBarInset';
 
 import DashboardScreen from '../modules/dashboard/screens/DashboardScreen';
 import LeadsScreen from '../modules/leads/screens/LeadsScreen';
@@ -27,11 +27,13 @@ export default function BottomTabNavigator() {
     });
     return () => subscription.remove();
   }, []);
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomBarInset();
+  const bottomPadding = Math.max(bottomInset, 8);
 
   return (
     <Tab.Navigator
       initialRouteName="Dashboard"
+      safeAreaInsets={{ bottom: bottomInset }}
       screenOptions={({ route }) => ({
         headerShown: false,
 
@@ -48,9 +50,10 @@ export default function BottomTabNavigator() {
         ),
 
         tabBarStyle: {
-          height: 60 + insets.bottom,
-          paddingBottom: Math.max(insets.bottom, 8),
+          height: 58 + bottomPadding,
+          paddingBottom: bottomPadding,
           paddingTop: 8,
+          backgroundColor: '#FFFFFF',
           elevation: 0,
           shadowOpacity: 0,
           borderTopWidth: 0,
