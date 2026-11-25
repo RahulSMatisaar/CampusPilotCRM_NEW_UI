@@ -225,7 +225,11 @@ export default function LeadsScreen({
       // 0ms instant local match: filter already-loaded leads immediately while server responds
       const q = appliedSearch.trim().toLowerCase();
       const numOnly = q.replace(/\D/g, '');
+      const statusNorm = selectedStatus !== 'All' ? selectedStatus.trim().toLowerCase() : '';
       const localMatches = baselineLeadsRef.current.filter((item: any) => {
+        if (statusNorm && String(item.status ?? '').trim().toLowerCase() !== statusNorm) {
+          return false;
+        }
         const name = (item.studentName || item.name || '').toLowerCase();
         const email = (item.studentEmail || item.email || '').toLowerCase();
         const mobile = (item.studentMobile || item.parentMobile || item.mobile || '').replace(/\D/g, '');
@@ -250,7 +254,9 @@ export default function LeadsScreen({
       // When loading the assigned list without search or custom filters,
       // trigger the total count query in parallel so we don't block on serial round-trips.
       if (!hasFilters) {
-        const countParams: Record<string, any> = {};
+        const countParams: Record<string, any> = {
+          signal: controller.signal,
+        };
         if (hasSearch) {
           countParams.search = appliedSearch.trim();
         }
@@ -258,7 +264,9 @@ export default function LeadsScreen({
           countParams.status = selectedStatus;
         }
         countResponsePromise = getAssignedLeadsCount(countParams).catch(err => {
-          console.warn('[LeadsScreen] Parallel getAssignedLeadsCount failed:', err?.message);
+          if (!axios.isCancel(err)) {
+            console.warn('[LeadsScreen] Parallel getAssignedLeadsCount failed:', err?.message);
+          }
           return null;
         });
       }
@@ -266,6 +274,7 @@ export default function LeadsScreen({
       if (hasFilters) {
         /* -------- Filter endpoint (PascalCase) -------- */
         response = await getFilteredLeads({
+          ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
           ...appliedFilters,
           PageNumber: page,
           PageSize: pageSize,
@@ -331,7 +340,10 @@ export default function LeadsScreen({
 
       if (hasFilters) {
         try {
-          const filterCountParams = { ...appliedFilters };
+          const filterCountParams = {
+            ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
+            ...appliedFilters,
+          };
           // The count endpoint returns a paged envelope and defaults to 10 rows
           // if these are omitted, which can make the filter pager show one page.
           filterCountParams.PageNumber = 1;

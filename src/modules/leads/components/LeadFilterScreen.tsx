@@ -172,17 +172,20 @@ const sameDate = (a: Date, b: Date) =>
   a.getDate() === b.getDate();
 
 /*
- * Map an incoming applied-filter payload (PascalCase, sent
- * to backend) back to the screen's internal camelCase state.
+ * Map an incoming applied-filter payload (PascalCase or web saved-filter camelCase)
+ * back to the screen's internal camelCase state.
+ * Note: on the backend LeadAssignedFilterDto, `preferredCourseId(s)` holds the Program
+ * and `programId(s)` holds the Course (matching web's LeadFilterPanel / leadFilterHelper).
  */
 const mapIncomingToState = (
   incoming: any,
 ): {
+  statusName: string | null;
   filters: Partial<LeadFilterState>;
   multi: Partial<MultiState>;
   advanced: Partial<AdvancedState>;
 } => {
-  if (!incoming || typeof incoming !== 'object') return { filters: {}, multi: {}, advanced: {} };
+  if (!incoming || typeof incoming !== 'object') return { statusName: null, filters: {}, multi: {}, advanced: {} };
   const read = (name: string, ...aliases: string[]) => {
     for (const key of [name, ...aliases]) {
       if (incoming[key] !== undefined && incoming[key] !== null) return incoming[key];
@@ -192,37 +195,56 @@ const mapIncomingToState = (
     return undefined;
   };
   const asArray = (value: any) => Array.isArray(value) ? value.map(Number).filter(Number.isFinite) : [];
+  const asSingleId = (singleVal: any, arrayVal: any) => {
+    if (Array.isArray(arrayVal) && arrayVal.length > 0) {
+      const n = Number(arrayVal[0]);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    }
+    if (Array.isArray(singleVal) && singleVal.length > 0) {
+      const n = Number(singleVal[0]);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    }
+    const n = Number(singleVal);
+    return singleVal !== undefined && singleVal !== null && singleVal !== '' && Number.isFinite(n) && n > 0 ? n : null;
+  };
   const asDate = (value: any) => value ? String(value).slice(0, 10) : null;
+  const rawStatus = read('status', 'Status');
+  const rawStatusId = asSingleId(read('statusId', 'StatusId'), undefined);
+  const rawStatusIds = asArray(read('currentStatusIds', 'statusIds', 'StatusIds'));
+
   return {
+    statusName: typeof rawStatus === 'string' && rawStatus.trim() ? rawStatus.trim() : null,
     filters: {
-      statusId: read('statusId', 'StatusId') ?? null,
-      subStatusId: read('subStatusId', 'SubStatusId') ?? null,
+      // Only populate single Status dropdown from StatusId when StatusIds (multi) wasn't set.
+      statusId: rawStatusIds.length === 0 ? rawStatusId : null,
+      subStatusId: asSingleId(read('subStatusId', 'SubStatusId'), read('subStatusIds', 'SubStatusIds')),
       channelId: read('channelId', 'ChannelId') ?? null,
-      leadOwnerId: read('leadOwnerId', 'LeadOwnerId', 'assignedTo', 'AssignedTo') ?? null,
-      preferredCourseId: read('preferredCourseId', 'PreferredCourseId', 'preferredCourseIds') instanceof Array
-        ? read('preferredCourseId', 'PreferredCourseId', 'preferredCourseIds')[0] ?? null
-        : (read('preferredCourseId', 'PreferredCourseId') ?? null),
-      programId: read('programId', 'ProgramId', 'programIds') instanceof Array
-        ? read('programId', 'ProgramId', 'programIds')[0] ?? null
-        : (read('programId', 'ProgramId') ?? null),
+      leadOwnerId: asSingleId(read('leadOwnerId', 'LeadOwnerId', 'assignedTo', 'AssignedTo'), undefined),
+      // Backend swaps Program/Course: preferredCourse* = Program, program* = Course
+      programId: asSingleId(
+        read('preferredCourseId', 'PreferredCourseId'),
+        read('preferredCourseIds', 'PreferredCourseIds'),
+      ),
+      preferredCourseId: asSingleId(
+        read('programId', 'ProgramId'),
+        read('programIds', 'ProgramIds'),
+      ),
       shiftId: read('shiftId', 'ShiftId') ?? null,
-      sourceId: read('sourceId', 'SourceId', 'sourceIds') instanceof Array
-        ? read('sourceId', 'SourceId', 'sourceIds')[0] ?? null
-        : (read('sourceId', 'SourceId') ?? null),
+      sourceId: asSingleId(read('sourceId', 'SourceId'), read('sourceIds', 'SourceIds')),
       leadAgeFrom: read('leadAgeFrom', 'LeadAgeFrom') ?? null,
       leadAgeTo: read('leadAgeTo', 'LeadAgeTo') ?? null,
     },
     multi: {
       counselorIds: asArray(read('counselorIds', 'CounselorIds')),
-      currentStatusIds: asArray(read('currentStatusIds', 'statusIds', 'StatusIds')),
+      currentStatusIds: rawStatusIds,
       channelIds: asArray(read('channelIds', 'ChannelIds')),
       uniqueSourceIds: asArray(read('uniqueSourceIds', 'UniqueSourceIds')),
-      communicationTypeIds: asArray(read('communicationTypeIds', 'communicationTypes', 'CommunicationTypeIds')),
+      communicationTypeIds: asArray(read('communicationTypeIds', 'communicationTypes', 'CommunicationTypes', 'CommunicationTypeIds')),
     },
     advanced: {
       isTouched: read('isTouched', 'IsTouched') ?? null,
-      preferredCourseOperator: read('preferredCourseOperator', 'PreferredCourseOperator') ?? 'Equal To',
-      programOperator: read('programOperator', 'ProgramOperator') ?? 'Equal To',
+      programOperator: read('preferredCourseOperator', 'PreferredCourseOperator') ?? 'Equal To',
+      preferredCourseOperator: read('programOperator', 'ProgramOperator') ?? 'Equal To',
       isPrimaryEmailPresent: read('isPrimaryEmailPresent', 'IsPrimaryEmailPresent') ?? null,
       isPrimaryMobilePresent: read('isPrimaryMobilePresent', 'IsPrimaryMobilePresent') ?? null,
       isParentMobilePresent: read('isParentMobilePresent', 'IsParentMobilePresent') ?? null,
@@ -433,6 +455,10 @@ export default function LeadFilterScreen({
     }
   };
 
+  const [pendingStatusName, setPendingStatusName] = useState<string | null>(
+    hydrated.statusName,
+  );
+
   const statusOptions = dropdowns['LeadStatus'] ?? [];
   const channelOptions = dropdowns['Channel'] ?? [];
   const uniqueSourceOptions = dropdowns['UniqueSource'] ?? [];
@@ -440,6 +466,17 @@ export default function LeadFilterScreen({
   const communicationOptions = COMMUNICATION_TYPE_OPTIONS;
   const counselorOptions = dropdowns['Users'] ?? [];
   const currentStatusOptions = statusOptions;
+
+  useEffect(() => {
+    if (!pendingStatusName || statusOptions.length === 0) return;
+    const matched = statusOptions.find(
+      item => item.name.trim().toLowerCase() === pendingStatusName.trim().toLowerCase(),
+    );
+    if (matched) {
+      setFilters(previous => ({ ...previous, statusId: toId(matched.id) }));
+    }
+    setPendingStatusName(null);
+  }, [pendingStatusName, statusOptions]);
 
   // First option of a dropdown that clears the selection (id 0), like the
   // "All Statuses" / "Select Course" entries of the web <select>.
@@ -473,6 +510,7 @@ export default function LeadFilterScreen({
    * User can modify options and tap 'Apply Filters' when ready.
    */
   const resetFilters = () => {
+    setPendingStatusName(null);
     setFilters({ ...initialLeadFilterState });
 
     setMulti({
@@ -528,38 +566,55 @@ export default function LeadFilterScreen({
     }
   };
 
-  /* Keep payload generation and saved-filter serialization aligned. */
+  /* Keep payload generation aligned with web buildLeadFilterApiParams (LeadAssignedFilterDto). */
   const buildFilterPayload = () => {
+    const selectedStatusName = filters.statusId
+      ? (statusOptions.find(item => String(item.id) === String(filters.statusId))?.name ?? pendingStatusName ?? undefined)
+      : (pendingStatusName ?? undefined);
+    const hasMultiStatus = multi.currentStatusIds.length > 0;
+    const hasChannelIds = multi.channelIds.length > 0;
+    const hasUniqueSourceIds = multi.uniqueSourceIds.length > 0;
+
     const raw: Record<string, any> = {
       PageNumber: 1,
       PageSize: 10,
-      StatusId: filters.statusId ?? undefined,
+      Status: selectedStatusName,
+      StatusId: hasMultiStatus
+        ? multi.currentStatusIds[0]
+        : (!selectedStatusName && filters.statusId ? filters.statusId : undefined),
+      StatusIds: hasMultiStatus ? multi.currentStatusIds : undefined,
       SubStatusId: filters.subStatusId ?? undefined,
-      ChannelId: filters.channelId ?? undefined,
-      LeadOwnerId: filters.leadOwnerId ?? undefined,
-      PreferredCourseId: filters.preferredCourseId ?? undefined,
-      PreferredCourseOperator: filters.preferredCourseId ? advanced.preferredCourseOperator : undefined,
-      ProgramId: filters.programId ?? undefined,
-      ProgramOperator: filters.programId ? advanced.programOperator : undefined,
+      SubStatusIds: filters.subStatusId ? [filters.subStatusId] : undefined,
+      ChannelId: hasChannelIds ? multi.channelIds[0] : (filters.channelId ?? undefined),
+      ChannelIds: hasChannelIds ? multi.channelIds : undefined,
+      AssignedTo: filters.leadOwnerId ?? undefined,
+      // Backend LeadAssignedFilterDto swaps Program/Course:
+      // PreferredCourse* holds Program, Program* holds Course.
+      PreferredCourseId: filters.programId ?? undefined,
+      PreferredCourseIds: filters.programId ? [filters.programId] : undefined,
+      PreferredCourseOperator: filters.programId ? advanced.programOperator : undefined,
+      ProgramId: filters.preferredCourseId ?? undefined,
+      ProgramIds: filters.preferredCourseId ? [filters.preferredCourseId] : undefined,
+      ProgramOperator: filters.preferredCourseId ? advanced.preferredCourseOperator : undefined,
       ShiftId: filters.shiftId ?? undefined,
       SourceId: filters.sourceId ?? undefined,
+      SourceIds: filters.sourceId ? [filters.sourceId] : undefined,
       LeadAgeFrom: filters.leadAgeFrom ?? undefined,
       LeadAgeTo: filters.leadAgeTo ?? undefined,
       CounselorIds: multi.counselorIds.length ? multi.counselorIds : undefined,
-      StatusIds: multi.currentStatusIds.length ? multi.currentStatusIds : undefined,
-      ChannelIds: multi.channelIds.length ? multi.channelIds : undefined,
-      UniqueSourceIds: multi.uniqueSourceIds.length ? multi.uniqueSourceIds : undefined,
-      CommunicationTypeIds: multi.communicationTypeIds.length ? multi.communicationTypeIds : undefined,
+      UniqueSourceId: hasUniqueSourceIds ? multi.uniqueSourceIds[0] : undefined,
+      UniqueSourceIds: hasUniqueSourceIds ? multi.uniqueSourceIds : undefined,
+      CommunicationTypes: multi.communicationTypeIds.length ? multi.communicationTypeIds : undefined,
       IsTouched: advanced.isTouched ?? undefined,
       IsPrimaryEmailPresent: advanced.isPrimaryEmailPresent ?? undefined,
       IsPrimaryMobilePresent: advanced.isPrimaryMobilePresent ?? undefined,
       IsParentMobilePresent: advanced.isParentMobilePresent ?? undefined,
-      FromCreationDate: advanced.creationFrom ? `${advanced.creationFrom}T00:00:00` : undefined,
-      ToCreationDate: advanced.creationTo ? `${advanced.creationTo}T23:59:59` : undefined,
-      FromModificationDate: advanced.modificationFrom ? `${advanced.modificationFrom}T00:00:00` : undefined,
-      ToModificationDate: advanced.modificationTo ? `${advanced.modificationTo}T23:59:59` : undefined,
-      FromNextActionDate: advanced.nextActionFrom ? `${advanced.nextActionFrom}T00:00:00` : undefined,
-      ToNextActionDate: advanced.nextActionTo ? `${advanced.nextActionTo}T23:59:59` : undefined,
+      FromCreationDate: advanced.creationFrom || undefined,
+      ToCreationDate: advanced.creationTo || undefined,
+      FromModificationDate: advanced.modificationFrom || undefined,
+      ToModificationDate: advanced.modificationTo || undefined,
+      FromNextActionDate: advanced.nextActionFrom || undefined,
+      ToNextActionDate: advanced.nextActionTo || undefined,
     };
     return Object.fromEntries(Object.entries(raw).filter(([, value]) =>
       value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0),
@@ -623,11 +678,40 @@ export default function LeadFilterScreen({
       const saved = response.data?.data;
       if (!saved?.filter) return;
 
-      const savedFilter = saved.filter;
+      let savedFilter = saved.filter;
+      if (typeof savedFilter === 'string') {
+        try {
+          savedFilter = JSON.parse(savedFilter);
+        } catch {
+          return;
+        }
+      }
       const hydratedSaved = mapIncomingToState(savedFilter);
-      setFilters(previous => ({ ...previous, ...hydratedSaved.filters, pageNumber: 1 }));
-      setMulti(previous => ({ ...previous, ...hydratedSaved.multi }));
-      setAdvanced(previous => ({ ...previous, ...hydratedSaved.advanced }));
+      setPendingStatusName(hydratedSaved.statusName);
+      setFilters(previous => ({ ...initialLeadFilterState, ...hydratedSaved.filters, pageNumber: 1 }));
+      setMulti({
+        counselorIds: [],
+        currentStatusIds: [],
+        channelIds: [],
+        uniqueSourceIds: [],
+        communicationTypeIds: [],
+        ...hydratedSaved.multi,
+      });
+      setAdvanced({
+        isTouched: null,
+        preferredCourseOperator: 'Equal To',
+        programOperator: 'Equal To',
+        isPrimaryEmailPresent: null,
+        isPrimaryMobilePresent: null,
+        isParentMobilePresent: null,
+        creationFrom: null,
+        creationTo: null,
+        modificationFrom: null,
+        modificationTo: null,
+        nextActionFrom: null,
+        nextActionTo: null,
+        ...hydratedSaved.advanced,
+      });
 
       setSavedModalVisible(false);
     } catch (error) {

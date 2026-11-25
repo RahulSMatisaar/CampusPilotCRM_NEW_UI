@@ -515,29 +515,101 @@ export interface GetLeadsParams { pageNumber?: number; pageSize?: number; search
 
 export const isCurrentUserAdmin = (): boolean => {
   const user = store.getState().auth.user;
-  const roleValues = [...(Array.isArray(user?.roles) ? user.roles : []), ...(Array.isArray(user?.userTypes) ? user.userTypes : [])];
-  return roleValues.some((value) => /(^|[^a-z])(admin|administrator|superadmin)([^a-z]|$)/i.test(String(value)));
+  if (!user) return false;
+  if (user.isAdmin === true) return true;
+  const roleValues = [
+    ...(Array.isArray(user.systemRoles) ? user.systemRoles : []),
+    ...(Array.isArray(user.roles) ? user.roles : []),
+    ...(Array.isArray(user.userTypes) ? user.userTypes : []),
+  ];
+  return roleValues.some((value) => {
+    const raw =
+      typeof value === 'object' && value !== null
+        ? value.roleName ?? value.name ?? value.code ?? ''
+        : value;
+    return /(^|[^a-z])(admin|administrator|superadmin|reporting\s*_?\s*manager|reportingmanager|team\s*lead|teamlead)([^a-z]|$)/i.test(
+      String(raw),
+    );
+  });
+};
+
+const buildAssignedLeadsListQuery = (
+  params: {
+    pageNumber?: number;
+    pageSize?: number;
+    search?: string;
+    status?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+    fromDate?: string;
+    toDate?: string;
+    courseId?: number;
+    programId?: number;
+    counsellorId?: number;
+  },
+  defaultPageSize: number,
+): Record<string, any> => {
+  const loginId = store.getState().auth.user?.loginId;
+  const query: Record<string, any> = {
+    PageNumber: params.pageNumber ?? 1,
+    PageSize: params.pageSize ?? defaultPageSize,
+  };
+
+  if (loginId !== undefined && loginId !== null) {
+    query.UserId = loginId;
+  }
+  if (isCurrentUserAdmin()) {
+    query.IsAdmin = true;
+  }
+  if (params.status && params.status !== 'All') {
+    query.Status = params.status;
+  }
+  if (params.search?.trim()) {
+    query.Search = params.search.trim();
+  }
+  if (params.sortBy) {
+    query.SortBy = params.sortBy;
+    if (params.sortOrder) {
+      query.SortOrder = params.sortOrder;
+      query.SortDirection = params.sortOrder;
+    }
+  }
+  if (params.fromDate) query.FromCreationDate = params.fromDate;
+  if (params.toDate) query.ToCreationDate = params.toDate;
+  if (params.programId != null) {
+    query.PreferredCourseId = params.programId;
+    query.PreferredCourseIds = [params.programId];
+  }
+  if (params.courseId != null) {
+    query.ProgramId = params.courseId;
+    query.ProgramIds = [params.courseId];
+  }
+  if (params.counsellorId != null) {
+    query.AssignedTo = params.counsellorId;
+  }
+
+  return query;
 };
 
 export const getAssignedLeads = (params: GetLeadsParams) => {
   const { signal, ...restParams } = params;
-  return axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, { params: restParams, headers: getAuthHeaders(), signal });
+  return axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, {
+    params: buildAssignedLeadsListQuery(restParams, 50),
+    headers: getAuthHeaders(),
+    signal,
+    paramsSerializer: { indexes: null },
+  });
 };
 
 export const getAssignedLeadsCount = (params: GetLeadsParams = {}) => {
-  const user = store.getState().auth.user;
-  const loginId = user?.loginId;
+  const loginId = store.getState().auth.user?.loginId;
   if (!loginId) throw new Error('Missing loginId');
-  const isAdmin = isCurrentUserAdmin();
+  const { signal, ...restParams } = params;
   return axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`, {
-    params: {
-      PageNumber: params.pageNumber ?? 1, PageSize: params.pageSize ?? 100, UserId: loginId,
-      ...(!isAdmin ? { AssignedTo: loginId } : {}),
-      ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
-      ...(params.search?.trim() ? { Search: params.search.trim() } : {}),
-      ...(params.status && params.status !== 'All' ? { Status: params.status } : {}),
-    },
+    params: buildAssignedLeadsListQuery(restParams, 100),
     headers: getAuthHeaders(),
+    signal,
+    paramsSerializer: { indexes: null },
   });
 };
 
@@ -549,6 +621,15 @@ export type LeadFilterParams = Record<string, any> & {
   signal?: AbortSignal;
 };
 
+const toNumericIdList = (single: unknown, multi: unknown): number[] => {
+  const list = Array.isArray(multi)
+    ? multi.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+    : [];
+  if (list.length > 0) return list;
+  const n = Number(single);
+  return single != null && single !== '' && Number.isFinite(n) && n > 0 ? [n] : [];
+};
+
 const buildAssignedLeadFilterQuery = (
   params: Record<string, any>,
 ): Record<string, any> => {
@@ -558,15 +639,12 @@ const buildAssignedLeadFilterQuery = (
     throw new Error('Authenticated user login ID is unavailable.');
   }
 
+  // Match web buildAssignedLeadsQueryParams: always send UserId, send IsAdmin=true for
+  // Admin/ReportingManager, and only filter by AssignedTo when explicitly chosen.
   const query: Record<string, any> = {
     ...params,
     UserId: loginId,
-    ...(!isCurrentUserAdmin() && params.LeadOwnerId == null
-      ? { AssignedTo: loginId }
-      : {}),
-    ...(isCurrentUserAdmin()
-      ? { IsAdmin: true }
-      : { AssignmentStatus: 'Assigned' }),
+    ...(isCurrentUserAdmin() ? { IsAdmin: true } : {}),
   };
 
   if (params.LeadOwnerId != null) {
@@ -574,18 +652,64 @@ const buildAssignedLeadFilterQuery = (
   }
   delete query.LeadOwnerId;
 
-  if (params.PreferredCourseId != null) {
-    query.PreferredCourseIds = [params.PreferredCourseId];
-    query.PreferredCourseOperator =
-      params.PreferredCourseOperator ?? 'Equal To';
+  // Backend LeadAssignedFilterDto keeps the legacy swapped key names:
+  // PreferredCourse* holds Program IDs, Program* holds Course IDs.
+  const preferredCourseIds = toNumericIdList(params.PreferredCourseId, params.PreferredCourseIds);
+  if (preferredCourseIds.length > 0) {
+    query.PreferredCourseIds = preferredCourseIds;
+    query.PreferredCourseId = preferredCourseIds[0];
+    query.PreferredCourseOperator = params.PreferredCourseOperator ?? 'Equal To';
   }
 
-  if (params.SourceId != null) {
-    query.SourceIds = [params.SourceId];
+  const programIds = toNumericIdList(params.ProgramId, params.ProgramIds);
+  if (programIds.length > 0) {
+    query.ProgramIds = programIds;
+    query.ProgramId = programIds[0];
+    query.ProgramOperator = params.ProgramOperator ?? 'Equal To';
   }
+
+  const sourceIds = toNumericIdList(params.SourceId, params.SourceIds);
+  if (sourceIds.length > 0) {
+    query.SourceIds = sourceIds;
+    query.SourceId = sourceIds[0];
+  }
+
+  const statusIds = toNumericIdList(params.StatusId, params.StatusIds);
+  if (statusIds.length > 0) {
+    query.StatusIds = statusIds;
+    query.StatusId = statusIds[0];
+  }
+
+  const subStatusIds = toNumericIdList(params.SubStatusId, params.SubStatusIds);
+  if (subStatusIds.length > 0) {
+    query.SubStatusIds = subStatusIds;
+    query.SubStatusId = subStatusIds[0];
+  }
+
+  const channelIds = toNumericIdList(params.ChannelId, params.ChannelIds);
+  if (channelIds.length > 0) {
+    query.ChannelIds = channelIds;
+    query.ChannelId = channelIds[0];
+  }
+
+  const uniqueSourceIds = toNumericIdList(params.UniqueSourceId, params.UniqueSourceIds);
+  if (uniqueSourceIds.length > 0) {
+    query.UniqueSourceIds = uniqueSourceIds;
+    query.UniqueSourceId = uniqueSourceIds[0];
+  }
+
+  if (Array.isArray(params.CommunicationTypeIds) && params.CommunicationTypeIds.length > 0 && !params.CommunicationTypes) {
+    query.CommunicationTypes = params.CommunicationTypeIds;
+  }
+  delete query.CommunicationTypeIds;
 
   Object.keys(query).forEach((key) => {
-    if (query[key] === undefined || query[key] === null || query[key] === '') {
+    if (
+      query[key] === undefined ||
+      query[key] === null ||
+      query[key] === '' ||
+      (Array.isArray(query[key]) && query[key].length === 0)
+    ) {
       delete query[key];
     }
   });
@@ -628,15 +752,13 @@ export const getFilteredLeadsCount = (params: LeadFilterParams) => {
 export interface SearchLeadsParams { search?: string; status?: string; fromDate?: string; toDate?: string; courseId?: number; programId?: number; counsellorId?: number; pageNumber?: number; pageSize?: number; sortBy?: string; sortOrder?: 'asc' | 'desc'; signal?: AbortSignal; }
 
 export const searchLeads = (params: SearchLeadsParams) => {
-  const cleanParams: Record<string, any> = {};
-  if (params.search?.trim()) cleanParams.Search = params.search.trim();
-  if (params.status && params.status !== 'All') cleanParams.Status = params.status;
-  cleanParams.PageNumber = params.pageNumber ?? 1;
-  cleanParams.PageSize = params.pageSize ?? 50;
-  if (params.sortBy) cleanParams.SortBy = params.sortBy;
-  if (params.sortOrder) cleanParams.SortOrder = params.sortOrder;
-
-  return axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`, { params: cleanParams, headers: getAuthHeaders(), signal: params.signal });
+  const { signal, ...restParams } = params;
+  return axios.get(API_ENDPOINTS.LEADS.SEARCH, {
+    params: buildAssignedLeadsListQuery(restParams, 50),
+    headers: getAuthHeaders(),
+    signal,
+    paramsSerializer: { indexes: null },
+  });
 };
 
 /* =========================================================
