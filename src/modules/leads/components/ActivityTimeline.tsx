@@ -263,26 +263,43 @@ const buildFollowUpTimelineItems = (rows: any[], leadId: string): TimelineItem[]
     });
   };
 
-  rows.filter(row => String(firstValue(read(row, 'leadId'), read(read(row, 'lead'), 'id', 'leadId'))) === String(leadId)).forEach(row => {
+  rows.filter(row => {
+    const rowLeadId = firstValue(read(row, 'leadId'), read(read(row, 'lead'), 'id', 'leadId'));
+    // getFollowUps is already queried with this leadId. Some backend versions
+    // omit leadId from each returned row; only reject an explicit mismatch.
+    return rowLeadId == null || String(rowLeadId) === String(leadId);
+  }).forEach(row => {
     const rowId = firstValue(read(row, 'id'), read(row, 'followUpId'), 'unknown');
     const history = firstValue(read(row, 'history'), read(row, 'events'), read(row, 'activityHistory'), read(row, 'rescheduleHistory'), []);
     const historyRows = Array.isArray(history) ? history : [];
     const hasLifecycleHistory = historyRows.length > 0;
 
     if (hasLifecycleHistory) {
+      let sawCreated = false;
+      let sawRescheduled = false;
+      let sawDone = false;
       historyRows.forEach((entry: any, index: number) => {
-        const action = String(firstValue(read(entry, 'eventType'), read(entry, 'action'), read(entry, 'type'), read(entry, 'status'), read(entry, 'title'), '')).toLowerCase();
-        const date = firstValue(read(entry, 'activityDate'), read(entry, 'changedAt'), read(entry, 'createdAt'), read(entry, 'date'), read(entry, 'timestamp'));
+        const action = String(firstValue(read(entry, 'eventType'), read(entry, 'action'), read(entry, 'type'), read(entry, 'changeType'), read(entry, 'status'), read(entry, 'title'), '')).toLowerCase();
+        const date = firstValue(read(entry, 'activityDate'), read(entry, 'changedAt'), read(entry, 'performedAt'), read(entry, 'createdAt'), read(entry, 'date'), read(entry, 'timestamp'));
         const remark = firstValue(read(entry, 'remark'), read(entry, 'reason'), read(entry, 'comment'), read(entry, 'notes'), read(entry, 'description'), '');
-        if (/resched/.test(action)) add(row, `rescheduled-${index}`, 'Follow-up rescheduled', date, remark, String(firstValue(read(entry, 'description'), 'Schedule changed')));
-        else if (/done|complet/.test(action)) add(row, `done-${index}`, 'Follow-up marked done', date, remark, 'Follow-up completed');
-        else if (/creat|schedul|plan/.test(action)) add(row, `created-${index}`, 'Follow-up created / scheduled', date, remark, 'Follow-up scheduled');
+        if (/resched/.test(action)) { sawRescheduled = true; add(row, `rescheduled-${index}`, 'Follow-up rescheduled', date, remark, String(firstValue(read(entry, 'description'), 'Schedule changed'))); }
+        else if (/done|complet/.test(action)) { sawDone = true; add(row, `done-${index}`, 'Follow-up marked done', date, remark, 'Follow-up completed'); }
+        else if (/creat|schedul|plan/.test(action)) { sawCreated = true; add(row, `created-${index}`, 'Follow-up created / scheduled', date, remark, 'Follow-up scheduled'); }
       });
+      const scheduledDate = firstValue(read(row, 'scheduledDate'), read(row, 'nextActionDate'), read(row, 'nextActionAt'), read(row, 'followUpDate'));
+      const createdAt = firstValue(read(row, 'createdAt'), read(row, 'createdOn'), read(row, 'createdDate'), read(row, 'insertedAt'), scheduledDate);
+      if (!sawCreated) add(row, 'created', 'Follow-up created / scheduled', createdAt, read(row, 'remark'), 'Follow-up scheduled');
+      if (!sawRescheduled && (read(row, 'isRescheduled') || firstValue(read(row, 'rescheduledAt'), read(row, 'rescheduleReason')))) {
+        add(row, 'rescheduled', 'Follow-up rescheduled', firstValue(read(row, 'rescheduledAt'), read(row, 'updatedAt')), firstValue(read(row, 'rescheduleReason'), read(row, 'reason'), ''), `New schedule: ${String(scheduledDate ?? '').slice(0, 16)} ${String(read(row, 'scheduledTime') ?? '').slice(0, 5)}`.trim());
+      }
+      if (!sawDone && isFollowUpDone(row as any)) {
+        add(row, 'done', 'Follow-up marked done', firstValue(read(row, 'completedAt'), read(row, 'doneAt'), read(row, 'markedDoneAt'), read(row, 'updatedAt')), firstValue(read(row, 'completionRemark'), read(row, 'doneRemark'), read(row, 'completedRemark'), read(row, 'completedComment'), ''), 'Follow-up completed');
+      }
       return;
     }
 
-    const scheduledDate = read(row, 'scheduledDate');
-    const createdAt = firstValue(read(row, 'createdAt'), read(row, 'createdOn'), scheduledDate);
+    const scheduledDate = firstValue(read(row, 'scheduledDate'), read(row, 'nextActionDate'), read(row, 'nextActionAt'), read(row, 'followUpDate'));
+    const createdAt = firstValue(read(row, 'createdAt'), read(row, 'createdOn'), read(row, 'createdDate'), read(row, 'insertedAt'), scheduledDate);
     add(row, 'created', 'Follow-up created / scheduled', createdAt, read(row, 'remark'), `Scheduled for ${String(scheduledDate ?? '').slice(0, 16)} ${String(read(row, 'scheduledTime') ?? '').slice(0, 5)}`.trim());
 
     if (read(row, 'isRescheduled') || firstValue(read(row, 'rescheduledAt'), read(row, 'rescheduleReason'))) {
@@ -470,17 +487,19 @@ export default function ActivityTimeline({
 
     // CATEGORY FILTER
     if (filterValue.category === 'Communication') {
-      list = list.filter(item => item.activityType === 'Communication');
+      list = list.filter(item => String(item.activityType || '').trim().toLowerCase() === 'communication');
     } else if (filterValue.category === 'Status') {
-      list = list.filter(item => item.activityType === 'Status');
+      list = list.filter(item => String(item.activityType || '').trim().toLowerCase() === 'status');
     } else if (filterValue.category === 'System') {
-      list = list.filter(item => item.activityType === 'System');
+      list = list.filter(item => String(item.activityType || '').trim().toLowerCase() === 'system');
     }
 
     // SORT
     list.sort((a, b) => {
-      const aTime = new Date(a.activityDate).getTime() || 0;
-      const bTime = new Date(b.activityDate).getTime() || 0;
+      const aParsed = Date.parse(a.activityDate);
+      const bParsed = Date.parse(b.activityDate);
+      const aTime = Number.isFinite(aParsed) ? aParsed : 0;
+      const bTime = Number.isFinite(bParsed) ? bParsed : 0;
 
       return filterValue.sort === 'Newest'
         ? bTime - aTime

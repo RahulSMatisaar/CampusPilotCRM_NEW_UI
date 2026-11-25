@@ -10,7 +10,7 @@ const authConfig = () => ({
 
 const unwrapPage = (response: any): FollowUpPage => {
   const root = response?.data?.data ?? response?.data ?? {};
-  const rows = Array.isArray(root?.data) ? root.data : Array.isArray(root?.items) ? root.items : [];
+  const rows = Array.isArray(root) ? root : Array.isArray(root?.data) ? root.data : Array.isArray(root?.items) ? root.items : Array.isArray(root?.data?.data) ? root.data.data : Array.isArray(root?.data?.items) ? root.data.items : [];
   return {
     data: rows,
     pageNumber: Number(root?.pageNumber ?? 1),
