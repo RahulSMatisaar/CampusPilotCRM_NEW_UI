@@ -87,7 +87,6 @@ export default function StudentDetailsTab({
   const [courseOptions, setCourseOptions] = useState<SelectionOption[]>([]);
   const [sourceOptions, setSourceOptions] = useState<SelectionOption[]>([]);
   const [allSourceOptions, setAllSourceOptions] = useState<SelectionOption[]>([]);
-  const [sourceDataOptions, setSourceDataOptions] = useState<SelectionOption[]>([]);
   const [subStatusOptions, setSubStatusOptions] = useState<SelectionOption[]>([]);
 
   /* State -> District */
@@ -185,35 +184,6 @@ export default function StudentDetailsTab({
     return () => { cancel = true; };
   }, [channelId, allSourceOptions]);
 
-  /* Source -> Source Data */
-  const sourceId = form.leadJourney?.sourceIds?.[0] ?? 0;
-  useEffect(() => {
-    let cancel = false;
-    const masterSourceData = toOptions(dropdowns?.SourceData?.data ?? dropdowns?.UniqueSource?.data ?? []);
-    (async () => {
-      if (sourceId) {
-        try {
-          const [bySourceData, byUniqueSource] = await Promise.all([
-            getLookupDropdown('SourceData', sourceId).catch(() => []),
-            getLookupDropdown('UniqueSource', sourceId).catch(() => []),
-          ]);
-          if (cancel) return;
-          const lookupResults = toOptions([...bySourceData, ...byUniqueSource]);
-          if (lookupResults.length > 0) {
-            setSourceDataOptions(lookupResults);
-            return;
-          }
-        } catch {
-          // fallback to master
-        }
-      }
-      if (!cancel) {
-        setSourceDataOptions(masterSourceData);
-      }
-    })();
-    return () => { cancel = true; };
-  }, [sourceId, dropdowns?.SourceData?.data, dropdowns?.UniqueSource?.data]);
-
   /* Status -> SubStatus */
   const statusId = form.leadJourney?.leadStatusMasterId ?? 0;
   useEffect(() => {
@@ -264,7 +234,6 @@ export default function StudentDetailsTab({
       }
       case 'channel': updateJourney({ channelId: Number(option.id), sourceIds: [] }); break;
       case 'source': updateJourney({ sourceIds: [Number(option.id)] }); break;
-      case 'sourceData': updateJourney({ uniqueSourceId: Number(option.id) }); break;
       case 'status': {
         const newStatusId = Number(option.id);
         if (newStatusId !== Number(form.leadJourney.leadStatusMasterId || 0)) {
@@ -322,7 +291,6 @@ export default function StudentDetailsTab({
       <Text style={styles.sectionTitle}>Lead Journey</Text>
       <LeadDropdown label="Channel" value={selectedName(channelOptions, form.leadJourney.channelId)} onPress={() => setModal('channel')} />
       <LeadDropdown label="Source" value={selectedName(sourceOptions, form.leadJourney.sourceIds?.[0])} onPress={() => setModal('source')} />
-      <LeadDropdown label="Source Data" value={selectedName(sourceDataOptions, form.leadJourney.uniqueSourceId)} onPress={() => setModal('sourceData')} />
 
       <View onLayout={(event) => onStatusLayout?.(event.nativeEvent.layout.y)}>
         <LeadDropdown label="Status" required value={selectedName(statusOptions, form.leadJourney.leadStatusMasterId)} onPress={() => setModal('status')} error={showValidationErrors && !form.leadJourney.leadStatusMasterId ? 'Lead Status is required.' : null} />
@@ -346,7 +314,6 @@ export default function StudentDetailsTab({
       {/* Shift modal renderer REMOVED here */}
       {renderModal('channel', 'Select Channel', channelOptions, form.leadJourney.channelId)}
       {renderModal('source', 'Select Source', sourceOptions, form.leadJourney.sourceIds?.[0] || 0)}
-      {renderModal('sourceData', 'Select Source Data', sourceDataOptions, form.leadJourney.uniqueSourceId || 0)}
       {renderModal('status', 'Select Status', statusOptions, form.leadJourney.leadStatusMasterId)}
       {renderModal('subStatus', 'Select Sub Status', subStatusOptions, form.leadJourney.subStatusId)}
       {renderModal('owner', 'Select Lead Owner', ownerOptions, form.leadJourney.leadOwnerId)}
