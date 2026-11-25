@@ -37,6 +37,7 @@ import CallPlayerModal
 
 import { ActivityTimelineSkeleton } from '../../../components/skeleton';
 import { callSyncService } from '../../calling/services/callSyncService';
+import { getFollowUps, isFollowUpDone } from '../../followup/services/followUpApi';
 import {
   hasRecordingFile,
   parseCallDetails,
@@ -84,12 +85,20 @@ const mergeCallTimelineItems = (
           item?.Note ??
           item?.notes ??
           item?.Notes ??
+          item?.remarks ??
+          item?.Remarks ??
           null;
 
+        const eventText = `${item.activityType ?? item.eventType ?? item.EventType ?? ''} ${item.title ?? item.activityName ?? item.ActivityName ?? ''}`.toLowerCase();
+        const lifecycleTitle = /lead.*(created|added)|create.*lead|new lead/.test(eventText) && text
+          ? 'Lead created remark'
+          : /lead.*(updated|edited|modified)|update.*lead|edit.*lead/.test(eventText) && text
+            ? 'Lead update remark'
+            : (item.title || 'Activity');
         return {
           id: String(item.id ?? `timeline-${idx}`),
           activityType: item.activityType || 'General',
-          title: item.title || 'Activity',
+          title: lifecycleTitle,
           description: item.description || '',
           activityDate: String(item.activityDate || new Date().toISOString()),
           referenceId: item.referenceId != null ? String(item.referenceId) : null,
@@ -226,6 +235,70 @@ const mergeCallTimelineItems = (
   return baseTimelineItems;
 };
 
+const buildFollowUpTimelineItems = (rows: any[], leadId: string): TimelineItem[] => {
+  const events: TimelineItem[] = [];
+  const firstValue = (...values: any[]) => values.find(value => value !== undefined && value !== null && String(value).trim() !== '');
+  const read = (record: any, ...names: string[]) => {
+    if (!record || typeof record !== 'object') return undefined;
+    const wanted = new Set(names.map(name => name.toLowerCase().replace(/[^a-z0-9]/g, '')));
+    const entry = Object.entries(record).find(([key]) => wanted.has(key.toLowerCase().replace(/[^a-z0-9]/g, '')));
+    return entry?.[1];
+  };
+  const add = (row: any, eventKey: string, title: string, date: any, remark: any, description: string) => {
+    const rowId = firstValue(row.id, row.Id, row.followUpId, row.FollowUpId, 'unknown');
+    events.push({
+      id: `follow-up-${rowId}-${eventKey}`,
+      activityType: 'System',
+      title,
+      description,
+      activityDate: date ? String(date) : '',
+      referenceId: String(rowId),
+      userName: firstValue(row.updatedByName, row.createdByName, row.userName, null),
+      userId: firstValue(row.updatedBy, row.createdBy, row.userId, null),
+      durationFromPrevious: null,
+      followUpType: firstValue(read(row, 'communicationTypeName'), read(row, 'communicationType'), null),
+      followUpStatus: firstValue(read(row, 'status'), read(row, 'statusName'), null),
+      comment: remark ? String(remark) : null,
+      remark: remark ? String(remark) : null,
+    });
+  };
+
+  rows.filter(row => String(firstValue(read(row, 'leadId'), read(read(row, 'lead'), 'id', 'leadId'))) === String(leadId)).forEach(row => {
+    const rowId = firstValue(read(row, 'id'), read(row, 'followUpId'), 'unknown');
+    const history = firstValue(read(row, 'history'), read(row, 'events'), read(row, 'activityHistory'), read(row, 'rescheduleHistory'), []);
+    const historyRows = Array.isArray(history) ? history : [];
+    const hasLifecycleHistory = historyRows.length > 0;
+
+    if (hasLifecycleHistory) {
+      historyRows.forEach((entry: any, index: number) => {
+        const action = String(firstValue(read(entry, 'eventType'), read(entry, 'action'), read(entry, 'type'), read(entry, 'status'), read(entry, 'title'), '')).toLowerCase();
+        const date = firstValue(read(entry, 'activityDate'), read(entry, 'changedAt'), read(entry, 'createdAt'), read(entry, 'date'), read(entry, 'timestamp'));
+        const remark = firstValue(read(entry, 'remark'), read(entry, 'reason'), read(entry, 'comment'), read(entry, 'notes'), read(entry, 'description'), '');
+        if (/resched/.test(action)) add(row, `rescheduled-${index}`, 'Follow-up rescheduled', date, remark, String(firstValue(read(entry, 'description'), 'Schedule changed')));
+        else if (/done|complet/.test(action)) add(row, `done-${index}`, 'Follow-up marked done', date, remark, 'Follow-up completed');
+        else if (/creat|schedul|plan/.test(action)) add(row, `created-${index}`, 'Follow-up created / scheduled', date, remark, 'Follow-up scheduled');
+      });
+      return;
+    }
+
+    const scheduledDate = read(row, 'scheduledDate');
+    const createdAt = firstValue(read(row, 'createdAt'), read(row, 'createdOn'), scheduledDate);
+    add(row, 'created', 'Follow-up created / scheduled', createdAt, read(row, 'remark'), `Scheduled for ${String(scheduledDate ?? '').slice(0, 16)} ${String(read(row, 'scheduledTime') ?? '').slice(0, 5)}`.trim());
+
+    if (read(row, 'isRescheduled') || firstValue(read(row, 'rescheduledAt'), read(row, 'rescheduleReason'))) {
+      const changedAt = firstValue(read(row, 'rescheduledAt'), read(row, 'updatedAt'));
+      add(row, 'rescheduled', 'Follow-up rescheduled', changedAt, firstValue(read(row, 'rescheduleReason'), read(row, 'reason'), ''), `New schedule: ${String(scheduledDate ?? '').slice(0, 16)} ${String(read(row, 'scheduledTime') ?? '').slice(0, 5)}`.trim());
+    }
+
+    if (isFollowUpDone(row as any)) {
+      const doneAt = firstValue(read(row, 'completedAt'), read(row, 'doneAt'), read(row, 'markedDoneAt'), read(row, 'updatedAt'));
+      const completionRemark = firstValue(read(row, 'completionRemark'), read(row, 'doneRemark'), read(row, 'completedRemark'), read(row, 'completedComment'), '');
+      add(row, 'done', 'Follow-up marked done', doneAt, completionRemark, 'Follow-up completed');
+    }
+  });
+  return events;
+};
+
 export default function ActivityTimeline({
   leadId,
 }: {
@@ -261,10 +334,11 @@ export default function ActivityTimeline({
   const loadTimeline = async () => {
     setLoading(true);
     try {
-      const [timelineResult, callsResult, notesResult] = await Promise.allSettled([
+      const [timelineResult, callsResult, notesResult, followUpsResult] = await Promise.allSettled([
         getLeadTimeline({ leadId }),
         getRecordingsByLeadId(leadId),
         getLeadCommunicationNotes(leadId),
+        getFollowUps(1, 100, leadId),
       ]);
 
       const timelineRows =
@@ -279,6 +353,12 @@ export default function ActivityTimeline({
         notesResult.status === 'fulfilled'
           ? extractRows(notesResult.value?.data)
           : [];
+      const followUpRows = followUpsResult.status === 'fulfilled'
+        ? followUpsResult.value.data
+        : [];
+      if (followUpsResult.status === 'rejected') {
+        console.warn('[ActivityTimeline] Follow-up history load failed:', followUpsResult.reason);
+      }
 
       if (timelineResult.status === 'rejected') {
         console.warn(
@@ -317,9 +397,11 @@ export default function ActivityTimeline({
         }),
       );
 
-      setTimeline(
-        mergeCallTimelineItems(timelineRows, calls).concat(communicationItems),
+      const serverTimeline = mergeCallTimelineItems(timelineRows, calls);
+      const followUpItems = buildFollowUpTimelineItems(followUpRows, leadId).filter(event =>
+        !serverTimeline.some(item => item.referenceId === event.referenceId && /follow.?up/i.test(`${item.activityType} ${item.title}`) && /created|schedul|reschedul|done/i.test(item.title)),
       );
+      setTimeline(serverTimeline.concat(communicationItems, followUpItems));
     } catch (error) {
       console.log('[ActivityTimeline] Failed to load activity:', error);
       setTimeline([]);

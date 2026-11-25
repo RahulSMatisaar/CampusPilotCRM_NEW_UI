@@ -336,7 +336,10 @@ function mapApiLeadToForm(lead: any): LeadFormState {
       sendEmail: Boolean(journey?.sendEmail), sendSms: Boolean(journey?.sendSms), enquiredForId: Number(journey?.enquiredForId ?? 0), notes: journey?.notes ?? '', uniqueSourceId: Number(journey?.uniqueSourceId ?? 0), nextActionAt: journey?.nextActionAt ?? new Date().toISOString(),
     },
     leadDocuments: Array.isArray(lead?.leadDocuments) ? lead.leadDocuments : [],
-    submittedDocumentTypeIds: Array.isArray(lead?.submittedDocumentTypeIds) ? lead.submittedDocumentTypeIds.map(Number) : [],
+    submittedDocumentTypeIds: (() => {
+      const raw = lead?.submittedDocumentTypeIds ?? lead?.SubmittedDocumentTypeIds ?? lead?.documentSubmittedIds ?? lead?.DocumentSubmittedIds ?? lead?.documentsSubmitted ?? lead?.DocumentsSubmitted;
+      return Array.isArray(raw) ? raw.map((entry: any) => Number(entry && typeof entry === 'object' ? (entry.documentTypeId ?? entry.DocumentTypeId ?? entry.documentId ?? entry.DocumentId ?? entry.id ?? entry.Id) : entry)).filter(Number.isFinite) : [];
+    })(),
   };
 }
 

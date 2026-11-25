@@ -138,6 +138,8 @@ export default function FollowUpsScreen() {
   const [rescheduleTimeMode, setRescheduleTimeMode] = useState<'slots' | 'custom'>('custom');
   const [rescheduleSlotsVisible, setRescheduleSlotsVisible] = useState(false);
   const [rescheduleReason, setRescheduleReason] = useState('');
+  const [doneTarget, setDoneTarget] = useState<FollowUp | null>(null);
+  const [doneRemark, setDoneRemark] = useState('');
 
   const openCustomTimePicker = (target: 'schedule' | 'reschedule') => {
     const selected = target === 'schedule' ? scheduledTime : rescheduleTime;
@@ -248,10 +250,22 @@ export default function FollowUpsScreen() {
     } catch (error: any) { notify(error?.response?.data?.message ?? 'Could not save follow-up'); }
   };
 
-  const doDone = async (item: FollowUp) => {
+  const beginDone = (item: FollowUp) => {
+    setDoneTarget(item);
+    setDoneRemark(item.completionRemark ?? item.doneRemark ?? '');
+  };
+  const doDone = async () => {
+    if (!doneTarget) return;
+    if (!doneRemark.trim()) { notify('Please enter a completion remark'); return; }
+    const item = doneTarget;
     setActionBusyId(item.id);
-    try { await markFollowUpDone(item.id, item.remark ?? ''); notify('Follow-up done'); await load(true); }
-    catch (error: any) { notify(error?.response?.data?.message ?? 'Could not mark follow-up done'); }
+    try {
+      await markFollowUpDone(item.id, doneRemark.trim());
+      setDoneTarget(null);
+      setDoneRemark('');
+      notify('Follow-up done');
+      await load(true);
+    } catch (error: any) { notify(error?.response?.data?.message ?? 'Could not mark follow-up done'); }
     finally { setActionBusyId(null); }
   };
   const doReopen = async (item: FollowUp) => {
@@ -281,6 +295,7 @@ export default function FollowUpsScreen() {
 
   const saveReschedule = async () => {
     if (!rescheduleTarget) return;
+    if (!rescheduleReason.trim()) { notify('Please enter a reschedule remark'); return; }
     if (Number.isNaN(rescheduleDate.getTime()) || Number.isNaN(rescheduleTime.getTime())) {
       notify('Please pick a valid date and time');
       return;
@@ -451,7 +466,7 @@ export default function FollowUpsScreen() {
     });
   }, [leads, remoteLeads, leadSearch]);
 
-  const renderCard = (item: FollowUp) => <FollowUpCard key={String(item.id)} item={item} busy={actionBusyId === item.id} onDone={doDone} onReopen={doReopen} onReschedule={beginReschedule} onOpenLead={followUp => navigation.navigate('LeadDetails', { leadId: followUp.leadId })} />;
+  const renderCard = (item: FollowUp) => <FollowUpCard key={String(item.id)} item={item} busy={actionBusyId === item.id} onDone={beginDone} onReopen={doReopen} onReschedule={beginReschedule} onOpenLead={followUp => navigation.navigate('LeadDetails', { leadId: followUp.leadId })} />;
 
   const renderList = () => {
     if (viewMode === 'calendar' || listTab === 'today') return visibleItems.map(renderCard);
@@ -681,6 +696,22 @@ export default function FollowUpsScreen() {
               )}
             />
           )}
+        </View>
+      </View>
+    </Modal>
+
+    <Modal visible={!!doneTarget} transparent animationType="fade" onRequestClose={() => setDoneTarget(null)}>
+      <View style={styles.sheetBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setDoneTarget(null)} />
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHeader}>
+            <View><Text style={styles.sheetTitle}>Mark follow-up as done</Text><Text style={styles.sheetSubtitle}>{doneTarget?.lead?.studentName ?? 'Selected lead'}</Text></View>
+            <TouchableOpacity onPress={() => setDoneTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity>
+          </View>
+          <Text style={styles.fieldLabel}>Completion remark *</Text>
+          <TextInput value={doneRemark} onChangeText={setDoneRemark} placeholder="What happened during this follow-up?" placeholderTextColor="#98A2B3" style={styles.noteInput} multiline maxLength={500} />
+          <TouchableOpacity style={styles.saveButton} onPress={doDone}><Text style={styles.saveButtonText}>Save and mark done</Text></TouchableOpacity>
         </View>
       </View>
     </Modal>

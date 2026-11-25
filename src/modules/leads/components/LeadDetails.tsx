@@ -68,10 +68,10 @@ const nameFromList = (
   }
 
   const found = list.find(
-    o => String(o.id) === String(id),
-  );
+    (o: any) => String(o.id ?? o.Id ?? o.documentTypeId ?? o.DocumentTypeId) === String(id),
+  ) as any;
 
-  return found ? cleanName(found.name) : '';
+  return found ? cleanName(found.name ?? found.Name ?? found.label ?? found.Label) : '';
 };
 
 const timePart = (d: Date): string => {
@@ -543,11 +543,10 @@ export default function LeadDetails({
     )
     .filter(Boolean);
 
-  const submittedRecords: string[] = (
-    Array.isArray(lead?.submittedDocumentTypeIds)
-      ? lead.submittedDocumentTypeIds
-      : []
-  )
+  const rawSubmittedDocumentTypes = lead?.submittedDocumentTypeIds ?? lead?.SubmittedDocumentTypeIds ?? lead?.documentSubmittedIds ?? lead?.DocumentSubmittedIds ?? lead?.documentsSubmitted ?? lead?.DocumentsSubmitted;
+  const submittedDocumentTypeIds: any[] = Array.isArray(rawSubmittedDocumentTypes) ? rawSubmittedDocumentTypes : [];
+  const submittedRecords: string[] = submittedDocumentTypeIds
+    .map((entry: any) => entry && typeof entry === 'object' ? (entry.documentTypeId ?? entry.DocumentTypeId ?? entry.documentId ?? entry.DocumentId ?? entry.id ?? entry.Id) : entry)
     .map((id: any) =>
       nameFromList(
         allDropdowns?.DocumentSubmitted?.data,

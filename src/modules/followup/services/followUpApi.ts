@@ -23,8 +23,8 @@ const unwrapPage = (response: any): FollowUpPage => {
   };
 };
 
-export async function getFollowUps(pageNumber = 1, pageSize = 100): Promise<FollowUpPage> {
-  const response = await axios.get(baseUrl, { ...authConfig(), params: { pageNumber, pageSize } });
+export async function getFollowUps(pageNumber = 1, pageSize = 100, leadId?: number | string): Promise<FollowUpPage> {
+  const response = await axios.get(baseUrl, { ...authConfig(), params: { pageNumber, pageSize, ...(leadId != null ? { leadId } : {}) } });
   return unwrapPage(response);
 }
 
@@ -49,7 +49,14 @@ export async function rescheduleFollowUp(id: number | string, nextActionDate: st
 }
 
 export function isFollowUpDone(item: FollowUp) {
-  return String(item.status ?? '').toLowerCase() === 'done' || Number(item.statusId) === 1;
+  const raw = item as any;
+  const status = String(raw.status ?? raw.Status ?? raw.statusName ?? raw.StatusName ?? '').trim().toLowerCase();
+  return ['done', 'completed', 'complete', 'marked as done'].includes(status)
+    || Number(raw.statusId ?? raw.StatusId) === 1
+    || raw.isDone === true
+    || raw.IsDone === true
+    || raw.isCompleted === true
+    || raw.IsCompleted === true;
 }
 
 // Statuses the API uses for follow-ups that are past due ("Escalated" = stayed overdue long enough).

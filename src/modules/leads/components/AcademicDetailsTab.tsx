@@ -5,6 +5,7 @@ import { DropdownResponse } from '../../../api/leadApi';
 import { LeadFormState } from '../types/leadForm';
 import LeadDropdown from './LeadDropdown';
 import SelectionModal, { SelectionOption } from './SelectionModal';
+import { getAcademicProgramName, isAcademicFieldVisible } from '../utils/academicProgramFields';
 
 interface Props {
   form: LeadFormState;
@@ -57,6 +58,9 @@ export default function AcademicDetailsTab({
   onAcademicFieldLayout,
 }: Props) {
   const [modal, setModal] = useState<'diplomaStream' | 'entranceExam' | null>(null);
+  const programName = getAcademicProgramName(form, dropdowns);
+  const visible = (field: Parameters<typeof isAcademicFieldVisible>[0]) =>
+    isAcademicFieldVisible(field, programName);
   const diplomaStreamOptions = toOptions(dropdowns?.DiplomaStream?.data ?? []);
   const entranceExamOptions = toOptions(dropdowns?.EntranceExam?.data ?? []);
 
@@ -99,6 +103,7 @@ export default function AcademicDetailsTab({
             event.nativeEvent.layout.y;
         }}
       >
+        {visible('tenthPercentage') && (
         <NumberField
           label="10th Percentage"
           onLayoutY={(y) =>
@@ -113,6 +118,8 @@ export default function AcademicDetailsTab({
           error={show('tenthPercentage', tenthErr)}
           mode="percent"
         />
+        )}
+        {visible('twelthPercentage') && (
         <NumberField
           label="HSC Percentage"
           onLayoutY={(y) =>
@@ -127,6 +134,8 @@ export default function AcademicDetailsTab({
           error={show('twelthPercentage', twelthErr)}
           mode="percent"
         />
+        )}
+        {visible('diplomaPercentage') && (
         <NumberField
           label="Diploma Percentage"
           onLayoutY={(y) =>
@@ -141,6 +150,8 @@ export default function AcademicDetailsTab({
           error={show('diplomaPercentage', diplomaErr)}
           mode="percent"
         />
+        )}
+        {visible('graduationPercentage') && (
         <NumberField
           label="Graduation Percentage"
           onLayoutY={(y) =>
@@ -155,6 +166,8 @@ export default function AcademicDetailsTab({
           error={show('graduationPercentage', gradErr)}
           mode="percent"
         />
+        )}
+        {visible('hscPcmTotal') && (
         <NumberField
           label="HSC PCM Total"
           onLayoutY={(y) =>
@@ -169,6 +182,8 @@ export default function AcademicDetailsTab({
           error={show('hscPcmTotal', hscPcmErr)}
           mode="score"
         />
+        )}
+        {visible('hscPmsTotal') && (
         <NumberField
           label="HSC PMS Total"
           onLayoutY={(y) =>
@@ -183,6 +198,8 @@ export default function AcademicDetailsTab({
           error={show('hscPmsTotal', hscPmsErr)}
           mode="score"
         />
+        )}
+        {visible('jeeScore') && (
         <NumberField
           label="JEE Score"
           onLayoutY={(y) =>
@@ -197,6 +214,8 @@ export default function AcademicDetailsTab({
           error={show('jeeScore', jeeErr)}
           mode="score"
         />
+        )}
+        {visible('cetPcmScore') && (
         <NumberField
           label="CET PCM Score"
           onLayoutY={(y) =>
@@ -211,6 +230,7 @@ export default function AcademicDetailsTab({
           error={show('cetPcmScore', cetErr)}
           mode="score"
         />
+        )}
       </View>
 
       <View style={styles.sectionTitleBar}>
@@ -229,6 +249,7 @@ export default function AcademicDetailsTab({
           sectionOffsets.current.entrance = event.nativeEvent.layout.y;
         }}
       >
+        {visible('entranceExamPercentile') && (
         <NumberField
           label="Entrance Exam Percentile"
           onLayoutY={(y) =>
@@ -243,6 +264,7 @@ export default function AcademicDetailsTab({
           error={show('entranceExamPercentile', entrancePctErr)}
           mode="percent"
         />
+        )}
       </View>
 
       <View style={styles.sectionTitleBar}>
@@ -256,21 +278,27 @@ export default function AcademicDetailsTab({
       </Text>
 
       <View style={styles.sectionCard}>
+        {visible('diplomaStreamId') && (
         <LeadDropdown
           label="Diploma Stream"
           value={selectedName(diplomaStreamOptions, form.academic.diplomaStreamId)}
           onPress={() => setModal('diplomaStream')}
         />
+        )}
+        {visible('entranceExamId') && (
         <LeadDropdown
           label="Entrance Exam"
           value={selectedName(entranceExamOptions, form.academic.entranceExamId)}
           onPress={() => setModal('entranceExam')}
         />
+        )}
+        {visible('lastInstitute') && (
         <TextField
           label="Last School/College Attended"
           value={form.academic.lastInstitute}
           onChange={(v) => updateAcademic({ lastInstitute: v })}
         />
+        )}
       </View>
 
       <SelectionModal

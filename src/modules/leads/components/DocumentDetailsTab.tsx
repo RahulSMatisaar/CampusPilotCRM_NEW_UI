@@ -74,7 +74,7 @@ export default function DocumentDetailsTab({
       selectedDocumentIds.some(id => String(id) === String(option.id)),
     );
     if (selected.length === 1) return selected[0].label;
-    if (selected.length > 1) return `${selected.length} selected`;
+    if (selected.length > 1) return selected.map(option => option.label).join(', ');
     return '';
   };
 
@@ -83,7 +83,7 @@ export default function DocumentDetailsTab({
       selectedAdmissionCategoryIds.some(id => String(id) === String(option.id)),
     );
     if (selected.length === 1) return selected[0].label;
-    if (selected.length > 1) return `${selected.length} selected`;
+    if (selected.length > 1) return selected.map(option => option.label).join(', ');
     return '';
   };
 
