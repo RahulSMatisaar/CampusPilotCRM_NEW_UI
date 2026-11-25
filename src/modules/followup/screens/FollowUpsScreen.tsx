@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator, FlatList, Keyboard, Modal, Platform, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
-import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
 import {
   getAssignedLeads,
   searchLeadByPhone,
@@ -89,7 +89,8 @@ const getDotColor = (status: string) => {
 };
 
 export default function FollowUpsScreen() {
-  const bottomInset = useBottomBarInset();
+  const insets = useSafeAreaInsets();
+  const bottomInset = insets.bottom;
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const [items, setItems] = useState<FollowUp[]>([]);
@@ -138,6 +139,40 @@ export default function FollowUpsScreen() {
   const [rescheduleTimeMode, setRescheduleTimeMode] = useState<'slots' | 'custom'>('custom');
   const [rescheduleSlotsVisible, setRescheduleSlotsVisible] = useState(false);
   const [rescheduleReason, setRescheduleReason] = useState('');
+  const [doneTarget, setDoneTarget] = useState<FollowUp | null>(null);
+  const [doneRemark, setDoneRemark] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scheduleScrollRef = useRef<ScrollView | null>(null);
+  const rescheduleScrollRef = useRef<ScrollView | null>(null);
+  const remarkFocusedRef = useRef<'schedule' | 'reschedule' | null>(null);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, event => {
+      const h = event.endCoordinates?.height ?? 0;
+      setKeyboardHeight(h > 0 ? h : 0);
+      if (remarkFocusedRef.current === 'schedule') {
+        setTimeout(() => scheduleScrollRef.current?.scrollToEnd({ animated: true }), 80);
+      } else if (remarkFocusedRef.current === 'reschedule') {
+        setTimeout(() => rescheduleScrollRef.current?.scrollToEnd({ animated: true }), 80);
+      }
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!sheetVisible && !rescheduleTarget) {
+      setKeyboardHeight(0);
+      remarkFocusedRef.current = null;
+    }
+  }, [sheetVisible, rescheduleTarget]);
 
   const openCustomTimePicker = (target: 'schedule' | 'reschedule') => {
     const selected = target === 'schedule' ? scheduledTime : rescheduleTime;
@@ -252,6 +287,7 @@ export default function FollowUpsScreen() {
     setDoneTarget(item);
     setDoneRemark(item.completionRemark ?? item.doneRemark ?? '');
   };
+
   const doDone = async () => {
     if (!doneTarget) return;
     if (!doneRemark.trim()) { notify('Please enter a completion remark'); return; }
@@ -771,15 +807,33 @@ export default function FollowUpsScreen() {
     <Modal visible={!!doneTarget} transparent animationType="fade" onRequestClose={() => setDoneTarget(null)}>
       <View style={styles.sheetBackdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setDoneTarget(null)} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) + 16 }]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
-            <View><Text style={styles.sheetTitle}>Mark follow-up as done</Text><Text style={styles.sheetSubtitle}>{doneTarget?.lead?.studentName ?? 'Selected lead'}</Text></View>
-            <TouchableOpacity onPress={() => setDoneTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity>
+            <View>
+              <Text style={styles.sheetTitle}>Mark follow-up as done</Text>
+              <Text style={styles.sheetSubtitle}>{doneTarget?.lead?.studentName ?? 'Selected lead'}</Text>
+            </View>
+            <TouchableOpacity onPress={() => setDoneTarget(null)}>
+              <MaterialIcons name="close" size={22} color="#667085" />
+            </TouchableOpacity>
           </View>
-          <Text style={styles.fieldLabel}>Completion remark *</Text>
-          <TextInput value={doneRemark} onChangeText={setDoneRemark} placeholder="What happened during this follow-up?" placeholderTextColor="#98A2B3" style={styles.noteInput} multiline maxLength={500} />
-          <TouchableOpacity style={styles.saveButton} onPress={doDone}><Text style={styles.saveButtonText}>Save and mark done</Text></TouchableOpacity>
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Text style={styles.fieldLabel}>Completion remark *</Text>
+            <TextInput
+              value={doneRemark}
+              onChangeText={setDoneRemark}
+              placeholder="What happened during this follow-up?"
+              placeholderTextColor="#98A2B3"
+              style={styles.noteInput}
+              multiline
+              maxLength={500}
+            />
+            <TouchableOpacity style={styles.saveButton} onPress={doDone}>
+              <Text style={styles.saveButtonText}>Save and mark done</Text>
+            </TouchableOpacity>
+            <View style={{ height: 20 }} />
+          </ScrollView>
         </View>
       </View>
     </Modal>
