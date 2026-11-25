@@ -66,11 +66,11 @@ const mergeCallTimelineItems = (
 
   const baseTimelineItems: TimelineItem[] = (timelineRows || []).map(
     (item: any, idx: number) => {
+      const titleLooksLikeCall = (item.title || '').toLowerCase().includes('call') &&
+        !/follow[ -]?up/i.test(item.title || '');
       const isCall = Boolean(
         item.activityType?.toLowerCase() === 'call' ||
-        (item.activityType?.toLowerCase() === 'communication' &&
-          (item.title || '').toLowerCase().includes('call')) ||
-        (item.title || '').toLowerCase().includes('call')
+        (item.activityType?.toLowerCase() === 'communication' && titleLooksLikeCall)
       );
 
       if (!isCall) {
