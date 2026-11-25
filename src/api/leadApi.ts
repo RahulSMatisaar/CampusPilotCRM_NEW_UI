@@ -218,6 +218,7 @@ export interface PreferencePayload {
   shiftId: number | null;
   admissionTypeId: number | null;
   admissionCategoryId: number | null;
+  admissionCategoryIds?: number[];
   escalationCallId: number | null;
 }
 
