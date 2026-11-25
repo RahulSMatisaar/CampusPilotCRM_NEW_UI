@@ -22,7 +22,6 @@ export default function QuickLeadScreen({ navigation }: any) {
   // Selected Values
   const [channelId, setChannelId] = useState<number>(0);
   const [sourceId, setSourceId] = useState<number>(0);
-  const [sourceDataId, setSourceDataId] = useState<number>(0);
   const [programId, setProgramId] = useState<number>(0);
   const [courseId, setCourseId] = useState<number>(0);
   const [leadStatusMasterId, setLeadStatusMasterId] = useState<number>(0);
@@ -32,11 +31,9 @@ export default function QuickLeadScreen({ navigation }: any) {
   const [courses, setCourses] = useState<DropdownOption[]>([]);
   const [sources, setSources] = useState<DropdownOption[]>([]);
   const [allSources, setAllSources] = useState<DropdownOption[]>([]);
-  const [sourceDataList, setSourceDataList] = useState<DropdownOption[]>([]);
   const [subStatuses, setSubStatuses] = useState<DropdownOption[]>([]);
   const [loadingCourses, setLoadingCourses] = useState(false);
   const [loadingSources, setLoadingSources] = useState(false);
-  const [loadingSourceData, setLoadingSourceData] = useState(false);
   const [loadingSubStatuses, setLoadingSubStatuses] = useState(false);
 
   // Picker Modal State
@@ -166,37 +163,6 @@ export default function QuickLeadScreen({ navigation }: any) {
     return () => { cancelled = true; };
   }, [channelId, allSources]);
 
-  // Source -> Source Data cascading
-  useEffect(() => {
-    let cancelled = false;
-    const masterSourceData = (dropdowns?.SourceData?.data || dropdowns?.UniqueSource?.data || []) as DropdownOption[];
-
-    if (!sourceId) {
-      setSourceDataList(masterSourceData);
-      setLoadingSourceData(false);
-      return () => { cancelled = true; };
-    }
-
-    setLoadingSourceData(true);
-    Promise.all([
-      getLookupDropdown('SourceData', sourceId).catch(() => []),
-      getLookupDropdown('UniqueSource', sourceId).catch(() => []),
-    ])
-      .then(([bySourceData, byUniqueSource]) => {
-        if (cancelled) return;
-        const lookupResults = [...bySourceData, ...byUniqueSource];
-        setSourceDataList(lookupResults.length > 0 ? lookupResults : masterSourceData);
-      })
-      .catch(() => {
-        if (!cancelled) setSourceDataList(masterSourceData);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSourceData(false);
-      });
-
-    return () => { cancelled = true; };
-  }, [sourceId, dropdowns?.SourceData?.data, dropdowns?.UniqueSource?.data]);
-
   const openPicker = (
     title: string, 
     data: DropdownOption[] | null | undefined, 
@@ -267,7 +233,7 @@ export default function QuickLeadScreen({ navigation }: any) {
           subStatusId: subStatusId,
           leadOwnerId, 
           sendEmail: false, sendSms: false,
-          enquiredForId: null, notes: '', uniqueSourceId: sourceDataId || null, nextActionAt: null,
+          enquiredForId: null, notes: '', uniqueSourceId: null, nextActionAt: null,
         },
         leadDocuments: [],
         submittedDocumentTypeIds: [],
@@ -356,22 +322,6 @@ export default function QuickLeadScreen({ navigation }: any) {
                 )}
               </TouchableOpacity>
             </View>
-          </View>
-
-          <View style={{ marginBottom: 4 }}>
-            <Text style={styles.label}>Source Data</Text>
-            <TouchableOpacity style={styles.pickerInput} onPress={() => openPicker('Source Data', sourceDataList, sourceDataId, setSourceDataId)}>
-              {loadingSourceData ? (
-                <ActivityIndicator size="small" color="#8A91A2" />
-              ) : (
-                <>
-                  <Text style={[styles.pickerText, !sourceDataId && styles.placeholderText]} numberOfLines={1}>
-                    {getDropdownName(sourceDataList, sourceDataId) || 'Select Source Data'}
-                  </Text>
-                  <MaterialIcons name="keyboard-arrow-down" size={20} color="#8A91A2" />
-                </>
-              )}
-            </TouchableOpacity>
           </View>
 
           <View style={styles.row}>

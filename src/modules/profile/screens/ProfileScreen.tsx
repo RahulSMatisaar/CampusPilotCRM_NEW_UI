@@ -201,10 +201,6 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               )}
-
-              <Text style={styles.codeText}>
-                Code: {profile?.id ?? loginId ?? '—'}
-              </Text>
             </View>
           </View>
         </View>
@@ -357,12 +353,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: '#4F46E5',
-  },
-
-  codeText: {
-    fontSize: 11,
-    color: '#7B8498',
-    marginTop: 6,
   },
 
   // Other cards retain the updated styling
