@@ -66,7 +66,7 @@ export interface DropdownProvider {
 export type DropdownResponse = Record<string, DropdownProvider>;
 
 export const LEAD_DROPDOWN_KEYS = [
-  'Users', 'Caste', 'State', 'Program', 'Shift', 'Channel',
+  'Users', 'Caste', 'State', 'Program', 'Course', 'Shift', 'Channel',
   'LeadStatus', 'EnquiryFor', 'Expertise', 'Gender',
 ];
 
@@ -136,6 +136,30 @@ export const getLeadDropdowns = async (options?: { forceRefresh?: boolean }): Pr
     const cached = CacheManager.get<DropdownResponse>(cacheKey);
     if (cached.data) return cached.data;
     throw err;
+  }
+};
+
+export const getAllCourses = async (options?: { forceRefresh?: boolean }): Promise<DropdownOption[]> => {
+  const cacheKey = CACHE_KEYS.lookupDropdown('Course', 'all');
+
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+    if (cached.data && !cached.isStale) return cached.data;
+  }
+
+  try {
+    const response = await axios.get<any>(`${ENV.LEAD_API_URL}/Dropdown/GetMultiple`, {
+      params: { keys: 'Course' },
+      headers: getAuthHeaders(),
+    });
+    const raw = response.data?.data ?? response.data ?? {};
+    const normalized = normalizeDropdown(raw?.Course ?? raw);
+    CacheManager.set(cacheKey, normalized, CACHE_TTL.STATIC_METADATA);
+    return normalized;
+  } catch (err) {
+    const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+    if (cached.data) return cached.data;
+    return [];
   }
 };
 

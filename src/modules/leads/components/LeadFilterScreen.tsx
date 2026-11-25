@@ -19,6 +19,7 @@ import { Skeleton } from '../../../components/skeleton';
 
 import {
   DropdownOption,
+  getAllCourses,
   getLeadDropdowns,
   getLookupDropdown,
   getSubStatusesForStatus,
@@ -309,6 +310,9 @@ export default function LeadFilterScreen({
   const [programOptions, setProgramOptions] =
     useState<Option[]>([]);
 
+  const [allCourseOptions, setAllCourseOptions] =
+    useState<Option[]>([]);
+
   const [courseOptions, setCourseOptions] =
     useState<Option[]>([]);
 
@@ -414,19 +418,28 @@ export default function LeadFilterScreen({
 
   /*
    * Program is the parent of Course:
-   * selecting a Program loads its Courses via
-   *   Dropdown/lookup/Course?parentId=<programId>
+   * - when no Program is selected, list all active courses (matching web's getAllCourses)
+   * - when a Program is selected, load its Courses via Dropdown/lookup/Course?parentId=<programId>
    */
   useEffect(() => {
     if (!filters.programId) {
-      setCourseOptions([]);
+      setCourseOptions(allCourseOptions);
       return;
     }
 
+    let cancelled = false;
     getLookupDropdown('Course', filters.programId)
-      .then(result => setCourseOptions(result))
-      .catch(() => setCourseOptions([]));
-  }, [filters.programId]);
+      .then(result => {
+        if (!cancelled) setCourseOptions(result);
+      })
+      .catch(() => {
+        if (!cancelled) setCourseOptions([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filters.programId, allCourseOptions]);
 
   const loadDropdowns = async () => {
     try {
@@ -444,6 +457,13 @@ export default function LeadFilterScreen({
 
       if (normalized.Program && normalized.Program.length) {
         setProgramOptions(normalized.Program);
+      }
+
+      if (normalized.Course && normalized.Course.length) {
+        setAllCourseOptions(normalized.Course);
+      } else {
+        const allCourses = await getAllCourses();
+        setAllCourseOptions(allCourses);
       }
     } catch (error) {
       console.error(
@@ -537,7 +557,7 @@ export default function LeadFilterScreen({
     });
 
     setSubStatuses([]);
-    setCourseOptions([]);
+    setCourseOptions(allCourseOptions);
     setOpenDropdown(null);
     setMultiModal(null);
     setDateModal(null);
@@ -1199,7 +1219,6 @@ export default function LeadFilterScreen({
                 placeholder="Select Course"
                 value={optionName(courseOptions, filters.preferredCourseId)}
                 loading={loadingDropdowns}
-                disabled={!filters.programId}
                 onPress={() => setOpenDropdown('preferredCourse')}
               />
             </View>
