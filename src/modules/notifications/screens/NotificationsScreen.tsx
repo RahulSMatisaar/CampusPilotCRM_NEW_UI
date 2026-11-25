@@ -9,7 +9,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import NotificationItem from '../components/NotificationItem';
 import {
@@ -54,8 +55,9 @@ const toItemData = (item: NotificationInboxItem): NotificationItemData => ({
   isRead: item.isRead,
 });
 
-/** Alerts tab: the signed-in user's notifications from the API, newest first, with paging and pull to refresh. */
+/** Alerts screen: the signed-in user's notifications from the API, newest first, with paging and pull to refresh. */
 export default function NotificationsScreen() {
+  const navigation = useNavigation<any>();
   const [notifications, setNotifications] = useState<NotificationInboxItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -138,6 +140,17 @@ export default function NotificationsScreen() {
       <View style={styles.container}>
         {/* Separate Alerts header bar */}
         <View style={styles.headerBar}>
+          {navigation.canGoBack() && (
+            <TouchableOpacity
+              style={styles.backButton}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() => navigation.goBack()}
+            >
+              <MaterialIcons name="arrow-back" size={23} color="#374151" />
+            </TouchableOpacity>
+          )}
           <View style={styles.titleContainer}>
             <Text style={styles.headerTitle}>Alerts</Text>
             <Text style={styles.unreadCount}>
@@ -222,6 +235,15 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E6EAF2',
     flexDirection: 'row',
     alignItems: 'center',
+  },
+
+  backButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F5F6FA',
   },
 
   titleContainer: {

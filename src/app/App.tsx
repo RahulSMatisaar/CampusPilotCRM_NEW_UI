@@ -479,11 +479,17 @@ function useMobileCallingBridge() {
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated,
   );
+  const wasAuthenticatedRef = React.useRef(isAuthenticated);
 
   useEffect(() => {
     if (!isAuthenticated) {
+      if (wasAuthenticatedRef.current) {
+        clearPendingNavigation();
+      }
+      wasAuthenticatedRef.current = false;
       return;
     }
+    wasAuthenticatedRef.current = true;
 
     void mobileCallingSession.start(
       () => store.getState().auth.accessToken,

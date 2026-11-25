@@ -270,6 +270,13 @@ export const openDeepLink = (url: string | null | undefined): boolean => {
   const cleanId = normalizeEntityId(id);
 
   switch (section.toLowerCase()) {
+    case '':
+      navigate('Dashboard');
+      return true;
+
+    case 'expo-development-client':
+      return false;
+
     case 'lead':
     case 'leads':
       if (cleanId) {
@@ -325,9 +332,8 @@ export const openDeepLink = (url: string | null | undefined): boolean => {
       return true;
 
     default:
-      console.warn('[DeepLink] Unknown section in leadnest URL:', trimmedUrl);
-      navigate('Alerts');
-      return true;
+      console.warn('[DeepLink] Ignoring unknown section in leadnest URL:', trimmedUrl);
+      return false;
   }
 };
 
@@ -337,6 +343,23 @@ export const openDeepLink = (url: string | null | undefined): boolean => {
  */
 export const handleNotificationNavigation = (rawPayload: unknown, source: string = 'push'): boolean => {
   const payload = normalizeNotificationPayload(rawPayload);
+  const hasRoutingInfo = Boolean(
+    payload.notificationId ||
+    payload.type ||
+    payload.entityType ||
+    payload.leadId ||
+    payload.taskId ||
+    payload.followUpId ||
+    payload.employeeId ||
+    payload.link ||
+    payload.route ||
+    payload.action
+  );
+  if (!hasRoutingInfo) {
+    console.warn(`[NotificationNavigation] Ignoring empty payload from source "${source}"`);
+    return false;
+  }
+
   console.warn(`[NotificationNavigation] Processing tap from source "${source}":`, {
     type: payload.type,
     entityType: payload.entityType,
@@ -507,23 +530,6 @@ export const handleNotificationNavigation = (rawPayload: unknown, source: string
     return true;
   }
 
-  // C. Task / Activity notifications (task_assigned, task_updated, task, activity)
-  if (
-    entityTypeStr === 'task' ||
-    typeStr.includes('task') ||
-    typeStr.includes('activity') ||
-    payload.taskId
-  ) {
-    if (payload.leadId) {
-      console.warn(`[NotificationNavigation] Task linked to lead; routing to LeadDetails (leadId: ${payload.leadId})`);
-      navigate('LeadDetails', { leadId: payload.leadId });
-      return true;
-    }
-    console.warn('[NotificationNavigation] Routing to Activities tab');
-    navigate('Activities');
-    return true;
-  }
-
   // D. Employee / Counselor profile notifications
   if (
     entityTypeStr === 'employee' ||
@@ -545,6 +551,12 @@ export const handleNotificationNavigation = (rawPayload: unknown, source: string
     console.warn('[NotificationNavigation] Routing attendance/presence notification to Dashboard');
     navigate('Dashboard');
     return true;
+  }
+
+  // Unrecognized overlay actions should not redirect to the Alerts inbox.
+  if (source === 'overlay_action') {
+    console.warn('[NotificationNavigation] Ignoring unrecognized overlay action:', payload.action);
+    return false;
   }
 
   // F. Fallback: General CRM notification or Alerts inbox
