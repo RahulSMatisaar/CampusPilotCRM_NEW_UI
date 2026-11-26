@@ -14,6 +14,7 @@ import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
 import { getParentMobileError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -258,6 +259,7 @@ export default function AddLeadScreen() {
       };
 
       await createLead(payload);
+      void trackAnalyticsEvent('Lead Created', { entry_point: 'full_form' });
       showToast('Lead created successfully.');
       setTimeout(() => navigation.goBack(), 2000);
     } catch (error: any) {

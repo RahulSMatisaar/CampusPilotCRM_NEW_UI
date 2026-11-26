@@ -18,6 +18,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
 
 import { store } from '../../../store';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 import { showToast } from '../../../components/Toast';
 import {
   getLeadDropdowns,
@@ -192,6 +193,10 @@ export default function LeadSummaryCard({
       };
 
       await updateLeadStatus(payload);
+      void trackAnalyticsEvent('Lead Status Changed', {
+        from_status_id: Number(lead?.leadJourney?.leadStatusMasterId),
+        to_status_id: Number(selectedStatusId),
+      });
       setStatusRemark('');
       showToast('Lead status updated successfully');
       onStatusChanged?.();

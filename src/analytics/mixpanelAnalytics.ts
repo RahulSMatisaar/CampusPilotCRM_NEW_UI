@@ -1,0 +1,181 @@
+import { Mixpanel } from 'mixpanel-react-native';
+
+const token = process.env.EXPO_PUBLIC_MIXPANEL_TOKEN?.trim() ?? '';
+const serverURL =
+  process.env.EXPO_PUBLIC_MIXPANEL_SERVER_URL?.trim() ||
+  'https://api-in.mixpanel.com';
+
+// Do not instantiate or send anything when no token is configured.
+// Mixpanel project tokens are public client identifiers; use a test token for QA builds.
+const mixpanel = token ? new Mixpanel(token, false) : null;
+let initialization: Promise<void> | null = null;
+let identifiedInternalId: string | null = null;
+
+export type AnalyticsEventName =
+  | 'Screen Viewed'
+  | 'User Login'
+  | 'User Login Failed'
+  | 'User Logout'
+  | 'Lead Created'
+  | 'Lead Updated'
+  | 'Lead Status Changed'
+  | 'Lead Assigned'
+  | 'Follow Up Created'
+  | 'Follow Up Completed'
+  | 'Follow Up Reopened'
+  | 'Follow Up Rescheduled';
+
+type AnalyticsProperties = Record<string, unknown>;
+type SafeProperties = Record<string, string | number | boolean>;
+
+const validInternalId = (value: unknown): string | null => {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const id = String(value).trim();
+  return /^[1-9]\d{0,19}$/.test(id) ? id : null;
+};
+
+/** Only the app's numeric internal loginId may identify a Mixpanel user. */
+export const getInternalAnalyticsId = (user: unknown): string | null => {
+  if (!user || typeof user !== 'object') return null;
+  return validInternalId((user as { loginId?: unknown }).loginId);
+};
+
+const safeScreenName = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim();
+  // Route names only: reject URL/path/query/record-like values.
+  return /^[A-Za-z][A-Za-z0-9 _-]{0,63}$/.test(normalized)
+    ? normalized
+    : null;
+};
+
+const safeSmallInteger = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 999999
+    ? value
+    : null;
+
+/**
+ * Event-by-event property allowlist. Arbitrary properties, text, route params,
+ * CRM payloads, emails, names, phones, tokens and record IDs are never forwarded.
+ */
+const sanitizeProperties = (
+  eventName: AnalyticsEventName,
+  properties: AnalyticsProperties,
+): SafeProperties => {
+  const safe: SafeProperties = {};
+
+  switch (eventName) {
+    case 'Screen Viewed': {
+      const screen = safeScreenName(properties.screen_name);
+      if (screen) safe.screen_name = screen;
+      break;
+    }
+    case 'User Login':
+      safe.auth_method = 'password';
+      break;
+    case 'User Login Failed': {
+      const category = properties.failure_category;
+      if (category === 'invalid_credentials' || category === 'network' || category === 'server' || category === 'other') {
+        safe.failure_category = category;
+      }
+      break;
+    }
+    case 'Lead Created': {
+      const entryPoint = properties.entry_point;
+      if (entryPoint === 'full_form' || entryPoint === 'quick_add') {
+        safe.entry_point = entryPoint;
+      }
+      break;
+    }
+    case 'Lead Updated':
+      safe.source_screen = 'edit_lead';
+      break;
+    case 'Lead Status Changed': {
+      const from = safeSmallInteger(properties.from_status_id);
+      const to = safeSmallInteger(properties.to_status_id);
+      if (from !== null) safe.from_status_id = from;
+      if (to !== null) safe.to_status_id = to;
+      break;
+    }
+    case 'Lead Assigned':
+      safe.change_type = 'owner_assignment';
+      break;
+    case 'Follow Up Created': {
+      const communicationTypeId = safeSmallInteger(properties.communication_type_id);
+      if ([1, 2, 3, 4].includes(communicationTypeId ?? -1)) {
+        safe.communication_type_id = communicationTypeId as number;
+      }
+      break;
+    }
+    case 'User Logout':
+    case 'Follow Up Completed':
+    case 'Follow Up Reopened':
+    case 'Follow Up Rescheduled':
+      break;
+  }
+
+  return safe;
+};
+
+export const initializeMixpanel = async (): Promise<void> => {
+  if (!mixpanel) return;
+  if (!initialization) {
+    initialization = mixpanel
+      .init(false, {}, serverURL)
+      .catch(() => {
+        // Leave the CRM usable if analytics is unavailable; allow a later retry.
+        initialization = null;
+      });
+  }
+  await initialization;
+};
+
+export const trackAnalyticsEvent = async (
+  eventName: AnalyticsEventName,
+  properties: AnalyticsProperties = {},
+): Promise<void> => {
+  if (!mixpanel) return;
+  try {
+    await initializeMixpanel();
+    const safeProperties = sanitizeProperties(eventName, properties);
+    mixpanel.track(eventName, safeProperties);
+  } catch {
+    // Analytics must not interrupt CRM functionality.
+  }
+};
+
+export const identifyInternalUser = async (internalLoginId: unknown): Promise<void> => {
+  if (!mixpanel) return;
+  const safeId = validInternalId(internalLoginId);
+  if (!safeId || identifiedInternalId === safeId) return;
+  try {
+    await initializeMixpanel();
+    await mixpanel.identify(`loginId:${safeId}`);
+    identifiedInternalId = safeId;
+  } catch {
+    // Do not fall back to email, username, or any other identity field.
+  }
+};
+
+/** Track logout under the current identity, then reset Mixpanel's local identity. */
+export const trackLogoutAndResetIdentity = async (): Promise<void> => {
+  if (!mixpanel) {
+    identifiedInternalId = null;
+    return;
+  }
+  try {
+    await trackAnalyticsEvent('User Logout');
+    await initializeMixpanel();
+    await mixpanel.reset();
+  } catch {
+    // Reset failures must not interrupt logout.
+  } finally {
+    identifiedInternalId = null;
+  }
+};
+
+export const trackLoginAfterIdentify = async (internalLoginId: unknown): Promise<void> => {
+  if (!validInternalId(internalLoginId)) return;
+  await identifyInternalUser(internalLoginId);
+  await trackAnalyticsEvent('User Login');
+};

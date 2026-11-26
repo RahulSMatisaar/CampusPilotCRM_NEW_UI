@@ -6,6 +6,7 @@ import { createLead, getLeadDropdowns, getLookupDropdown, getSubStatusesForStatu
 import { showToast } from '../../../components/Toast';
 import { store } from '../../../store';
 import { getLeadEmailError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 
 export default function QuickLeadScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
@@ -240,6 +241,7 @@ export default function QuickLeadScreen({ navigation }: any) {
       };
 
       await createLead(payload);
+      void trackAnalyticsEvent('Lead Created', { entry_point: 'quick_add' });
       showToast('Quick lead added successfully');
       navigation.goBack();
     } catch (error: any) {

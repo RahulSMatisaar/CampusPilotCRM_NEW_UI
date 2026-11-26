@@ -29,6 +29,7 @@ import AuthKeyboardView from '../components/AuthKeyboardView';
 
 import { showToast } from '../../../components/Toast';
 import { validateEmail } from '../../../utils/emailValidation';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 
 import {
   loginSchema,
@@ -167,6 +168,15 @@ export default function LoginScreen({
       );
 
     } catch (error: any) {
+      const status = error?.response?.status;
+      const failureCategory = status === 401
+        ? 'invalid_credentials'
+        : !error?.response && error?.request
+          ? 'network'
+          : typeof status === 'number' && status >= 500
+            ? 'server'
+            : 'other';
+      void trackAnalyticsEvent('User Login Failed', { failure_category: failureCategory });
 
       console.log(
         'Login Error',

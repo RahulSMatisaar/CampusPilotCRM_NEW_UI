@@ -17,6 +17,7 @@ import FollowUpHeader from '../components/FollowUpHeader';
 import FollowUpCard from '../components/FollowUpCard';
 import { showToast } from '../../../components/Toast';
 import { createFollowUp, getFollowUps, isFollowUpDone, isOverdueFollowUp, markFollowUpDone, reopenFollowUp, rescheduleFollowUp } from '../services/followUpApi';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 
 type LeadOption = { id: number | string; studentName: string; studentMobile?: string; preferredCourse?: string; leadOwner?: string };
 type CommOption = { id: number; label: string; icon: string };
@@ -278,6 +279,7 @@ export default function FollowUpsScreen() {
         scheduledTime: `${String(scheduledTime.getHours()).padStart(2, '0')}:${String(scheduledTime.getMinutes()).padStart(2, '0')}:00`,
         assignedTo: 0, remark: note.trim(),
       });
+      void trackAnalyticsEvent('Follow Up Created', { communication_type_id: communicationType.id });
       setSheetVisible(false); setCustomSlotsVisible(false);
       notify('Follow-up saved'); await load(true);
     } catch (error: any) { notify(error?.response?.data?.message ?? 'Could not save follow-up'); }
@@ -295,6 +297,7 @@ export default function FollowUpsScreen() {
     setActionBusyId(item.id);
     try {
       await markFollowUpDone(item.id, doneRemark.trim());
+      void trackAnalyticsEvent('Follow Up Completed');
       setDoneTarget(null);
       setDoneRemark('');
       notify('Follow-up done');
@@ -304,7 +307,7 @@ export default function FollowUpsScreen() {
   };
   const doReopen = async (item: FollowUp) => {
     setActionBusyId(item.id);
-    try { await reopenFollowUp(item.id); notify('Follow-up reopened'); await load(true); }
+    try { await reopenFollowUp(item.id); void trackAnalyticsEvent('Follow Up Reopened'); notify('Follow-up reopened'); await load(true); }
     catch (error: any) { notify(error?.response?.data?.message ?? 'Could not reopen follow-up'); }
     finally { setActionBusyId(null); }
   };
@@ -348,6 +351,7 @@ export default function FollowUpsScreen() {
         `${String(rescheduleTime.getHours()).padStart(2, '0')}:` +
         `${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`;
       await rescheduleFollowUp(rescheduleTarget.id, nextActionDate, rescheduleReason.trim());
+      void trackAnalyticsEvent('Follow Up Rescheduled');
       setRescheduleTarget(null);
       notify('Follow-up rescheduled');
       await load(true);

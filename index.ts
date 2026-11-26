@@ -1,9 +1,9 @@
 import { registerRootComponent } from 'expo';
 
 import App from './App';
+import { initializeMixpanel } from './src/analytics/mixpanelAnalytics';
 import { initCrashlytics } from './src/firebase/crashlytics';
 import {
-  createDefaultNotificationChannel,
   registerBackgroundMessageHandler,
   registerNotifeeBackgroundHandler,
 } from './src/firebase/notifications';
@@ -22,7 +22,7 @@ if (!__DEV__) {
 // in the mobile's notification bar; the Notifee handler takes taps on those notifications.
 try {
   void initCrashlytics();
-  void createDefaultNotificationChannel();
+  void initializeMixpanel();
   registerBackgroundMessageHandler();
   registerNotifeeBackgroundHandler();
 } catch (error) {

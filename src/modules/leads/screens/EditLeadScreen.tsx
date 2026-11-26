@@ -15,6 +15,7 @@ import { LeadFormState } from '../types/leadForm';
 import { store } from '../../../store';
 import { validateEmail } from '../../../utils/emailValidation';
 import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -236,6 +237,7 @@ export default function EditLeadScreen() {
       };
 
       await updateLead(String(leadId), payload);
+      void trackAnalyticsEvent('Lead Updated');
       showToast('Lead updated successfully.');
       setTimeout(() => navigation.goBack(), 2000);
     } catch (error: any) {
