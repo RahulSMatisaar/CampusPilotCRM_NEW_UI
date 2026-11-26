@@ -28,13 +28,15 @@ export default function EditLeadTabs({
 
   const handlePress = (
     tab: string,
-    label: string,
+    _label: string,
   ) => {
     if (isLocked(tab)) {
       const message =
         tab === 'academic'
           ? 'Please complete Student Details first.'
-          : 'Please complete Academic Details first.';
+          : tab === 'documents'
+            ? 'Please complete Academic Details first.'
+            : 'Please complete Document Details first.';
 
       onLockedPress?.();
       if (!onLockedPress) showToast(message);
@@ -64,7 +66,7 @@ export default function EditLeadTabs({
       >
         <MaterialIcons
           name="person-outline"
-          size={17}
+          size={15}
           color={
             activeTab === 'student'
               ? '#FFFFFF'
@@ -73,6 +75,7 @@ export default function EditLeadTabs({
         />
 
         <Text
+          numberOfLines={1}
           style={[
             styles.text,
             activeTab === 'student' &&
@@ -101,7 +104,7 @@ export default function EditLeadTabs({
       >
         <MaterialIcons
           name="school"
-          size={17}
+          size={15}
           color={
             activeTab === 'academic'
               ? '#FFFFFF'
@@ -110,6 +113,7 @@ export default function EditLeadTabs({
         />
 
         <Text
+          numberOfLines={1}
           style={[
             styles.text,
             activeTab === 'academic' &&
@@ -138,7 +142,7 @@ export default function EditLeadTabs({
       >
         <MaterialIcons
           name="description"
-          size={17}
+          size={15}
           color={
             activeTab === 'documents'
               ? '#FFFFFF'
@@ -147,13 +151,52 @@ export default function EditLeadTabs({
         />
 
         <Text
+          numberOfLines={1}
           style={[
             styles.text,
             activeTab === 'documents' &&
               styles.activeText,
           ]}
         >
-          Documents
+          Docs
+        </Text>
+      </TouchableOpacity>
+
+      {/* =========================
+          OPTION FORM
+      ========================== */}
+      <TouchableOpacity
+        style={[
+          styles.tab,
+          isLocked('option') && styles.lockedTab,
+          activeTab === 'option' &&
+            styles.activeTab,
+        ]}
+        onPress={() =>
+          handlePress('option', 'Option Form')
+        }
+        activeOpacity={0.8}
+        disabled={activeTab === 'option'}
+      >
+        <MaterialIcons
+          name="upload-file"
+          size={15}
+          color={
+            activeTab === 'option'
+              ? '#FFFFFF'
+              : '#7A858B'
+          }
+        />
+
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.text,
+            activeTab === 'option' &&
+              styles.activeText,
+          ]}
+        >
+          Option
         </Text>
       </TouchableOpacity>
     </View>
@@ -164,9 +207,9 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginTop: 14,
-    marginBottom: 14,
+    marginHorizontal: 12,
+    marginTop: 10,
+    marginBottom: 10,
     padding: 4,
     borderRadius: 16,
     borderWidth: 1,
@@ -175,7 +218,7 @@ const styles = StyleSheet.create({
 
   tab: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 42,
     paddingHorizontal: 4,
     borderRadius: 12,
     alignItems: 'center',
@@ -192,8 +235,8 @@ const styles = StyleSheet.create({
   },
 
   text: {
-    marginLeft: 5,
-    fontSize: 11,
+    marginLeft: 3,
+    fontSize: 10.5,
     fontWeight: '700',
     color: '#7A858B',
   },

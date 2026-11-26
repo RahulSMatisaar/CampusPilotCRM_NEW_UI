@@ -67,7 +67,7 @@ export type DropdownResponse = Record<string, DropdownProvider>;
 
 export const LEAD_DROPDOWN_KEYS = [
   'Users', 'Caste', 'State', 'Program', 'Course', 'Shift', 'Channel',
-  'LeadStatus', 'EnquiryFor', 'Expertise', 'Gender',
+  'LeadStatus', 'EnquiryFor', 'Expertise', 'Gender', 'DiplomaStream', 'EntranceExam',
 ];
 
 export const DOCUMENT_DROPDOWN_KEYS = [
@@ -224,6 +224,7 @@ export interface AcademicPayload {
   graduationPercentage: number | null;
   hscPcmTotal: number | null;
   hscPmsTotal: number | null;
+  jeeAttemptStatus?: string | null;
   jeeScore: number | null;
   cetPcmScore: number | null;
   diplomaStreamId: number | null;
@@ -257,18 +258,20 @@ export interface LeadJourneyPayload {
   enquiredForId: number | null;
   notes: string;
   uniqueSourceId: number | null;
+  campaignId?: number | null;
   nextActionAt: string | null;
 }
 
 export interface LeadDocumentPayload {
-  documentId: string | null;
+  documentId: string | number | null;
   documentTypeId: number | null;
+  documentPurpose?: string;
   originalFileName: string;
   storedFileName: string;
   fileUrl: string;
   contentType: string;
-  fileSize: number;
-  uploadedAt: string;
+  fileSize: number | null;
+  uploadedAt: string | null;
 }
 
 export interface LeadBasicPayload {
@@ -319,15 +322,23 @@ export interface UpdateLeadPayload {
 
 export const createLead = (payload: CreateLeadPayload) => {
   const cleanedPreferences = Array.isArray(payload.preferences)
-    ? payload.preferences.map((p) => ({
-        preferenceId: null,
-        programId: p.programId || p.programIds?.[0] || null,
-        courseIds: p.courseIds && p.courseIds.length > 0 ? p.courseIds : (p.courseId ? [p.courseId] : []),
-        shiftId: p.shiftId || null,
-        admissionTypeId: p.admissionTypeId || null,
-        admissionCategoryId: p.admissionCategoryId || null,
-        escalationCallId: p.escalationCallId || null,
-      }))
+    ? payload.preferences.map((p) => {
+        const categoryIds = Array.isArray(p.admissionCategoryIds)
+          ? p.admissionCategoryIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+          : p.admissionCategoryId
+            ? [Number(p.admissionCategoryId)].filter((id) => Number.isFinite(id) && id > 0)
+            : [];
+        return {
+          preferenceId: null,
+          programId: p.programId || p.programIds?.[0] || null,
+          courseIds: p.courseIds && p.courseIds.length > 0 ? p.courseIds : (p.courseId ? [p.courseId] : []),
+          shiftId: p.shiftId || null,
+          admissionTypeId: p.admissionTypeId || null,
+          admissionCategoryId: categoryIds[0] || p.admissionCategoryId || null,
+          admissionCategoryIds: categoryIds,
+          escalationCallId: p.escalationCallId || null,
+        };
+      })
     : [];
 
   // FIX: sanitize the create body too (drops undefined / NaN / Infinity)
@@ -451,19 +462,27 @@ export const updateLead = (
   const body = sanitizeJsonBody({
     ...payload,
     preferences: Array.isArray(payload.preferences)
-      ? payload.preferences.map((p) => ({
-          preferenceId: p.preferenceId ?? null,
-          programId: p.programId ?? p.programIds?.[0] ?? null,
-          courseIds: p.courseIds?.length
-            ? p.courseIds
-            : p.courseId
-              ? [p.courseId]
-              : [],
-          shiftId: p.shiftId || null,
-          admissionTypeId: p.admissionTypeId || null,
-          admissionCategoryId: p.admissionCategoryId || null,
-          escalationCallId: p.escalationCallId || null,
-        }))
+      ? payload.preferences.map((p) => {
+          const categoryIds = Array.isArray(p.admissionCategoryIds)
+            ? p.admissionCategoryIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+            : p.admissionCategoryId
+              ? [Number(p.admissionCategoryId)].filter((id) => Number.isFinite(id) && id > 0)
+              : [];
+          return {
+            preferenceId: p.preferenceId ?? null,
+            programId: p.programId ?? p.programIds?.[0] ?? null,
+            courseIds: p.courseIds?.length
+              ? p.courseIds
+              : p.courseId
+                ? [p.courseId]
+                : [],
+            shiftId: p.shiftId || null,
+            admissionTypeId: p.admissionTypeId || null,
+            admissionCategoryId: categoryIds[0] || p.admissionCategoryId || null,
+            admissionCategoryIds: categoryIds,
+            escalationCallId: p.escalationCallId || null,
+          };
+        })
       : [],
     leadDocuments: newDocuments,
   });
@@ -1066,4 +1085,176 @@ export const createLeadCommunicationNote = (payload: {
       },
     },
   );
+};
+
+/* =========================================================
+   CAMPAIGNS / OPTION FORM / DUPLICATE CHECK / WELCOME
+========================================================= */
+
+export interface LinkableCampaignOption {
+  id: number;
+  name: string;
+  campaignCode?: string;
+}
+
+export const getLinkableCampaigns = async (): Promise<LinkableCampaignOption[]> => {
+  try {
+    const response = await axios.get<any>(`${ENV.LEAD_API_URL}/Campaigns/linkable`, {
+      headers: getAuthHeaders(),
+    });
+    const list = response.data?.data ?? response.data;
+    return Array.isArray(list) ? list : [];
+  } catch (error) {
+    console.warn('[leadApi.getLinkableCampaigns] failed:', error);
+    return [];
+  }
+};
+
+export const isOptionFormDocument = (doc: any): boolean => {
+  if (!doc) return false;
+  return (
+    doc.documentPurpose === 'OptionForm' ||
+    Number(doc.documentTypeId) === 17 ||
+    String(doc.documentTypeId) === '17' ||
+    /option\s*form/i.test(doc.documentTypeName || '') ||
+    /option\s*form/i.test(doc.originalFileName || '') ||
+    /option\s*form/i.test(doc.fileName || '') ||
+    /option\s*form/i.test(doc.name || '')
+  );
+};
+
+export const getOptionFormDocument = (docs: any[] = []): any | null => {
+  if (!Array.isArray(docs)) return null;
+  return docs.find(isOptionFormDocument) || null;
+};
+
+export const uploadOptionFormFile = async (
+  file: { uri: string; name: string; mimeType?: string; size?: number | null },
+  leadId?: string | number | null,
+): Promise<LeadDocumentPayload[]> => {
+  const buildFormData = (includeLeadId: boolean) => {
+    const fd = new FormData();
+    const filePart: any = {
+      uri: file.uri,
+      name: file.name || 'option_form',
+      type: file.mimeType || 'application/octet-stream',
+    };
+    fd.append('File', filePart);
+    fd.append('file', filePart);
+    fd.append('DocumentPurpose', 'OptionForm');
+    fd.append('documentPurpose', 'OptionForm');
+    if (includeLeadId && leadId) {
+      fd.append('LeadId', String(leadId));
+      fd.append('leadId', String(leadId));
+    }
+    return fd;
+  };
+
+  const token = store.getState().auth.accessToken;
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'multipart/form-data',
+  };
+
+  const normalizeUploadResult = (raw: any): LeadDocumentPayload[] => {
+    const data = raw?.data ?? raw;
+    const arr = Array.isArray(data) ? data : data && typeof data === 'object' ? [data] : [];
+    return arr.map((doc: any) => ({
+      documentId: doc.documentId ?? null,
+      documentTypeId: doc.documentTypeId ? Number(doc.documentTypeId) : null,
+      documentPurpose: doc.documentPurpose || 'OptionForm',
+      originalFileName: doc.originalFileName || file.name,
+      storedFileName: doc.storedFileName || '',
+      fileUrl: doc.fileUrl || '',
+      contentType: doc.contentType || file.mimeType || 'application/pdf',
+      fileSize: doc.fileSize ?? file.size ?? null,
+      uploadedAt: doc.uploadedAt || new Date().toISOString(),
+    }));
+  };
+
+  try {
+    const res = await axios.post(`${ENV.LEAD_API_URL}/LeadDocuments/pre-upload`, buildFormData(false), { headers });
+    return normalizeUploadResult(res.data);
+  } catch (err) {
+    if (leadId) {
+      const directRes = await axios.post(`${ENV.LEAD_API_URL}/LeadDocuments/upload`, buildFormData(true), { headers });
+      return normalizeUploadResult(directRes.data);
+    }
+    throw err;
+  }
+};
+
+export const deleteLeadDocument = async (documentId: string | number): Promise<boolean> => {
+  if (!documentId) return false;
+  try {
+    await axios.delete(`${ENV.LEAD_API_URL}/LeadDocuments/deleteuploadeddocument/${documentId}`, {
+      headers: getAuthHeaders(),
+    });
+    return true;
+  } catch (error) {
+    console.warn(`[leadApi.deleteLeadDocument] Failed to delete document ${documentId}:`, error);
+    return false;
+  }
+};
+
+export const checkDuplicateLead = async ({
+  mobile,
+  email,
+}: {
+  mobile?: string;
+  email?: string;
+}): Promise<{ isDuplicate: boolean; duplicateLeadId?: string | number; message: string } | null> => {
+  const cleanMobile = (mobile || '').trim();
+  const cleanEmail = (email || '').trim();
+  const term = cleanMobile.length >= 5 ? cleanMobile : cleanEmail.length >= 5 ? cleanEmail : '';
+  if (!term) return null;
+
+  try {
+    const response = await getAssignedLeads({
+      search: term,
+      pageNumber: 1,
+      pageSize: 1,
+    });
+    const payload = response?.data?.data ?? response?.data;
+    const list = payload?.data ?? payload?.items ?? (Array.isArray(payload) ? payload : []);
+    if (Array.isArray(list) && list.length > 0) {
+      const match = list[0];
+      return {
+        isDuplicate: true,
+        duplicateLeadId: match.id ?? match.leadId ?? match.leadCode,
+        message: `A lead with similar contact info already exists (${match.studentName || match.name || match.email || match.mobile || ''})`,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+export const sendWelcomeEmail = async (payload: {
+  leadId?: string | number;
+  email: string;
+  studentName: string;
+  courseName?: string;
+}) => {
+  const response = await axios.post(
+    `${ENV.LEAD_API_URL}/Communication/send-welcome-email`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+  return response.data;
+};
+
+export const sendWelcomeSms = async (payload: {
+  leadId?: string | number;
+  mobile: string;
+  studentName: string;
+  courseName?: string;
+}) => {
+  const response = await axios.post(
+    `${ENV.LEAD_API_URL}/Communication/send-welcome-sms`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+  return response.data;
 };

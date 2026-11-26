@@ -1,4 +1,4 @@
-import { LeadFormState } from '../types/leadForm';
+import type { LeadFormState } from '../types/leadForm';
 
 /**
  * Program-to-academic-field rules supplied by the user, translated from the
@@ -57,13 +57,25 @@ RULES.forEach(({ names, fields }) => names.forEach(name => INDEX.set(normalizePr
 export const getApplicableAcademicFields = (programName: unknown): Set<AcademicFieldKey> | null => {
   const key = normalizeProgramName(programName);
   if (!key) return null;
-  return INDEX.get(key) ?? null;
+
+  if (INDEX.has(key)) {
+    return INDEX.get(key) ?? null;
+  }
+
+  for (const [mappedKey, fields] of INDEX.entries()) {
+    if (key.includes(mappedKey) || mappedKey.includes(key)) {
+      return fields;
+    }
+  }
+
+  return null;
 };
 
 export const getAcademicProgramName = (
   form: LeadFormState,
   dropdowns: Record<string, any>,
 ): string => {
+  if (form.programName) return form.programName;
   const selectedId = form.preferences?.[0]?.programIds?.[0];
   if (selectedId === undefined || selectedId === null || Number(selectedId) === 0) return '';
   const rows = dropdowns?.Program?.data ?? [];
@@ -76,10 +88,34 @@ export const isAcademicFieldVisible = (
   programName: string,
 ): boolean => getApplicableAcademicFields(programName)?.has(field) ?? true;
 
-/** Hidden values are deliberately retained in form state so changing program
- * does not silently destroy previously-entered academic information. */
 export const ACADEMIC_FORM_FIELDS: AcademicFieldKey[] = [
   'tenthPercentage', 'twelthPercentage', 'diplomaPercentage', 'graduationPercentage',
   'hscPcmTotal', 'hscPmsTotal', 'jeeScore', 'cetPcmScore', 'diplomaStreamId',
   'entranceExamId', 'entranceExamPercentile', 'lastInstitute',
 ];
+
+export const RESETTABLE_ACADEMIC_FIELDS: AcademicFieldKey[] = [
+  'tenthPercentage', 'twelthPercentage', 'diplomaPercentage', 'graduationPercentage',
+  'hscPcmTotal', 'hscPmsTotal', 'jeeScore', 'cetPcmScore', 'diplomaStreamId',
+  'entranceExamId', 'entranceExamPercentile',
+];
+
+export const getAcademicResetPatchForProgram = (
+  newProgramName: string,
+): Partial<LeadFormState['academic']> => {
+  const newFields = getApplicableAcademicFields(newProgramName);
+  if (!newFields) return {};
+
+  const patch: Partial<LeadFormState['academic']> = {};
+  RESETTABLE_ACADEMIC_FIELDS.forEach((field) => {
+    if (!newFields.has(field)) {
+      if (field === 'jeeScore') {
+        patch.jeeAttemptStatus = '';
+        patch.jeeScore = null;
+      } else {
+        (patch as any)[field] = null;
+      }
+    }
+  });
+  return patch;
+};
