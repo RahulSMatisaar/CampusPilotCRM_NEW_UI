@@ -8,6 +8,12 @@ const serverURL =
 // Do not instantiate or send anything when no token is configured.
 // Mixpanel project tokens are public client identifiers; use a test token for QA builds.
 const mixpanel = token ? new Mixpanel(token, false) : null;
+
+if (__DEV__) {
+  console.log('[Mixpanel] token loaded:', Boolean(token));
+  mixpanel?.setLoggingEnabled(true);
+}
+
 let initialization: Promise<void> | null = null;
 let identifiedInternalId: string | null = null;
 
