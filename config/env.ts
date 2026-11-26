@@ -5,8 +5,8 @@ export const ENV = {
   
 
   // 2. Staging URLs:
-  AUTH_API_URL: 'http://114.143.208.204:9097/api',
-  LEAD_API_URL: 'http://114.143.208.204:9098/api',
+   AUTH_API_URL: 'http://114.143.208.204:9097/api',
+   LEAD_API_URL: 'http://114.143.208.204:9098/api',
 
 
   // 3. Production URLs:
