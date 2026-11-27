@@ -458,7 +458,7 @@ export default function StudentDetailsTab({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.sectionTitle}>Step 1 : Student Basic Details</Text>
+      <Text style={styles.sectionTitle}>Student Basic Details</Text>
 
       <Field
         label="Student Name"
@@ -558,7 +558,7 @@ export default function StudentDetailsTab({
       />
 
       <View onLayout={(event) => onPreferredCourseLayout?.(event.nativeEvent.layout.y)}>
-        <Text style={styles.sectionTitle}>Step 2 : Program & Course Details</Text>
+        <Text style={styles.sectionTitle}>Program & Course Details</Text>
         <LeadDropdown
           label="Program"
           required
@@ -579,7 +579,7 @@ export default function StudentDetailsTab({
         />
       </View>
 
-      <Text style={styles.sectionTitle}>Step 3 : Lead Journey Details</Text>
+      <Text style={styles.sectionTitle}>Lead Journey Details</Text>
       <LeadDropdown
         label="Channel"
         value={selectedName(channelOptions, form.leadJourney.channelId, form.fallbackNames?.channel)}
