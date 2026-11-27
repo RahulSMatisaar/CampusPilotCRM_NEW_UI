@@ -65,6 +65,8 @@ interface Props {
   showSelectAll?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
+  allowClear?: boolean;
+  onClear?: () => void;
 }
 
 export default function SelectionModal({
@@ -80,6 +82,8 @@ export default function SelectionModal({
   showSelectAll = false,
   searchable = false,
   searchPlaceholder = 'Type to search',
+  allowClear = false,
+  onClear,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [searchQuery, setSearchQuery] = useState('');
@@ -248,14 +252,33 @@ export default function SelectionModal({
               {title}
             </Text>
 
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeButton}
-            >
-              <Text style={styles.close}>
-                ✕
-              </Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {allowClear &&
+                selectionMode === 'single' &&
+                selectedId !== undefined &&
+                selectedId !== null &&
+                selectedId !== '' &&
+                Number(selectedId) !== 0 && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      onClear?.();
+                      onClose();
+                    }}
+                    style={styles.clearButton}
+                  >
+                    <Text style={styles.clearText}>Clear</Text>
+                  </TouchableOpacity>
+                )}
+
+              <TouchableOpacity
+                onPress={onClose}
+                style={styles.closeButton}
+              >
+                <Text style={styles.close}>
+                  ✕
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {searchable && (
@@ -501,6 +524,19 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
+  },
+
+  clearButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#FEE2E2',
+  },
+
+  clearText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#DC2626',
   },
 
   emptyContainer: {

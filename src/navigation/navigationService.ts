@@ -15,7 +15,6 @@ const TAB_ROUTES = new Set([
   'Dashboard',
   'Leads',
   'FollowUps',
-  'Alerts',
   'Profile',
   'Activities',
 ]);
@@ -107,10 +106,14 @@ export function flushPendingNavigation() {
 }
 
 /**
- * Clears any pending navigation intent (e.g. on explicit logout).
+ * Clears any pending navigation intent (e.g. on explicit logout),
+ * or only clears it when the pending destination matches `routeName`.
  */
-export function clearPendingNavigation() {
-  pending = null;
+export function clearPendingNavigation(routeName?: string) {
+  if (!pending) return;
+  if (!routeName || pending.name === routeName) {
+    pending = null;
+  }
 }
 
 /** The focused screen's name, for crash breadcrumbs. */
