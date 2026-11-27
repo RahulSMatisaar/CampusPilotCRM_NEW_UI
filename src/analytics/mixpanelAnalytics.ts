@@ -10,7 +10,9 @@ const serverURL =
 const mixpanel = token ? new Mixpanel(token, false) : null;
 
 if (__DEV__) {
+  // Only log whether a token exists. Never print the token itself.
   console.log('[Mixpanel] token loaded:', Boolean(token));
+  // Mixpanel SDK diagnostic logs are available in the Android/iOS native console.
   mixpanel?.setLoggingEnabled(true);
 }
 
@@ -81,7 +83,12 @@ const sanitizeProperties = (
       break;
     case 'User Login Failed': {
       const category = properties.failure_category;
-      if (category === 'invalid_credentials' || category === 'network' || category === 'server' || category === 'other') {
+      if (
+        category === 'invalid_credentials' ||
+        category === 'network' ||
+        category === 'server' ||
+        category === 'other'
+      ) {
         safe.failure_category = category;
       }
       break;
@@ -144,9 +151,22 @@ export const trackAnalyticsEvent = async (
   try {
     await initializeMixpanel();
     const safeProperties = sanitizeProperties(eventName, properties);
+
+    if (__DEV__) {
+      // This confirms the wrapper reached the SDK call without logging any values.
+      console.info('[Mixpanel] calling track:', {
+        event: eventName,
+        propertyKeys: Object.keys(safeProperties),
+      });
+    }
+
+    // `track` queues the event; this call does not itself confirm server receipt.
     mixpanel.track(eventName, safeProperties);
   } catch {
-    // Analytics must not interrupt CRM functionality.
+    // Analytics must not interrupt CRM functionality or expose raw errors in logs.
+    if (__DEV__) {
+      console.warn('[Mixpanel] tracking wrapper failed before completing the track call:', eventName);
+    }
   }
 };
 
@@ -160,6 +180,9 @@ export const identifyInternalUser = async (internalLoginId: unknown): Promise<vo
     identifiedInternalId = safeId;
   } catch {
     // Do not fall back to email, username, or any other identity field.
+    if (__DEV__) {
+      console.warn('[Mixpanel] internal ID identify call failed.');
+    }
   }
 };
 
@@ -175,6 +198,9 @@ export const trackLogoutAndResetIdentity = async (): Promise<void> => {
     await mixpanel.reset();
   } catch {
     // Reset failures must not interrupt logout.
+    if (__DEV__) {
+      console.warn('[Mixpanel] identity reset call failed during logout.');
+    }
   } finally {
     identifiedInternalId = null;
   }
