@@ -140,6 +140,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.tenthPercentage}
                 onChange={(v) => updateAcademic({ tenthPercentage: v })}
+                locked={Boolean(locks.tenthPercentage)}
                 onBlur={() => markTouched('tenthPercentage')}
                 error={show('tenthPercentage', tenthErr)}
                 mode="percent"
@@ -153,6 +154,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.twelthPercentage}
                 onChange={(v) => updateAcademic({ twelthPercentage: v })}
+                locked={Boolean(locks.twelthPercentage)}
                 onBlur={() => markTouched('twelthPercentage')}
                 error={show('twelthPercentage', twelthErr)}
                 mode="percent"
@@ -166,6 +168,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.diplomaPercentage}
                 onChange={(v) => updateAcademic({ diplomaPercentage: v })}
+                locked={Boolean(locks.diplomaPercentage)}
                 onBlur={() => markTouched('diplomaPercentage')}
                 error={show('diplomaPercentage', diplomaErr)}
                 mode="percent"
@@ -179,6 +182,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.graduationPercentage}
                 onChange={(v) => updateAcademic({ graduationPercentage: v })}
+                locked={Boolean(locks.graduationPercentage)}
                 onBlur={() => markTouched('graduationPercentage')}
                 error={show('graduationPercentage', gradErr)}
                 mode="percent"
@@ -192,6 +196,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.hscPcmTotal}
                 onChange={(v) => updateAcademic({ hscPcmTotal: v })}
+                locked={Boolean(locks.hscPcmTotal)}
                 onBlur={() => markTouched('hscPcmTotal')}
                 error={show('hscPcmTotal', hscPcmErr)}
                 mode="score"
@@ -205,6 +210,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.hscPmsTotal}
                 onChange={(v) => updateAcademic({ hscPmsTotal: v })}
+                locked={Boolean(locks.hscPmsTotal)}
                 onBlur={() => markTouched('hscPmsTotal')}
                 error={show('hscPmsTotal', hscPmsErr)}
                 mode="score"
@@ -214,6 +220,7 @@ export default function AcademicDetailsTab({
               <>
                 <LeadDropdown
                   label="JEE Attempt Status"
+                  disabled={Boolean(locks.jeeAttemptStatus)}
                   placeholder="Select Status"
                   value={form.academic.jeeAttemptStatus || ''}
                   onPress={() => setModal('jeeAttemptStatus')}
@@ -226,6 +233,7 @@ export default function AcademicDetailsTab({
                     }
                     value={form.academic.jeeScore}
                     onChange={(v) => updateAcademic({ jeeScore: v })}
+                locked={Boolean(locks.jeeScore)}
                     onBlur={() => markTouched('jeeScore')}
                     error={show('jeeScore', jeeErr)}
                     mode="score"
@@ -241,6 +249,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.cetPcmScore}
                 onChange={(v) => updateAcademic({ cetPcmScore: v })}
+                locked={Boolean(locks.cetPcmScore)}
                 onBlur={() => markTouched('cetPcmScore')}
                 error={show('cetPcmScore', cetErr)}
                 mode="score"
@@ -270,6 +279,7 @@ export default function AcademicDetailsTab({
               }
               value={form.academic.entranceExamPercentile}
               onChange={(v) => updateAcademic({ entranceExamPercentile: v })}
+                locked={Boolean(locks.entranceExamPercentile)}
               onBlur={() => markTouched('entranceExamPercentile')}
               error={show('entranceExamPercentile', entrancePctErr)}
               mode="percent"
@@ -289,6 +299,7 @@ export default function AcademicDetailsTab({
             {visible('diplomaStreamId') && (
               <LeadDropdown
                 label="Diploma Stream"
+                disabled={Boolean(locks.diplomaStreamId)}
                 placeholder="Select Diploma Stream"
                 value={selectedName(diplomaStreamOptions, form.academic.diplomaStreamId)}
                 onPress={() => setModal('diplomaStream')}
@@ -297,6 +308,7 @@ export default function AcademicDetailsTab({
             {visible('entranceExamId') && (
               <LeadDropdown
                 label="Entrance Exam"
+                disabled={Boolean(locks.entranceExamId)}
                 placeholder="Select Entrance Exam"
                 value={selectedName(entranceExamOptions, form.academic.entranceExamId)}
                 onPress={() => setModal('entranceExam')}
@@ -305,6 +317,7 @@ export default function AcademicDetailsTab({
             {visible('lastInstitute') && (
               <TextField
                 label="Last School/College attended"
+                locked={Boolean(locks.lastInstitute)}
                 value={form.academic.lastInstitute}
                 onChange={(v) => updateAcademic({ lastInstitute: v })}
               />
@@ -460,6 +473,7 @@ function NumberField({
       keyboardType={mode === 'score' ? 'numeric' : 'decimal-pad'}
       maxLength={mode === 'score' ? 3 : undefined}
       suffix={mode === 'percent' ? '%' : undefined}
+      locked={locked}
     />
   );
 }
@@ -517,6 +531,7 @@ function TextField({
           keyboardType={keyboardType}
           multiline={multiline}
           maxLength={maxLength}
+          editable={!locked}
           style={[styles.input, multiline && styles.multiline]}
         />
 

@@ -17,8 +17,6 @@ interface Props {
   disabled?: boolean;
   onPress?: () => void;
   error?: string | null;
-  /** Locked field: shows the value, cannot be changed. */
-  disabled?: boolean;
 }
 
 export default function LeadDropdown({
@@ -29,7 +27,6 @@ export default function LeadDropdown({
   disabled = false,
   onPress,
   error,
-  disabled = false,
 }: Props) {
   return (
     <View style={styles.container}>
@@ -51,7 +48,6 @@ export default function LeadDropdown({
             styles.dropdownWithValue,
           disabled && styles.dropdownDisabled,
           error && styles.dropdownError,
-          disabled && styles.dropdownDisabled,
         ]}
         onPress={onPress}
         activeOpacity={0.75}
@@ -139,10 +135,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF7F7',
   },
 
-  dropdownDisabled: {
-    backgroundColor: '#EEF1F3',
-    borderColor: '#E3E8EA',
-  },
 
   errorText: {
     marginTop: 5,

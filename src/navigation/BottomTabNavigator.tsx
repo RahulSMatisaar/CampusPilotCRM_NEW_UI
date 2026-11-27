@@ -10,6 +10,8 @@ import LeadsScreen from '../modules/leads/screens/LeadsScreen';
 import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
 import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
 import ProfileScreen from '../modules/profile/screens/ProfileScreen';
+import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
+import { useRole } from '../roles/useRole';
 import { notificationInbox } from '../modules/notifications/services/notificationInbox';
 
 const Tab = createBottomTabNavigator();
@@ -23,6 +25,8 @@ export default function BottomTabNavigator() {
     });
     return () => subscription.remove();
   }, []);
+  const role = useRole();
+  const isCounselor = role === 'counselor';
   const bottomInset = useBottomBarInset();
   const bottomPadding = Math.max(bottomInset, 8);
 
@@ -79,10 +83,6 @@ export default function BottomTabNavigator() {
 
             case 'Analytics':
               iconName = 'analytics';
-              break;
-
-            case 'Profile':
-              iconName = 'person';
               break;
 
             case 'Profile':

@@ -28,8 +28,57 @@ import {
 } from '../../../api/leadApi';
 import { showToast } from '../../../components/Toast';
 import { store } from '../../../store';
+import {
+  formatLeadApiError,
+  getLeadEmailError,
+  getStudentMobileError,
+  getStudentNameError,
+  isAdmittedLeadStatus,
+  isQuickAddFormDirty,
+  normalizeStudentMobileInput,
+  sanitizeQuickAddNameInput,
+  validateQuickAddForm,
+  type QuickAddFormDataInput,
+} from '../utils/leadValidation';
 import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
-import { getLeadEmailError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
+
+type QuickFormState = Omit<
+  Required<QuickAddFormDataInput>,
+  'channelId' | 'sourceId' | 'programId' | 'courseId' | 'statusId' | 'subStatusId'
+> & {
+  channelId: number;
+  sourceId: number;
+  programId: number;
+  courseId: number;
+  statusId: number;
+  subStatusId: number;
+  channelName: string;
+  sourceName: string;
+  programName: string;
+  courseName: string;
+  statusName: string;
+  subStatusName: string;
+};
+
+const INITIAL_FORM_STATE: QuickFormState = {
+  studentName: '',
+  email: '',
+  studentMobile: '',
+  channelName: '',
+  sourceName: '',
+  programName: '',
+  courseName: '',
+  statusName: '',
+  subStatusName: '',
+  channelId: 0,
+  sourceId: 0,
+  programId: 0,
+  courseId: 0,
+  statusId: 0,
+  subStatusId: 0,
+  sendWelcomeEmail: false,
+  sendWelcomeSms: false,
+};
 
 export default function QuickLeadScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();

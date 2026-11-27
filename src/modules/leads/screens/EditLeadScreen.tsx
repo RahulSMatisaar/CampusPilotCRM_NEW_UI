@@ -13,13 +13,22 @@ import OptionFormTab from '../components/OptionFormTab';
 import { LeadFormSkeleton } from '../../../components/skeleton';
 import { getLeadById, getLeadDropdowns, updateLead, isCurrentUserAdmin, DropdownResponse } from '../../../api/leadApi';
 import { LeadFormState } from '../types/leadForm';
+import {
+  LEAD_FORM_TAB_ORDER,
+  buildAcademicPayloadForSubmit,
+  createEmptyAcademic,
+  getAcademicStepIssue,
+  getDocumentsStepError,
+  getStudentStepError,
+  mapApiLeadToForm,
+  prepareOptionFormDocuments,
+  resolveStatusAndSubStatusForSubmit,
+} from '../utils/leadFormHelpers';
 import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
 import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 import { validateEmail } from '../../../utils/emailValidation';
-import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
-
-const TAB_ORDER = ['student', 'academic', 'documents'];
+import { formatLeadApiError, getLeadEmailError, getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const createPreferenceId = (): string => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
   const r = (Math.random() * 16) | 0;
@@ -111,7 +120,9 @@ export default function EditLeadScreen() {
       ]);
       setDropdowns(dropdownResponse);
       const apiLead = leadResponse.data?.data ?? leadResponse.data;
-      setForm(mapApiLeadToForm(apiLead, loggedInUserId));
+      const mappedForm = mapApiLeadToForm(apiLead, loggedInUserId);
+      setForm(mappedForm);
+      setLocks(buildFieldLocks(mappedForm, isCurrentUserAdmin()));
     } catch (error: any) {
       console.error('Load edit lead error:', error?.response?.data || error);
       showToast('Unable to load lead details.');
@@ -132,7 +143,7 @@ export default function EditLeadScreen() {
   const updateDocuments = (ids: number[]) =>
     setForm((previous) => ({ ...previous, submittedDocumentTypeIds: ids }));
 
-  const studentStepError = getStudentStepError(form);
+  const studentStepError = getStudentStepError(form, locks);
   const studentStepValid = studentStepError === null;
   const academicIssue = getAcademicStepIssue(form, dropdowns);
   const academicStepValid = academicIssue === null;
@@ -366,6 +377,7 @@ export default function EditLeadScreen() {
         {activeTab === 'student' && (
           <StudentDetailsTab
             form={form}
+            locks={locks}
             dropdowns={dropdowns}
             updateForm={updateForm}
             updateJourney={updateJourney}
@@ -384,6 +396,7 @@ export default function EditLeadScreen() {
         {activeTab === 'academic' && (
           <AcademicDetailsTab
             form={form}
+            locks={locks}
             dropdowns={dropdowns}
             updateAcademic={updateAcademic}
             showValidationErrors={showValidationErrors}
