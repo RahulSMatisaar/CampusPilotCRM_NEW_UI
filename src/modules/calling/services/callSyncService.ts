@@ -536,6 +536,14 @@ class CallSyncService {
     const existing = this.records.get(id);
     if (!existing) return;
 
+    // Never synchronize an active/uncompleted call before handleIdle() completes it
+    if (!existing.callEndedAt || existing.callStatus === 'active') {
+      console.log(
+        `[CallSyncService] Skipping sync for uncompleted call callId=${id} (callStatus=${existing.callStatus}, hasEndedAt=${Boolean(existing.callEndedAt)})`,
+      );
+      return;
+    }
+
     // Concurrency Lock: Prevent duplicate in-flight sync requests for the same call
     if (this.activeSyncLocks.has(id)) {
       console.log(`[CallSyncService] Sync already in progress for callId=${id}; skipping.`);
@@ -620,7 +628,7 @@ class CallSyncService {
         if (resolvedCallType === 'incoming') {
           resolvedCallStatus = duration > 0 ? 'answered' : 'missed';
         } else {
-          resolvedCallStatus = duration > 4 ? 'answered' : 'unanswered';
+          resolvedCallStatus = duration > 0 ? 'answered' : 'unanswered';
         }
       }
 
