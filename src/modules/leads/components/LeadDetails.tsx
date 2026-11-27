@@ -19,6 +19,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useRole } from '../../../roles/useRole';
 
 import { store } from '../../../store';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
 import { showToast } from '../../../components/Toast';
 import {
@@ -442,6 +443,7 @@ export default function LeadDetails({
           });
 
           ownerSaved = true;
+          void trackAnalyticsEvent('Lead Assigned');
           setReassignComment('');
           ownerMessage =
             response?.data?.message ??

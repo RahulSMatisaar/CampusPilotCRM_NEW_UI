@@ -28,6 +28,7 @@ import {
 } from '../../../api/leadApi';
 import { showToast } from '../../../components/Toast';
 import { store } from '../../../store';
+<<<<<<< HEAD
 import {
   formatLeadApiError,
   isAdmittedLeadStatus,
@@ -76,6 +77,10 @@ const INITIAL_FORM_STATE: QuickFormState = {
   sendWelcomeEmail: false,
   sendWelcomeSms: false,
 };
+=======
+import { getLeadEmailError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
+>>>>>>> 2ffc5fa93e755399b9b738395f359dfdcb25c975
 
 export default function QuickLeadScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
@@ -434,6 +439,7 @@ export default function QuickLeadScreen({ navigation }: any) {
         submittedDocumentTypeIds: [],
       };
 
+<<<<<<< HEAD
       const res = await createLead(payload);
       const resultData = res?.data?.data ?? res?.data ?? {};
       const createdLeadId =
@@ -473,6 +479,12 @@ export default function QuickLeadScreen({ navigation }: any) {
         showToast('Lead created successfully. You can now add another lead.');
         resetForm();
       }
+=======
+      await createLead(payload);
+      void trackAnalyticsEvent('Lead Created', { entry_point: 'quick_add' });
+      showToast('Quick lead added successfully');
+      navigation.goBack();
+>>>>>>> 2ffc5fa93e755399b9b738395f359dfdcb25c975
     } catch (error: any) {
       showToast(formatLeadApiError(error, 'Failed to create lead.'));
     } finally {
