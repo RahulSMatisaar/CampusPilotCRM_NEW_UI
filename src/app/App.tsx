@@ -207,23 +207,31 @@ function useFirebaseMonitor() {
       },
     });
 
-    // Analytics uses only the internal numeric loginId. Restored sessions are identified
-    // but do not generate a synthetic User Login event.
+    // Analytics identifies users by internal numeric loginId and stores only the
+    // approved username property. Restored sessions do not generate a synthetic login event.
     let currentUser = store.getState().auth.user;
     let currentAnalyticsId = getInternalAnalyticsId(currentUser);
-    if (currentAnalyticsId) void identifyInternalUser(currentAnalyticsId);
+    if (currentAnalyticsId) {
+      void identifyInternalUser(currentAnalyticsId, currentUser?.username);
+    }
 
     // Tag crash reports with the signed-in user.
     void setCrashlyticsUser(currentUser);
     const unsubscribeStore = store.subscribe(() => {
       const nextUser = store.getState().auth.user;
-      if (nextUser !== currentUser) {
+      const userChanged = nextUser !== currentUser;
+      if (userChanged) {
         currentUser = nextUser;
         void setCrashlyticsUser(nextUser);
       }
 
       const nextAnalyticsId = getInternalAnalyticsId(nextUser);
-      if (nextAnalyticsId === currentAnalyticsId) return;
+      if (nextAnalyticsId === currentAnalyticsId) {
+        if (userChanged && nextAnalyticsId) {
+          void identifyInternalUser(nextAnalyticsId, nextUser?.username);
+        }
+        return;
+      }
       const previousAnalyticsId = currentAnalyticsId;
       currentAnalyticsId = nextAnalyticsId;
 
@@ -234,11 +242,11 @@ function useFirebaseMonitor() {
         // Defensive account switch: close the old identity before identifying the new one.
         void (async () => {
           await trackLogoutAndResetIdentity();
-          await trackLoginAfterIdentify(nextAnalyticsId);
+          await trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username);
         })();
       } else {
         // A newly authenticated Redux user; a persisted user was already present on mount.
-        void trackLoginAfterIdentify(nextAnalyticsId);
+        void trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username);
       }
     });
 
@@ -512,11 +520,17 @@ function useMobileCallingBridge() {
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated,
   );
+  const wasAuthenticatedRef = React.useRef(isAuthenticated);
 
   useEffect(() => {
     if (!isAuthenticated) {
+      if (wasAuthenticatedRef.current) {
+        clearPendingNavigation();
+      }
+      wasAuthenticatedRef.current = false;
       return;
     }
+    wasAuthenticatedRef.current = true;
 
     void mobileCallingSession.start(
       () => store.getState().auth.accessToken,

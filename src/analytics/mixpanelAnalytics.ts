@@ -18,6 +18,7 @@ if (__DEV__) {
 
 let initialization: Promise<void> | null = null;
 let identifiedInternalId: string | null = null;
+let identifiedUsername: string | null = null;
 
 export type AnalyticsEventName =
   | 'Screen Viewed'
@@ -42,6 +43,14 @@ const validInternalId = (value: unknown): string | null => {
   return /^[1-9]\d{0,19}$/.test(id) ? id : null;
 };
 
+/** Username is approved for analytics; reject blank, oversized, or control-character values. */
+const safeUsername = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const username = value.trim();
+  if (!username || username.length > 128 || /[\u0000-\u001F\u007F]/.test(username)) return null;
+  return username;
+};
+
 /** Only the app's numeric internal loginId may identify a Mixpanel user. */
 export const getInternalAnalyticsId = (user: unknown): string | null => {
   if (!user || typeof user !== 'object') return null;
@@ -63,8 +72,9 @@ const safeSmallInteger = (value: unknown): number | null =>
     : null;
 
 /**
- * Event-by-event property allowlist. Arbitrary properties, text, route params,
- * CRM payloads, emails, names, phones, tokens and record IDs are never forwarded.
+ * Event-by-event property allowlist. Arbitrary properties, route params, CRM
+ * payloads, passwords, tokens, phone numbers and record IDs are never forwarded.
+ * The authenticated username is the only user-entered identity field approved.
  */
 const sanitizeProperties = (
   eventName: AnalyticsEventName,
@@ -78,9 +88,12 @@ const sanitizeProperties = (
       if (screen) safe.screen_name = screen;
       break;
     }
-    case 'User Login':
+    case 'User Login': {
       safe.auth_method = 'password';
+      const username = safeUsername(properties.username);
+      if (username) safe.username = username;
       break;
+    }
     case 'User Login Failed': {
       const category = properties.failure_category;
       if (
@@ -170,16 +183,27 @@ export const trackAnalyticsEvent = async (
   }
 };
 
-export const identifyInternalUser = async (internalLoginId: unknown): Promise<void> => {
+export const identifyInternalUser = async (
+  internalLoginId: unknown,
+  username?: unknown,
+): Promise<void> => {
   if (!mixpanel) return;
   const safeId = validInternalId(internalLoginId);
-  if (!safeId || identifiedInternalId === safeId) return;
+  if (!safeId) return;
   try {
     await initializeMixpanel();
-    await mixpanel.identify(`loginId:${safeId}`);
-    identifiedInternalId = safeId;
+    if (identifiedInternalId !== safeId) {
+      await mixpanel.identify(`loginId:${safeId}`);
+      identifiedInternalId = safeId;
+      identifiedUsername = null;
+    }
+    const safeName = safeUsername(username);
+    if (safeName && identifiedUsername !== safeName) {
+      mixpanel.getPeople().set('username', safeName);
+      identifiedUsername = safeName;
+    }
   } catch {
-    // Do not fall back to email, username, or any other identity field.
+    // Never fall back from the internal ID or authenticated username to other identity data.
     if (__DEV__) {
       console.warn('[Mixpanel] internal ID identify call failed.');
     }
@@ -190,6 +214,7 @@ export const identifyInternalUser = async (internalLoginId: unknown): Promise<vo
 export const trackLogoutAndResetIdentity = async (): Promise<void> => {
   if (!mixpanel) {
     identifiedInternalId = null;
+    identifiedUsername = null;
     return;
   }
   try {
@@ -203,11 +228,15 @@ export const trackLogoutAndResetIdentity = async (): Promise<void> => {
     }
   } finally {
     identifiedInternalId = null;
+    identifiedUsername = null;
   }
 };
 
-export const trackLoginAfterIdentify = async (internalLoginId: unknown): Promise<void> => {
+export const trackLoginAfterIdentify = async (
+  internalLoginId: unknown,
+  username?: unknown,
+): Promise<void> => {
   if (!validInternalId(internalLoginId)) return;
-  await identifyInternalUser(internalLoginId);
-  await trackAnalyticsEvent('User Login');
+  await identifyInternalUser(internalLoginId, username);
+  await trackAnalyticsEvent('User Login', { username });
 };
