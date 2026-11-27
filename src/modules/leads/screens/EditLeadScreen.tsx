@@ -15,6 +15,7 @@ import { getLeadById, getLeadDropdowns, updateLead, isCurrentUserAdmin, Dropdown
 import { LeadFormState } from '../types/leadForm';
 import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 import { validateEmail } from '../../../utils/emailValidation';
 import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
@@ -304,6 +305,7 @@ export default function EditLeadScreen() {
       };
 
       await updateLead(String(leadId), payload);
+      void trackAnalyticsEvent('Lead Updated');
       showToast('Lead updated successfully.');
       setTimeout(() => navigation.goBack(), 2000);
     } catch (error: any) {

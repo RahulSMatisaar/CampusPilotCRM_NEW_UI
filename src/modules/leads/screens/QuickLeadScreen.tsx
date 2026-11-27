@@ -28,6 +28,7 @@ import {
 } from '../../../api/leadApi';
 import { showToast } from '../../../components/Toast';
 import { store } from '../../../store';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 import { getLeadEmailError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 export default function QuickLeadScreen({ navigation }: any) {
@@ -388,6 +389,7 @@ export default function QuickLeadScreen({ navigation }: any) {
       };
 
       await createLead(payload);
+      void trackAnalyticsEvent('Lead Created', { entry_point: 'quick_add' });
       showToast('Quick lead added successfully');
       navigation.goBack();
     } catch (error: any) {
