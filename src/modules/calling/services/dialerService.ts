@@ -195,6 +195,10 @@ class DialerService {
         results[key] === RESULTS.GRANTED;
     });
 
+    if (Platform.OS === 'android' && Number(Platform.Version) < 33) {
+      grants['android.permission.POST_NOTIFICATIONS'] = true;
+    }
+
     return grants;
   }
 
@@ -222,6 +226,10 @@ class DialerService {
       grants[key as string] =
         results[key] === RESULTS.GRANTED;
     });
+
+    if (Platform.OS === 'android' && Number(Platform.Version) < 33) {
+      grants['android.permission.POST_NOTIFICATIONS'] = true;
+    }
 
     return grants;
   }

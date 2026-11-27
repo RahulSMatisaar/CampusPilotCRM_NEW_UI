@@ -15,9 +15,11 @@ import WhatsAppSendScreen from '../modules/whatsapp/screens/WhatsAppSendScreen';
 import EmailScreen from '../modules/email/screens/EmailScreen';
 import EmailPreviewScreen from '../modules/email/screens/EmailPreviewScreen';
 import SmsSendScreen from '../modules/sms/screens/SmsSendScreen';
+import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
 
 export type AppStackParamList = {
   Main: undefined;
+  Alerts: undefined;
 
   LeadFilterScreen: {
     initialFilters?: any;
@@ -96,6 +98,7 @@ function LeadFilterScreenWrapper() {
 export default function AppStackNavigator() {
   return (
     <Stack.Navigator
+      initialRouteName="Main"
       screenOptions={{
         headerShown: false,
       }}
@@ -103,6 +106,11 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="Main"
         component={DrawerNavigator}
+      />
+
+      <Stack.Screen
+        name="Alerts"
+        component={NotificationsScreen}
       />
 
       <Stack.Screen

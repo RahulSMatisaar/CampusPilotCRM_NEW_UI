@@ -69,7 +69,11 @@ class PushNotificationService {
         }
       }
 
-      return await instance.getToken();
+      const token = await instance.getToken();
+      if (token) {
+        console.log('[Push] FCM Token:', token);
+      }
+      return token;
     } catch (error) {
       console.warn('[Push] Could not get the FCM token:', error);
       return null;

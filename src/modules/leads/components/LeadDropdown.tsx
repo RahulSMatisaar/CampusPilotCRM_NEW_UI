@@ -12,7 +12,9 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 interface Props {
   label: string;
   value?: string;
+  placeholder?: string;
   required?: boolean;
+  disabled?: boolean;
   onPress?: () => void;
   error?: string | null;
   /** Locked field: shows the value, cannot be changed. */
@@ -22,7 +24,9 @@ interface Props {
 export default function LeadDropdown({
   label,
   value,
+  placeholder = 'Select',
   required = false,
+  disabled = false,
   onPress,
   error,
   disabled = false,
@@ -45,6 +49,7 @@ export default function LeadDropdown({
           styles.dropdown,
           value &&
             styles.dropdownWithValue,
+          disabled && styles.dropdownDisabled,
           error && styles.dropdownError,
           disabled && styles.dropdownDisabled,
         ]}
@@ -61,7 +66,7 @@ export default function LeadDropdown({
           ]}
           numberOfLines={1}
         >
-          {value || 'Select'}
+          {value || placeholder}
         </Text>
 
         <View style={styles.arrowContainer}>
@@ -122,6 +127,11 @@ const styles = StyleSheet.create({
   dropdownWithValue: {
     backgroundColor: '#FFFFFF',
     borderColor: '#DCE5E3',
+  },
+
+  dropdownDisabled: {
+    backgroundColor: '#F1F4F5',
+    opacity: 0.72,
   },
 
   dropdownError: {

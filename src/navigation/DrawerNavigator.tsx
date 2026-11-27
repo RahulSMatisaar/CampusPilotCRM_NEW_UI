@@ -25,6 +25,7 @@ import { mobileCallingSession } from '../modules/calling/services/mobileCallingS
 import { dialerService } from '../modules/calling/services/dialerService';
 import { CacheManager } from '../services/cache';
 import { logout } from '../store/slices/authSlice';
+import { clearPendingNavigation } from './navigationService';
 import LogoutSheet from '../modules/auth/screens/LogoutSheet';
 import { getRegisteredUserRawPhone, formatDisplayMobile } from '../modules/calling/utils/registeredNumberUtils';
 
@@ -80,6 +81,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
       void dialerService.clearAuthCredentials();
       void dialerService.stopOverlayService();
       CacheManager.clearAll();
+      clearPendingNavigation();
       setLogoutVisible(false);
       dispatch(logout());
     }
@@ -248,6 +250,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
 export default function DrawerNavigator() {
   return (
     <Drawer.Navigator
+      initialRouteName="Home"
       drawerContent={(props) => <CustomDrawerContent {...props} />}
       screenOptions={{
         headerShown: false,

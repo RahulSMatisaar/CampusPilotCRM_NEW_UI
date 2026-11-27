@@ -11,9 +11,8 @@ class DialerPackage : ReactPackage {
         reactContext: ReactApplicationContext,
     ): List<NativeModule> {
         return listOf(
-
-            
             DialerModule(reactContext),
+            SystemInsetsModule(reactContext),
         )
     }
 

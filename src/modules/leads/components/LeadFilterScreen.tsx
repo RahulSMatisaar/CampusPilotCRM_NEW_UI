@@ -19,6 +19,7 @@ import { Skeleton } from '../../../components/skeleton';
 
 import {
   DropdownOption,
+  getAllCourses,
   getLeadDropdowns,
   getLookupDropdown,
   getSubStatusesForStatus,
@@ -172,35 +173,89 @@ const sameDate = (a: Date, b: Date) =>
   a.getDate() === b.getDate();
 
 /*
- * Map an incoming applied-filter payload (PascalCase, sent
- * to backend) back to the screen's internal camelCase state.
+ * Map an incoming applied-filter payload (PascalCase or web saved-filter camelCase)
+ * back to the screen's internal camelCase state.
+ * Note: on the backend LeadAssignedFilterDto, `preferredCourseId(s)` holds the Program
+ * and `programId(s)` holds the Course (matching web's LeadFilterPanel / leadFilterHelper).
  */
 const mapIncomingToState = (
   incoming: any,
 ): {
+  statusName: string | null;
   filters: Partial<LeadFilterState>;
   multi: Partial<MultiState>;
   advanced: Partial<AdvancedState>;
 } => {
-  if (!incoming) {
-    return { filters: {}, multi: {}, advanced: {} };
-  }
+  if (!incoming || typeof incoming !== 'object') return { statusName: null, filters: {}, multi: {}, advanced: {} };
+  const read = (name: string, ...aliases: string[]) => {
+    for (const key of [name, ...aliases]) {
+      if (incoming[key] !== undefined && incoming[key] !== null) return incoming[key];
+      const found = Object.entries(incoming).find(([candidate]) => candidate.toLowerCase() === key.toLowerCase());
+      if (found && found[1] !== undefined && found[1] !== null) return found[1];
+    }
+    return undefined;
+  };
+  const asArray = (value: any) => Array.isArray(value) ? value.map(Number).filter(Number.isFinite) : [];
+  const asSingleId = (singleVal: any, arrayVal: any) => {
+    if (Array.isArray(arrayVal) && arrayVal.length > 0) {
+      const n = Number(arrayVal[0]);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    }
+    if (Array.isArray(singleVal) && singleVal.length > 0) {
+      const n = Number(singleVal[0]);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    }
+    const n = Number(singleVal);
+    return singleVal !== undefined && singleVal !== null && singleVal !== '' && Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const asDate = (value: any) => value ? String(value).slice(0, 10) : null;
+  const rawStatus = read('status', 'Status');
+  const rawStatusId = asSingleId(read('statusId', 'StatusId'), undefined);
+  const rawStatusIds = asArray(read('currentStatusIds', 'statusIds', 'StatusIds'));
 
   return {
+    statusName: typeof rawStatus === 'string' && rawStatus.trim() ? rawStatus.trim() : null,
     filters: {
-      statusId: incoming.StatusId ?? null,
-      subStatusId: incoming.SubStatusId ?? null,
-      channelId: incoming.ChannelId ?? incoming.channelId ?? null,
-      leadOwnerId: incoming.LeadOwnerId ?? null,
-      preferredCourseId: incoming.PreferredCourseId ?? null,
-      programId: incoming.ProgramId ?? null,
-      shiftId: incoming.ShiftId ?? incoming.shiftId ?? null,
-      sourceId: incoming.SourceId ?? null,
-      leadAgeFrom: incoming.LeadAgeFrom ?? null,
-      leadAgeTo: incoming.LeadAgeTo ?? null,
+      // Only populate single Status dropdown from StatusId when StatusIds (multi) wasn't set.
+      statusId: rawStatusIds.length === 0 ? rawStatusId : null,
+      subStatusId: asSingleId(read('subStatusId', 'SubStatusId'), read('subStatusIds', 'SubStatusIds')),
+      channelId: read('channelId', 'ChannelId') ?? null,
+      leadOwnerId: asSingleId(read('leadOwnerId', 'LeadOwnerId', 'assignedTo', 'AssignedTo'), undefined),
+      // Backend swaps Program/Course: preferredCourse* = Program, program* = Course
+      programId: asSingleId(
+        read('preferredCourseId', 'PreferredCourseId'),
+        read('preferredCourseIds', 'PreferredCourseIds'),
+      ),
+      preferredCourseId: asSingleId(
+        read('programId', 'ProgramId'),
+        read('programIds', 'ProgramIds'),
+      ),
+      shiftId: read('shiftId', 'ShiftId') ?? null,
+      sourceId: asSingleId(read('sourceId', 'SourceId'), read('sourceIds', 'SourceIds')),
+      leadAgeFrom: read('leadAgeFrom', 'LeadAgeFrom') ?? null,
+      leadAgeTo: read('leadAgeTo', 'LeadAgeTo') ?? null,
     },
-    multi: {},
-    advanced: {},
+    multi: {
+      counselorIds: asArray(read('counselorIds', 'CounselorIds')),
+      currentStatusIds: rawStatusIds,
+      channelIds: asArray(read('channelIds', 'ChannelIds')),
+      uniqueSourceIds: asArray(read('uniqueSourceIds', 'UniqueSourceIds')),
+      communicationTypeIds: asArray(read('communicationTypeIds', 'communicationTypes', 'CommunicationTypes', 'CommunicationTypeIds')),
+    },
+    advanced: {
+      isTouched: read('isTouched', 'IsTouched') ?? null,
+      programOperator: read('preferredCourseOperator', 'PreferredCourseOperator') ?? 'Equal To',
+      preferredCourseOperator: read('programOperator', 'ProgramOperator') ?? 'Equal To',
+      isPrimaryEmailPresent: read('isPrimaryEmailPresent', 'IsPrimaryEmailPresent') ?? null,
+      isPrimaryMobilePresent: read('isPrimaryMobilePresent', 'IsPrimaryMobilePresent') ?? null,
+      isParentMobilePresent: read('isParentMobilePresent', 'IsParentMobilePresent') ?? null,
+      creationFrom: asDate(read('creationFrom', 'fromCreationDate', 'FromCreationDate')),
+      creationTo: asDate(read('creationTo', 'toCreationDate', 'ToCreationDate')),
+      modificationFrom: asDate(read('modificationFrom', 'fromModificationDate', 'FromModificationDate')),
+      modificationTo: asDate(read('modificationTo', 'toModificationDate', 'ToModificationDate')),
+      nextActionFrom: asDate(read('nextActionFrom', 'fromNextActionDate', 'FromNextActionDate')),
+      nextActionTo: asDate(read('nextActionTo', 'toNextActionDate', 'ToNextActionDate')),
+    },
   };
 };
 
@@ -253,6 +308,9 @@ export default function LeadFilterScreen({
     useState<Record<string, Option[]>>({});
 
   const [programOptions, setProgramOptions] =
+    useState<Option[]>([]);
+
+  const [allCourseOptions, setAllCourseOptions] =
     useState<Option[]>([]);
 
   const [courseOptions, setCourseOptions] =
@@ -360,19 +418,28 @@ export default function LeadFilterScreen({
 
   /*
    * Program is the parent of Course:
-   * selecting a Program loads its Courses via
-   *   Dropdown/lookup/Course?parentId=<programId>
+   * - when no Program is selected, list all active courses (matching web's getAllCourses)
+   * - when a Program is selected, load its Courses via Dropdown/lookup/Course?parentId=<programId>
    */
   useEffect(() => {
     if (!filters.programId) {
-      setCourseOptions([]);
+      setCourseOptions(allCourseOptions);
       return;
     }
 
+    let cancelled = false;
     getLookupDropdown('Course', filters.programId)
-      .then(result => setCourseOptions(result))
-      .catch(() => setCourseOptions([]));
-  }, [filters.programId]);
+      .then(result => {
+        if (!cancelled) setCourseOptions(result);
+      })
+      .catch(() => {
+        if (!cancelled) setCourseOptions([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filters.programId, allCourseOptions]);
 
   const loadDropdowns = async () => {
     try {
@@ -391,6 +458,13 @@ export default function LeadFilterScreen({
       if (normalized.Program && normalized.Program.length) {
         setProgramOptions(normalized.Program);
       }
+
+      if (normalized.Course && normalized.Course.length) {
+        setAllCourseOptions(normalized.Course);
+      } else {
+        const allCourses = await getAllCourses();
+        setAllCourseOptions(allCourses);
+      }
     } catch (error) {
       console.error(
         'Lead filter dropdown loading failed',
@@ -401,6 +475,10 @@ export default function LeadFilterScreen({
     }
   };
 
+  const [pendingStatusName, setPendingStatusName] = useState<string | null>(
+    hydrated.statusName,
+  );
+
   const statusOptions = dropdowns['LeadStatus'] ?? [];
   const channelOptions = dropdowns['Channel'] ?? [];
   const uniqueSourceOptions = dropdowns['UniqueSource'] ?? [];
@@ -408,6 +486,17 @@ export default function LeadFilterScreen({
   const communicationOptions = COMMUNICATION_TYPE_OPTIONS;
   const counselorOptions = dropdowns['Users'] ?? [];
   const currentStatusOptions = statusOptions;
+
+  useEffect(() => {
+    if (!pendingStatusName || statusOptions.length === 0) return;
+    const matched = statusOptions.find(
+      item => item.name.trim().toLowerCase() === pendingStatusName.trim().toLowerCase(),
+    );
+    if (matched) {
+      setFilters(previous => ({ ...previous, statusId: toId(matched.id) }));
+    }
+    setPendingStatusName(null);
+  }, [pendingStatusName, statusOptions]);
 
   // First option of a dropdown that clears the selection (id 0), like the
   // "All Statuses" / "Select Course" entries of the web <select>.
@@ -441,6 +530,7 @@ export default function LeadFilterScreen({
    * User can modify options and tap 'Apply Filters' when ready.
    */
   const resetFilters = () => {
+    setPendingStatusName(null);
     setFilters({ ...initialLeadFilterState });
 
     setMulti({
@@ -467,8 +557,7 @@ export default function LeadFilterScreen({
     });
 
     setSubStatuses([]);
-    setProgramOptions([]);
-    setCourseOptions([]);
+    setCourseOptions(allCourseOptions);
     setOpenDropdown(null);
     setMultiModal(null);
     setDateModal(null);
@@ -497,49 +586,59 @@ export default function LeadFilterScreen({
     }
   };
 
-  /*
-   * Only basic filters are sent. Advanced and multi-select
-   * fields are intentionally omitted (commented in the UI
-   * above). Keys are PascalCase to match backend contract.
-   */
+  /* Keep payload generation aligned with web buildLeadFilterApiParams (LeadAssignedFilterDto). */
   const buildFilterPayload = () => {
-    // leadAgeFrom/To already hold the real day range chosen in the
-    // Lead Age dropdown (e.g. 8 and 15), so use them directly.
-    const ageRange = {
-      from: filters.leadAgeFrom,
-      to: filters.leadAgeTo,
-    };
+    const selectedStatusName = filters.statusId
+      ? (statusOptions.find(item => String(item.id) === String(filters.statusId))?.name ?? pendingStatusName ?? undefined)
+      : (pendingStatusName ?? undefined);
+    const hasMultiStatus = multi.currentStatusIds.length > 0;
+    const hasChannelIds = multi.channelIds.length > 0;
+    const hasUniqueSourceIds = multi.uniqueSourceIds.length > 0;
 
     const raw: Record<string, any> = {
       PageNumber: 1,
       PageSize: 10,
-
-      StatusId: filters.statusId ?? undefined,
+      Status: selectedStatusName,
+      StatusId: hasMultiStatus
+        ? multi.currentStatusIds[0]
+        : (!selectedStatusName && filters.statusId ? filters.statusId : undefined),
+      StatusIds: hasMultiStatus ? multi.currentStatusIds : undefined,
       SubStatusId: filters.subStatusId ?? undefined,
-      ChannelId: filters.channelId ?? undefined,
-      LeadOwnerId: filters.leadOwnerId ?? undefined,
-      PreferredCourseId: filters.preferredCourseId ?? undefined,
-      // Send the selected operator only when a preferred course is selected.
-      PreferredCourseOperator: filters.preferredCourseId
-        ? advanced.preferredCourseOperator
-        : undefined,
-      ProgramId: filters.programId ?? undefined,
+      SubStatusIds: filters.subStatusId ? [filters.subStatusId] : undefined,
+      ChannelId: hasChannelIds ? multi.channelIds[0] : (filters.channelId ?? undefined),
+      ChannelIds: hasChannelIds ? multi.channelIds : undefined,
+      AssignedTo: filters.leadOwnerId ?? undefined,
+      // Backend LeadAssignedFilterDto swaps Program/Course:
+      // PreferredCourse* holds Program, Program* holds Course.
+      PreferredCourseId: filters.programId ?? undefined,
+      PreferredCourseIds: filters.programId ? [filters.programId] : undefined,
+      PreferredCourseOperator: filters.programId ? advanced.programOperator : undefined,
+      ProgramId: filters.preferredCourseId ?? undefined,
+      ProgramIds: filters.preferredCourseId ? [filters.preferredCourseId] : undefined,
+      ProgramOperator: filters.preferredCourseId ? advanced.preferredCourseOperator : undefined,
       ShiftId: filters.shiftId ?? undefined,
       SourceId: filters.sourceId ?? undefined,
-
-      LeadAgeFrom: ageRange.from ?? undefined,
-      LeadAgeTo: ageRange.to ?? undefined,
+      SourceIds: filters.sourceId ? [filters.sourceId] : undefined,
+      LeadAgeFrom: filters.leadAgeFrom ?? undefined,
+      LeadAgeTo: filters.leadAgeTo ?? undefined,
+      CounselorIds: multi.counselorIds.length ? multi.counselorIds : undefined,
+      UniqueSourceId: hasUniqueSourceIds ? multi.uniqueSourceIds[0] : undefined,
+      UniqueSourceIds: hasUniqueSourceIds ? multi.uniqueSourceIds : undefined,
+      CommunicationTypes: multi.communicationTypeIds.length ? multi.communicationTypeIds : undefined,
+      IsTouched: advanced.isTouched ?? undefined,
+      IsPrimaryEmailPresent: advanced.isPrimaryEmailPresent ?? undefined,
+      IsPrimaryMobilePresent: advanced.isPrimaryMobilePresent ?? undefined,
+      IsParentMobilePresent: advanced.isParentMobilePresent ?? undefined,
+      FromCreationDate: advanced.creationFrom || undefined,
+      ToCreationDate: advanced.creationTo || undefined,
+      FromModificationDate: advanced.modificationFrom || undefined,
+      ToModificationDate: advanced.modificationTo || undefined,
+      FromNextActionDate: advanced.nextActionFrom || undefined,
+      ToNextActionDate: advanced.nextActionTo || undefined,
     };
-
-    /* Strip empty values so backend doesn't filter on blanks */
-    return Object.fromEntries(
-      Object.entries(raw).filter(([_, v]) =>
-        v !== undefined &&
-        v !== null &&
-        v !== '' &&
-        !(Array.isArray(v) && v.length === 0),
-      ),
-    );
+    return Object.fromEntries(Object.entries(raw).filter(([, value]) =>
+      value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0),
+    ));
   };
 
   const handleApply = () => {
@@ -599,72 +698,39 @@ export default function LeadFilterScreen({
       const saved = response.data?.data;
       if (!saved?.filter) return;
 
-      const savedFilter = saved.filter;
-
-      setFilters(previous => ({
-        ...previous,
-        statusId: savedFilter.statusId ?? null,
-        subStatusId: savedFilter.subStatusId ?? null,
-        channelId: savedFilter.channelId ?? null,
-        sourceId: savedFilter.sourceIds?.[0] ?? null,
-        uniqueSourceId:
-          savedFilter.uniqueSourceId ??
-          savedFilter.uniqueSourceIds?.[0] ??
-          null,
-        leadOwnerId: savedFilter.assignedTo ?? null,
-        programId:
-          savedFilter.programId ??
-          savedFilter.programIds?.[0] ??
-          null,
-        shiftId: savedFilter.shiftId ?? savedFilter.ShiftId ?? null,
-        preferredCourseId:
-          savedFilter.preferredCourseId ??
-          savedFilter.preferredCourseIds?.[0] ??
-          null,
-        leadAgeFrom: savedFilter.leadAgeFrom ?? null,
-        leadAgeTo: savedFilter.leadAgeTo ?? null,
-        pageNumber: 1,
-      }));
-
+      let savedFilter = saved.filter;
+      if (typeof savedFilter === 'string') {
+        try {
+          savedFilter = JSON.parse(savedFilter);
+        } catch {
+          return;
+        }
+      }
+      const hydratedSaved = mapIncomingToState(savedFilter);
+      setPendingStatusName(hydratedSaved.statusName);
+      setFilters(previous => ({ ...initialLeadFilterState, ...hydratedSaved.filters, pageNumber: 1 }));
       setMulti({
-        counselorIds: savedFilter.counselorIds ?? [],
-        currentStatusIds: savedFilter.statusIds ?? [],
-        channelIds: savedFilter.channelIds ?? [],
-        uniqueSourceIds: savedFilter.uniqueSourceIds ?? [],
-        communicationTypeIds:
-          savedFilter.communicationTypes ?? [],
+        counselorIds: [],
+        currentStatusIds: [],
+        channelIds: [],
+        uniqueSourceIds: [],
+        communicationTypeIds: [],
+        ...hydratedSaved.multi,
       });
-
       setAdvanced({
-        isTouched: savedFilter.isTouched ?? null,
-        preferredCourseOperator:
-          savedFilter.preferredCourseOperator ?? 'Equal To',
-        programOperator:
-          savedFilter.programOperator ?? 'Equal To',
-        isPrimaryEmailPresent:
-          savedFilter.isPrimaryEmailPresent ?? null,
-        isPrimaryMobilePresent:
-          savedFilter.isPrimaryMobilePresent ?? null,
-        isParentMobilePresent:
-          savedFilter.isParentMobilePresent ?? null,
-        creationFrom: savedFilter.fromCreationDate
-          ? savedFilter.fromCreationDate.slice(0, 10)
-          : null,
-        creationTo: savedFilter.toCreationDate
-          ? savedFilter.toCreationDate.slice(0, 10)
-          : null,
-        modificationFrom: savedFilter.fromModificationDate
-          ? savedFilter.fromModificationDate.slice(0, 10)
-          : null,
-        modificationTo: savedFilter.toModificationDate
-          ? savedFilter.toModificationDate.slice(0, 10)
-          : null,
-        nextActionFrom: savedFilter.fromNextActionDate
-          ? savedFilter.fromNextActionDate.slice(0, 10)
-          : null,
-        nextActionTo: savedFilter.toNextActionDate
-          ? savedFilter.toNextActionDate.slice(0, 10)
-          : null,
+        isTouched: null,
+        preferredCourseOperator: 'Equal To',
+        programOperator: 'Equal To',
+        isPrimaryEmailPresent: null,
+        isPrimaryMobilePresent: null,
+        isParentMobilePresent: null,
+        creationFrom: null,
+        creationTo: null,
+        modificationFrom: null,
+        modificationTo: null,
+        nextActionFrom: null,
+        nextActionTo: null,
+        ...hydratedSaved.advanced,
       });
 
       setSavedModalVisible(false);
@@ -1153,7 +1219,6 @@ export default function LeadFilterScreen({
                 placeholder="Select Course"
                 value={optionName(courseOptions, filters.preferredCourseId)}
                 loading={loadingDropdowns}
-                disabled={!filters.programId}
                 onPress={() => setOpenDropdown('preferredCourse')}
               />
             </View>
@@ -1192,20 +1257,94 @@ export default function LeadFilterScreen({
           </View>
         </View>
 
-        {/*
-          ============================================================
-          ADVANCED FILTERS — temporarily hidden, not yet working
-          ============================================================
-
-          To restore: remove the surrounding comment markers and
-          the <View style={styles.section}> block will render again.
-
-        */}
-        {/*
         <View style={styles.section}>
-          ...
+          <View style={styles.sectionHeaderRow}>
+            <MaterialIcons name="tune" size={18} color="#343B8F" />
+            <Text style={styles.basicTitle}>More Filters</Text>
+          </View>
+
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Counselor / Grouping" value={multiName(counselorOptions, multi.counselorIds)} onPress={() => setMultiModal('counselorIds')} />
+            </View>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Current Status (multiple)" value={multiName(currentStatusOptions, multi.currentStatusIds)} onPress={() => setMultiModal('currentStatusIds')} />
+            </View>
+          </View>
+
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Channels (multiple)" value={multiName(channelOptions, multi.channelIds)} onPress={() => setMultiModal('channelIds')} />
+            </View>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Unique Sources (multiple)" value={multiName(uniqueSourceOptions, multi.uniqueSourceIds)} onPress={() => setMultiModal('uniqueSourceIds')} />
+            </View>
+          </View>
+
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Communication Type" value={multiName(communicationOptions, multi.communicationTypeIds)} onPress={() => setMultiModal('communicationTypeIds')} />
+            </View>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Is Touched" value={yesNoText(advanced.isTouched)} onPress={() => setOpenDropdown('isTouched')} />
+            </View>
+          </View>
+
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Course Match" value={advanced.preferredCourseOperator} disabled={!filters.preferredCourseId} onPress={() => setOpenDropdown('preferredCourseOperator')} />
+            </View>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Program Match" value={advanced.programOperator} disabled={!filters.programId} onPress={() => setOpenDropdown('programOperator')} />
+            </View>
+          </View>
+
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Primary Email Present" value={yesNoText(advanced.isPrimaryEmailPresent)} onPress={() => setOpenDropdown('primaryEmail')} />
+            </View>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Primary Mobile Present" value={yesNoText(advanced.isPrimaryMobilePresent)} onPress={() => setOpenDropdown('primaryMobile')} />
+            </View>
+          </View>
+
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="Parent Mobile Present" value={yesNoText(advanced.isParentMobilePresent)} onPress={() => setOpenDropdown('parentMobile')} />
+            </View>
+            <View style={styles.fieldCol} />
+          </View>
+
+          <Text style={styles.fieldLabel}>Creation Date Range</Text>
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="From" value={advanced.creationFrom ?? 'Select Date'} onPress={() => openDatePicker('creationFrom')} />
+            </View>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="To" value={advanced.creationTo ?? 'Select Date'} onPress={() => openDatePicker('creationTo')} />
+            </View>
+          </View>
+
+          <Text style={styles.fieldLabel}>Modification Date Range</Text>
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="From" value={advanced.modificationFrom ?? 'Select Date'} onPress={() => openDatePicker('modificationFrom')} />
+            </View>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="To" value={advanced.modificationTo ?? 'Select Date'} onPress={() => openDatePicker('modificationTo')} />
+            </View>
+          </View>
+
+          <Text style={styles.fieldLabel}>Next Action Date Range</Text>
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="From" value={advanced.nextActionFrom ?? 'Select Date'} onPress={() => openDatePicker('nextActionFrom')} />
+            </View>
+            <View style={styles.fieldCol}>
+              <FilterDropdown label="To" value={advanced.nextActionTo ?? 'Select Date'} onPress={() => openDatePicker('nextActionTo')} />
+            </View>
+          </View>
         </View>
-        */}
       </ScrollView>
 
       {/* BOTTOM ACTIONS */}

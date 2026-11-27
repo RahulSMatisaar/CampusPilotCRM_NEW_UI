@@ -1,32 +1,35 @@
 
-import React from 'react';
-import { TouchableOpacity, View, Text, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
+import { AppState, TouchableOpacity } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomBarInset } from './useBottomBarInset';
 
 import DashboardScreen from '../modules/dashboard/screens/DashboardScreen';
 import LeadsScreen from '../modules/leads/screens/LeadsScreen';
 import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
 import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
-import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
-import ReportsScreen from '../modules/reports/screens/ReportsScreen';
 import ProfileScreen from '../modules/profile/screens/ProfileScreen';
-import TeamScreenRM from '../roles/reporting-manager/screens/TeamScreen';
-import TeamScreenAdmin from '../roles/admin/screens/TeamScreen';
-import { useRole } from '../roles/useRole';
+import { notificationInbox } from '../modules/notifications/services/notificationInbox';
 
 const Tab = createBottomTabNavigator();
 
 export default function BottomTabNavigator() {
-  const insets = useSafeAreaInsets();
-  const role = useRole();
-  const isCounselor = role === 'counselor';
-  const TeamScreen = role === 'admin' ? TeamScreenAdmin : TeamScreenRM;
+  // Alerts badge in AppHeader: refresh when the tabs open (signed in) and whenever the app comes back to the foreground.
+  useEffect(() => {
+    void notificationInbox.refresh();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void notificationInbox.refresh();
+    });
+    return () => subscription.remove();
+  }, []);
+  const bottomInset = useBottomBarInset();
+  const bottomPadding = Math.max(bottomInset, 8);
 
   return (
     <Tab.Navigator
       initialRouteName="Dashboard"
+      safeAreaInsets={{ bottom: bottomInset }}
       screenOptions={({ route }) => ({
         headerShown: false,
 
@@ -43,9 +46,10 @@ export default function BottomTabNavigator() {
         ),
 
         tabBarStyle: {
-          height: 60 + insets.bottom,
-          paddingBottom: Math.max(insets.bottom, 8),
+          height: 58 + bottomPadding,
+          paddingBottom: bottomPadding,
           paddingTop: 8,
+          backgroundColor: '#FFFFFF',
           elevation: 0,
           shadowOpacity: 0,
           borderTopWidth: 0,
@@ -73,11 +77,7 @@ export default function BottomTabNavigator() {
               iconName = 'event-available';
               break;
 
-            case 'Team':
-              iconName = 'supervisor-account';
-              break;
-
-            case 'Reports':
+            case 'Analytics':
               iconName = 'analytics';
               break;
 
@@ -120,25 +120,6 @@ export default function BottomTabNavigator() {
         options={{ tabBarLabel: 'Follow-ups' }}
       />
 
-      {/* Reporting manager and admin get a Team tab before Reports. */}
-      {!isCounselor && (
-        <Tab.Screen
-          name="Team"
-          component={TeamScreen}
-        />
-      )}
-
-      <Tab.Screen
-        name="Reports"
-        component={ReportsScreen}
-      />
-
-      {/*
-       * Counselor: Profile is a normal tab.
-       * Reporting manager / admin: Profile has no tab button (it is opened from
-       * the initials circle in the top bar and from the menu), so the five
-       * tabs are Home, Leads, Follow-ups, Team, Reports.
-       */}
       <Tab.Screen
         name="Profile"
         component={ProfileScreen}

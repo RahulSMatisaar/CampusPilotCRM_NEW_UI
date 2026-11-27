@@ -21,6 +21,13 @@ export interface FollowUp {
   assignedTo: number;
   createdAt?: string;
   isRescheduled?: boolean;
+  completionRemark?: string | null;
+  doneRemark?: string | null;
+  completedAt?: string | null;
+  doneAt?: string | null;
+  updatedAt?: string | null;
+  rescheduleReason?: string | null;
+  rescheduleHistory?: any[];
   statusId: number;
   status: string;
   lead?: FollowUpLead;

@@ -43,7 +43,7 @@ const TimelineCard = ({
 
     {(item.activityType !== 'Communication' && (item.remark || item.comment)) ? (
       <View style={styles.remarkRow}>
-        <Text style={styles.remarkLabel}>{/communication|note/i.test(`${item.activityType} ${item.title}`) ? 'Communication note' : 'Remark'}</Text>
+        <Text style={styles.remarkLabel}>{/lead created remark/i.test(item.title) ? 'Lead created remark' : /lead update remark/i.test(item.title) ? 'Lead update remark' : /communication|note/i.test(`${item.activityType} ${item.title}`) ? 'Communication note' : /follow-up marked done/i.test(item.title) ? 'Completion remark' : /follow-up rescheduled/i.test(item.title) ? 'Reschedule remark' : 'Remark'}</Text>
         <Text style={styles.remark}>
           {item.remark || item.comment}
         </Text>

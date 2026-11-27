@@ -45,7 +45,7 @@ export default function AppHeader({
   const openProfile = () =>
     navigation.navigate('Main', { screen: 'Home', params: { screen: 'Profile' } });
   const openAlerts = () =>
-    navigation.navigate('Main', { screen: 'Home', params: { screen: 'Alerts' } });
+    navigation.navigate('Alerts');
 
   return (
     <View style={styles.header}>

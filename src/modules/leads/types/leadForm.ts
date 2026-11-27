@@ -1,9 +1,25 @@
-import {
+import type {
   AcademicPayload,
   LeadDocumentPayload,
   LeadJourneyPayload,
   PreferencePayload,
 } from '../../../api/leadApi';
+
+export interface OptionFormFile {
+  uri?: string;
+  name: string;
+  mimeType?: string;
+  size?: number | null;
+  documentId?: number | string | null;
+  documentTypeId?: number | null;
+  documentPurpose?: string;
+  storedFileName?: string;
+  fileUrl?: string;
+  contentType?: string;
+  fileSize?: number | null;
+  uploadedAt?: string | null;
+  isExisting?: boolean;
+}
 
 export interface LeadFormState {
   studentName: string;
@@ -20,6 +36,12 @@ export interface LeadFormState {
 
   remarks: string;
 
+  programName?: string;
+  campaignId?: number;
+  campaignName?: string;
+  campaignLocked?: boolean;
+  fallbackNames?: Record<string, string>;
+
   academic: AcademicPayload;
 
   preferences: PreferencePayload[];
@@ -29,4 +51,7 @@ export interface LeadFormState {
   leadDocuments: LeadDocumentPayload[];
 
   submittedDocumentTypeIds: number[];
+
+  optionFile?: OptionFormFile | null;
+  initialOptionDocId?: number | string | null;
 }
