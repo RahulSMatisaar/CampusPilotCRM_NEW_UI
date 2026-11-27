@@ -28,59 +28,7 @@ import {
 } from '../../../api/leadApi';
 import { showToast } from '../../../components/Toast';
 import { store } from '../../../store';
-<<<<<<< HEAD
-import {
-  formatLeadApiError,
-  isAdmittedLeadStatus,
-  isQuickAddFormDirty,
-  normalizeStudentMobileInput,
-  sanitizeQuickAddNameInput,
-  validateQuickAddForm,
-} from '../utils/leadValidation';
-
-interface QuickFormState {
-  studentName: string;
-  email: string;
-  studentMobile: string;
-  channelId: number;
-  channelName: string;
-  sourceId: number;
-  sourceName: string;
-  programId: number;
-  programName: string;
-  courseId: number;
-  courseName: string;
-  statusId: number;
-  statusName: string;
-  subStatusId: number;
-  subStatusName: string;
-  sendWelcomeEmail: boolean;
-  sendWelcomeSms: boolean;
-}
-
-const INITIAL_FORM_STATE: QuickFormState = {
-  studentName: '',
-  email: '',
-  studentMobile: '',
-  channelId: 0,
-  channelName: '',
-  sourceId: 0,
-  sourceName: '',
-  programId: 0,
-  programName: '',
-  courseId: 0,
-  courseName: '',
-  statusId: 0,
-  statusName: '',
-  subStatusId: 0,
-  subStatusName: '',
-  sendWelcomeEmail: false,
-  sendWelcomeSms: false,
-};
-=======
 import { getLeadEmailError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
-import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
->>>>>>> 2ffc5fa93e755399b9b738395f359dfdcb25c975
 
 export default function QuickLeadScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
@@ -439,52 +387,9 @@ export default function QuickLeadScreen({ navigation }: any) {
         submittedDocumentTypeIds: [],
       };
 
-<<<<<<< HEAD
-      const res = await createLead(payload);
-      const resultData = res?.data?.data ?? res?.data ?? {};
-      const createdLeadId =
-        resultData?.leadId ??
-        resultData?.id ??
-        res?.data?.leadId ??
-        res?.data?.id ??
-        undefined;
-
-      if (formData.sendWelcomeEmail && email) {
-        sendWelcomeEmail({
-          leadId: createdLeadId,
-          email,
-          studentName,
-          courseName: formData.courseName || formData.programName || '',
-        }).catch((err) => {
-          console.warn('[QuickLeadScreen] Welcome email error:', err);
-        });
-      }
-
-      if (formData.sendWelcomeSms && studentMobile) {
-        sendWelcomeSms({
-          leadId: createdLeadId,
-          mobile: studentMobile,
-          studentName,
-          courseName: formData.courseName || formData.programName || '',
-        }).catch((err) => {
-          console.warn('[QuickLeadScreen] Welcome SMS error:', err);
-        });
-      }
-
-      if (actionType === 'close') {
-        showToast(resultData?.message || 'Lead created successfully.');
-        resetForm();
-        navigation.goBack();
-      } else {
-        showToast('Lead created successfully. You can now add another lead.');
-        resetForm();
-      }
-=======
       await createLead(payload);
-      void trackAnalyticsEvent('Lead Created', { entry_point: 'quick_add' });
       showToast('Quick lead added successfully');
       navigation.goBack();
->>>>>>> 2ffc5fa93e755399b9b738395f359dfdcb25c975
     } catch (error: any) {
       showToast(formatLeadApiError(error, 'Failed to create lead.'));
     } finally {

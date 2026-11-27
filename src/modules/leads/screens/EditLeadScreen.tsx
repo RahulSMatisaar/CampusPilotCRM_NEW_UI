@@ -15,23 +15,8 @@ import { getLeadById, getLeadDropdowns, updateLead, isCurrentUserAdmin, Dropdown
 import { LeadFormState } from '../types/leadForm';
 import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
-<<<<<<< HEAD
-import { formatLeadApiError, getLeadEmailError } from '../utils/leadValidation';
-import {
-  buildAcademicPayloadForSubmit,
-  createEmptyAcademic,
-  getAcademicStepIssue,
-  getDocumentsStepError,
-  getStudentStepError,
-  LEAD_FORM_TAB_ORDER,
-  mapApiLeadToForm,
-  prepareOptionFormDocuments,
-  resolveStatusAndSubStatusForSubmit,
-} from '../utils/leadFormHelpers';
-=======
 import { validateEmail } from '../../../utils/emailValidation';
 import { getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
-import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 
 const TAB_ORDER = ['student', 'academic', 'documents'];
 
@@ -40,7 +25,6 @@ const createPreferenceId = (): string => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.
   const v = c === 'x' ? r : (r & 0x3) | 0x8;
   return v.toString(16);
 });
->>>>>>> 2ffc5fa93e755399b9b738395f359dfdcb25c975
 
 const emptyForm: LeadFormState = {
   studentName: '',
@@ -320,14 +304,8 @@ export default function EditLeadScreen() {
       };
 
       await updateLead(String(leadId), payload);
-<<<<<<< HEAD
-      showToast('Lead updated successfully!');
-      setTimeout(() => navigation.goBack(), 1500);
-=======
-      void trackAnalyticsEvent('Lead Updated');
       showToast('Lead updated successfully.');
       setTimeout(() => navigation.goBack(), 2000);
->>>>>>> 2ffc5fa93e755399b9b738395f359dfdcb25c975
     } catch (error: any) {
       console.error('Update lead error:', error?.response?.data || error);
       showToast(formatLeadApiError(error, 'Unable to update lead.'));
