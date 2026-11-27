@@ -54,11 +54,11 @@
       "./plugins/withOptionalFirebase",
       "./plugins/withInAppUpdates"
     ],
-    "owner": "matisaar1805",
     "extra": {
       "eas": {
-        "projectId": "96eb7f35-31ff-44b3-9a9b-e5adfb1273fd"
+        "projectId": "b177700c-65f5-4b4e-97f4-133c59fcde4d"
       }
-    }
+    },
+    "owner": "rahul_surya"
   }
 }
