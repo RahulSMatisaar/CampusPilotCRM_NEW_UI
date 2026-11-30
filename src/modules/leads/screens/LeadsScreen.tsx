@@ -763,7 +763,14 @@ export default function LeadsScreen({
           </View>
         )}
 
-        {isAdmin ? (
+        <LeadStatusTabs
+          statusCounts={allStatusCounts}
+          totalRecords={displayTotal}
+          selected={selectedStatus}
+          onSelect={handleStatusSelect}
+        />
+
+        {isAdmin && (
           <View style={styles.assignmentTabs}>
             {(['All', 'Assigned', 'Unassigned'] as const).map(item => {
               const active = assignmentFilter === item;
@@ -783,13 +790,6 @@ export default function LeadsScreen({
               );
             })}
           </View>
-        ) : (
-          <LeadStatusTabs
-            statusCounts={allStatusCounts}
-            totalRecords={displayTotal}
-            selected={selectedStatus}
-            onSelect={handleStatusSelect}
-          />
         )}
       </View>
 
@@ -934,37 +934,47 @@ const styles = StyleSheet.create({
   },
 
   assignmentTabs: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 10,
-    padding: 4,
-    borderRadius: 14,
-    backgroundColor: '#F0F1F5',
+    marginLeft: 16,
+    marginTop: 0,
+    marginBottom: 8,
+    padding: 3,
+    gap: 2,
+    borderRadius: 10,
+    backgroundColor: '#EEF1F6',
   },
 
   assignmentTab: {
-    flex: 1,
-    minHeight: 38,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
 
   assignmentTabActive: {
     backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
     elevation: 1,
   },
 
   assignmentTabText: {
-    fontSize: 14,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: '#565C6C',
+    color: '#64748B',
   },
 
   assignmentTabTextActive: {
-    color: '#246BEB',
+    color: '#2F4AA6',
+    fontWeight: '700',
   },
 
   listContent: {

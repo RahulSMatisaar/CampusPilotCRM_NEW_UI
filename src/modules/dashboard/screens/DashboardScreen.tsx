@@ -221,12 +221,12 @@ export default function DashboardScreen({ navigation }: any) {
               <StatCard
                 title="Total leads"
                 value={loading ? '—' : data.myLeads}
-                tone="primary"
+                tone="neutral"
                 icon={
                   <MaterialCommunityIcons
-                    name="account-group-outline"
+                    name="contacts-outline"
                     size={20}
-                    color="#2F4AA6"
+                    color="#111827"
                   />
                 }
                 onPress={openLeads}
@@ -236,8 +236,8 @@ export default function DashboardScreen({ navigation }: any) {
                 value={loading ? '—' : data.unassigned ?? '—'}
                 tone="warning"
                 icon={
-                  <MaterialCommunityIcons
-                    name="account-question-outline"
+                  <Ionicons
+                    name="person-add-outline"
                     size={20}
                     color="#B45309"
                   />
