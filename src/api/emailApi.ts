@@ -89,3 +89,30 @@ export const sendEmail = async (
 
   return response.data;
 };
+
+export interface ScheduleEmailRequest {
+  LeadId: string | number;
+  RecipientEmail: string;
+  TemplateId: string | number;
+  Subject: string;
+  HtmlBody: string;
+  ScheduledAt: string;
+}
+
+export interface ScheduleEmailResponse {
+  success: boolean;
+  message: string;
+  data?: { scheduleId?: number | string; scheduledAt?: string } | null;
+  errors?: unknown;
+}
+
+/** Schedule an email using the API's documented PascalCase JSON contract. */
+export const scheduleEmail = async (
+  request: ScheduleEmailRequest,
+): Promise<ScheduleEmailResponse> => {
+  const response = await baseApi.post<ScheduleEmailResponse>(
+    '/Communication/schedule-email',
+    request,
+  );
+  return response.data;
+};

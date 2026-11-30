@@ -20,7 +20,16 @@ import {
   getSmsTemplates,
   previewSmsTemplate,
   sendSms,
+  scheduleSms,
 } from '../../../api/smsApi';
+import IstSchedulePicker from '../../../components/IstSchedulePicker';
+import {
+  formatIstDateKey,
+  formatIstTime,
+  getCurrentIstSelection,
+  isUtcScheduleInFuture,
+  istSelectionToUtcIso,
+} from '../../../utils/istSchedulingTime';
 import type {
   SmsPreviewData,
   SmsTemplate,
@@ -39,6 +48,9 @@ export default function SmsSendScreen({ navigation, route }: Props) {
   const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [sending, setSending] = useState(false);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [schedulePickerVisible, setSchedulePickerVisible] = useState(false);
+  const [scheduleSelection, setScheduleSelection] = useState(() => getCurrentIstSelection());
   const [error, setError] = useState<string | null>(null);
 
   const loadTemplates = useCallback(async () => {
@@ -142,6 +154,54 @@ export default function SmsSendScreen({ navigation, route }: Props) {
     }
   };
 
+  const handleSchedule = async (selection: { dateKey: string; time: string }) => {
+    if (!selectedTemplate || !preview) {
+      showToast('Please select an SMS template and load its preview.');
+      return;
+    }
+
+    const mobileNumber = (preview.recipient || leadMobile || '').trim();
+    if (!mobileNumber) {
+      showToast('Lead mobile number is not available.');
+      return;
+    }
+
+    try {
+      const scheduledAt = istSelectionToUtcIso(selection.dateKey, selection.time);
+      if (!isUtcScheduleInFuture(scheduledAt)) {
+        showToast('Choose a future date and time (IST).');
+        return;
+      }
+
+      setScheduleBusy(true);
+      setError(null);
+      const response = await scheduleSms({
+        leadId,
+        recipientMobile: mobileNumber,
+        templateId: selectedTemplate.id,
+        templateName: preview.templateName || selectedTemplate.templateName,
+        messageText: preview.message || '',
+        scheduledAt,
+      });
+
+      if (response.success === false) {
+        throw new Error(response.message || 'Failed to schedule SMS.');
+      }
+
+      setScheduleSelection(selection);
+      setSchedulePickerVisible(false);
+      showToast(`${response.message || 'SMS scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);
+      setTimeout(() => navigation.goBack(), 2200);
+    } catch (err: any) {
+      console.error('[SmsSendScreen] SMS schedule failed:', err);
+      const message = err?.response?.data?.message || err?.message || 'Failed to schedule SMS.';
+      setError(message);
+      showToast(message);
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -200,7 +260,7 @@ export default function SmsSendScreen({ navigation, route }: Props) {
                   key={String(template.id)}
                   style={[styles.templateCard, selected && styles.selectedTemplateCard]}
                   activeOpacity={0.8}
-                  disabled={loadingPreview || sending}
+                  disabled={loadingPreview || sending || scheduleBusy}
                   onPress={() => handleSelectTemplate(template)}
                 >
                   <View style={styles.templateHeader}>
@@ -240,9 +300,9 @@ export default function SmsSendScreen({ navigation, route }: Props) {
                 </View>
 
                 <TouchableOpacity
-                  style={[styles.sendButton, sending && styles.disabledButton]}
+                  style={[styles.sendButton, (sending || scheduleBusy) && styles.disabledButton]}
                   onPress={handleSend}
-                  disabled={sending}
+                  disabled={sending || scheduleBusy}
                   activeOpacity={0.8}
                 >
                   {sending ? (
@@ -251,11 +311,30 @@ export default function SmsSendScreen({ navigation, route }: Props) {
                     <Text style={styles.sendButtonText}>Send SMS</Text>
                   )}
                 </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.scheduleButton, (sending || scheduleBusy) && styles.disabledButton]}
+                  onPress={() => {
+                    setScheduleSelection(getCurrentIstSelection());
+                    setSchedulePickerVisible(true);
+                  }}
+                  disabled={sending || scheduleBusy}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.scheduleButtonText}>Schedule SMS</Text>
+                </TouchableOpacity>
               </>
             ) : null}
           </View>
         )}
       </ScrollView>
+      <IstSchedulePicker
+        visible={schedulePickerVisible}
+        initialDateKey={scheduleSelection.dateKey}
+        initialTime={scheduleSelection.time}
+        busy={scheduleBusy}
+        onCancel={() => setSchedulePickerVisible(false)}
+        onConfirm={handleSchedule}
+      />
     </View>
   );
 }
@@ -317,6 +396,12 @@ const styles = StyleSheet.create({
   },
   disabledButton: { opacity: 0.7 },
   sendButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  scheduleButton: {
+    marginTop: 9, backgroundColor: '#FFFFFF', borderRadius: 10,
+    borderWidth: 1.5, borderColor: '#596AF0', minHeight: 46,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  scheduleButtonText: { color: '#596AF0', fontSize: 14, fontWeight: '700' },
   emptyBox: { backgroundColor: '#FFFFFF', borderRadius: 10, padding: 16, alignItems: 'center' },
   emptyTitle: { fontSize: 14, fontWeight: '700', color: '#111827' },
   emptyText: { marginTop: 5, textAlign: 'center', fontSize: 11.5, lineHeight: 17, color: '#6B7280' },
