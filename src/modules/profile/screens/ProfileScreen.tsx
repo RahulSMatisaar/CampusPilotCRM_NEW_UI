@@ -23,8 +23,6 @@ import {
   getCounselorCapacity,
   getCounselorProfile,
   getReportingManagerProfile,
-  updateCounselorContact,
-  updateReportingManagerContact,
 } from '../services/profileApi';
 import { getTeamOverview } from '../../../roles/shared/teamApi';
 import { useRole } from '../../../roles/useRole';
@@ -34,7 +32,12 @@ import LeadStatusOverview from '../components/LeadStatusOverview';
 import DeviceSettings from '../components/DeviceSettings';
 import AppUpdatesCard from '../components/AppUpdatesCard';
 import LogoutSheet from '../../auth/screens/LogoutSheet';
-import { getAdminProfileDetails, logoutApi } from '../../../api/authApi';
+import {
+  getAdminProfileDetails,
+  logoutApi,
+  updateAdminUserContact,
+  type AdminUserDetails,
+} from '../../../api/authApi';
 import { mobileCallingSession } from '../../calling/services/mobileCallingSession';
 import { dialerService } from '../../calling/services/dialerService';
 import { callSyncService } from '../../calling/services/callSyncService';
@@ -62,7 +65,7 @@ export default function ProfileScreen() {
   const loginId = user?.loginId;
   const role = useRole();
   const isCounselor = role === 'counselor';
-  const canEditContact = role === 'counselor' || role === 'reporting-manager';
+  const canEditContact = role === 'admin';
   const unreadCount = useUnreadNotificationCount();
 
   const userEmail = user?.email;
@@ -71,6 +74,7 @@ export default function ProfileScreen() {
     ((user as any)?.roleNames?.[0] as string | undefined) ?? user?.roles?.[0];
 
   const [profile, setProfile] = useState<CounselorProfile | null>(null);
+  const [adminDetails, setAdminDetails] = useState<AdminUserDetails | null>(null);
   const [teamSummary, setTeamSummary] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +114,7 @@ export default function ProfileScreen() {
 
         if (details.status === 'fulfilled') {
           const d = details.value;
+          setAdminDetails(d);
           setProfile({
             id: Number(d.id),
             firstName: d.firstName ?? null,
@@ -119,7 +124,10 @@ export default function ProfileScreen() {
             emailId: d.email ?? null,
             organizationId: d.organizationId ?? null,
             institute: d.organizationName ?? null,
+            program: d.programName ?? null,
+            course: d.courseName ?? null,
             campus: d.campusName ?? null,
+            expertise: d.skillsName ?? null,
             roleType: d.roleName ?? d.roleCode ?? userRoleName ?? 'Admin',
             reportingManager: d.reportingToName ?? null,
             reportingManagerId: d.reportingToUserId ?? null,
@@ -128,7 +136,7 @@ export default function ProfileScreen() {
             taluka: d.talukaName ?? null,
             state: d.stateName ?? null,
             pincode: d.pincode ?? null,
-            location: null,
+            location: d.location ?? null,
           });
           setError(null);
         } else {
@@ -207,7 +215,7 @@ export default function ProfileScreen() {
   );
 
   const startEditing = () => {
-    if (!profile) return;
+    if (!profile || !canEditContact) return;
     setMobileDraft(String(profile.mobileNumber ?? '').trim());
     setEmailDraft(String(profile.emailId ?? '').trim());
     setEditing(true);
@@ -218,7 +226,7 @@ export default function ProfileScreen() {
   };
 
   const saveContactChanges = async () => {
-    if (!profile || loginId === undefined || loginId === null) return;
+    if (!profile || !canEditContact || !adminDetails) return;
     const nextMobile = mobileDraft.replace(/\D/g, '');
     const nextEmail = emailDraft.trim().toLowerCase();
 
@@ -235,18 +243,14 @@ export default function ProfileScreen() {
 
     setSaving(true);
     try {
-      if (role === 'reporting-manager') {
-        await updateReportingManagerContact(loginId, {
-          mobileNumber: nextMobile,
-          emailId: nextEmail,
-        });
-      } else {
-        await updateCounselorContact(loginId, {
-          mobileNumber: nextMobile,
-          emailId: nextEmail,
-        });
-      }
+      await updateAdminUserContact(adminDetails, {
+        mobileNumber: nextMobile,
+        email: nextEmail,
+      });
 
+      setAdminDetails(prev =>
+        prev ? { ...prev, mobileNumber: nextMobile, email: nextEmail } : prev,
+      );
       setProfile(prev =>
         prev
           ? { ...prev, mobileNumber: nextMobile, emailId: nextEmail }
@@ -264,6 +268,7 @@ export default function ProfileScreen() {
     } catch (e: any) {
       showToast(
         e?.response?.data?.message ??
+          e?.response?.data?.errors?.[0] ??
           e?.message ??
           'Could not update contact details',
       );

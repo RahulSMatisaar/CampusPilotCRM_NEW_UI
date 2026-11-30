@@ -28,19 +28,34 @@ export interface AdminUserDetails {
   avatarUrl?: string | null;
   designation?: string | null;
   roleId?: number | null;
+  roleIds?: number[] | null;
   roleName?: string | null;
   roleCode?: string | null;
+  salutationId?: number | null;
   organizationId?: number | null;
   organizationName?: string | null;
+  programId?: number | null;
+  programName?: string | null;
+  courseId?: number | null;
+  courseName?: string | null;
+  campusId?: number | null;
   campusName?: string | null;
+  location?: string | null;
   reportingToUserId?: number | null;
   reportingToName?: string | null;
   reportingToEmail?: string | null;
+  cityId?: number | null;
   cityName?: string | null;
+  districtId?: number | null;
   districtName?: string | null;
+  talukaId?: number | null;
   talukaName?: string | null;
+  stateId?: number | null;
   stateName?: string | null;
   pincode?: string | number | null;
+  skills?: number | null;
+  skillsName?: string | null;
+  status?: number | null;
 }
 
 interface AdminUserListItem {
@@ -196,19 +211,34 @@ export async function getAdminUserDetails(
     'avatarUrl',
     'designation',
     'roleId',
+    'roleIds',
     'roleName',
     'roleCode',
+    'salutationId',
     'organizationId',
     'organizationName',
+    'programId',
+    'programName',
+    'courseId',
+    'courseName',
+    'campusId',
     'campusName',
+    'location',
     'reportingToUserId',
     'reportingToName',
     'reportingToEmail',
+    'cityId',
     'cityName',
+    'districtId',
     'districtName',
+    'talukaId',
     'talukaName',
+    'stateId',
     'stateName',
     'pincode',
+    'skills',
+    'skillsName',
+    'status',
   ]) {
     mapped[key] = apiField(profile, key);
   }
@@ -248,6 +278,56 @@ export async function getAdminProfileDetails(
 
     return getAdminUserDetails(lookedUpId);
   }
+}
+
+// --------------------------------------------------
+// UPDATE ADMIN CONTACT DETAILS (PUT /Users/{id})
+// --------------------------------------------------
+
+export async function updateAdminUserContact(
+  details: AdminUserDetails,
+  payload: { mobileNumber: string; email: string }
+): Promise<void> {
+  const roleIds =
+    Array.isArray(details.roleIds) && details.roleIds.length > 0
+      ? details.roleIds
+      : details.roleId
+        ? [Number(details.roleId)]
+        : [];
+
+  await axios.put(
+    `${API_ENDPOINTS.AUTH.USERS}/${encodeURIComponent(String(details.id))}`,
+    {
+      organizationId: Number(details.organizationId ?? 0),
+      salutationId: Number(details.salutationId ?? 0),
+      firstName: details.firstName ?? '',
+      middleName: details.middleName ?? null,
+      lastName: details.lastName ?? '',
+      mobileNumber: payload.mobileNumber.trim(),
+      email: payload.email.trim(),
+      programId: Number(details.programId ?? 0),
+      courseId: Number(details.courseId ?? 0),
+      campusId: details.campusId ?? null,
+      location: details.location ?? null,
+      stateId: details.stateId ?? null,
+      districtId: details.districtId ?? null,
+      talukaId: details.talukaId ?? null,
+      cityId: details.cityId ?? null,
+      pincode:
+        details.pincode !== null && details.pincode !== undefined
+          ? String(details.pincode)
+          : null,
+      skills: details.skills ?? null,
+      status: details.status ?? null,
+      roleIds,
+      reportingManagerId: Number(details.reportingToUserId ?? 0),
+    },
+    {
+      headers: {
+        Authorization: `Bearer ${store.getState().auth.accessToken}`,
+      },
+    }
+  );
 }
 
 // --------------------------------------------------
