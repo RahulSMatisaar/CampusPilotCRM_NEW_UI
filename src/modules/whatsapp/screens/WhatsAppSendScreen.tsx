@@ -31,7 +31,16 @@ import {
   previewWhatsAppTemplate,
   sendWhatsAppMessage,
   openWhatsAppMessage,
+  scheduleWhatsAppMessage,
 } from '../../../api/whatsappApi';
+import IstSchedulePicker from '../../../components/IstSchedulePicker';
+import {
+  formatIstDateKey,
+  formatIstTime,
+  getCurrentIstSelection,
+  isUtcScheduleInFuture,
+  istSelectionToUtcIso,
+} from '../../../utils/istSchedulingTime';
 
 import {
   WhatsAppPreviewData,
@@ -85,6 +94,10 @@ export default function WhatsAppSendScreen({
 
   const [sending, setSending] =
     useState(false);
+
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [schedulePickerVisible, setSchedulePickerVisible] = useState(false);
+  const [scheduleSelection, setScheduleSelection] = useState(() => getCurrentIstSelection());
 
   const [error, setError] =
     useState<string | null>(null);
@@ -285,6 +298,51 @@ export default function WhatsAppSendScreen({
     }
   };
 
+  const handleSchedule = async (selection: { dateKey: string; time: string }) => {
+    if (dispatchMode !== 'direct') {
+      showToast('Scheduling is available only through the Official API.');
+      return;
+    }
+    if (!selectedTemplate || !preview) {
+      showToast('Please select a WhatsApp template and load its preview.');
+      return;
+    }
+
+    try {
+      const scheduledAt = istSelectionToUtcIso(selection.dateKey, selection.time);
+      if (!isUtcScheduleInFuture(scheduledAt)) {
+        showToast('Choose a future date and time (IST).');
+        return;
+      }
+
+      setScheduleBusy(true);
+      setError(null);
+      const response = await scheduleWhatsAppMessage({
+        leadId,
+        templateId: String(selectedTemplate.id),
+        templateName: preview.templateName || selectedTemplate.templateName,
+        dynamicVariables: null,
+        scheduledAt,
+      });
+
+      if (response.success === false) {
+        throw new Error(response.message || 'Failed to schedule WhatsApp message.');
+      }
+
+      setScheduleSelection(selection);
+      setSchedulePickerVisible(false);
+      showToast(`${response.message || 'WhatsApp message scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);
+      setTimeout(() => navigation.goBack(), 2200);
+    } catch (err: any) {
+      console.error('[WhatsAppSendScreen] Schedule failed:', err);
+      const message = err?.response?.data?.message || err?.message || 'Failed to schedule WhatsApp message.';
+      setError(message);
+      showToast(message);
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
 
@@ -425,7 +483,7 @@ export default function WhatsAppSendScreen({
                     handleSelectTemplate(template)
                   }
                   disabled={
-                    loadingPreview || sending
+                    loadingPreview || sending || scheduleBusy
                   }
                 >
                   <View style={styles.templateHeader}>
@@ -506,11 +564,11 @@ export default function WhatsAppSendScreen({
                 <TouchableOpacity
                   style={[
                     styles.sendButton,
-                    sending &&
+                    (sending || scheduleBusy) &&
                       styles.disabledButton,
                   ]}
                   onPress={handleSend}
-                  disabled={sending}
+                  disabled={sending || scheduleBusy}
                   activeOpacity={0.8}
                 >
                   {sending ? (
@@ -525,12 +583,34 @@ export default function WhatsAppSendScreen({
                     </Text>
                   )}
                 </TouchableOpacity>
+                {dispatchMode === 'direct' && (
+                  <TouchableOpacity
+                    style={[styles.scheduleButton, (sending || scheduleBusy) && styles.disabledButton]}
+                    onPress={() => {
+                      setScheduleSelection(getCurrentIstSelection());
+                      setSchedulePickerVisible(true);
+                    }}
+                    disabled={sending || scheduleBusy}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.scheduleButtonText}>Schedule WhatsApp</Text>
+                  </TouchableOpacity>
+                )}
               </>
             ) : null}
           </View>
         )}
 
       </ScrollView>
+
+      <IstSchedulePicker
+        visible={schedulePickerVisible}
+        initialDateKey={scheduleSelection.dateKey}
+        initialTime={scheduleSelection.time}
+        busy={scheduleBusy}
+        onCancel={() => setSchedulePickerVisible(false)}
+        onConfirm={handleSchedule}
+      />
     </View>
   );
 }
@@ -770,6 +850,23 @@ const styles = StyleSheet.create({
 
   sendButtonText: {
     color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  scheduleButton: {
+    marginTop: 9,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#344DB5',
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  scheduleButtonText: {
+    color: '#344DB5',
     fontSize: 14,
     fontWeight: '700',
   },
