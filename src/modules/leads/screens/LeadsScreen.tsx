@@ -41,6 +41,7 @@ import { getStatusCountByName, getStatusCountsTotal } from '../utils/statusCount
 import { showToast } from '../../../components/Toast';
 import LeadListHeader from '../components/LeadListHeader';
 import LeadStatusTabs from '../components/LeadStatusTabs';
+import { useRole } from '../../../roles/useRole';
 import LeadCard from '../components/LeadCard';
 import LeadSearchBar from '../components/LeadSearchBar';
 import LeadPagination from '../components/LeadPagination';
@@ -76,6 +77,8 @@ export default function LeadsScreen({
   route,
 }: any) {
   const insets = useSafeAreaInsets();
+  const isAdmin = useRole() === 'admin';
+  const [assignmentFilter, setAssignmentFilter] = useState<'All' | 'Assigned' | 'Unassigned'>('All');
 
   const [selectedStatus, setSelectedStatus] =
     useState('All');
@@ -180,16 +183,27 @@ export default function LeadsScreen({
 
     const hasSearch = appliedSearch.trim().length > 0;
 
-    const hasFilters = Boolean(
+    const hasCustomFilters = Boolean(
       appliedFilters &&
         Object.keys(appliedFilters).filter(
           k => k !== 'PageNumber' && k !== 'PageSize',
         ).length > 0,
     );
+    const hasFilters = hasCustomFilters || isAdmin;
+    const requestFilters = {
+      ...(appliedFilters ?? {}),
+      ...(isAdmin
+        ? {
+            IsAdmin: true,
+            AssignmentStatus:
+              assignmentFilter === 'All' ? undefined : assignmentFilter,
+          }
+        : {}),
+    };
 
     const cacheKey = CACHE_KEYS.leadsList(
       page,
-      selectedStatus,
+      isAdmin ? `${selectedStatus}:${assignmentFilter}` : selectedStatus,
       hasSearch ? appliedSearch.trim() : '',
       hasFilters ? appliedFilters : undefined,
     );
@@ -274,8 +288,8 @@ export default function LeadsScreen({
       if (hasFilters) {
         /* -------- Filter endpoint (PascalCase) -------- */
         response = await getFilteredLeads({
+          ...requestFilters,
           ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
-          ...appliedFilters,
           PageNumber: page,
           PageSize: pageSize,
           Search: hasSearch ? appliedSearch.trim() : undefined,
@@ -341,8 +355,8 @@ export default function LeadsScreen({
       if (hasFilters) {
         try {
           const filterCountParams = {
+            ...requestFilters,
             ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
-            ...appliedFilters,
           };
           // The count endpoint returns a paged envelope and defaults to 10 rows
           // if these are omitted, which can make the filter pager show one page.
@@ -485,7 +499,7 @@ export default function LeadsScreen({
         setLoading(false);
       }
     }
-  }, [appliedFilters, appliedSearch, page, pageSize, searchTrigger, selectedStatus]);
+  }, [appliedFilters, appliedSearch, assignmentFilter, isAdmin, page, pageSize, searchTrigger, selectedStatus]);
 
   // The header and the "All Leads" tab show the same number: the status-counts "All" row.
   const displayTotal = getStatusCountsTotal(allStatusCounts) || allTotalRecords;
@@ -536,13 +550,13 @@ export default function LeadsScreen({
       appliedFilters &&
         Object.keys(appliedFilters).filter(k => k !== 'PageNumber' && k !== 'PageSize').length > 0,
     );
-    if (hasSearch || hasFilters) return;
+    if (isAdmin || hasSearch || hasFilters) return;
     const tabCount = getStatusCountByName(allStatusCounts, selectedStatus);
     if (tabCount <= 0) return;
     const pages = Math.max(1, Math.ceil(tabCount / pageSize));
     setTotalPages(pages);
     setHasNextPage(page < pages);
-  }, [allStatusCounts, selectedStatus, appliedSearch, appliedFilters, page, pageSize]);
+  }, [allStatusCounts, selectedStatus, appliedSearch, appliedFilters, isAdmin, page, pageSize]);
 
   const handleStatusSelect = (status: string) => {
     if (status === selectedStatus) return;
@@ -748,12 +762,34 @@ export default function LeadsScreen({
           </View>
         )}
 
-        <LeadStatusTabs
-          statusCounts={allStatusCounts}
-          totalRecords={displayTotal}
-          selected={selectedStatus}
-          onSelect={handleStatusSelect}
-        />
+        {isAdmin ? (
+          <View style={styles.assignmentTabs}>
+            {(['All', 'Assigned', 'Unassigned'] as const).map(item => {
+              const active = assignmentFilter === item;
+              return (
+                <TouchableOpacity
+                  key={item}
+                  style={[styles.assignmentTab, active && styles.assignmentTabActive]}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setAssignmentFilter(item);
+                    setPage(1);
+                    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                  }}
+                >
+                  <Text style={[styles.assignmentTabText, active && styles.assignmentTabTextActive]}>{item}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : (
+          <LeadStatusTabs
+            statusCounts={allStatusCounts}
+            totalRecords={displayTotal}
+            selected={selectedStatus}
+            onSelect={handleStatusSelect}
+          />
+        )}
       </View>
 
       <FlatList
@@ -906,6 +942,40 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#596AF0',
+  },
+
+  assignmentTabs: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 10,
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: '#F0F1F5',
+  },
+
+  assignmentTab: {
+    flex: 1,
+    minHeight: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+  },
+
+  assignmentTabActive: {
+    backgroundColor: '#FFFFFF',
+    elevation: 1,
+  },
+
+  assignmentTabText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#565C6C',
+  },
+
+  assignmentTabTextActive: {
+    color: '#246BEB',
   },
 
   listContent: {

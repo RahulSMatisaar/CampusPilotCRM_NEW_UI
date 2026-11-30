@@ -43,6 +43,13 @@ import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/cra
 import AppErrorBoundary from '../components/AppErrorBoundary';
 import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
 import { InAppUpdateMonitor } from '../modules/inAppUpdate';
+import {
+  getInternalAnalyticsId,
+  identifyInternalUser,
+  trackAnalyticsEvent,
+  trackLoginAfterIdentify,
+  trackLogoutAndResetIdentity,
+} from '../analytics/mixpanelAnalytics';
 import baseApi from '../api/baseApi';
 import { notePulseTouch, startPulse, trackScreen } from '../monitoring/pulse';
 
@@ -202,14 +209,46 @@ function useFirebaseMonitor() {
       },
     });
 
-    // Tag crash reports with the signed-in user
+    // Analytics identifies users by internal numeric loginId and stores only the
+    // approved username property. Restored sessions do not generate a synthetic login event.
     let currentUser = store.getState().auth.user;
+    let currentAnalyticsId = getInternalAnalyticsId(currentUser);
+    if (currentAnalyticsId) {
+      void identifyInternalUser(currentAnalyticsId, currentUser?.username);
+    }
+
+    // Tag crash reports with the signed-in user.
     void setCrashlyticsUser(currentUser);
     const unsubscribeStore = store.subscribe(() => {
       const nextUser = store.getState().auth.user;
-      if (nextUser !== currentUser) {
+      const userChanged = nextUser !== currentUser;
+      if (userChanged) {
         currentUser = nextUser;
         void setCrashlyticsUser(nextUser);
+      }
+
+      const nextAnalyticsId = getInternalAnalyticsId(nextUser);
+      if (nextAnalyticsId === currentAnalyticsId) {
+        if (userChanged && nextAnalyticsId) {
+          void identifyInternalUser(nextAnalyticsId, nextUser?.username);
+        }
+        return;
+      }
+      const previousAnalyticsId = currentAnalyticsId;
+      currentAnalyticsId = nextAnalyticsId;
+
+      if (!nextAnalyticsId) {
+        // Centralized: covers explicit logout and session-expiry logout.
+        if (previousAnalyticsId) void trackLogoutAndResetIdentity();
+      } else if (previousAnalyticsId) {
+        // Defensive account switch: close the old identity before identifying the new one.
+        void (async () => {
+          await trackLogoutAndResetIdentity();
+          await trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username);
+        })();
+      } else {
+        // A newly authenticated Redux user; a persisted user was already present on mount.
+        void trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username);
       }
     });
 
@@ -476,6 +515,8 @@ const handleNavigationStateChange = () => {
   if (routeName && routeName !== lastRouteName) {
     lastRouteName = routeName;
     logCrashlytics(`[Screen] ${routeName}`);
+    // `routeName` is the static React Navigation route name, never params or a URL.
+    void trackAnalyticsEvent('Screen Viewed', { screen_name: routeName });
   }
   // Also when only the params change (another lead's profile).
   const route = navigationRef.isReady() ? navigationRef.getCurrentRoute() : undefined;

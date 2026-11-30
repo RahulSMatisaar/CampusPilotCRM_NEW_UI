@@ -138,7 +138,7 @@ export default function NotificationsScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
-        {/* Separate Alerts header bar */}
+        {/* Notifications header bar */}
         <View style={styles.headerBar}>
           {navigation.canGoBack() && (
             <TouchableOpacity
@@ -152,7 +152,7 @@ export default function NotificationsScreen() {
             </TouchableOpacity>
           )}
           <View style={styles.titleContainer}>
-            <Text style={styles.headerTitle}>Alerts</Text>
+            <Text style={styles.headerTitle}>Notifications</Text>
             <Text style={styles.unreadCount}>
               {unreadCount} unread
             </Text>
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   },
 
   titleContainer: {
-    marginLeft: 9,
+    marginLeft: 0,
   },
 
   headerTitle: {

@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  createNativeStackNavigator,
+  createNativeStackNavigator, 
 } from '@react-navigation/native-stack';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
@@ -9,7 +9,6 @@ import EditLeadScreen from '../modules/leads/screens/EditLeadScreen';
 import LeadDetailsScreen from '../modules/leads/screens/LeadDetailsScreen';
 import AddLeadScreen from '../modules/leads/screens/AddLeadScreen';
 import QuickLeadScreen from '../modules/leads/screens/QuickLeadScreen';
-
 import LeadFilterScreen from '../modules/leads/components/LeadFilterScreen';
 import CalendarScreen from '../modules/calendar/screens/CalendarScreen';
 import WhatsAppSendScreen from '../modules/whatsapp/screens/WhatsAppSendScreen';
@@ -137,6 +136,8 @@ export default function AppStackNavigator() {
         name="QuickLead"
         component={QuickLeadScreen}
       />
+      
+      
 
       <Stack.Screen
         name="CalendarScreen"

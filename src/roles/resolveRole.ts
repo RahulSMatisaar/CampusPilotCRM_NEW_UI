@@ -56,18 +56,32 @@ export interface RoleSource {
   userTypes?: string[] | null;
 }
 
-/**
- * Same rule as resolveRole, but every role field of the login response is checked,
- * in this order: roles, roleNames, systemRoles, userTypes.
- * The first field that contains a recognised role decides. If "roles" holds
- * something unusual (for example only a name), the next field is used.
- * Nothing recognised anywhere: counselor.
- */
-export function resolveUserRole(user?: RoleSource | null): RoleKey {
+/** Role from the login response only (null when nothing is recognised). */
+function findUserRole(user?: RoleSource | null): RoleKey | null {
   const lists = [user?.roles, user?.roleNames, user?.systemRoles, user?.userTypes];
   for (const list of lists) {
     const found = findRole(list);
     if (found) return found;
   }
-  return 'counselor';
+  return null;
+}
+
+/**
+ * The role is checked in two places and both are used:
+ *  1. the login response: roles, then roleNames, systemRoles, userTypes (first recognised field wins);
+ *  2. the role claim inside the access token (tokenRoles).
+ * - Both agree: that role.
+ * - Only one of them is recognised: that one.
+ * - They disagree: the token wins, because it is what the server itself enforces.
+ * - Nothing recognised anywhere: counselor.
+ */
+export function resolveUserRole(user?: RoleSource | null, tokenRoles?: string[] | null): RoleKey {
+  const fromResponse = findUserRole(user);
+  const fromToken = findRole(tokenRoles);
+
+  if (fromResponse && fromToken && fromResponse !== fromToken) {
+    console.warn(`[roles] Login response says "${fromResponse}" but the token says "${fromToken}". Using the token.`);
+    return fromToken;
+  }
+  return fromToken ?? fromResponse ?? 'counselor';
 }

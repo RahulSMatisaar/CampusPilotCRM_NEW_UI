@@ -22,6 +22,7 @@ import {
 } from '../../calling/services/leadCallService';
 
 import { useSimCall } from '../../calling/hooks/useSimCall';
+import { useRole } from '../../../roles/useRole';
 
 import {
   callSyncService,
@@ -42,6 +43,7 @@ export default function LeadCard({
 }: Props) {
   const navigation = useNavigation<any>();
   const { startCallWithSimCheck, SimPickerModalComponent } = useSimCall();
+  const role = useRole();
 
   const [callSync, setCallSync] =
     useState<CallSyncRecord | null>(null);
@@ -208,6 +210,24 @@ export default function LeadCard({
           {programDetails || 'No Program'}
         </Text>
       </View>
+
+      {/* OWNER (reporting managers and admins only) */}
+      {role !== 'counselor' && !!lead.leadOwner && (
+        <View style={styles.ownerRow}>
+          <MaterialIcons
+            name="person-outline"
+            size={13}
+            color="#8B90A0"
+          />
+
+          <Text
+            style={styles.detailText}
+            numberOfLines={1}
+          >
+            Owner: {lead.leadOwner}
+          </Text>
+        </View>
+      )}
 
       {/* EXISTING CALL SYNC */}
       {syncStatusText && (

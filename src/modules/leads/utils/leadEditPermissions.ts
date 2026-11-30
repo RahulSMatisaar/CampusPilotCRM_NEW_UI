@@ -51,6 +51,7 @@ export const buildFieldLocks = (initial: LeadFormState, canEditAll: boolean): Fi
     stateId: initial.stateId,
     districtId: initial.districtId,
     talukaId: initial.talukaId,
+    cityId: initial.cityId,
 
     // Course preference
     program: preference?.programIds,
@@ -69,6 +70,7 @@ export const buildFieldLocks = (initial: LeadFormState, canEditAll: boolean): Fi
     hscPcmTotal: academic?.hscPcmTotal,
     hscPmsTotal: academic?.hscPmsTotal,
     jeeScore: academic?.jeeScore,
+    jeeAttemptStatus: academic?.jeeAttemptStatus,
     cetPcmScore: academic?.cetPcmScore,
     entranceExamPercentile: academic?.entranceExamPercentile,
     lastInstitute: academic?.lastInstitute,

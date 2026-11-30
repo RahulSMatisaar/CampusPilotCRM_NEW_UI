@@ -26,6 +26,8 @@ export interface User {
   refreshTokenExpiry?: string;
 
   roles: string[];
+  roleNames?: string[];
+  systemRoles?: string[];
   userTypes: string[];
   permissions: string[];
   [key: string]: any;

@@ -1,10 +1,10 @@
 import { registerRootComponent } from 'expo';
 
 import App from './App';
+import { initializeMixpanel } from './src/analytics/mixpanelAnalytics';
 import { initCrashlytics } from './src/firebase/crashlytics';
 import { installPulseErrorHandler } from './src/monitoring/pulse';
 import {
-  createDefaultNotificationChannel,
   registerBackgroundMessageHandler,
   registerNotifeeBackgroundHandler,
 } from './src/firebase/notifications';

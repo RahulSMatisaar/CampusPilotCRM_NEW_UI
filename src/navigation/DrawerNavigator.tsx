@@ -11,6 +11,7 @@ import {
   createDrawerNavigator,
   DrawerContentComponentProps,
 } from '@react-navigation/drawer';
+import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Constants from 'expo-constants';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,7 +30,7 @@ import LogoutSheet from '../modules/auth/screens/LogoutSheet';
 import { getRegisteredUserRawPhone, formatDisplayMobile } from '../modules/calling/utils/registeredNumberUtils';
 
 import BottomTabNavigator from './BottomTabNavigator';
-import SettingsScreen from '../modules/settings/screens/SettingsScreen';
+import { getInitials } from '../utils/getInitials';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -41,15 +42,6 @@ const APP_VERSION =
   '1.0.0';
 
 const Drawer = createDrawerNavigator();
-
-function getInitials(name?: string): string {
-  if (!name || !name.trim()) return 'CR';
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-}
 
 function CustomDrawerContent(props: DrawerContentComponentProps) {
   const dispatch = useDispatch<AppDispatch>();
@@ -66,11 +58,11 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
   const userRole = user?.roles && user.roles.length > 0 ? user.roles[0] : '';
   const userInitials = getInitials(userName);
 
-  const currentRouteName = props.state.routes[props.state.index]?.name;
-  const isSettingsActive = currentRouteName === 'Settings';
+  const focusedTab = getFocusedRouteNameFromRoute(props.state.routes[props.state.index]);
+  const isProfileActive = focusedTab === 'Profile';
 
-  const handleNavigateSettings = () => {
-    props.navigation.navigate('Settings');
+  const handleNavigateProfile = () => {
+    props.navigation.navigate('Home', { screen: 'Profile' });
     props.navigation.closeDrawer();
   };
 
@@ -166,28 +158,28 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
         contentContainerStyle={styles.menuScrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.sectionTitle}>PREFERENCES</Text>
+        <Text style={styles.sectionTitle}>ACCOUNT</Text>
 
         <TouchableOpacity
           style={[
             styles.menuItem,
-            isSettingsActive && styles.menuItemActive,
+            isProfileActive && styles.menuItemActive,
           ]}
           activeOpacity={0.75}
-          onPress={handleNavigateSettings}
+          onPress={handleNavigateProfile}
         >
-          {isSettingsActive && <View style={styles.activePill} />}
+          {isProfileActive && <View style={styles.activePill} />}
 
           <View
             style={[
               styles.iconWrap,
-              isSettingsActive && styles.iconWrapActive,
+              isProfileActive && styles.iconWrapActive,
             ]}
           >
             <MaterialIcons
-              name="settings"
+              name="person"
               size={20}
-              color={isSettingsActive ? '#FFFFFF' : '#6B7280'}
+              color={isProfileActive ? '#FFFFFF' : '#6B7280'}
             />
           </View>
 
@@ -195,26 +187,26 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
             <Text
               style={[
                 styles.itemLabel,
-                isSettingsActive && styles.itemLabelActive,
+                isProfileActive && styles.itemLabelActive,
               ]}
             >
-              Settings
+              Profile
             </Text>
             <Text
               style={[
                 styles.itemSubtitle,
-                isSettingsActive && styles.itemSubtitleActive,
+                isProfileActive && styles.itemSubtitleActive,
               ]}
               numberOfLines={1}
             >
-              Call permissions & local storage
+              Your details, leads & settings
             </Text>
           </View>
 
           <MaterialIcons
             name="chevron-right"
             size={18}
-            color={isSettingsActive ? '#596AF0' : '#D1D5DB'}
+            color={isProfileActive ? '#596AF0' : '#D1D5DB'}
           />
         </TouchableOpacity>
       </ScrollView>
@@ -267,18 +259,14 @@ export default function DrawerNavigator() {
           width: Math.min(SCREEN_WIDTH * 0.84, 340),
           backgroundColor: '#FFFFFF',
         },
-        swipeEdgeWidth: 80,
+        swipeEdgeWidth: 0,
+        swipeEnabled: false,
         overlayColor: 'rgba(15, 23, 42, 0.45)',
       }}
     >
       <Drawer.Screen
         name="Home"
         component={BottomTabNavigator}
-        options={{ headerShown: false }}
-      />
-      <Drawer.Screen
-        name="Settings"
-        component={SettingsScreen}
         options={{ headerShown: false }}
       />
     </Drawer.Navigator>

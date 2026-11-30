@@ -14,6 +14,8 @@ interface Props {
   updateAcademic: (patch: Partial<LeadFormState['academic']>) => void;
   showValidationErrors?: boolean;
   onAcademicFieldLayout?: (field: string, y: number) => void;
+  /** Fields locked for this user (see utils/leadEditPermissions). */
+  locks?: Record<string, boolean>;
 }
 
 const getPercentError = (v: number | null | undefined): string | null => {
@@ -57,6 +59,7 @@ export default function AcademicDetailsTab({
   updateAcademic,
   showValidationErrors = false,
   onAcademicFieldLayout,
+  locks = {},
 }: Props) {
   const [modal, setModal] = useState<'diplomaStream' | 'entranceExam' | 'jeeAttemptStatus' | null>(null);
   const programName = getAcademicProgramName(form, dropdowns);
@@ -137,6 +140,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.tenthPercentage}
                 onChange={(v) => updateAcademic({ tenthPercentage: v })}
+                locked={Boolean(locks.tenthPercentage)}
                 onBlur={() => markTouched('tenthPercentage')}
                 error={show('tenthPercentage', tenthErr)}
                 mode="percent"
@@ -150,6 +154,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.twelthPercentage}
                 onChange={(v) => updateAcademic({ twelthPercentage: v })}
+                locked={Boolean(locks.twelthPercentage)}
                 onBlur={() => markTouched('twelthPercentage')}
                 error={show('twelthPercentage', twelthErr)}
                 mode="percent"
@@ -163,6 +168,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.diplomaPercentage}
                 onChange={(v) => updateAcademic({ diplomaPercentage: v })}
+                locked={Boolean(locks.diplomaPercentage)}
                 onBlur={() => markTouched('diplomaPercentage')}
                 error={show('diplomaPercentage', diplomaErr)}
                 mode="percent"
@@ -176,6 +182,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.graduationPercentage}
                 onChange={(v) => updateAcademic({ graduationPercentage: v })}
+                locked={Boolean(locks.graduationPercentage)}
                 onBlur={() => markTouched('graduationPercentage')}
                 error={show('graduationPercentage', gradErr)}
                 mode="percent"
@@ -189,6 +196,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.hscPcmTotal}
                 onChange={(v) => updateAcademic({ hscPcmTotal: v })}
+                locked={Boolean(locks.hscPcmTotal)}
                 onBlur={() => markTouched('hscPcmTotal')}
                 error={show('hscPcmTotal', hscPcmErr)}
                 mode="score"
@@ -202,6 +210,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.hscPmsTotal}
                 onChange={(v) => updateAcademic({ hscPmsTotal: v })}
+                locked={Boolean(locks.hscPmsTotal)}
                 onBlur={() => markTouched('hscPmsTotal')}
                 error={show('hscPmsTotal', hscPmsErr)}
                 mode="score"
@@ -211,6 +220,7 @@ export default function AcademicDetailsTab({
               <>
                 <LeadDropdown
                   label="JEE Attempt Status"
+                  disabled={Boolean(locks.jeeAttemptStatus)}
                   placeholder="Select Status"
                   value={form.academic.jeeAttemptStatus || ''}
                   onPress={() => setModal('jeeAttemptStatus')}
@@ -223,6 +233,7 @@ export default function AcademicDetailsTab({
                     }
                     value={form.academic.jeeScore}
                     onChange={(v) => updateAcademic({ jeeScore: v })}
+                locked={Boolean(locks.jeeScore)}
                     onBlur={() => markTouched('jeeScore')}
                     error={show('jeeScore', jeeErr)}
                     mode="score"
@@ -238,6 +249,7 @@ export default function AcademicDetailsTab({
                 }
                 value={form.academic.cetPcmScore}
                 onChange={(v) => updateAcademic({ cetPcmScore: v })}
+                locked={Boolean(locks.cetPcmScore)}
                 onBlur={() => markTouched('cetPcmScore')}
                 error={show('cetPcmScore', cetErr)}
                 mode="score"
@@ -267,6 +279,7 @@ export default function AcademicDetailsTab({
               }
               value={form.academic.entranceExamPercentile}
               onChange={(v) => updateAcademic({ entranceExamPercentile: v })}
+                locked={Boolean(locks.entranceExamPercentile)}
               onBlur={() => markTouched('entranceExamPercentile')}
               error={show('entranceExamPercentile', entrancePctErr)}
               mode="percent"
@@ -286,6 +299,7 @@ export default function AcademicDetailsTab({
             {visible('diplomaStreamId') && (
               <LeadDropdown
                 label="Diploma Stream"
+                disabled={Boolean(locks.diplomaStreamId)}
                 placeholder="Select Diploma Stream"
                 value={selectedName(diplomaStreamOptions, form.academic.diplomaStreamId)}
                 onPress={() => setModal('diplomaStream')}
@@ -294,6 +308,7 @@ export default function AcademicDetailsTab({
             {visible('entranceExamId') && (
               <LeadDropdown
                 label="Entrance Exam"
+                disabled={Boolean(locks.entranceExamId)}
                 placeholder="Select Entrance Exam"
                 value={selectedName(entranceExamOptions, form.academic.entranceExamId)}
                 onPress={() => setModal('entranceExam')}
@@ -302,6 +317,7 @@ export default function AcademicDetailsTab({
             {visible('lastInstitute') && (
               <TextField
                 label="Last School/College attended"
+                locked={Boolean(locks.lastInstitute)}
                 value={form.academic.lastInstitute}
                 onChange={(v) => updateAcademic({ lastInstitute: v })}
               />
@@ -365,6 +381,7 @@ interface NumberFieldProps {
   error?: string | null;
   mode?: 'percent' | 'score';
   onLayoutY?: (y: number) => void;
+  locked?: boolean;
 }
 
 function NumberField({
@@ -375,6 +392,7 @@ function NumberField({
   error,
   mode = 'score',
   onLayoutY,
+  locked = false,
 }: NumberFieldProps) {
   const [localText, setLocalText] = React.useState<string>(
     value === null || value === undefined ? '' : String(value),
@@ -455,6 +473,7 @@ function NumberField({
       keyboardType={mode === 'score' ? 'numeric' : 'decimal-pad'}
       maxLength={mode === 'score' ? 3 : undefined}
       suffix={mode === 'percent' ? '%' : undefined}
+      locked={locked}
     />
   );
 }
@@ -470,6 +489,7 @@ interface TextFieldProps {
   suffix?: string;
   error?: string | null;
   onLayoutY?: (y: number) => void;
+  locked?: boolean;
 }
 
 function TextField({
@@ -483,6 +503,7 @@ function TextField({
   suffix,
   error,
   onLayoutY,
+  locked = false,
 }: TextFieldProps) {
   const hasError = Boolean(error);
 
@@ -498,6 +519,7 @@ function TextField({
           styles.inputWrapper,
           multiline && styles.multilineWrapper,
           hasError && styles.inputWrapperError,
+          locked && styles.inputWrapperLocked,
         ]}
       >
         <TextInput
@@ -509,6 +531,7 @@ function TextField({
           keyboardType={keyboardType}
           multiline={multiline}
           maxLength={maxLength}
+          editable={!locked}
           style={[styles.input, multiline && styles.multiline]}
         />
 
@@ -633,6 +656,9 @@ const styles = StyleSheet.create({
   inputWrapperError: {
     borderColor: '#E05252',
     backgroundColor: '#FFF7F7',
+  },
+  inputWrapperLocked: {
+    backgroundColor: '#EEF1F3',
   },
   multilineWrapper: { minHeight: 105 },
   input: {
