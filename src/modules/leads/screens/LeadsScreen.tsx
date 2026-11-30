@@ -192,7 +192,13 @@ export default function LeadsScreen({
     const hasFilters = hasCustomFilters || isAdmin;
     const requestFilters = {
       ...(appliedFilters ?? {}),
-      ...(isAdmin ? { IsAdmin: true, AssignmentStatus: assignmentFilter === 'All' ? undefined : assignmentFilter } : {}),
+      ...(isAdmin
+        ? {
+            IsAdmin: true,
+            AssignmentStatus:
+              assignmentFilter === 'All' ? undefined : assignmentFilter,
+          }
+        : {}),
     };
 
     const cacheKey = CACHE_KEYS.leadsList(
@@ -282,12 +288,8 @@ export default function LeadsScreen({
       if (hasFilters) {
         /* -------- Filter endpoint (PascalCase) -------- */
         response = await getFilteredLeads({
-<<<<<<< HEAD
-          ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
-          ...appliedFilters,
-=======
           ...requestFilters,
->>>>>>> 5bcc9e35f6040153456ca24b26f7224478a81b95
+          ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
           PageNumber: page,
           PageSize: pageSize,
           Search: hasSearch ? appliedSearch.trim() : undefined,
@@ -352,14 +354,10 @@ export default function LeadsScreen({
 
       if (hasFilters) {
         try {
-<<<<<<< HEAD
           const filterCountParams = {
+            ...requestFilters,
             ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
-            ...appliedFilters,
           };
-=======
-          const filterCountParams = { ...requestFilters };
->>>>>>> 5bcc9e35f6040153456ca24b26f7224478a81b95
           // The count endpoint returns a paged envelope and defaults to 10 rows
           // if these are omitted, which can make the filter pager show one page.
           filterCountParams.PageNumber = 1;
