@@ -10,7 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
+import android.telecom.PhoneAccount
 import android.telecom.TelecomManager
 import android.telecom.PhoneAccountHandle
 import android.telephony.SubscriptionManager
@@ -439,6 +441,15 @@ fun openDialer(
         placeCallInternal(phoneNumber, simSlotIndex, subscriptionId, promise)
     }
 
+    private data class PhoneAccountResolution(
+        val handle: PhoneAccountHandle?,
+        val resolvedSubId: Int,
+        val strategy: String,
+        val simAccountCount: Int,
+        val totalAccountCount: Int,
+        val hasPhoneStatePermission: Boolean,
+    )
+
     private fun placeCallInternal(
         phoneNumber: String,
         simSlotIndex: Int,
@@ -488,7 +499,7 @@ fun openDialer(
                 return
             }
 
-            // Strictly locate the active SubscriptionInfo
+            // Strictly locate the active SubscriptionInfo matching the requested SIM.
             val subInfo = activeList.find { info ->
                 (subscriptionId > 0 && info.subscriptionId == subscriptionId) ||
                 (subscriptionId <= 0 && simSlotIndex >= 0 && info.simSlotIndex == simSlotIndex)
@@ -496,8 +507,8 @@ fun openDialer(
 
             if (subInfo == null) {
                 Log.w(
-                    MODULE_NAME,
-                    "Call blocked: Target subscriptionId=$subscriptionId / slot=$simSlotIndex not active in SIM list"
+                    TAG,
+                    "placeCallInternal blocked: api=${Build.VERSION.SDK_INT} requestedSlot=$simSlotIndex requestedSubId=$subscriptionId not found in active SIMs (${activeList.size})"
                 )
                 promise.reject(
                     "CALL_BLOCKED_SIM_NOT_FOUND",
@@ -506,114 +517,384 @@ fun openDialer(
                 return
             }
 
-            CampusPilotOverlayService.setLastKnownNumber(cleanedNumber)
-
-            val targetUri = Uri.fromParts("tel", cleanedNumber, null)
-            val intent =
-                Intent(
-                    Intent.ACTION_CALL,
-                    targetUri,
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-            applySimInfoToIntent(intent, subInfo)
-
-            reactContext.startActivity(intent)
-            promise.resolve("call")
-        } catch (error: Exception) {
-            promise.reject("PLACE_CALL_ERROR", error.message, error)
-        }
-    }
-
-    private fun applySimInfoToIntent(intent: Intent, subInfo: SubscriptionInfo) {
-        val actualSlot = subInfo.simSlotIndex
-        val actualSubId = subInfo.subscriptionId
-
-        try {
+            val actualSlot = subInfo.simSlotIndex
+            val actualSubId = subInfo.subscriptionId
             val telecomManager =
                 reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
             val telephonyManager =
                 reactContext.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
 
-            var selectedHandle: PhoneAccountHandle? = null
-
-            if (ContextCompat.checkSelfPermission(
-                    reactContext,
-                    Manifest.permission.READ_PHONE_STATE,
-                ) == PackageManager.PERMISSION_GRANTED
+            val simState = getSimStateSafe(telephonyManager, actualSlot)
+            if (simState == TelephonyManager.SIM_STATE_ABSENT ||
+                simState == TelephonyManager.SIM_STATE_PERM_DISABLED ||
+                simState == TelephonyManager.SIM_STATE_NOT_READY
             ) {
-                val accounts = telecomManager?.callCapablePhoneAccounts
-                if (accounts != null) {
-                    // 1. Android 10+ (API 29+): query TelephonyManager for the exact subscriptionId of each handle
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && telephonyManager != null && actualSubId != -1) {
-                        for (handle in accounts) {
-                            try {
-                                val subId = telephonyManager.getSubscriptionId(handle)
-                                if (SubscriptionManager.isValidSubscriptionId(subId) && subId == actualSubId) {
-                                    selectedHandle = handle
-                                    break
-                                }
-                            } catch (_: Exception) {}
-                        }
-                    }
+                Log.w(
+                    TAG,
+                    "placeCallInternal blocked: SIM not ready api=${Build.VERSION.SDK_INT} actualSlot=$actualSlot actualSubId=$actualSubId simState=$simState"
+                )
+                promise.reject(
+                    "CALL_BLOCKED_SIM_NOT_READY",
+                    "Outgoing call blocked: Registered SIM is not ready to place calls."
+                )
+                return
+            }
 
-                    // 2. If not matched, search telephony accounts by ID matching subscriptionId or ICCID
-                    if (selectedHandle == null) {
-                        for (handle in accounts) {
-                            val pkg = handle.componentName.packageName
-                            val cls = handle.componentName.className
-                            val isTelephony = pkg.contains("phone") || cls.contains("Telephony")
-                            if (!isTelephony) continue
+            val resolution = resolvePhoneAccountHandle(
+                telecomManager = telecomManager,
+                telephonyManager = telephonyManager,
+                subInfo = subInfo,
+                activeSimCount = activeList.size,
+            )
 
-                            val handleId = handle.id.orEmpty()
-                            if (actualSubId != -1 && handleId == actualSubId.toString()) {
-                                selectedHandle = handle
-                                break
-                            }
-                            if (subInfo.iccId != null && subInfo.iccId.isNotBlank() && handleId.contains(subInfo.iccId)) {
-                                selectedHandle = handle
-                                break
-                            }
-                            if (handleId.endsWith("_$actualSlot") || handleId.endsWith(":$actualSlot")) {
-                                selectedHandle = handle
-                                break
-                            }
-                        }
-                    }
+            // On dual/multi-SIM devices, never silently place a call without a verified PhoneAccountHandle,
+            // because the system or OEM dialer could route the call over the wrong SIM or drop it.
+            if (resolution.handle == null && activeList.size > 1) {
+                Log.w(
+                    TAG,
+                    "placeCallInternal blocked (dual-SIM unverified account): api=${Build.VERSION.SDK_INT} " +
+                        "requestedSlot=$simSlotIndex requestedSubId=$subscriptionId actualSlot=$actualSlot " +
+                        "actualSubId=$actualSubId strategy=${resolution.strategy} " +
+                        "simAccounts=${resolution.simAccountCount}/${resolution.totalAccountCount} " +
+                        "hasReadPhoneState=${resolution.hasPhoneStatePermission}"
+                )
+                if (!resolution.hasPhoneStatePermission) {
+                    promise.reject(
+                        "CALL_PERMISSION_DENIED",
+                        "READ_PHONE_STATE permission is required to verify your registered SIM on dual-SIM devices."
+                    )
+                } else {
+                    promise.reject(
+                        "CALL_BLOCKED_PHONE_ACCOUNT_UNAVAILABLE",
+                        "Outgoing call blocked: Could not verify the calling account for your registered SIM. Please check SIM call settings and try again."
+                    )
+                }
+                return
+            }
 
-                    // Only attach EXTRA_PHONE_ACCOUNT_HANDLE if it is a verified telephony handle.
-                    // DO NOT attach arbitrary non-telephony handles (e.g. WhatsApp) as it causes "Call connecting failed".
-                    if (selectedHandle != null) {
-                        intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, selectedHandle)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            intent.putExtra(
-                                "android.telecom.extra.PHONE_ACCOUNT_HANDLE",
-                                selectedHandle,
-                            )
-                        }
+            CampusPilotOverlayService.setLastKnownNumber(cleanedNumber)
+            val targetUri = Uri.fromParts("tel", cleanedNumber, null)
+
+            var initiationMethod = "none"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && telecomManager != null) {
+                val extras = Bundle()
+                if (resolution.handle != null) {
+                    extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, resolution.handle)
+                }
+
+                try {
+                    telecomManager.placeCall(targetUri, extras)
+                    initiationMethod = if (resolution.handle != null) {
+                        "telecom_place_call"
+                    } else {
+                        "telecom_place_call_single_sim"
                     }
+                    logCallPlacementDiagnostics(
+                        requestedSlot = simSlotIndex,
+                        requestedSubId = subscriptionId,
+                        subInfo = subInfo,
+                        simState = simState,
+                        resolution = resolution,
+                        initiationMethod = initiationMethod,
+                        result = "success",
+                    )
+                    promise.resolve("call")
+                    return
+                } catch (secEx: SecurityException) {
+                    logCallPlacementDiagnostics(
+                        requestedSlot = simSlotIndex,
+                        requestedSubId = subscriptionId,
+                        subInfo = subInfo,
+                        simState = simState,
+                        resolution = resolution,
+                        initiationMethod = "telecom_place_call",
+                        result = "security_exception:${secEx.message}",
+                    )
+                    promise.reject(
+                        "CALL_PERMISSION_DENIED",
+                        secEx.message ?: "Missing permission to place outgoing call."
+                    )
+                    return
+                } catch (telecomEx: Exception) {
+                    // Documented fallback for OEM ROMs where TelecomManager.placeCall throws a runtime error.
+                    // Keep intent strictly clean: only attach EXTRA_PHONE_ACCOUNT_HANDLE (never undocumented OEM slot/sub extras).
+                    Log.w(
+                        TAG,
+                        "TelecomManager.placeCall failed (${telecomEx.javaClass.simpleName}: ${telecomEx.message}); falling back to clean ACTION_CALL"
+                    )
                 }
             }
 
-            // Samsung One UI dual SIM intent extras
-            intent.putExtra("com.samsung.android.app.telephony.currentSim", actualSlot)
-            intent.putExtra("phone_id", actualSlot)
-
-            // Standard OEM slot extras (Do not set Cdma_SimId or force.slot as they cause modern LTE/5G calls to disconnect)
-            intent.putExtra("simSlot", actualSlot)
-            intent.putExtra("slot", actualSlot)
-            intent.putExtra("slotId", actualSlot)
-            intent.putExtra("sim_slot", actualSlot)
-            intent.putExtra("sim_index", actualSlot)
-            intent.putExtra("simId", actualSlot)
-            intent.putExtra("com.android.phone.extra.slot", actualSlot)
-            if (actualSubId != -1) {
-                intent.putExtra("Subscription", actualSubId)
-                intent.putExtra("subscription", actualSubId)
-                intent.putExtra("sub_id", actualSubId)
+            val fallbackIntent = Intent(Intent.ACTION_CALL, targetUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (resolution.handle != null) {
+                    putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, resolution.handle)
+                }
             }
-        } catch (e: Exception) {
-            Log.w(MODULE_NAME, "Failed to apply SIM info: ${e.message}")
+            reactContext.startActivity(fallbackIntent)
+            initiationMethod = if (resolution.handle != null) {
+                "action_call_handle_fallback"
+            } else {
+                "action_call_single_sim_fallback"
+            }
+            logCallPlacementDiagnostics(
+                requestedSlot = simSlotIndex,
+                requestedSubId = subscriptionId,
+                subInfo = subInfo,
+                simState = simState,
+                resolution = resolution,
+                initiationMethod = initiationMethod,
+                result = "success",
+            )
+            promise.resolve("call")
+        } catch (error: Exception) {
+            Log.e(
+                TAG,
+                "placeCallInternal error: api=${Build.VERSION.SDK_INT} requestedSlot=$simSlotIndex requestedSubId=$subscriptionId error=${error.message}",
+                error
+            )
+            promise.reject("PLACE_CALL_ERROR", error.message, error)
         }
+    }
+
+    private fun getSimStateSafe(telephonyManager: TelephonyManager?, slotIndex: Int): Int {
+        if (telephonyManager == null) return TelephonyManager.SIM_STATE_UNKNOWN
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && slotIndex >= 0) {
+                telephonyManager.getSimState(slotIndex)
+            } else {
+                telephonyManager.simState
+            }
+        } catch (_: Exception) {
+            TelephonyManager.SIM_STATE_UNKNOWN
+        }
+    }
+
+    private fun resolvePhoneAccountHandle(
+        telecomManager: TelecomManager?,
+        telephonyManager: TelephonyManager?,
+        subInfo: SubscriptionInfo,
+        activeSimCount: Int,
+    ): PhoneAccountResolution {
+        val hasPhoneState = ContextCompat.checkSelfPermission(
+            reactContext,
+            Manifest.permission.READ_PHONE_STATE,
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!hasPhoneState) {
+            return PhoneAccountResolution(
+                handle = null,
+                resolvedSubId = -1,
+                strategy = "READ_PHONE_STATE_DENIED",
+                simAccountCount = 0,
+                totalAccountCount = 0,
+                hasPhoneStatePermission = false,
+            )
+        }
+
+        if (telecomManager == null) {
+            return PhoneAccountResolution(
+                handle = null,
+                resolvedSubId = -1,
+                strategy = "TELECOM_UNAVAILABLE",
+                simAccountCount = 0,
+                totalAccountCount = 0,
+                hasPhoneStatePermission = true,
+            )
+        }
+
+        val allAccounts = try {
+            telecomManager.callCapablePhoneAccounts.orEmpty()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to query callCapablePhoneAccounts: ${e.message}")
+            emptyList()
+        }
+
+        val simAccounts = allAccounts.filter { handle ->
+            isVerifiedSimCallAccount(telecomManager, handle)
+        }
+
+        if (simAccounts.isEmpty()) {
+            return PhoneAccountResolution(
+                handle = null,
+                resolvedSubId = -1,
+                strategy = "NO_SIM_CAPABLE_PHONE_ACCOUNTS",
+                simAccountCount = 0,
+                totalAccountCount = allAccounts.size,
+                hasPhoneStatePermission = true,
+            )
+        }
+
+        val actualSubId = subInfo.subscriptionId
+        val actualSlot = subInfo.simSlotIndex
+        val iccId = try {
+            subInfo.iccId?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+
+        // Helper to read OS-reported subscriptionId for a PhoneAccountHandle on Android 10+ (API 29+).
+        fun getHandleSubId(handle: PhoneAccountHandle): Int {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && telephonyManager != null) {
+                return try {
+                    val subId = telephonyManager.getSubscriptionId(handle)
+                    if (SubscriptionManager.isValidSubscriptionId(subId)) subId else -1
+                } catch (_: Exception) {
+                    -1
+                }
+            }
+            return -1
+        }
+
+        // 1. Primary (API 29+): exact TelephonyManager.getSubscriptionId(handle) match.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && actualSubId > 0) {
+            for (handle in simAccounts) {
+                val handleSubId = getHandleSubId(handle)
+                if (handleSubId == actualSubId) {
+                    return PhoneAccountResolution(
+                        handle = handle,
+                        resolvedSubId = handleSubId,
+                        strategy = "TELEPHONY_GET_SUBSCRIPTION_ID",
+                        simAccountCount = simAccounts.size,
+                        totalAccountCount = allAccounts.size,
+                        hasPhoneStatePermission = true,
+                    )
+                }
+            }
+        }
+
+        // 2. Secondary: match SIM handle metadata (only if OS did not assign it to a different valid subId).
+        for (handle in simAccounts) {
+            val handleSubId = getHandleSubId(handle)
+            if (handleSubId > 0 && actualSubId > 0 && handleSubId != actualSubId) {
+                continue
+            }
+
+            val handleId = handle.id.orEmpty()
+            val strategy = when {
+                actualSubId > 0 && handleId == actualSubId.toString() -> "HANDLE_ID_SUB_ID"
+                iccId.isNotBlank() && handleId.contains(iccId, ignoreCase = true) -> "HANDLE_ID_ICCID"
+                hasMatchingAccountExtraSubId(telecomManager, handle, actualSubId) -> "PHONE_ACCOUNT_EXTRAS_SUB_ID"
+                actualSlot >= 0 && (
+                    handleId.endsWith("_$actualSlot") ||
+                    handleId.endsWith(":$actualSlot") ||
+                    handleId == actualSlot.toString()
+                ) -> "HANDLE_ID_SLOT_SUFFIX"
+                else -> null
+            }
+
+            if (strategy != null) {
+                return PhoneAccountResolution(
+                    handle = handle,
+                    resolvedSubId = if (handleSubId > 0) handleSubId else actualSubId,
+                    strategy = strategy,
+                    simAccountCount = simAccounts.size,
+                    totalAccountCount = allAccounts.size,
+                    hasPhoneStatePermission = true,
+                )
+            }
+        }
+
+        // 3. Unambiguous single-SIM 1:1 fallback when there is exactly 1 active SIM and 1 enabled SIM account.
+        if (activeSimCount == 1 && simAccounts.size == 1) {
+            val onlyHandle = simAccounts[0]
+            val handleSubId = getHandleSubId(onlyHandle)
+            if (handleSubId <= 0 || actualSubId <= 0 || handleSubId == actualSubId) {
+                return PhoneAccountResolution(
+                    handle = onlyHandle,
+                    resolvedSubId = if (handleSubId > 0) handleSubId else actualSubId,
+                    strategy = "SINGLE_SIM_ONLY_ACCOUNT",
+                    simAccountCount = simAccounts.size,
+                    totalAccountCount = allAccounts.size,
+                    hasPhoneStatePermission = true,
+                )
+            }
+        }
+
+        return PhoneAccountResolution(
+            handle = null,
+            resolvedSubId = -1,
+            strategy = "NO_MATCHING_PHONE_ACCOUNT",
+            simAccountCount = simAccounts.size,
+            totalAccountCount = allAccounts.size,
+            hasPhoneStatePermission = true,
+        )
+    }
+
+    private fun isVerifiedSimCallAccount(
+        telecomManager: TelecomManager,
+        handle: PhoneAccountHandle,
+    ): Boolean {
+        val account: PhoneAccount? = try {
+            telecomManager.getPhoneAccount(handle)
+        } catch (_: Exception) {
+            null
+        }
+
+        if (account != null) {
+            if (!account.isEnabled) {
+                return false
+            }
+            if (account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION)) {
+                return true
+            }
+            // Reject third-party VoIP/self-managed accounts; allow only carrier/telephony call providers if SIM capability flag is omitted.
+            val pkg = handle.componentName.packageName.lowercase()
+            val cls = handle.componentName.className.lowercase()
+            return account.hasCapabilities(PhoneAccount.CAPABILITY_CALL_PROVIDER) &&
+                (pkg.contains("phone") || pkg.contains("telecom") || cls.contains("telephony"))
+        }
+
+        val pkg = handle.componentName.packageName.lowercase()
+        val cls = handle.componentName.className.lowercase()
+        return pkg.contains("phone") || pkg.contains("telecom") || cls.contains("telephony")
+    }
+
+    private fun hasMatchingAccountExtraSubId(
+        telecomManager: TelecomManager,
+        handle: PhoneAccountHandle,
+        targetSubId: Int,
+    ): Boolean {
+        if (targetSubId <= 0) return false
+        return try {
+            val extras = telecomManager.getPhoneAccount(handle)?.extras ?: return false
+            val candidateKeys = listOf(
+                "android.telephony.extra.SUBSCRIPTION_INDEX",
+                "sub_id",
+                "Subscription",
+                "subscription",
+            )
+            candidateKeys.any { key ->
+                extras.containsKey(key) && extras.getInt(key, -1) == targetSubId
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun logCallPlacementDiagnostics(
+        requestedSlot: Int,
+        requestedSubId: Int,
+        subInfo: SubscriptionInfo,
+        simState: Int,
+        resolution: PhoneAccountResolution,
+        initiationMethod: String,
+        result: String,
+    ) {
+        val handleSummary = resolution.handle?.let {
+            "${it.componentName.flattenToShortString()}#${it.id}"
+        } ?: "none"
+
+        Log.i(
+            TAG,
+            "CallPlacementDiagnostics api=${Build.VERSION.SDK_INT} oem=${Build.MANUFACTURER}/${Build.MODEL} " +
+                "requestedSlot=$requestedSlot requestedSubId=$requestedSubId " +
+                "actualSlot=${subInfo.simSlotIndex} actualSubId=${subInfo.subscriptionId} " +
+                "carrier=${subInfo.carrierName} simState=$simState " +
+                "resolvedHandle=$handleSummary resolvedSubId=${resolution.resolvedSubId} " +
+                "strategy=${resolution.strategy} simAccounts=${resolution.simAccountCount}/${resolution.totalAccountCount} " +
+                "method=$initiationMethod result=$result"
+        )
     }
 
     /**
@@ -2104,7 +2385,7 @@ fun getRecentAudioRecordings(
                         typeInt == 5 || typeInt == 6 -> "rejected"
                         typeInt == CallLog.Calls.MISSED_TYPE || typeInt == 4 -> "missed"
                         direction == "outgoing" -> {
-                            if (duration > 4) "answered" else "unanswered"
+                            if (duration > 0) "answered" else "unanswered"
                         }
                         else -> {
                             if (duration > 0) "answered" else "missed"

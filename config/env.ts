@@ -10,8 +10,8 @@ export const ENV = {
 
 
   // 3. Production URLs:
-  // AUTH_API_URL: 'https://app-auth-dev-ci-01-dvabgagudyh5dubj.centralindia-01.azurewebsites.net/api',
-  // LEAD_API_URL: 'https://app-lead-dev-ci-01-hqf0c2dhargeekdp.centralindia-01.azurewebsites.net/api',
+  AUTH_API_URL: 'https://app-auth-dev-ci-01-dvabgagudyh5dubj.centralindia-01.azurewebsites.net/api',
+  LEAD_API_URL: 'https://app-lead-dev-ci-01-hqf0c2dhargeekdp.centralindia-01.azurewebsites.net/api',
   
 
   // 4. Another URLs (Testing Environment 1 - eRelate):
