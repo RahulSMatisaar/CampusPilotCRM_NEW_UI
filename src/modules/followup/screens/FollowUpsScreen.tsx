@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ActivityIndicator, FlatList, Keyboard, Modal, Platform, Pressable, RefreshControl,
+  ActivityIndicator, FlatList, Keyboard, Platform, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import Modal from '../../../components/TrackedModal';

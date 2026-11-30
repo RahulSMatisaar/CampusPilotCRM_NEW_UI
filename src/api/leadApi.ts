@@ -1048,8 +1048,9 @@ export interface UpdateLeadStatusRequest {
   remarks: string;
 }
 
-export const updateLeadStatus = (payload: UpdateLeadStatusRequest) =>
-  axios
+export const updateLeadStatus = (payload: UpdateLeadStatusRequest) => {
+  trackAction('lead.change-status.save');
+  return axios
     .put(`${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`, payload, {
       headers: getAuthHeaders(),
     })
@@ -1057,6 +1058,7 @@ export const updateLeadStatus = (payload: UpdateLeadStatusRequest) =>
       CacheManager.invalidateLead(payload.leadId);
       return res;
     });
+};
 
 export interface MatchingCounsellor {
   loginId: number;
@@ -1093,8 +1095,9 @@ export interface ReferLeadRequest {
   comment: string;
 }
 
-export const referLead = (payload: ReferLeadRequest) =>
-  axios
+export const referLead = (payload: ReferLeadRequest) => {
+  trackAction('lead.reassign.save');
+  return axios
     .post(`${ENV.LEAD_API_URL}/Leads/ReferLead`, payload, {
       headers: getAuthHeaders(),
     })
@@ -1103,6 +1106,7 @@ export const referLead = (payload: ReferLeadRequest) =>
       CacheManager.invalidateTimeline(payload.leadId);
       return res;
     });
+};
 
 export interface OwnershipHistory {
   currentOwner: {
@@ -1401,49 +1405,6 @@ export const searchLeadsFull = async (
   }
 };
 
-
-/* =========================================================
-   LEAD DETAIL / TIMELINE
-========================================================= */
-
-
-
-/* =========================================================
-   STATUS UPDATE / COUNSELLOR / REFER / OWNERSHIP
-========================================================= */
-
-export interface UpdateLeadStatusRequest { leadId: string; leadStatusId: number; subStatusId: number; changedBy: number; nextActionAt?: string | null; remarks: string; }
-
-export const updateLeadStatus = (payload: UpdateLeadStatusRequest) => {
-  trackAction('lead.change-status.save');
-  return axios.put(`${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`, payload, { headers: getAuthHeaders() })
-    .then(res => { CacheManager.invalidateLead(payload.leadId); return res; });
-};
-
-export interface MatchingCounsellor { loginId: number; personId: number; name: string; isMatching: boolean; capacity: number | null; assignedLeads: number; activeLeads: number; pendingLeads: number; utilization: number; capacityStatus: string; }
-
-export const getMatchingCounsellors = async (leadId: string | number): Promise<MatchingCounsellor[]> => {
-  const response = await axios.post<any>(`${ENV.LEAD_API_URL}/Counselor/matching-counsellors`, { leadIds: [String(leadId)] }, { headers: getAuthHeaders() });
-  const raw = response.data;
-  const list = Array.isArray(raw) ? raw : raw?.data;
-  return Array.isArray(list) ? list : [];
-};
-
-export interface ReferLeadRequest { leadId: string; leadOwnerId: number; previousLeadOwnerId: number; comment: string; }
-
-export const referLead = (payload: ReferLeadRequest) => {
-  trackAction('lead.reassign.save');
-  return axios.post(`${ENV.LEAD_API_URL}/Leads/ReferLead`, payload, { headers: getAuthHeaders() })
-    .then(res => { CacheManager.invalidateLead(payload.leadId); return res; });
-};
-
-export interface OwnershipHistory { currentOwner: { id?: number; name?: string; from?: string; [key: string]: any; } | null; previousOwners: Array<{ [key: string]: any }>; }
-
-export const getOwnershipHistory = async (leadId: string | number): Promise<OwnershipHistory> => {
-  const response = await axios.get<any>(`${ENV.LEAD_API_URL}/Leads/GetOwnershipHistory/${leadId}/ownership-history`, { headers: getAuthHeaders() });
-  const raw = response.data?.data ?? response.data ?? {};
-  return { currentOwner: raw?.currentOwner ?? null, previousOwners: Array.isArray(raw?.previousOwners) ? raw.previousOwners : [] };
-};
 
 /* =========================================================
    SAVED FILTERS

@@ -5,6 +5,7 @@ import { initializeMixpanel } from './src/analytics/mixpanelAnalytics';
 import { initCrashlytics } from './src/firebase/crashlytics';
 import { installPulseErrorHandler } from './src/monitoring/pulse';
 import {
+  createDefaultNotificationChannel,
   registerBackgroundMessageHandler,
   registerNotifeeBackgroundHandler,
 } from './src/firebase/notifications';
@@ -23,6 +24,7 @@ if (!__DEV__) {
 // in the mobile's notification bar; the Notifee handler takes taps on those notifications.
 try {
   void initCrashlytics();
+  void initializeMixpanel();
   // Uncaught JavaScript errors to Matisaar Pulse too (then on to Crashlytics' / React Native's handler).
   installPulseErrorHandler();
   void createDefaultNotificationChannel();
