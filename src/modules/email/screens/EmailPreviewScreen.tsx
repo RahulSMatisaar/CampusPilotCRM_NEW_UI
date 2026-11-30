@@ -11,7 +11,7 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import RenderHtml from 'react-native-render-html';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
 import { showToast } from '../../../components/Toast';
 import { EmailPreviewSkeleton } from '../../../components/skeleton';
 import IstSchedulePicker from '../../../components/IstSchedulePicker';
@@ -45,7 +45,7 @@ type Attachment = {
 };
 
 const EmailPreviewScreen = () => {
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomBarInset();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { width } = useWindowDimensions();
@@ -258,7 +258,7 @@ const EmailPreviewScreen = () => {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 32 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottomInset, 16) + 32 }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>

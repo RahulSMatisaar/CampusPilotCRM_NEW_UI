@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { showToast } from '../../../components/Toast';
@@ -39,7 +39,7 @@ import type { AppStackParamList } from '../../../navigation/AppStackNavigator';
 type Props = NativeStackScreenProps<AppStackParamList, 'SmsSend'>;
 
 export default function SmsSendScreen({ navigation, route }: Props) {
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomBarInset();
   const { leadId, leadMobile, leadName } = route.params;
 
   const [templates, setTemplates] = useState<SmsTemplate[]>([]);
@@ -219,7 +219,7 @@ export default function SmsSendScreen({ navigation, route }: Props) {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 30 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottomInset, 16) + 30 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

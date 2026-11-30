@@ -17,7 +17,7 @@ import {
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { showToast } from '../../../components/Toast';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
 import {
   EmailTemplateListSkeleton,
   EmailPreviewSkeleton,
@@ -69,7 +69,7 @@ export default function WhatsAppSendScreen({
 }: Props) {
   const { leadId } = route.params;
 
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomBarInset();
 
   const [dispatchMode, setDispatchMode] = useWhatsAppDispatchMode();
 
@@ -374,7 +374,7 @@ export default function WhatsAppSendScreen({
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: 28 + insets.bottom },
+          { paddingBottom: 28 + bottomInset },
         ]}
         keyboardShouldPersistTaps="handled"
       >

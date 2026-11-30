@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useBottomBarInset } from '../navigation/useBottomBarInset';
 import {
   formatIstDateKey,
   formatIstTime,
@@ -57,6 +58,8 @@ export default function IstSchedulePicker({
   onCancel,
   onConfirm,
 }: Props) {
+  const bottomInset = useBottomBarInset();
+  const sheetBottomPadding = Math.max(bottomInset, 12) + 16;
   const fallback = getCurrentIstSelection();
   const [dateKey, setDateKey] = useState(initialDateKey || fallback.dateKey);
   const [time, setTime] = useState(initialTime || fallback.time);
@@ -100,7 +103,7 @@ export default function IstSchedulePicker({
       <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
         <View style={styles.backdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: sheetBottomPadding }]}>
             <View style={styles.handle} />
             <View style={styles.header}>
               <View style={styles.headerText}>
@@ -141,7 +144,7 @@ export default function IstSchedulePicker({
       </Modal>
 
       <Modal visible={visible && subPicker === 'date'} transparent animationType="fade" onRequestClose={() => setSubPicker(null)}>
-        <View style={styles.pickerBackdrop}>
+        <View style={[styles.pickerBackdrop, { paddingBottom: Math.max(bottomInset, 18) }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setSubPicker(null)} />
           <View style={styles.pickerCard}>
             <View style={styles.header}>
@@ -197,7 +200,7 @@ export default function IstSchedulePicker({
       </Modal>
 
       <Modal visible={visible && subPicker === 'time'} transparent animationType="fade" onRequestClose={() => setSubPicker(null)}>
-        <View style={styles.pickerBackdrop}>
+        <View style={[styles.pickerBackdrop, { paddingBottom: Math.max(bottomInset, 18) }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setSubPicker(null)} />
           <View style={styles.pickerCard}>
             <View style={styles.header}>
