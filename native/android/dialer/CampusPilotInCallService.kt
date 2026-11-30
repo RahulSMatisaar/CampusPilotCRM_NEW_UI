@@ -20,6 +20,14 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+/**
+ * Passive InCallService for call state and overlay synchronization.
+ *
+ * Note: Android only binds an InCallService when the app holds the default dialer role
+ * (RoleManager.ROLE_DIALER) or car-mode/companion privileges. When the user keeps their OEM
+ * or Google dialer as default, this service is not bound by Android and DisconnectCause is
+ * unavailable to non-default-dialer apps.
+ */
 class CampusPilotInCallService : InCallService() {
 
     companion object {
@@ -89,7 +97,11 @@ class CampusPilotInCallService : InCallService() {
                 }
             }
             Call.STATE_DISCONNECTED -> {
-                Log.i(TAG, "CALL DISCONNECTED")
+                val disconnectCause = call.details?.disconnectCause
+                Log.i(
+                    TAG,
+                    "CALL DISCONNECTED code=${disconnectCause?.code} label=${disconnectCause?.label} reason=${disconnectCause?.reason}"
+                )
             }
         }
 
@@ -161,6 +173,17 @@ class CampusPilotInCallService : InCallService() {
                 putString("callStatus", callStatus)
                 putString("startTime", callStartTimeIso ?: isoNow())
                 putString("provider", "native-dialer")
+                if (state == Call.STATE_DISCONNECTED) {
+                    call.details?.disconnectCause?.let { cause ->
+                        putInt("disconnectCode", cause.code)
+                        cause.label?.toString()?.takeIf { it.isNotBlank() }?.let {
+                            putString("disconnectLabel", it)
+                        }
+                        cause.reason?.takeIf { it.isNotBlank() }?.let {
+                            putString("disconnectReason", it)
+                        }
+                    }
+                }
             }
 
             sendEvent("dialer-call-state-changed", map)

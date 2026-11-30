@@ -107,6 +107,7 @@ class PhoneCallService {
 
   private async handlePhoneState(event: PhoneStateEvent): Promise<void> {
     const state = event.state;
+    const prevState = this.lastState;
     this.lastState = state;
 
     console.log('[PhoneCallService]', JSON.stringify(event));
@@ -117,11 +118,11 @@ class PhoneCallService {
         break;
 
       case 'offhook':
-        await this.handleOffhook(event);
+        await this.handleOffhook(event, prevState);
         break;
 
       case 'idle':
-        await this.handleIdle();
+        await this.handleIdle(prevState);
         break;
 
       default:
@@ -253,13 +254,16 @@ class PhoneCallService {
     }
   }
 
-  private async handleOffhook(event: PhoneStateEvent): Promise<void> {
+  private async handleOffhook(
+    event: PhoneStateEvent,
+    prevState: PhoneState | null = null,
+  ): Promise<void> {
     if (event.phoneNumber && event.phoneNumber.trim()) {
       this.currentPhone = event.phoneNumber.trim();
     }
 
     // If call was already ringing or identified as incoming, keep it as incoming
-    if (this.lastState === 'ringing' || this.currentCallType === 'incoming') {
+    if (prevState === 'ringing' || this.currentCallType === 'incoming') {
       this.currentCallType = 'incoming';
       this.isAnswered = true;
     } else {
@@ -334,20 +338,45 @@ class PhoneCallService {
     });
   }
 
-  private async handleIdle(): Promise<void> {
+  private async handleIdle(prevState: PhoneState | null = null): Promise<void> {
+    // Ignore initial CALL_STATE_IDLE emitted on observer registration or duplicate idle events
+    // when no call is active.
+    if (!this.activeCall && !this.currentCallId && !this.leadLookupPromise) {
+      console.log('[PhoneCallService] Ignoring idle event (no active call)');
+      return;
+    }
+
+    // Snapshot active call state synchronously and reset immediately so concurrent/duplicate
+    // idle events cannot re-enter and create duplicate call records.
     const previousCallType = this.currentCallType;
+    let callId = this.currentCallId;
+    let callLeadId = this.currentLeadId;
+    let callPhone = this.currentPhone;
+    const isAnswered = this.isAnswered;
+    const callStartedAt = this.callStartedAt;
+    const callStartedAtEpochMs = this.callStartedAtEpochMs;
+    const leadLookupPromise = this.leadLookupPromise;
+
+    this.resetCallState();
+
     console.log('[PhoneCallService] Call ended (idle):', {
-      callId: this.currentCallId,
-      leadId: this.currentLeadId,
-      callType: this.currentCallType,
-      phone: this.currentPhone,
-      isAnswered: this.isAnswered,
+      callId,
+      leadId: callLeadId,
+      callType: previousCallType,
+      phone: callPhone,
+      isAnswered,
     });
 
     // 1. Await in-flight lead lookup if still resolving
-    if (this.leadLookupPromise) {
+    if (leadLookupPromise) {
       try {
-        await this.leadLookupPromise;
+        const lookedUpLead = await leadLookupPromise;
+        if (!callLeadId && lookedUpLead?.id) {
+          callLeadId = String(lookedUpLead.id);
+          if (callId) {
+            callSyncService.associateLead(callId, callLeadId);
+          }
+        }
       } catch (err) {
         console.warn('[PhoneCallService] leadLookupPromise error:', err);
       }
@@ -355,9 +384,9 @@ class PhoneCallService {
 
     // 2. Query Android system CallLog for carrier-certified ground truth
     const expectedDirection =
-      this.currentCallType === 'unknown' ? undefined : this.currentCallType;
+      previousCallType === 'unknown' ? undefined : previousCallType;
 
-    const callStartTime = this.callStartedAtEpochMs || Date.now();
+    const callStartTime = callStartedAtEpochMs || Date.now();
     const minCallDate = callStartTime - 10000; // allow up to 10s clock drift between system & app
 
     let callLogEntry: CallLogEntry | null = null;
@@ -368,7 +397,7 @@ class PhoneCallService {
         await new Promise(resolve => setTimeout(resolve, delay));
       }
       const candidate = await dialerService.getLatestCallLog(
-        this.currentPhone,
+        callPhone,
         expectedDirection,
       );
       // Candidate must be for the call that just ended, NOT a stale call from earlier!
@@ -379,14 +408,14 @@ class PhoneCallService {
     }
 
     // 3. Resolve phone if missing from CallLog
-    if (!this.currentPhone && callLogEntry?.phoneNumber) {
-      this.currentPhone = callLogEntry.phoneNumber.trim();
+    if (!callPhone && callLogEntry?.phoneNumber) {
+      callPhone = callLogEntry.phoneNumber.trim();
     }
-    if (!this.currentPhone) {
+    if (!callPhone) {
       try {
         const latestNum = await dialerService.getLatestCallNumber();
         if (latestNum) {
-          this.currentPhone = latestNum.trim();
+          callPhone = latestNum.trim();
         }
       } catch (err) {
         console.warn('[PhoneCallService] getLatestCallNumber error:', err);
@@ -399,9 +428,9 @@ class PhoneCallService {
       Math.round((Date.now() - callStartTime) / 1000),
     );
 
-    let finalDirection: CallDirection =
+    const finalDirection: CallDirection =
       callLogEntry?.direction ||
-      (previousCallType === 'incoming' || this.lastState === 'ringing'
+      (previousCallType === 'incoming' || prevState === 'ringing'
         ? 'incoming'
         : 'outgoing');
 
@@ -422,13 +451,14 @@ class PhoneCallService {
       if (isRejected) {
         finalStatus = 'rejected';
         durationSeconds = 0;
-      } else if (callLogEntry?.rawType === 3 || durationSeconds === 0) {
+      } else if (callLogEntry?.rawType === 3) {
         finalStatus = 'missed';
         durationSeconds = 0;
-      } else if (durationSeconds > 0) {
+      } else if (durationSeconds > 0 || callLogEntry?.rawType === 1 || isAnswered) {
         finalStatus = 'answered';
       } else {
-        finalStatus = this.isAnswered ? 'answered' : 'missed';
+        finalStatus = 'missed';
+        durationSeconds = 0;
       }
     } else {
       // OUTGOING CALL CLASSIFICATION
@@ -436,24 +466,19 @@ class PhoneCallService {
         // Candidate actively rejected / declined the call
         finalStatus = 'rejected';
         durationSeconds = 0;
-      } else if (durationSeconds === 0) {
-        // Call was never answered
-        finalStatus = totalCallWindowSec <= 4 ? 'cancelled' : 'unanswered';
-      } else if (durationSeconds <= 4) {
-        // Short carrier announcement ("Number is busy", "Switched off", "Call declined")
-        // The candidate did NOT receive/answer the call.
-        finalStatus = totalCallWindowSec <= 5 ? 'cancelled' : 'unanswered';
-        durationSeconds = 0;
-      } else {
-        // Real connected conversation (> 4 seconds)
+      } else if (durationSeconds > 0) {
+        // Preserve legitimate short-duration calls and exact CallLog duration
         finalStatus = 'answered';
+      } else {
+        // CallLog duration is 0 (never answered)
+        finalStatus = totalCallWindowSec <= 4 ? 'cancelled' : 'unanswered';
       }
     }
 
     // If CallLog was completely unavailable, fallback safely without assuming answered
     if (!callLogEntry) {
       if (finalDirection === 'incoming') {
-        finalStatus = this.isAnswered ? 'answered' : 'missed';
+        finalStatus = isAnswered ? 'answered' : 'missed';
       } else {
         finalStatus = totalCallWindowSec <= 4 ? 'cancelled' : 'unanswered';
         durationSeconds = 0;
@@ -461,7 +486,7 @@ class PhoneCallService {
     }
 
     console.log('[PhoneCallService] System CallLog classified:', {
-      phone: this.currentPhone,
+      phone: callPhone,
       direction: finalDirection,
       status: finalStatus,
       durationSeconds,
@@ -471,51 +496,42 @@ class PhoneCallService {
       totalCallWindowSec,
     });
 
-    // 5. Ensure pending record exists with the VERIFIED direction
-    if (!this.currentCallId && this.currentPhone) {
-      try {
-        await this.ensureLeadAndPendingCall(this.currentPhone, finalDirection);
-      } catch (err) {
-        console.warn('[PhoneCallService] ensureLeadAndPendingCall error:', err);
-      }
-    }
-
-    // 6. Complete active call record in callSyncService with verified direction & status
+    // 5. Complete active call record in callSyncService with verified direction & status (avoiding duplicates)
     const activeCall =
-      (this.currentCallId ? callSyncService.getRecord(this.currentCallId) : null) ??
-      (this.currentPhone ? callSyncService.getActiveCallForPhone(this.currentPhone, finalDirection) : null) ??
-      (!this.currentPhone ? callSyncService.getActiveCall(finalDirection) : null);
+      (callId ? callSyncService.getRecord(callId) : null) ??
+      (callPhone ? callSyncService.getActiveCallForPhone(callPhone, finalDirection) : null) ??
+      (!callPhone ? callSyncService.getActiveCall(finalDirection) : null);
 
     let targetRecord = activeCall;
-    if (!targetRecord && this.currentPhone) {
+    if (!targetRecord && callPhone) {
       // Fallback: create call record so call is NEVER dropped, while ensuring correct phone & lead
       const fallbackCallId = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-      const callStartedAt = this.callStartedAt || getLocalDateTimeString();
-      const callStartedAtEpochMs = this.callStartedAtEpochMs || (Date.now() - durationSeconds * 1000);
+      const startedAt = callStartedAt || getLocalDateTimeString();
+      const startedAtEpochMs = callStartedAtEpochMs || (Date.now() - durationSeconds * 1000);
 
       targetRecord = callSyncService.createPendingCall({
         id: fallbackCallId,
-        leadId: this.currentLeadId || '',
-        phoneNumber: this.currentPhone,
+        leadId: callLeadId || '',
+        phoneNumber: callPhone,
         callType: finalDirection,
-        callStartedAt,
-        callStartedAtEpochMs,
+        callStartedAt: startedAt,
+        callStartedAtEpochMs: startedAtEpochMs,
       });
-      this.currentCallId = fallbackCallId;
+      callId = targetRecord.id;
     }
 
     if (targetRecord) {
-      // 6.2. If active call record still lacks leadId, check if lead was recently registered on overlay
+      // 5.2. If active call record still lacks leadId, check if lead was recently registered on overlay
       if (!targetRecord.leadId) {
         try {
           const lastReg = await dialerService.getLastRegisteredLead();
           if (lastReg?.leadId && lastReg?.phone) {
             const cleanReg = this.cleanPhoneNumber(lastReg.phone);
-            const cleanCur = this.cleanPhoneNumber(this.currentPhone);
+            const cleanCur = this.cleanPhoneNumber(callPhone);
             if (cleanReg && cleanCur && (cleanReg === cleanCur || cleanCur.endsWith(cleanReg) || cleanReg.endsWith(cleanCur))) {
-              this.currentLeadId = String(lastReg.leadId);
-              callSyncService.associateLead(targetRecord.id, String(lastReg.leadId));
-              targetRecord.leadId = String(lastReg.leadId);
+              callLeadId = String(lastReg.leadId);
+              callSyncService.associateLead(targetRecord.id, callLeadId);
+              targetRecord.leadId = callLeadId;
               console.log('[PhoneCallService] Associated lead from native overlay quick-save in handleIdle:', {
                 callId: targetRecord.id,
                 leadId: lastReg.leadId,
@@ -527,14 +543,14 @@ class PhoneCallService {
         }
       }
 
-      // 6.5. If active call record still lacks leadId, do a live lookup before completing
-      if (!targetRecord.leadId && this.currentPhone) {
+      // 5.5. If active call record still lacks leadId, do a live lookup before completing
+      if (!targetRecord.leadId && callPhone) {
         try {
-          const lead = await searchLeadByPhone(this.currentPhone);
+          const lead = await searchLeadByPhone(callPhone);
           const resolvedId = lead?.id ?? lead?.leadId ?? lead?.Id ?? lead?.LeadId;
           if (resolvedId) {
             callSyncService.associateLead(targetRecord.id, String(resolvedId));
-            this.currentLeadId = String(resolvedId);
+            callLeadId = String(resolvedId);
             targetRecord.leadId = String(resolvedId);
           }
         } catch (err) {
@@ -563,9 +579,9 @@ class PhoneCallService {
         durationSeconds,
       });
 
-      // 7. AUTOMATIC SYNCHRONIZATION
+      // 6. AUTOMATIC SYNCHRONIZATION
       const targetCallId = targetRecord.id;
-      if (finalStatus === 'answered' && durationSeconds > 4) {
+      if (finalStatus === 'answered' && durationSeconds > 0) {
         void (async () => {
           try {
             const match = await recordingDetector.probeRecordingForCall(targetCallId);
@@ -586,7 +602,6 @@ class PhoneCallService {
     }
 
     void dialerService.updateCallState('ended');
-    this.resetCallState();
   }
 
   private resetCallState(): void {

@@ -14,12 +14,45 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { withProjectBuildGradle } = require('expo/config-plugins');
 
 // The RNFB plugin modules are compiled ES modules (exports.default).
 const interop = (mod) => mod.default || mod;
 const withFirebaseApp = interop(require('@react-native-firebase/app/app.plugin.js'));
 const withFirebaseMessaging = interop(require('@react-native-firebase/messaging/app.plugin.js'));
 const withFirebaseCrashlytics = interop(require('@react-native-firebase/crashlytics/app.plugin.js'));
+
+const FIREBASE_BOM_VERSION = '33.16.0';
+
+const withFirebaseBom16Kb = (config) =>
+  withProjectBuildGradle(config, (modConfig) => {
+    if (modConfig.modResults.language !== 'groovy') {
+      return modConfig;
+    }
+    let contents = modConfig.modResults.contents;
+    if (contents.includes("set('react-native'") || contents.includes('firebase: [')) {
+      return modConfig;
+    }
+    const block =
+      `\n// Override React Native Firebase default BoM so firebase-crashlytics-ndk uses >= 19.0.2 (16 KB aligned).\n` +
+      `ext {\n` +
+      `  set('react-native', [\n` +
+      `    versions: [\n` +
+      `      firebase: [\n` +
+      `        bom: '${FIREBASE_BOM_VERSION}',\n` +
+      `      ],\n` +
+      `    ],\n` +
+      `  ])\n` +
+      `}\n`;
+
+    if (contents.includes('allprojects {')) {
+      contents = contents.replace('allprojects {', `${block}\nallprojects {`);
+    } else {
+      contents += block;
+    }
+    modConfig.modResults.contents = contents;
+    return modConfig;
+  });
 
 module.exports = withOptionalFirebase;
 
@@ -53,5 +86,7 @@ function withOptionalFirebase(config, options = {}) {
     config.ios = { ...config.ios, googleServicesFile: iosFile };
   }
 
-  return withFirebaseCrashlytics(withFirebaseMessaging(withFirebaseApp(config)));
+  return withFirebaseBom16Kb(
+    withFirebaseCrashlytics(withFirebaseMessaging(withFirebaseApp(config))),
+  );
 }
