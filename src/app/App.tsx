@@ -591,7 +591,7 @@ function AppContent() {
         onStateChange={handleNavigationStateChange}
       >
         <View style={styles.navigationWrapper}>
-          <StatusBar style="light" />
+          <StatusBar style="dark" />
           <RootNavigator />
         </View>
       </NavigationContainer>
@@ -618,10 +618,10 @@ export default function App() {
 const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    backgroundColor: '#596AF0',
+    backgroundColor: '#FFFFFF',
   },
   navigationWrapper: {
     flex: 1,
-    backgroundColor: '#596AF0',
+    backgroundColor: '#FFFFFF',
   },
 });

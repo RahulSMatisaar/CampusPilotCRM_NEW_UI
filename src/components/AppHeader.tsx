@@ -68,17 +68,6 @@ export default function AppHeader({
         </View>
 
         <View style={styles.actions}>
-          {!hideProfile && (
-            <TouchableOpacity
-              style={styles.avatar}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Open profile"
-              onPress={openProfile}
-            >
-              <Text style={styles.avatarText}>{initials}</Text>
-            </TouchableOpacity>
-          )}
           {!hideBell && (
             <TouchableOpacity
               style={styles.roundButton}
@@ -89,6 +78,17 @@ export default function AppHeader({
             >
               <MaterialIcons name={unreadCount > 0 ? "notifications" : "notifications-none"} size={22} color="#374151" />
               {unreadCount > 0 && <View style={styles.notificationDot} />}
+            </TouchableOpacity>
+          )}
+          {!hideProfile && (
+            <TouchableOpacity
+              style={styles.avatar}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Open profile"
+              onPress={openProfile}
+            >
+              <Text style={styles.avatarText}>{initials}</Text>
             </TouchableOpacity>
           )}
         </View>

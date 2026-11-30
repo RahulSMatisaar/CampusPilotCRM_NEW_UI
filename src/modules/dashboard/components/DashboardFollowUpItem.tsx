@@ -17,12 +17,30 @@ const formatTime = (value?: string) => {
   if (!Number.isFinite(hour)) return value;
   const date = new Date();
   date.setHours(hour, Number(minuteText) || 0, 0, 0);
-  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  return date.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
 };
 
-export default function DashboardFollowUpItem({ item, overdue = false, onLeadPress }: Props) {
+const getSubtitle = (item: FollowUp): string => {
+  const course = item.lead?.preferredCourse?.trim() || item.lead?.programs?.[0]?.trim();
+  const status = item.lead?.status?.trim();
+  if (course && status) return `${course} · ${status}`;
+  if (course) return course;
+  return status || item.remark?.trim() || 'Follow-up';
+};
+
+export default function DashboardFollowUpItem({
+  item,
+  overdue = false,
+  onLeadPress,
+}: Props) {
   const { startCallWithSimCheck, SimPickerModalComponent } = useSimCall();
   const name = item.lead?.studentName?.trim() || `Lead #${item.leadId}`;
+  const hasPhone = Boolean(item.lead?.studentMobile);
+
   return (
     <View style={styles.row}>
       <TouchableOpacity
@@ -32,37 +50,49 @@ export default function DashboardFollowUpItem({ item, overdue = false, onLeadPre
         accessibilityRole="button"
         accessibilityLabel={`Open lead details for ${name}`}
       >
-        <Text style={styles.time}>{overdue ? 'Overdue' : formatTime(item.scheduledTime)}</Text>
+        <Text style={[styles.time, overdue && styles.overdueTime]} numberOfLines={1}>
+          {overdue ? 'Overdue' : formatTime(item.scheduledTime)}
+        </Text>
         <View style={styles.details}>
-          <Text numberOfLines={1} style={styles.name}>{name}</Text>
-          <Text numberOfLines={1} style={styles.remark}>{item.lead?.status || item.remark || 'Follow-up'}</Text>
+          <Text numberOfLines={1} style={styles.name}>
+            {name}
+          </Text>
+          <Text numberOfLines={1} style={styles.subtitle}>
+            {getSubtitle(item)}
+          </Text>
         </View>
       </TouchableOpacity>
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={`Call ${name}`}
-        disabled={!item.lead?.studentMobile}
-        onPress={() => item.lead?.studentMobile && void startCallWithSimCheck({
-          id: String(item.leadId),
-          studentName: name,
-          studentMobile: item.lead.studentMobile,
-        })}
-        style={[styles.callButton, !item.lead?.studentMobile && styles.callButtonDisabled]}
+        disabled={!hasPhone}
+        onPress={() =>
+          item.lead?.studentMobile &&
+          void startCallWithSimCheck({
+            id: String(item.leadId),
+            studentName: name,
+            studentMobile: item.lead.studentMobile,
+          })
+        }
+        style={[styles.callButton, !hasPhone && styles.callButtonDisabled]}
         activeOpacity={0.75}
       >
-        <MaterialIcons name="call" size={19} color={item.lead?.studentMobile ? '#596AF0' : '#AAB2C2'} />
+        <MaterialIcons
+          name="call"
+          size={19}
+          color={hasPhone ? '#16A34A' : '#94A3B8'}
+        />
       </TouchableOpacity>
       <SimPickerModalComponent />
     </View>
   );
 }
 
-
 const styles = StyleSheet.create({
   row: {
-    minHeight: 76,
+    minHeight: 72,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 11,
     flexDirection: 'row',
     alignItems: 'center',
     borderTopWidth: 1,
@@ -70,7 +100,6 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: '#FFFFFF',
   },
-
   leadInfo: {
     flex: 1,
     minWidth: 0,
@@ -78,43 +107,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-
   time: {
-    width: 58,
+    width: 64,
     fontSize: 12,
-    fontWeight: '600',
-    color: '#344DB5',
+    fontWeight: '700',
+    color: '#2F4AA6',
   },
-
+  overdueTime: {
+    color: '#DC2626',
+  },
   details: {
     flex: 1,
     minWidth: 0,
   },
-
   name: {
-    color: '#182238',
+    color: '#0F172A',
     fontSize: 14,
     fontWeight: '700',
   },
-
-  remark: {
-    color: '#65738B',
+  subtitle: {
+    color: '#64748B',
     fontSize: 12,
-    marginTop: 4,
+    marginTop: 3,
   },
-
   callButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: '#DCFCE7',
     borderWidth: 1,
-    borderColor: '#DCE4FF',
+    borderColor: '#BBF7D0',
     alignItems: 'center',
     justifyContent: 'center',
   },
   callButtonDisabled: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#E7EAF0',
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
   },
 });

@@ -28,7 +28,7 @@ export default function RootNavigator() {
 
   return (
     <SafeAreaView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: '#FFFFFF' }}
       edges={['top']}
     >
       {isAuthenticated ? renderMain() : <AuthNavigator />}

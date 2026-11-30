@@ -43,6 +43,7 @@ import LeadListHeader from '../components/LeadListHeader';
 import LeadStatusTabs from '../components/LeadStatusTabs';
 import { useRole } from '../../../roles/useRole';
 import LeadCard from '../components/LeadCard';
+import AddLeadFabMenu from '../../dashboard/components/AddLeadFabMenu';
 import LeadSearchBar from '../components/LeadSearchBar';
 import LeadPagination from '../components/LeadPagination';
 import { LeadListSkeleton } from '../../../components/skeleton';
@@ -841,23 +842,11 @@ export default function LeadsScreen({
         }
       />
 
-      <TouchableOpacity
-        style={[
-          styles.fab,
-          {
-            // Bottom tab bar is 60 + safe-area points tall; leave a small 8pt gap.
-            bottom: 6 + insets.bottom,
-          },
-        ]}
-        activeOpacity={0.85}
-        onPress={() => navigation.navigate('QuickLead')}
-      >
-        <MaterialIcons
-          name="person-add"
-          size={22}
-          color="#FFFFFF"
-        />
-      </TouchableOpacity>
+      <AddLeadFabMenu
+        onQuickAdd={() => navigation.navigate('QuickLead')}
+        onFullEnquiry={() => navigation.navigate('AddLead')}
+        bottomOffset={6 + insets.bottom}
+      />
     </View>
   );
 }
@@ -992,21 +981,5 @@ const styles = StyleSheet.create({
   simpleEmptyText: {
     fontSize: 13,
     color: '#858A98',
-  },
-
-  fab: {
-    position: 'absolute',
-    right: 18,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#596AF0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
   },
 });

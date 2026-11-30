@@ -2,22 +2,33 @@ import axios from 'axios';
 import { ENV } from '../../../../config/env';
 import { store } from '../../../store';
 import { getAssignedLeadsCount, getLeadStatusCounts } from '../../../api/leadApi';
-import { getStatusCountsTotal } from '../../leads/utils/statusCounts';
+import { getStatusCountByName, getStatusCountsTotal } from '../../leads/utils/statusCounts';
 import type { RoleKey } from '../../../roles/types';
-import { getFollowUps, isFollowUpDone, isOverdueFollowUp, OVERDUE_STATUSES } from '../../followup/services/followUpApi';
+import {
+  getFollowUps,
+  isFollowUpDone,
+  isOverdueFollowUp,
+  OVERDUE_STATUSES,
+} from '../../followup/services/followUpApi';
 import type { FollowUp, FollowUpPage } from '../../followup/types/followUp.types';
+
+export type DashboardRole = RoleKey | 'super-admin';
 
 export interface DashboardData {
   myLeads: number;
   dueToday: number;
   overdue: number;
+  newLeads: number;
   hotLeads: number;
   overdueFollowUps: FollowUp[];
   todayFollowUps: FollowUp[];
-  /** Manager / admin tiles. Counsellors do not use these. */
+  /** Manager / Admin / Super Admin tiles. */
   admitted?: number;
   /** null = could not be loaded (the tile shows a dash). */
   unassigned?: number | null;
+  /** Super Admin spend & CPL tiles (when supplied by kpi-summary). */
+  spend?: number | null;
+  costPerLead?: number | null;
 }
 
 const unwrap = (response: any) => response?.data?.data ?? response?.data ?? response;
@@ -63,9 +74,11 @@ export const getOverdueCount = (page: FollowUpPage): number => {
 
 const pad2 = (value: number) => String(value).padStart(2, '0');
 
-// Admin only: GET /Dashboard/kpi-summary (same call the web dashboard makes).
-// The date range is this year up to today, like the web.
-async function getUnassignedLeadsCount(): Promise<number | null> {
+async function getKpiSummary(): Promise<{
+  unassignedLeads: number | null;
+  spend: number | null;
+  costPerLead: number | null;
+}> {
   const now = new Date();
   const pipelineId = (store.getState().auth.user as any)?.defaultPipelineId;
   const response = await axios.get(`${ENV.LEAD_API_URL}/Dashboard/kpi-summary`, {
@@ -76,35 +89,53 @@ async function getUnassignedLeadsCount(): Promise<number | null> {
     },
     headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
   });
-  const value = Number(unwrap(response)?.unassignedLeads);
-  return Number.isFinite(value) ? value : null;
+  const payload = unwrap(response);
+  const unassigned = Number(payload?.unassignedLeads);
+  const spend = Number(payload?.totalSpend ?? payload?.spend);
+  const cpl = Number(payload?.costPerLead ?? payload?.cpl);
+  return {
+    unassignedLeads: Number.isFinite(unassigned) ? unassigned : null,
+    spend: Number.isFinite(spend) ? spend : null,
+    costPerLead: Number.isFinite(cpl) ? cpl : null,
+  };
 }
 
-export async function getDashboardData(role: RoleKey = 'counselor'): Promise<DashboardData> {
+export async function getDashboardData(role: DashboardRole = 'counselor'): Promise<DashboardData> {
   const today = new Date();
-  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const [leadCountResult, statusResult, followUpsResult, unassignedResult] = await Promise.allSettled([
+  const todayKey = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
+  const needsSummary = role === 'admin' || role === 'super-admin';
+
+  const [leadCountResult, statusResult, followUpsResult, kpiSummaryResult] = await Promise.allSettled([
     getAssignedLeadsCount({ pageNumber: 1, pageSize: 1 }),
     getLeadStatusCounts({}, { forceRefresh: true }),
     getFollowUps(1, 100),
-    role === 'admin' ? getUnassignedLeadsCount() : Promise.resolve<number | null>(null),
+    needsSummary
+      ? getKpiSummary()
+      : Promise.resolve({ unassignedLeads: null, spend: null, costPerLead: null }),
   ]);
 
   let myLeads = 0;
   if (leadCountResult.status === 'fulfilled') myLeads = readCount(leadCountResult.value);
 
+  let newLeads = 0;
   let hotLeads = 0;
   let admitted = 0;
   if (statusResult.status === 'fulfilled') {
     const raw = unwrap(statusResult.value);
-    const counts = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : Array.isArray(raw?.items) ? raw.items : [];
+    const counts = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(raw?.items)
+          ? raw.items
+          : [];
     // Same number as the Leads tabs and the Profile tiles: the status-counts "All" row.
     const statusTotal = getStatusCountsTotal(counts);
     if (statusTotal > 0) myLeads = statusTotal;
-    const hot = counts.find((item: any) => String(item?.status ?? item?.statusName ?? '').trim().toLowerCase() === 'hot leads');
-    hotLeads = Number(hot?.count ?? hot?.totalCount ?? 0) || 0;
-    const admittedRow = counts.find((item: any) => String(item?.status ?? item?.statusName ?? '').trim().toLowerCase() === 'admitted leads');
-    admitted = Number(admittedRow?.count ?? admittedRow?.totalCount ?? 0) || 0;
+
+    newLeads = getStatusCountByName(counts, 'New');
+    hotLeads = getStatusCountByName(counts, 'Hot Leads');
+    admitted = getStatusCountByName(counts, 'Admitted Leads');
   }
 
   let todayFollowUps: FollowUp[] = [];
@@ -116,21 +147,33 @@ export async function getDashboardData(role: RoleKey = 'counselor'): Promise<Das
     // Oldest overdue first.
     overdueFollowUps = rows
       .filter(isOverdueFollowUp)
-      .sort((a, b) => `${dateKey(a.scheduledDate)} ${a.scheduledTime ?? ''}`.localeCompare(`${dateKey(b.scheduledDate)} ${b.scheduledTime ?? ''}`));
+      .sort((a, b) =>
+        `${dateKey(a.scheduledDate)} ${a.scheduledTime ?? ''}`.localeCompare(
+          `${dateKey(b.scheduledDate)} ${b.scheduledTime ?? ''}`,
+        ),
+      );
     // Today's list excludes overdue ones, so nothing appears twice on the dashboard.
     todayFollowUps = rows
       .filter(item => dateKey(item.scheduledDate) === todayKey && !isOverdueFollowUp(item))
       .sort((a, b) => `${a.scheduledTime ?? ''}`.localeCompare(`${b.scheduledTime ?? ''}`));
   }
 
+  const summary =
+    kpiSummaryResult.status === 'fulfilled'
+      ? kpiSummaryResult.value
+      : { unassignedLeads: null, spend: null, costPerLead: null };
+
   return {
     myLeads,
     dueToday: todayFollowUps.filter(item => !isFollowUpDone(item)).length,
     overdue,
+    newLeads,
     hotLeads,
     overdueFollowUps,
     todayFollowUps,
     admitted,
-    unassigned: unassignedResult.status === 'fulfilled' ? unassignedResult.value : null,
+    unassigned: summary.unassignedLeads,
+    spend: summary.spend,
+    costPerLead: summary.costPerLead,
   };
 }
