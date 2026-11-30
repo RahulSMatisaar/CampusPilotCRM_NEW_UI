@@ -110,9 +110,17 @@ export interface ScheduleEmailResponse {
 export const scheduleEmail = async (
   request: ScheduleEmailRequest,
 ): Promise<ScheduleEmailResponse> => {
+  const formData = new FormData();
+  formData.append('LeadId', String(request.LeadId));
+  formData.append('RecipientEmail', request.RecipientEmail);
+  formData.append('TemplateId', String(request.TemplateId));
+  formData.append('Subject', request.Subject);
+  formData.append('HtmlBody', request.HtmlBody);
+  formData.append('ScheduledAt', request.ScheduledAt);
+
   const response = await baseApi.post<ScheduleEmailResponse>(
     '/Communication/schedule-email',
-    request,
+    formData,
   );
   return response.data;
 };
