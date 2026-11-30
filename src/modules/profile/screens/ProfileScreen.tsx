@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import Constants from 'expo-constants';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -9,49 +10,88 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 
+import appJson from '../../../../app.json';
 import type { RootState } from '../../../store';
 import AppHeader from '../../../components/AppHeader';
+import { showToast } from '../../../components/Toast';
 import { getInitials } from '../../../utils/getInitials';
+import { validateEmail } from '../../../utils/emailValidation';
 import {
   getCounselorCapacity,
   getCounselorProfile,
   getReportingManagerProfile,
+  updateCounselorContact,
+  updateReportingManagerContact,
 } from '../services/profileApi';
+import { getTeamOverview } from '../../../roles/shared/teamApi';
 import { useRole } from '../../../roles/useRole';
 import type { CounselorProfile } from '../types/profile.types';
 import ProfileDetails from '../components/ProfileDetails';
 import LeadStatusOverview from '../components/LeadStatusOverview';
 import DeviceSettings from '../components/DeviceSettings';
+import AppUpdatesCard from '../components/AppUpdatesCard';
 import LogoutSheet from '../../auth/screens/LogoutSheet';
 import { getAdminProfileDetails, logoutApi } from '../../../api/authApi';
 import { mobileCallingSession } from '../../calling/services/mobileCallingSession';
 import { dialerService } from '../../calling/services/dialerService';
+import { callSyncService } from '../../calling/services/callSyncService';
 import { CacheManager } from '../../../services/cache';
-import { logout } from '../../../store/slices/authSlice';
+import {
+  notificationInbox,
+  useUnreadNotificationCount,
+} from '../../notifications/services/notificationInbox';
+import { logout, userProfileUpdated } from '../../../store/slices/authSlice';
+
+const APP_NAME = Constants.expoConfig?.name ?? appJson.expo?.name ?? 'LeadNest';
+const APP_VERSION =
+  Constants.expoConfig?.version ??
+  Constants.nativeAppVersion ??
+  appJson.expo?.version ??
+  '1.0.0';
 
 export default function ProfileScreen() {
+  const navigation = useNavigation<any>();
   const dispatch = useDispatch<any>();
   const user = useSelector((state: RootState) => state.auth.user);
   const refreshToken = useSelector(
-    (state: RootState) => state.auth.refreshToken
+    (state: RootState) => state.auth.refreshToken,
   );
   const loginId = user?.loginId;
   const role = useRole();
-  const userFullName = user?.fullName;
+  const isCounselor = role === 'counselor';
+  const canEditContact = role === 'counselor' || role === 'reporting-manager';
+  const unreadCount = useUnreadNotificationCount();
+
   const userEmail = user?.email;
   const userPersonId = user?.personId;
-  const userRoleName = ((user as any)?.roleNames?.[0] as string | undefined) ?? user?.roles?.[0];
+  const userRoleName =
+    ((user as any)?.roleNames?.[0] as string | undefined) ?? user?.roles?.[0];
 
   const [profile, setProfile] = useState<CounselorProfile | null>(null);
+  const [teamSummary, setTeamSummary] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('Not synced yet');
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [settingsExpanded, setSettingsExpanded] = useState(false);
   const [logoutVisible, setLogoutVisible] = useState(false);
+
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [mobileDraft, setMobileDraft] = useState('');
+  const [emailDraft, setEmailDraft] = useState('');
+
+  const formatSyncTime = () =>
+    `Last synced at ${new Date().toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })}`;
 
   const loadProfile = useCallback(async () => {
     if (loginId === undefined || loginId === null) {
@@ -63,36 +103,69 @@ export default function ProfileScreen() {
 
     try {
       if (role === 'admin') {
-        const details = await getAdminProfileDetails(loginId, userPersonId, userEmail);
-        setProfile({
-          id: Number(details.id),
-          firstName: details.firstName ?? null,
-          middleName: details.middleName ?? null,
-          lastName: details.lastName ?? null,
-          mobileNumber: details.mobileNumber ?? null,
-          emailId: details.email ?? null,
-          organizationId: details.organizationId ?? null,
-          institute: details.organizationName ?? null,
-          campus: details.campusName ?? null,
-          roleType: details.roleName ?? details.roleCode ?? userRoleName ?? 'Admin',
-          reportingManager: details.reportingToName ?? null,
-          reportingManagerId: details.reportingToUserId ?? null,
-          city: details.cityName ?? null,
-          district: details.districtName ?? null,
-          taluka: details.talukaName ?? null,
-          state: details.stateName ?? null,
-          pincode: details.pincode ?? null,
-          location: null,
-        });
-        setError(null);
+        const [details, teamRes] = await Promise.allSettled([
+          getAdminProfileDetails(loginId, userPersonId, userEmail),
+          getTeamOverview(true),
+        ]);
+
+        if (details.status === 'fulfilled') {
+          const d = details.value;
+          setProfile({
+            id: Number(d.id),
+            firstName: d.firstName ?? null,
+            middleName: d.middleName ?? null,
+            lastName: d.lastName ?? null,
+            mobileNumber: d.mobileNumber ?? null,
+            emailId: d.email ?? null,
+            organizationId: d.organizationId ?? null,
+            institute: d.organizationName ?? null,
+            campus: d.campusName ?? null,
+            roleType: d.roleName ?? d.roleCode ?? userRoleName ?? 'Admin',
+            reportingManager: d.reportingToName ?? null,
+            reportingManagerId: d.reportingToUserId ?? null,
+            city: d.cityName ?? null,
+            district: d.districtName ?? null,
+            taluka: d.talukaName ?? null,
+            state: d.stateName ?? null,
+            pincode: d.pincode ?? null,
+            location: null,
+          });
+          setError(null);
+        } else {
+          throw details.reason;
+        }
+
+        if (teamRes.status === 'fulfilled') {
+          const managersCount = teamRes.value.managers.length;
+          const counsellorsCount = teamRes.value.counselors.length;
+          setTeamSummary(
+            `${managersCount} reporting ${managersCount === 1 ? 'manager' : 'managers'} · ${counsellorsCount} ${counsellorsCount === 1 ? 'counsellor' : 'counsellors'}`,
+          );
+        }
+        setLastSyncedAt(formatSyncTime());
         return;
       }
 
-      // Reporting manager: own endpoint, no counsellor capacity lookup.
       if (role === 'reporting-manager') {
-        const managerProfile = await getReportingManagerProfile(loginId);
-        setProfile(managerProfile);
-        setError(null);
+        const [managerRes, teamRes] = await Promise.allSettled([
+          getReportingManagerProfile(loginId),
+          getTeamOverview(false),
+        ]);
+
+        if (managerRes.status === 'fulfilled') {
+          setProfile(managerRes.value);
+          setError(null);
+        } else {
+          throw managerRes.reason;
+        }
+
+        if (teamRes.status === 'fulfilled') {
+          const count = teamRes.value.counselors.length;
+          setTeamSummary(
+            `${count} ${count === 1 ? 'counsellor' : 'counsellors'} reporting to you`,
+          );
+        }
+        setLastSyncedAt(formatSyncTime());
         return;
       }
 
@@ -105,36 +178,125 @@ export default function ProfileScreen() {
       } catch (capacityError) {
         console.warn(
           '[Profile] Could not load counselor capacity:',
-          capacityError
+          capacityError,
         );
       }
 
       setProfile({ ...result, capacity });
       setError(null);
+      setLastSyncedAt(formatSyncTime());
     } catch (e: any) {
-      console.warn('[Profile] Could not load profile:', e?.response?.status, e?.message);
+      console.warn(
+        '[Profile] Could not load profile:',
+        e?.response?.status,
+        e?.message,
+      );
       setError(
-        e?.response?.data?.message ??
-          'Could not load your profile details.'
+        e?.response?.data?.message ?? 'Could not load your profile details.',
       );
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loginId, role, userFullName, userEmail, userPersonId, userRoleName]);
+  }, [loginId, role, userEmail, userPersonId, userRoleName]);
 
   useFocusEffect(
     useCallback(() => {
       void loadProfile();
-    }, [loadProfile])
+    }, [loadProfile]),
   );
+
+  const startEditing = () => {
+    if (!profile) return;
+    setMobileDraft(String(profile.mobileNumber ?? '').trim());
+    setEmailDraft(String(profile.emailId ?? '').trim());
+    setEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setEditing(false);
+  };
+
+  const saveContactChanges = async () => {
+    if (!profile || loginId === undefined || loginId === null) return;
+    const nextMobile = mobileDraft.replace(/\D/g, '');
+    const nextEmail = emailDraft.trim().toLowerCase();
+
+    if (!/^[6-9]\d{9}$/.test(nextMobile)) {
+      showToast('Enter a valid 10-digit mobile number starting with 6-9');
+      return;
+    }
+
+    const emailError = validateEmail(nextEmail);
+    if (emailError) {
+      showToast(emailError);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (role === 'reporting-manager') {
+        await updateReportingManagerContact(loginId, {
+          mobileNumber: nextMobile,
+          emailId: nextEmail,
+        });
+      } else {
+        await updateCounselorContact(loginId, {
+          mobileNumber: nextMobile,
+          emailId: nextEmail,
+        });
+      }
+
+      setProfile(prev =>
+        prev
+          ? { ...prev, mobileNumber: nextMobile, emailId: nextEmail }
+          : prev,
+      );
+      dispatch(
+        userProfileUpdated({
+          mobileNumber: nextMobile,
+          email: nextEmail,
+        }),
+      );
+      setEditing(false);
+      showToast('Profile contact details updated');
+      void loadProfile();
+    } catch (e: any) {
+      showToast(
+        e?.response?.data?.message ??
+          e?.message ??
+          'Could not update contact details',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      CacheManager.invalidateLeads();
+      CacheManager.invalidateMetadata();
+      callSyncService.retryAllPendingOrFailed();
+      setRefreshSignal(current => current + 1);
+      await Promise.allSettled([
+        loadProfile(),
+        notificationInbox.refresh(),
+      ]);
+      setLastSyncedAt('Last synced just now');
+      showToast('Synced latest CRM data');
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
       await mobileCallingSession.stop({ unregister: true });
       if (refreshToken) await logoutApi(refreshToken);
-    } catch (error) {
-      console.log('Logout API Error:', error);
+    } catch (logoutError) {
+      console.log('Logout API Error:', logoutError);
     } finally {
       void dialerService.clearAuthCredentials();
       void dialerService.stopOverlayService();
@@ -150,7 +312,6 @@ export default function ProfileScreen() {
     void loadProfile();
   };
 
-  // Details come from the profile API; the signed-in user is the fallback while loading or on error.
   const displayName =
     [profile?.firstName, profile?.middleName, profile?.lastName]
       .map(part => (part ?? '').trim())
@@ -160,27 +321,36 @@ export default function ProfileScreen() {
     user?.username ||
     'Counsellor';
 
-  const roleLabel = profile?.roleType || user?.roles?.[0] || '';
+  const roleLabel = profile?.roleType || userRoleName || '';
+  const employeeIdText =
+    profile?.employeeId !== null &&
+    profile?.employeeId !== undefined &&
+    String(profile.employeeId).trim() !== ''
+      ? String(profile.employeeId)
+      : null;
 
   return (
     <View style={styles.container}>
       <AppHeader
         title="Profile"
         subtitle={roleLabel || undefined}
+        showBack={!isCounselor}
         hideProfile
       />
 
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
+            tintColor="#2F4AA6"
           />
         }
       >
-        {/* Original Counsellor Profile Card */}
+        {/* Header Card */}
         <View style={styles.profileHeaderCard}>
           <View style={styles.identityRow}>
             <View style={styles.avatar}>
@@ -194,25 +364,71 @@ export default function ProfileScreen() {
                 {displayName}
               </Text>
 
-              {!!roleLabel && (
-                <View style={styles.roleTag}>
-                  <Text style={styles.roleTagText} numberOfLines={1}>
-                    {roleLabel}
+              <View style={styles.badgeRow}>
+                {!!roleLabel && (
+                  <View style={styles.roleTag}>
+                    <Text style={styles.roleTagText} numberOfLines={1}>
+                      {roleLabel}
+                    </Text>
+                  </View>
+                )}
+                {employeeIdText ? (
+                  <Text style={styles.empIdText} numberOfLines={1}>
+                    {employeeIdText}
                   </Text>
-                </View>
-              )}
+                ) : null}
+              </View>
             </View>
           </View>
+
+          {canEditContact && profile ? (
+            editing ? (
+              <View style={styles.editBtnRow}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  activeOpacity={0.8}
+                  disabled={saving}
+                  onPress={cancelEditing}
+                >
+                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.saveBtn}
+                  activeOpacity={0.85}
+                  disabled={saving}
+                  onPress={() => void saveContactChanges()}
+                >
+                  {saving ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.saveBtnText}>Save changes</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={styles.editProfileBtn}
+                activeOpacity={0.85}
+                onPress={startEditing}
+              >
+                <MaterialCommunityIcons
+                  name="pencil-outline"
+                  size={17}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.editProfileText}>Edit Profile</Text>
+              </TouchableOpacity>
+            )
+          ) : null}
         </View>
 
         {loading ? (
-          <View style={styles.card}>
-            <ActivityIndicator color="#596AF0" />
+          <View style={styles.stateCard}>
+            <ActivityIndicator color="#2F4AA6" />
           </View>
         ) : error && !profile ? (
-          <View style={styles.card}>
+          <View style={styles.stateCard}>
             <Text style={styles.errorText}>{error}</Text>
-
             <TouchableOpacity
               style={styles.retry}
               activeOpacity={0.8}
@@ -225,52 +441,111 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
         ) : profile ? (
-          <ProfileDetails profile={profile} />
+          <ProfileDetails
+            profile={profile}
+            role={role}
+            teamSummary={teamSummary}
+            editing={editing}
+            mobileDraft={mobileDraft}
+            emailDraft={emailDraft}
+            onMobileChange={setMobileDraft}
+            onEmailChange={setEmailDraft}
+          />
         ) : null}
 
         <LeadStatusOverview refreshSignal={refreshSignal} />
 
+        {/* SETTINGS */}
+        <Text style={styles.sectionLabel}>SETTINGS</Text>
         <View style={styles.settingsCard}>
           <TouchableOpacity
-            style={styles.settingsToggle}
+            style={styles.settingsRow}
             activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: settingsExpanded }}
-            onPress={() =>
-              setSettingsExpanded(value => !value)
-            }
+            onPress={() => navigation.navigate('Alerts')}
           >
-            <View>
-              <Text style={styles.settingsTitle}>Settings</Text>
-              <Text style={styles.settingsSubtitle}>
-                Permissions, over-screen and storage/cache
-              </Text>
-            </View>
-
-            <MaterialIcons
-              name={
-                settingsExpanded ? 'expand-less' : 'expand-more'
-              }
-              size={24}
-              color="#596AF0"
+            <MaterialCommunityIcons
+              name="bell-outline"
+              size={20}
+              color="#2F4AA6"
+            />
+            <Text style={[styles.settingsRowTitle, styles.settingsRowTitleFlex]}>Notifications</Text>
+            <Text style={styles.settingsRowRight}>
+              {unreadCount} unread
+            </Text>
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={18}
+              color="#6B7385"
             />
           </TouchableOpacity>
 
-          {settingsExpanded && <DeviceSettings />}
+          <TouchableOpacity
+            style={styles.settingsRow}
+            activeOpacity={0.75}
+            disabled={syncing}
+            onPress={() => void handleSyncNow()}
+          >
+            <MaterialCommunityIcons name="sync" size={20} color="#2F4AA6" />
+            <View style={styles.settingsRowBody}>
+              <Text style={styles.settingsRowTitle}>Sync now</Text>
+              <Text style={styles.settingsRowSub}>{lastSyncedAt}</Text>
+            </View>
+            {syncing ? (
+              <ActivityIndicator size="small" color="#2F4AA6" />
+            ) : (
+              <MaterialCommunityIcons
+                name="chevron-right"
+                size={18}
+                color="#6B7385"
+              />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.settingsRow,
+              !settingsExpanded && styles.settingsRowLast,
+            ]}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: settingsExpanded }}
+            onPress={() => setSettingsExpanded(value => !value)}
+          >
+            <MaterialCommunityIcons
+              name="cog-outline"
+              size={20}
+              color="#2F4AA6"
+            />
+            <View style={styles.settingsRowBody}>
+              <Text style={styles.settingsRowTitle}>Device & permissions</Text>
+              <Text style={styles.settingsRowSub}>
+                Call permissions, over-screen and local cache
+              </Text>
+            </View>
+            <MaterialCommunityIcons
+              name={settingsExpanded ? 'chevron-up' : 'chevron-down'}
+              size={20}
+              color="#6B7385"
+            />
+          </TouchableOpacity>
+
+          {settingsExpanded ? <DeviceSettings /> : null}
         </View>
+
+        <AppUpdatesCard />
 
         <TouchableOpacity
           style={styles.signOutButton}
           activeOpacity={0.8}
           onPress={() => setLogoutVisible(true)}
         >
-          <MaterialIcons
-            name="logout"
-            size={18}
-            color="#DC2626"
-          />
+          <MaterialCommunityIcons name="logout" size={18} color="#C0392B" />
           <Text style={styles.signOutText}>Sign out</Text>
         </TouchableOpacity>
+
+        <Text style={styles.footerVersion}>
+          {APP_NAME} for Android · v{APP_VERSION}
+        </Text>
       </ScrollView>
 
       <LogoutSheet
@@ -285,168 +560,218 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#EEF2FA',
+    backgroundColor: '#F7F8FB',
   },
-
   scroll: {
     flex: 1,
   },
-
   content: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 32,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 28,
   },
-
-  // Original top profile card styling
   profileHeaderCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#EEF0F3',
+    borderColor: '#E3E6EE',
+    gap: 14,
   },
-
   identityRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 14,
   },
-
   avatar: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#596AF0',
+    backgroundColor: '#2F4AA6',
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   avatarText: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: 0.5,
   },
-
   identityText: {
     flex: 1,
-    marginLeft: 14,
+    minWidth: 0,
   },
-
   name: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#222738',
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#1F2937',
   },
-
-  roleTag: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-    marginTop: 6,
-  },
-
-  roleTagText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#4F46E5',
-  },
-
-  // Other cards retain the updated styling
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 17,
-    marginBottom: 15,
-    borderWidth: 1,
-    borderColor: '#DCE3F2',
-    borderTopWidth: 3,
-    borderTopColor: '#596AF0',
-    shadowColor: '#24366B',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.075,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-
-  settingsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    marginBottom: 15,
-    borderWidth: 1,
-    borderColor: '#DCE3F2',
-    overflow: 'hidden',
-    shadowColor: '#24366B',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 9,
-    elevation: 2,
-  },
-
-  settingsToggle: {
-    minHeight: 76,
-    paddingHorizontal: 17,
-    paddingVertical: 15,
+  badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8F9FF',
-  },
-
-  settingsTitle: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#26345A',
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
-  },
-
-  settingsSubtitle: {
-    fontSize: 11,
-    color: '#7C879F',
+    flexWrap: 'wrap',
+    gap: 8,
     marginTop: 6,
   },
-
-  signOutButton: {
-    minHeight: 52,
-    backgroundColor: '#FFF1F1',
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: '#F2CACA',
-    marginBottom: 22,
+  roleTag: {
+    backgroundColor: '#EEF2FD',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  roleTagText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#253C8A',
+  },
+  empIdText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6B7385',
+  },
+  editProfileBtn: {
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#2F4AA6',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
+    gap: 8,
   },
-
-  signOutText: {
-    color: '#C93636',
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.35,
+  editProfileText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
-
+  editBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  cancelBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E3E6EE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelBtnText: {
+    color: '#1F2937',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  saveBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#2F4AA6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  stateCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 18,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E3E6EE',
+  },
   errorText: {
     fontSize: 13,
-    color: '#555',
+    color: '#4B5263',
     lineHeight: 18,
   },
-
   retry: {
-    backgroundColor: '#596AF0',
-    borderRadius: 11,
-    paddingVertical: 12,
+    backgroundColor: '#2F4AA6',
+    borderRadius: 10,
+    paddingVertical: 11,
     alignItems: 'center',
     marginTop: 12,
   },
-
   retryText: {
-    color: '#fff',
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  sectionLabel: {
+    fontSize: 12,
     fontWeight: '800',
-    letterSpacing: 0.35,
+    letterSpacing: 0.9,
+    color: '#4B5263',
+    marginTop: 4,
+    marginBottom: 8,
+    paddingHorizontal: 2,
+  },
+  settingsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E3E6EE',
+    marginBottom: 14,
+    overflow: 'hidden',
+  },
+  settingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF1F6',
+  },
+  settingsRowLast: {
+    borderBottomWidth: 0,
+  },
+  settingsRowBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  settingsRowTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  settingsRowTitleFlex: {
+    flex: 1,
+  },
+  settingsRowSub: {
+    fontSize: 12,
+    color: '#6B7385',
+    marginTop: 2,
+  },
+  settingsRowRight: {
+    fontSize: 13,
+    color: '#6B7385',
+    fontWeight: '500',
+  },
+  signOutButton: {
+    height: 48,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#F1C9C9',
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  signOutText: {
+    color: '#C0392B',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  footerVersion: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: '#9AA1B2',
   },
 });

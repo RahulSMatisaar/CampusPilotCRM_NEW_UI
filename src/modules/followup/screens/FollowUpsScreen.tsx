@@ -146,7 +146,8 @@ export default function FollowUpsScreen() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scheduleScrollRef = useRef<ScrollView | null>(null);
   const rescheduleScrollRef = useRef<ScrollView | null>(null);
-  const remarkFocusedRef = useRef<'schedule' | 'reschedule' | null>(null);
+  const doneScrollRef = useRef<ScrollView | null>(null);
+  const remarkFocusedRef = useRef<'schedule' | 'reschedule' | 'done' | null>(null);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -158,6 +159,8 @@ export default function FollowUpsScreen() {
         setTimeout(() => scheduleScrollRef.current?.scrollToEnd({ animated: true }), 80);
       } else if (remarkFocusedRef.current === 'reschedule') {
         setTimeout(() => rescheduleScrollRef.current?.scrollToEnd({ animated: true }), 80);
+      } else if (remarkFocusedRef.current === 'done') {
+        setTimeout(() => doneScrollRef.current?.scrollToEnd({ animated: true }), 80);
       }
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
@@ -170,11 +173,11 @@ export default function FollowUpsScreen() {
   }, []);
 
   useEffect(() => {
-    if (!sheetVisible && !rescheduleTarget) {
+    if (!sheetVisible && !rescheduleTarget && !doneTarget) {
       setKeyboardHeight(0);
       remarkFocusedRef.current = null;
     }
-  }, [sheetVisible, rescheduleTarget]);
+  }, [sheetVisible, rescheduleTarget, doneTarget]);
 
   const openCustomTimePicker = (target: 'schedule' | 'reschedule') => {
     const selected = target === 'schedule' ? scheduledTime : rescheduleTime;
@@ -809,10 +812,10 @@ export default function FollowUpsScreen() {
       </View>
     </Modal>
 
-    <Modal visible={!!doneTarget} transparent animationType="fade" onRequestClose={() => setDoneTarget(null)}>
-      <View style={styles.sheetBackdrop}>
+    <Modal visible={!!doneTarget} transparent animationType="slide" onRequestClose={() => setDoneTarget(null)}>
+      <View style={[styles.sheetBackdrop, { paddingBottom: sheetKeyboardOffset }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setDoneTarget(null)} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) + 16 }]}>
+        <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
             <View>
@@ -823,11 +826,18 @@ export default function FollowUpsScreen() {
               <MaterialIcons name="close" size={22} color="#667085" />
             </TouchableOpacity>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView ref={doneScrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.fieldLabel}>Completion remark *</Text>
             <TextInput
               value={doneRemark}
               onChangeText={setDoneRemark}
+              onFocus={() => {
+                remarkFocusedRef.current = 'done';
+                setTimeout(() => doneScrollRef.current?.scrollToEnd({ animated: true }), 120);
+              }}
+              onBlur={() => {
+                if (remarkFocusedRef.current === 'done') remarkFocusedRef.current = null;
+              }}
               placeholder="What happened during this follow-up?"
               placeholderTextColor="#98A2B3"
               style={styles.noteInput}
@@ -837,7 +847,7 @@ export default function FollowUpsScreen() {
             <TouchableOpacity style={styles.saveButton} onPress={doDone}>
               <Text style={styles.saveButtonText}>Save and mark done</Text>
             </TouchableOpacity>
-            <View style={{ height: 20 }} />
+            <View style={{ height: 12 }} />
           </ScrollView>
         </View>
       </View>

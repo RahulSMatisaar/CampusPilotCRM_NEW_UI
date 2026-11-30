@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -32,9 +31,7 @@ import LogoutSheet from '../../auth/screens/LogoutSheet';
 
 import {
   inAppUpdateService,
-  UpdateAvailability,
   type AppVersionInfo,
-  type InAppUpdateUiState,
 } from '../../inAppUpdate';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -76,12 +73,8 @@ export default function SettingsScreen({ navigation }: any) {
     user?.roles && user.roles.length > 0 ? user.roles[0] : 'Admissions Counselor';
   const userInitials = getInitials(userName);
 
-  // App Update State
-  const [updateUiState, setUpdateUiState] = useState<InAppUpdateUiState>(() =>
-    inAppUpdateService.getState(),
-  );
+  // App Version Metadata (for About LeadNest)
   const [appVersionInfo, setAppVersionInfo] = useState<AppVersionInfo | null>(null);
-  const [manualMessage, setManualMessage] = useState<string | null>(null);
 
   // Permissions & Cache State
   const [permissionGrants, setPermissionGrants] = useState<Record<string, boolean>>({});
@@ -95,20 +88,9 @@ export default function SettingsScreen({ navigation }: any) {
     type: 'call' | 'overlay' | null;
   }>({ visible: false, type: null });
 
-  // 1. Subscribe to In-App Update Service state
+  // 1. Load App Version Info
   useEffect(() => {
-    const unsubscribe = inAppUpdateService.subscribeState((newState) => {
-      setUpdateUiState(newState);
-      if (newState.manualCheckMessage) {
-        setManualMessage(newState.manualCheckMessage);
-      }
-    });
-
     void inAppUpdateService.getAppVersionInfo().then(setAppVersionInfo);
-
-    return () => {
-      unsubscribe();
-    };
   }, []);
 
   // 2. Refresh permissions and local cache stats
@@ -155,31 +137,6 @@ export default function SettingsScreen({ navigation }: any) {
       void inAppUpdateService.getAppVersionInfo().then(setAppVersionInfo);
     }, [refreshStatus]),
   );
-
-  // Manual Update Check Handler
-  const handleCheckForUpdates = async () => {
-    setManualMessage(null);
-    try {
-      const response = await inAppUpdateService.checkUpdateManual();
-      setManualMessage(response.message);
-      if (!response.isAvailable && !response.info?.error) {
-        showToast("You're using the latest version of LeadNest");
-      }
-    } catch (e: any) {
-      setManualMessage(e?.message ?? 'Failed to check for updates');
-    }
-  };
-
-  // Trigger flexible download
-  const handleStartFlexibleDownload = async () => {
-    setManualMessage('Starting background download...');
-    await inAppUpdateService.startFlexibleUpdate();
-  };
-
-  // Complete downloaded update
-  const handleCompleteUpdate = async () => {
-    await inAppUpdateService.completeUpdate();
-  };
 
   // Sign out flow
   const handleLogout = async () => {
@@ -270,16 +227,6 @@ export default function SettingsScreen({ navigation }: any) {
     Object.keys(CALL_PERMISSION_LABELS).length > 0 &&
     Object.keys(CALL_PERMISSION_LABELS).every((key) => permissionGrants[key]);
 
-  // Priority Label helper
-  const getPriorityLabel = (priority?: number) => {
-    if (priority === undefined || priority === null || priority < 0) return null;
-    if (priority >= 4) return { text: `Priority ${priority}/5 (Mandatory)`, color: '#DC2626', bg: '#FEE2E2' };
-    if (priority >= 2) return { text: `Priority ${priority}/5 (Flexible)`, color: '#2563EB', bg: '#DBEAFE' };
-    return { text: `Priority ${priority}/5 (Optional)`, color: '#16A34A', bg: '#DCFCE7' };
-  };
-
-  const priorityMeta = getPriorityLabel(updateUiState.updateInfo?.updatePriority);
-
   return (
     <View style={styles.container}>
       {/* HEADER BAR */}
@@ -297,7 +244,7 @@ export default function SettingsScreen({ navigation }: any) {
 
           <View style={styles.headerTitles}>
             <Text style={styles.headerTitle}>Settings</Text>
-            <Text style={styles.headerSubtitle}>Account, Updates & System Preferences</Text>
+            <Text style={styles.headerSubtitle}>Account & System Preferences</Text>
           </View>
         </View>
       </View>
@@ -377,209 +324,6 @@ export default function SettingsScreen({ navigation }: any) {
             <MaterialIcons name="logout" size={18} color="#DC2626" />
             <Text style={styles.logoutText}>Sign Out from LeadNest</Text>
           </TouchableOpacity>
-        </View>
-
-        {/* =================================================================== */}
-        {/* SECTION B: APP UPDATES (FULLY IMPLEMENTED) */}
-        {/* =================================================================== */}
-        <View style={[styles.sectionCard, styles.updateHighlightCard]}>
-          <View style={styles.sectionHeader}>
-            <View style={[styles.sectionIconBox, { backgroundColor: '#EEF2FF' }]}>
-              <MaterialCommunityIcons
-                name="cloud-sync-outline"
-                size={22}
-                color={colors.primary}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>App Updates</Text>
-              <Text style={styles.sectionDesc}>
-                Official Google Play Smart In-App Update Engine
-              </Text>
-            </View>
-          </View>
-
-          {/* Dynamic App Version Rows */}
-          <View style={styles.versionContainer}>
-            <View style={styles.versionBadgeRow}>
-              <View style={styles.versionColumn}>
-                <Text style={styles.versionSubLabel}>Installed Version</Text>
-                <Text style={styles.versionValue}>
-                  v{appVersionInfo?.versionName ?? '1.1.1'}
-                </Text>
-              </View>
-
-              <View style={styles.versionDivider} />
-
-              <View style={styles.versionColumn}>
-                <Text style={styles.versionSubLabel}>Version Code</Text>
-                <Text style={styles.versionValue}>
-                  Build #{appVersionInfo?.versionCode ?? '2'}
-                </Text>
-              </View>
-
-              <View style={styles.versionDivider} />
-
-              <View style={styles.versionColumn}>
-                <Text style={styles.versionSubLabel}>Update Status</Text>
-                <Text
-                  style={[
-                    styles.versionValue,
-                    {
-                      color: updateUiState.isDownloaded
-                        ? '#16A34A'
-                        : updateUiState.isDownloading
-                        ? colors.primary
-                        : updateUiState.updateInfo?.updateAvailability ===
-                          UpdateAvailability.AVAILABLE
-                        ? '#D97706'
-                        : '#16A34A',
-                    },
-                  ]}
-                >
-                  {updateUiState.isDownloaded
-                    ? 'Ready to Install'
-                    : updateUiState.isDownloading
-                    ? `${updateUiState.downloadPercent}%`
-                    : updateUiState.updateInfo?.updateAvailability ===
-                      UpdateAvailability.AVAILABLE
-                    ? 'Update Found'
-                    : 'Up to Date'}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Priority Meta & Smart Policy Details */}
-          {priorityMeta && (
-            <View style={[styles.priorityCard, { backgroundColor: priorityMeta.bg }]}>
-              <MaterialIcons name="flag" size={16} color={priorityMeta.color} />
-              <Text style={[styles.priorityText, { color: priorityMeta.color }]}>
-                {priorityMeta.text}
-              </Text>
-            </View>
-          )}
-
-          {/* Download Progress Bar (When downloading flexible update) */}
-          {updateUiState.isDownloading && (
-            <View style={styles.progressSection}>
-              <View style={styles.progressTextRow}>
-                <Text style={styles.progressLabel}>Downloading update in background...</Text>
-                <Text style={styles.progressPercent}>{updateUiState.downloadPercent}%</Text>
-              </View>
-              <View style={styles.progressTrack}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    { width: `${Math.max(0, Math.min(100, updateUiState.downloadPercent))}%` },
-                  ]}
-                />
-              </View>
-            </View>
-          )}
-
-          {/* Ready to Install Notification */}
-          {updateUiState.isDownloaded && (
-            <View style={styles.downloadedBanner}>
-              <MaterialIcons name="check-circle" size={20} color="#16A34A" />
-              <View style={{ flex: 1, marginLeft: 8 }}>
-                <Text style={styles.downloadedTitle}>Update Ready to Apply</Text>
-                <Text style={styles.downloadedSub}>
-                  The new package has been downloaded and verified by Google Play.
-                </Text>
-              </View>
-            </View>
-          )}
-
-          {/* Action Buttons */}
-          <View style={styles.updateActionsRow}>
-            {updateUiState.isDownloaded ? (
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.installBtn]}
-                onPress={handleCompleteUpdate}
-                activeOpacity={0.8}
-              >
-                <MaterialIcons name="restart-alt" size={18} color="#FFFFFF" />
-                <Text style={styles.actionBtnText}>Install & Restart Now</Text>
-              </TouchableOpacity>
-            ) : updateUiState.updateInfo?.updateAvailability ===
-                UpdateAvailability.AVAILABLE &&
-              !updateUiState.isDownloading ? (
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.downloadBtn]}
-                onPress={handleStartFlexibleDownload}
-                activeOpacity={0.8}
-              >
-                <MaterialCommunityIcons name="download" size={18} color="#FFFFFF" />
-                <Text style={styles.actionBtnText}>Download Update</Text>
-              </TouchableOpacity>
-            ) : null}
-
-            {/* Check for Updates Button */}
-            <TouchableOpacity
-              style={[
-                styles.actionBtn,
-                styles.checkBtn,
-                (updateUiState.isChecking || updateUiState.isDownloading) &&
-                  styles.btnDisabled,
-              ]}
-              onPress={handleCheckForUpdates}
-              disabled={updateUiState.isChecking || updateUiState.isDownloading}
-              activeOpacity={0.8}
-            >
-              {updateUiState.isChecking ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <MaterialIcons name="refresh" size={18} color="#FFFFFF" />
-              )}
-              <Text style={styles.actionBtnText}>
-                {updateUiState.isChecking ? 'Checking Google Play...' : 'Check for Updates'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* User Feedback Message / Error / Fallback */}
-          {manualMessage && (
-            <View
-              style={[
-                styles.messageBox,
-                manualMessage.toLowerCase().includes('fail') ||
-                manualMessage.toLowerCase().includes('unreachable')
-                  ? styles.messageBoxError
-                  : styles.messageBoxSuccess,
-              ]}
-            >
-              <MaterialIcons
-                name={
-                  manualMessage.toLowerCase().includes('fail') ||
-                  manualMessage.toLowerCase().includes('unreachable')
-                    ? 'error-outline'
-                    : 'check-circle-outline'
-                }
-                size={18}
-                color={
-                  manualMessage.toLowerCase().includes('fail') ||
-                  manualMessage.toLowerCase().includes('unreachable')
-                    ? '#DC2626'
-                    : '#16A34A'
-                }
-              />
-              <Text
-                style={[
-                  styles.messageText,
-                  {
-                    color:
-                      manualMessage.toLowerCase().includes('fail') ||
-                      manualMessage.toLowerCase().includes('unreachable')
-                        ? '#991B1B'
-                        : '#166534',
-                  },
-                ]}
-              >
-                {manualMessage}
-              </Text>
-            </View>
-          )}
         </View>
 
         {/* =================================================================== */}
@@ -918,10 +662,6 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 1,
   },
-  updateHighlightCard: {
-    borderColor: '#C7D2FE',
-    borderWidth: 1.5,
-  },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1055,158 +795,6 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '700',
     color: '#DC2626',
-  },
-
-  /* SECTION B: APP UPDATES */
-  versionContainer: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 12,
-    marginBottom: 12,
-  },
-  versionBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  versionColumn: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  versionSubLabel: {
-    fontSize: 10.5,
-    color: '#6B7280',
-    fontWeight: '500',
-    marginBottom: 3,
-  },
-  versionValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  versionDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: '#E2E8F0',
-  },
-  priorityCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginBottom: 12,
-    gap: 6,
-  },
-  priorityText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  progressSection: {
-    marginBottom: 14,
-  },
-  progressTextRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  progressLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  progressPercent: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  progressTrack: {
-    height: 6,
-    backgroundColor: '#E2E8F0',
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: colors.primary,
-    borderRadius: 3,
-  },
-  downloadedBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#DCFCE7',
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-  },
-  downloadedTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#166534',
-  },
-  downloadedSub: {
-    fontSize: 11,
-    color: '#15803D',
-    marginTop: 1,
-  },
-  updateActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
-  },
-  actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 10,
-    gap: 6,
-  },
-  checkBtn: {
-    backgroundColor: colors.primary,
-  },
-  downloadBtn: {
-    backgroundColor: '#2563EB',
-  },
-  installBtn: {
-    backgroundColor: '#16A34A',
-  },
-  btnDisabled: {
-    opacity: 0.65,
-  },
-  actionBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  messageBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    borderRadius: 8,
-    marginTop: 12,
-    gap: 8,
-  },
-  messageBoxSuccess: {
-    backgroundColor: '#F0FDF4',
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-  },
-  messageBoxError: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-  },
-  messageText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '500',
-    lineHeight: 16,
   },
 
   /* SECTION C: NOTIFICATIONS & PRIVACY */

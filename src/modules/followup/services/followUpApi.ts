@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import axios from 'axios';
 import { ENV } from '../../../../config/env';
 import { store } from '../../../store';
@@ -24,9 +25,41 @@ const unwrapPage = (response: any): FollowUpPage => {
   };
 };
 
+let overdueBadgeCount = 0;
+const badgeListeners = new Set<() => void>();
+
+const setOverdueBadgeCount = (next: number) => {
+  const safe = Math.max(0, Math.floor(Number(next) || 0));
+  if (safe === overdueBadgeCount) return;
+  overdueBadgeCount = safe;
+  badgeListeners.forEach(listener => listener());
+};
+
+export function useOverdueFollowUpCount(): number {
+  return useSyncExternalStore(
+    listener => {
+      badgeListeners.add(listener);
+      return () => badgeListeners.delete(listener);
+    },
+    () => overdueBadgeCount,
+    () => overdueBadgeCount,
+  );
+}
+
 export async function getFollowUps(pageNumber = 1, pageSize = 100, leadId?: number | string): Promise<FollowUpPage> {
   const response = await axios.get(baseUrl, { ...authConfig(), params: { pageNumber, pageSize, ...(leadId != null ? { leadId } : {}) } });
-  return unwrapPage(response);
+  const page = unwrapPage(response);
+  if (leadId == null) {
+    const statusCounts = page.meta?.statusCounts;
+    const count =
+      Array.isArray(statusCounts) && statusCounts.length > 0
+        ? statusCounts
+            .filter(entry => OVERDUE_STATUSES.includes(String(entry.status ?? '').trim().toLowerCase()))
+            .reduce((sum, entry) => sum + (Number(entry.count) || 0), 0)
+        : page.data.filter(isOverdueFollowUp).length;
+    setOverdueBadgeCount(count);
+  }
+  return page;
 }
 
 export async function createFollowUp(payload: CreateFollowUpPayload) {

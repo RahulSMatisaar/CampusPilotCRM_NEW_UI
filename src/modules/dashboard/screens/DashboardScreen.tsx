@@ -104,8 +104,7 @@ export default function DashboardScreen({ navigation }: any) {
     }
   };
 
-  const cardItems = [...data.overdueFollowUps, ...data.todayFollowUps];
-  const overdueIds = new Set(data.overdueFollowUps.map(item => String(item.id)));
+  const cardItems = data.todayFollowUps;
   const visibleFollowUps = cardItems.slice(0, 4);
 
   return (
@@ -345,7 +344,6 @@ export default function DashboardScreen({ navigation }: any) {
               <DashboardFollowUpItem
                 key={String(item.id)}
                 item={item}
-                overdue={overdueIds.has(String(item.id))}
                 onLeadPress={openLeadDetails}
               />
             ))

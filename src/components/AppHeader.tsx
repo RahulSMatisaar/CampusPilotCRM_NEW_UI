@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import { useUnreadNotificationCount, notificationInbox } from '../modules/notifications/services/notificationInbox';
 import { useEffect } from 'react';
@@ -70,14 +71,28 @@ export default function AppHeader({
         <View style={styles.actions}>
           {!hideBell && (
             <TouchableOpacity
-              style={styles.roundButton}
+              style={styles.bellButton}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel="Open notifications"
+              accessibilityLabel={
+                unreadCount > 0
+                  ? `Open notifications, ${unreadCount} unread`
+                  : 'Open notifications'
+              }
               onPress={openAlerts}
             >
-              <MaterialIcons name={unreadCount > 0 ? "notifications" : "notifications-none"} size={22} color="#374151" />
-              {unreadCount > 0 && <View style={styles.notificationDot} />}
+              <MaterialCommunityIcons
+                name="bell-outline"
+                size={23}
+                color="#1F2937"
+              />
+              {unreadCount > 0 ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </Text>
+                </View>
+              ) : null}
             </TouchableOpacity>
           )}
           {!hideProfile && (
@@ -103,11 +118,31 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12 },
   barWithExtra: { paddingBottom: 8 },
   roundButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F5F6FA' },
+  bellButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   titleContainer: { flex: 1, marginLeft: 9, marginRight: 8, minWidth: 0 },
   title: { fontSize: 18, fontWeight: '800', color: '#182238' },
   subtitle: { marginTop: 2, fontSize: 11, color: '#7B8498' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#596AF0' },
   avatarText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.4 },
-  notificationDot: { position: 'absolute', top: 5, right: 5, width: 9, height: 9, borderRadius: 5, backgroundColor: '#EF4444', borderWidth: 1.5, borderColor: '#FFFFFF' },
+  badge: {
+    position: 'absolute',
+    top: 1,
+    right: 0,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: '#DC2626',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+    lineHeight: 12,
+  },
 });
