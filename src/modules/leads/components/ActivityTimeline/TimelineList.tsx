@@ -54,8 +54,7 @@ const TimelineList = ({
         const isCall = Boolean(
           item.isCall ||
           item.rawRecording ||
-          (item.title && item.title.toLowerCase().includes('call')) ||
-          (item.activityType && item.activityType.toLowerCase().includes('call'))
+          String(item.activityType || '').trim().toLowerCase() === 'call'
         );
 
         const itemCallId =

@@ -238,10 +238,15 @@ class RecordingDetector {
         }
       }
 
-      // Sync any pending calls that now have leadId (max 3 retries)
+      // Sync any completed pending calls that now have leadId (max 3 retries)
       const currentRecords = callSyncService.getAllRecords();
       for (const call of currentRecords) {
-        if (call.status === 'pending' && call.leadId && (call.retryCount || 0) <= 3) {
+        if (
+          call.status === 'pending' &&
+          !!call.callEndedAt &&
+          call.leadId &&
+          (call.retryCount || 0) <= 3
+        ) {
           void callSyncService.syncRecord(call.id);
         }
       }

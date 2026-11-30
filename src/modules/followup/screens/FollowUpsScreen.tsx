@@ -1,7 +1,7 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Platform, Pressable, RefreshControl,
+  ActivityIndicator, FlatList, Keyboard, Modal, Platform, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import Modal from '../../../components/TrackedModal';
@@ -91,6 +91,7 @@ const getDotColor = (status: string) => {
 
 export default function FollowUpsScreen() {
   const insets = useSafeAreaInsets();
+  const bottomInset = insets.bottom;
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const [items, setItems] = useState<FollowUp[]>([]);
@@ -139,6 +140,40 @@ export default function FollowUpsScreen() {
   const [rescheduleTimeMode, setRescheduleTimeMode] = useState<'slots' | 'custom'>('custom');
   const [rescheduleSlotsVisible, setRescheduleSlotsVisible] = useState(false);
   const [rescheduleReason, setRescheduleReason] = useState('');
+  const [doneTarget, setDoneTarget] = useState<FollowUp | null>(null);
+  const [doneRemark, setDoneRemark] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scheduleScrollRef = useRef<ScrollView | null>(null);
+  const rescheduleScrollRef = useRef<ScrollView | null>(null);
+  const remarkFocusedRef = useRef<'schedule' | 'reschedule' | null>(null);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, event => {
+      const h = event.endCoordinates?.height ?? 0;
+      setKeyboardHeight(h > 0 ? h : 0);
+      if (remarkFocusedRef.current === 'schedule') {
+        setTimeout(() => scheduleScrollRef.current?.scrollToEnd({ animated: true }), 80);
+      } else if (remarkFocusedRef.current === 'reschedule') {
+        setTimeout(() => rescheduleScrollRef.current?.scrollToEnd({ animated: true }), 80);
+      }
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!sheetVisible && !rescheduleTarget) {
+      setKeyboardHeight(0);
+      remarkFocusedRef.current = null;
+    }
+  }, [sheetVisible, rescheduleTarget]);
 
   const openCustomTimePicker = (target: 'schedule' | 'reschedule') => {
     const selected = target === 'schedule' ? scheduledTime : rescheduleTime;
@@ -249,10 +284,23 @@ export default function FollowUpsScreen() {
     } catch (error: any) { notify(error?.response?.data?.message ?? 'Could not save follow-up'); }
   };
 
-  const doDone = async (item: FollowUp) => {
+  const beginDone = (item: FollowUp) => {
+    setDoneTarget(item);
+    setDoneRemark(item.completionRemark ?? item.doneRemark ?? '');
+  };
+
+  const doDone = async () => {
+    if (!doneTarget) return;
+    if (!doneRemark.trim()) { notify('Please enter a completion remark'); return; }
+    const item = doneTarget;
     setActionBusyId(item.id);
-    try { await markFollowUpDone(item.id, item.remark ?? ''); notify('Follow-up done'); await load(true); }
-    catch (error: any) { notify(error?.response?.data?.message ?? 'Could not mark follow-up done'); }
+    try {
+      await markFollowUpDone(item.id, doneRemark.trim());
+      setDoneTarget(null);
+      setDoneRemark('');
+      notify('Follow-up done');
+      await load(true);
+    } catch (error: any) { notify(error?.response?.data?.message ?? 'Could not mark follow-up done'); }
     finally { setActionBusyId(null); }
   };
   const doReopen = async (item: FollowUp) => {
@@ -282,6 +330,7 @@ export default function FollowUpsScreen() {
 
   const saveReschedule = async () => {
     if (!rescheduleTarget) return;
+    if (!rescheduleReason.trim()) { notify('Please enter a reschedule remark'); return; }
     if (Number.isNaN(rescheduleDate.getTime()) || Number.isNaN(rescheduleTime.getTime())) {
       notify('Please pick a valid date and time');
       return;
@@ -452,7 +501,7 @@ export default function FollowUpsScreen() {
     });
   }, [leads, remoteLeads, leadSearch]);
 
-  const renderCard = (item: FollowUp) => <FollowUpCard key={String(item.id)} item={item} busy={actionBusyId === item.id} onDone={doDone} onReopen={doReopen} onReschedule={beginReschedule} onOpenLead={followUp => navigation.navigate('LeadDetails', { leadId: followUp.leadId })} />;
+  const renderCard = (item: FollowUp) => <FollowUpCard key={String(item.id)} item={item} busy={actionBusyId === item.id} onDone={beginDone} onReopen={doReopen} onReschedule={beginReschedule} onOpenLead={followUp => navigation.navigate('LeadDetails', { leadId: followUp.leadId })} />;
 
   const renderList = () => {
     if (viewMode === 'calendar' || listTab === 'today') return visibleItems.map(renderCard);
@@ -479,9 +528,14 @@ export default function FollowUpsScreen() {
     && monthDate.getMonth() === currentDate.getMonth()
     && monthDate.getFullYear() === currentDate.getFullYear();
 
+  const sheetKeyboardOffset = keyboardHeight > 0
+    ? (Platform.OS === 'android' ? keyboardHeight + bottomInset : keyboardHeight)
+    : 0;
+  const sheetBottomPadding = keyboardHeight > 0 ? 14 : Math.max(bottomInset, 16) + 16;
+
   return <View style={styles.screen}>
     <FollowUpHeader navigation={navigation} viewMode={viewMode} onChangeView={setViewMode} />
-    <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />} contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
+    <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />} contentContainerStyle={[styles.content, { paddingBottom: 24 + bottomInset }]}>
       {viewMode === 'calendar' && (
         <View style={styles.calendarCard}>
           <View style={styles.monthHeader}>
@@ -595,20 +649,85 @@ export default function FollowUpsScreen() {
     </ScrollView>
 
     <Modal visible={sheetVisible} transparent animationType="slide" onRequestClose={() => setSheetVisible(false)}>
-      <View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setSheetVisible(false)} /><View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
-        <View style={styles.sheetHandle} /><View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Schedule follow-up</Text><Text style={styles.selectedScheduleDate}>{formatDate(scheduledDate, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</Text></View><TouchableOpacity onPress={() => { setSheetVisible(false); setCustomSlotsVisible(false); setTimePickerTarget(null); }} style={styles.closeButton}><MaterialIcons name="close" size={20} color="#667085" /></TouchableOpacity></View>
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Text style={styles.fieldLabel}>Lead</Text><TouchableOpacity style={styles.selectField} onPress={() => setLeadPickerVisible(true)}><Text style={[styles.selectText, !selectedLead && styles.placeholder]} numberOfLines={1}>{selectedLead?.studentName ?? 'Select a lead'}</Text><MaterialIcons name="keyboard-arrow-down" size={22} color="#475569" /></TouchableOpacity>
-          <Text style={styles.fieldLabel}>Type</Text><View style={styles.chipsRow}>{COMMUNICATIONS.map(type => <TouchableOpacity key={type.id} onPress={() => setCommunicationType(type)} style={[styles.choiceChip, communicationType.id === type.id && styles.choiceChipActive]}><Text style={[styles.choiceText, communicationType.id === type.id && styles.choiceTextActive]}>{type.label}</Text></TouchableOpacity>)}</View>
-          <View style={styles.timeLabelRow}><Text style={styles.fieldLabel}>Time *</Text><View style={styles.timeModeSwitch}>{(['slots', 'custom'] as const).map(mode => <TouchableOpacity key={mode} accessibilityRole="button" accessibilityState={{ selected: timeMode === mode }} onPress={() => { setTimeMode(mode); setTimePickerTarget(null); setCustomSlotsVisible(false); }} style={[styles.timeModeButton, timeMode === mode && styles.timeModeButtonActive]}><Text style={[styles.timeModeText, timeMode === mode && styles.timeModeTextActive]}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text></TouchableOpacity>)}</View></View>
-          <TouchableOpacity style={styles.selectField} onPress={() => timeMode === 'slots' ? setCustomSlotsVisible(value => !value) : openCustomTimePicker('schedule')}><MaterialIcons name="schedule" size={17} color={BLUE} /><Text style={styles.selectText}>{formatTime(`${String(scheduledTime.getHours()).padStart(2, '0')}:${String(scheduledTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text><MaterialIcons name="keyboard-arrow-down" size={22} color="#475569" /></TouchableOpacity>
+      <View style={[styles.sheetBackdrop, { paddingBottom: sheetKeyboardOffset }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setSheetVisible(false)} />
+        <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Schedule follow-up</Text>
+              <Text style={styles.selectedScheduleDate}>{formatDate(scheduledDate, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
+            </View>
+            <TouchableOpacity onPress={() => { setSheetVisible(false); setCustomSlotsVisible(false); setTimePickerTarget(null); }} style={styles.closeButton}>
+              <MaterialIcons name="close" size={20} color="#667085" />
+            </TouchableOpacity>
+          </View>
+          <ScrollView ref={scheduleScrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Text style={styles.fieldLabel}>Lead</Text>
+            <TouchableOpacity style={styles.selectField} onPress={() => setLeadPickerVisible(true)}>
+              <Text style={[styles.selectText, !selectedLead && styles.placeholder]} numberOfLines={1}>{selectedLead?.studentName ?? 'Select a lead'}</Text>
+              <MaterialIcons name="keyboard-arrow-down" size={22} color="#475569" />
+            </TouchableOpacity>
+            <Text style={styles.fieldLabel}>Type</Text>
+            <View style={styles.chipsRow}>
+              {COMMUNICATIONS.map(type => (
+                <TouchableOpacity key={type.id} onPress={() => setCommunicationType(type)} style={[styles.choiceChip, communicationType.id === type.id && styles.choiceChipActive]}>
+                  <Text style={[styles.choiceText, communicationType.id === type.id && styles.choiceTextActive]}>{type.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={styles.timeLabelRow}>
+              <Text style={styles.fieldLabel}>Time *</Text>
+              <View style={styles.timeModeSwitch}>
+                {(['slots', 'custom'] as const).map(mode => (
+                  <TouchableOpacity key={mode} accessibilityRole="button" accessibilityState={{ selected: timeMode === mode }} onPress={() => { setTimeMode(mode); setTimePickerTarget(null); setCustomSlotsVisible(false); }} style={[styles.timeModeButton, timeMode === mode && styles.timeModeButtonActive]}>
+                    <Text style={[styles.timeModeText, timeMode === mode && styles.timeModeTextActive]}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+            <TouchableOpacity style={styles.selectField} onPress={() => timeMode === 'slots' ? setCustomSlotsVisible(value => !value) : openCustomTimePicker('schedule')}>
+              <MaterialIcons name="schedule" size={17} color={BLUE} />
+              <Text style={styles.selectText}>{formatTime(`${String(scheduledTime.getHours()).padStart(2, '0')}:${String(scheduledTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text>
+              <MaterialIcons name="keyboard-arrow-down" size={22} color="#475569" />
+            </TouchableOpacity>
 
-          {timeMode === 'slots' && customSlotsVisible && <ScrollView style={styles.customTimeList} nestedScrollEnabled keyboardShouldPersistTaps="handled">{CUSTOM_TIME_SLOTS.map(slot => { const active = scheduledTime.getHours() === slot.hour && scheduledTime.getMinutes() === slot.minute; return <TouchableOpacity key={slot.label} style={[styles.customTimeOption, active && styles.customTimeOptionActive]} onPress={() => { const next = new Date(scheduledTime); next.setHours(slot.hour, slot.minute, 0, 0); setScheduledTime(next); setCustomSlotsVisible(false); }}><Text style={[styles.customTimeOptionText, active && styles.customTimeOptionTextActive]}>{slot.label}</Text></TouchableOpacity>; })}</ScrollView>}
-          <Text style={styles.fieldLabel}>Remark</Text><TextInput value={note} onChangeText={setNote} placeholder="Enter remarks" placeholderTextColor="#98A2B3" style={styles.noteInput} multiline maxLength={500} />
-          <TouchableOpacity style={styles.saveButton} onPress={saveFollowUp}><Text style={styles.saveButtonText}>Save follow-up</Text></TouchableOpacity>
-          <View style={{ height: 20 }} />
-        </ScrollView>
-      </View></View>
+            {timeMode === 'slots' && customSlotsVisible && (
+              <ScrollView style={styles.customTimeList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {CUSTOM_TIME_SLOTS.map(slot => {
+                  const active = scheduledTime.getHours() === slot.hour && scheduledTime.getMinutes() === slot.minute;
+                  return (
+                    <TouchableOpacity key={slot.label} style={[styles.customTimeOption, active && styles.customTimeOptionActive]} onPress={() => { const next = new Date(scheduledTime); next.setHours(slot.hour, slot.minute, 0, 0); setScheduledTime(next); setCustomSlotsVisible(false); }}>
+                      <Text style={[styles.customTimeOptionText, active && styles.customTimeOptionTextActive]}>{slot.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+            <Text style={styles.fieldLabel}>Remark</Text>
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              onFocus={() => {
+                remarkFocusedRef.current = 'schedule';
+                setTimeout(() => scheduleScrollRef.current?.scrollToEnd({ animated: true }), 120);
+              }}
+              onBlur={() => {
+                if (remarkFocusedRef.current === 'schedule') remarkFocusedRef.current = null;
+              }}
+              placeholder="Enter remarks"
+              placeholderTextColor="#98A2B3"
+              style={styles.noteInput}
+              multiline
+              maxLength={500}
+            />
+            <TouchableOpacity style={styles.saveButton} onPress={saveFollowUp}>
+              <Text style={styles.saveButtonText}>Save follow-up</Text>
+            </TouchableOpacity>
+            <View style={{ height: 20 }} />
+          </ScrollView>
+        </View>
+      </View>
     </Modal>
 
     {/* ---- Searchable lead picker (modal with name + phone search) ---- */}
@@ -686,7 +805,110 @@ export default function FollowUpsScreen() {
       </View>
     </Modal>
 
-    <Modal visible={!!rescheduleTarget} transparent animationType="slide" onRequestClose={() => setRescheduleTarget(null)}><View style={styles.sheetBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} /><View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}><View style={styles.sheetHandle} /><View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Reschedule follow-up</Text><Text style={styles.sheetSubtitle}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text></View><TouchableOpacity onPress={() => setRescheduleTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View><Text style={styles.fieldLabel}>New date</Text><TouchableOpacity style={styles.selectField} onPress={openRescheduleDatePicker}><Text style={styles.selectText}>{formatDate(rescheduleDate, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}</Text><MaterialIcons name="calendar-today" size={18} color={BLUE} /></TouchableOpacity><View style={styles.timeLabelRow}><Text style={styles.fieldLabel}>New time</Text><View style={styles.timeModeSwitch}>{(['slots', 'custom'] as const).map(mode => <TouchableOpacity key={mode} accessibilityRole="button" accessibilityState={{ selected: rescheduleTimeMode === mode }} onPress={() => { setRescheduleTimeMode(mode); setTimePickerTarget(null); setRescheduleSlotsVisible(false); }} style={[styles.timeModeButton, rescheduleTimeMode === mode && styles.timeModeButtonActive]}><Text style={[styles.timeModeText, rescheduleTimeMode === mode && styles.timeModeTextActive]}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text></TouchableOpacity>)}</View></View><TouchableOpacity style={styles.selectField} onPress={() => rescheduleTimeMode === 'slots' ? setRescheduleSlotsVisible(value => !value) : openCustomTimePicker('reschedule')}><Text style={styles.selectText}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text><MaterialIcons name="schedule" size={18} color={BLUE} /></TouchableOpacity>{rescheduleTimeMode === 'slots' && rescheduleSlotsVisible && <ScrollView style={styles.customTimeList} nestedScrollEnabled keyboardShouldPersistTaps="handled">{CUSTOM_TIME_SLOTS.map(slot => { const active = rescheduleTime.getHours() === slot.hour && rescheduleTime.getMinutes() === slot.minute; return <TouchableOpacity key={slot.label} style={[styles.customTimeOption, active && styles.customTimeOptionActive]} onPress={() => { const next = new Date(rescheduleTime); next.setHours(slot.hour, slot.minute, 0, 0); setRescheduleTime(next); setRescheduleSlotsVisible(false); }}><Text style={[styles.customTimeOptionText, active && styles.customTimeOptionTextActive]}>{slot.label}</Text></TouchableOpacity>; })}</ScrollView>}<Text style={styles.fieldLabel}>Reason</Text><TextInput value={rescheduleReason} onChangeText={setRescheduleReason} placeholder="Reason for rescheduling" placeholderTextColor="#98A2B3" style={styles.noteInput} /><TouchableOpacity style={styles.saveButton} onPress={saveReschedule}><Text style={styles.saveButtonText}>Save new schedule</Text></TouchableOpacity></View></View></Modal>
+    <Modal visible={!!doneTarget} transparent animationType="fade" onRequestClose={() => setDoneTarget(null)}>
+      <View style={styles.sheetBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setDoneTarget(null)} />
+        <View style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) + 16 }]}>
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Mark follow-up as done</Text>
+              <Text style={styles.sheetSubtitle}>{doneTarget?.lead?.studentName ?? 'Selected lead'}</Text>
+            </View>
+            <TouchableOpacity onPress={() => setDoneTarget(null)}>
+              <MaterialIcons name="close" size={22} color="#667085" />
+            </TouchableOpacity>
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Text style={styles.fieldLabel}>Completion remark *</Text>
+            <TextInput
+              value={doneRemark}
+              onChangeText={setDoneRemark}
+              placeholder="What happened during this follow-up?"
+              placeholderTextColor="#98A2B3"
+              style={styles.noteInput}
+              multiline
+              maxLength={500}
+            />
+            <TouchableOpacity style={styles.saveButton} onPress={doDone}>
+              <Text style={styles.saveButtonText}>Save and mark done</Text>
+            </TouchableOpacity>
+            <View style={{ height: 20 }} />
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+
+    <Modal visible={!!rescheduleTarget} transparent animationType="slide" onRequestClose={() => setRescheduleTarget(null)}>
+      <View style={[styles.sheetBackdrop, { paddingBottom: sheetKeyboardOffset }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} />
+        <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Reschedule follow-up</Text>
+              <Text style={styles.sheetSubtitle}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text>
+            </View>
+            <TouchableOpacity onPress={() => setRescheduleTarget(null)}>
+              <MaterialIcons name="close" size={22} color="#667085" />
+            </TouchableOpacity>
+          </View>
+          <ScrollView ref={rescheduleScrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Text style={styles.fieldLabel}>New date</Text>
+            <TouchableOpacity style={styles.selectField} onPress={openRescheduleDatePicker}>
+              <Text style={styles.selectText}>{formatDate(rescheduleDate, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+              <MaterialIcons name="calendar-today" size={18} color={BLUE} />
+            </TouchableOpacity>
+            <View style={styles.timeLabelRow}>
+              <Text style={styles.fieldLabel}>New time</Text>
+              <View style={styles.timeModeSwitch}>
+                {(['slots', 'custom'] as const).map(mode => (
+                  <TouchableOpacity key={mode} accessibilityRole="button" accessibilityState={{ selected: rescheduleTimeMode === mode }} onPress={() => { setRescheduleTimeMode(mode); setTimePickerTarget(null); setRescheduleSlotsVisible(false); }} style={[styles.timeModeButton, rescheduleTimeMode === mode && styles.timeModeButtonActive]}>
+                    <Text style={[styles.timeModeText, rescheduleTimeMode === mode && styles.timeModeTextActive]}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+            <TouchableOpacity style={styles.selectField} onPress={() => rescheduleTimeMode === 'slots' ? setRescheduleSlotsVisible(value => !value) : openCustomTimePicker('reschedule')}>
+              <Text style={styles.selectText}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text>
+              <MaterialIcons name="schedule" size={18} color={BLUE} />
+            </TouchableOpacity>
+            {rescheduleTimeMode === 'slots' && rescheduleSlotsVisible && (
+              <ScrollView style={styles.customTimeList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {CUSTOM_TIME_SLOTS.map(slot => {
+                  const active = rescheduleTime.getHours() === slot.hour && rescheduleTime.getMinutes() === slot.minute;
+                  return (
+                    <TouchableOpacity key={slot.label} style={[styles.customTimeOption, active && styles.customTimeOptionActive]} onPress={() => { const next = new Date(rescheduleTime); next.setHours(slot.hour, slot.minute, 0, 0); setRescheduleTime(next); setRescheduleSlotsVisible(false); }}>
+                      <Text style={[styles.customTimeOptionText, active && styles.customTimeOptionTextActive]}>{slot.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+            <Text style={styles.fieldLabel}>Reason</Text>
+            <TextInput
+              value={rescheduleReason}
+              onChangeText={setRescheduleReason}
+              onFocus={() => {
+                remarkFocusedRef.current = 'reschedule';
+                setTimeout(() => rescheduleScrollRef.current?.scrollToEnd({ animated: true }), 120);
+              }}
+              onBlur={() => {
+                if (remarkFocusedRef.current === 'reschedule') remarkFocusedRef.current = null;
+              }}
+              placeholder="Reason for rescheduling"
+              placeholderTextColor="#98A2B3"
+              style={styles.noteInput}
+              multiline
+            />
+            <TouchableOpacity style={styles.saveButton} onPress={saveReschedule}>
+              <Text style={styles.saveButtonText}>Save new schedule</Text>
+            </TouchableOpacity>
+            <View style={{ height: 12 }} />
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
 
     <Modal visible={timePickerTarget !== null} transparent animationType="fade" onRequestClose={() => setTimePickerTarget(null)}>
       <View style={styles.pickerBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setTimePickerTarget(null)} /><View style={styles.themePickerCard}>

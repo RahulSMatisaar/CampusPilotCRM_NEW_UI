@@ -5,7 +5,7 @@ import { getLeadDropdowns, DropdownOption } from '../../../api/leadApi';
 
 interface Props {
   leadDocuments?: any[];
-  submittedDocumentTypeIds?: number[];
+  submittedDocumentTypeIds?: any[] | string;
 }
 
 export default function SubmittedDocumentsCard({ leadDocuments, submittedDocumentTypeIds }: Props) {
@@ -21,9 +21,22 @@ export default function SubmittedDocumentsCard({ leadDocuments, submittedDocumen
     return () => { isMounted = false; };
   }, []);
 
-  const submittedRecordNames = (submittedDocumentTypeIds || [])
-    .map(id => documentOptions.find(opt => String(opt.id) === String(id))?.name)
-    .filter(Boolean);
+  const rawSubmitted = Array.isArray(submittedDocumentTypeIds)
+    ? submittedDocumentTypeIds
+    : typeof submittedDocumentTypeIds === 'string'
+      ? submittedDocumentTypeIds.split(',').map(value => value.trim()).filter(Boolean)
+      : [];
+  const submittedRecordNames = rawSubmitted
+    .map((entry: any) => {
+      if (entry && typeof entry === 'object') {
+        const directName = entry.name ?? entry.Name ?? entry.documentName ?? entry.DocumentName ?? entry.documentTypeName ?? entry.DocumentTypeName;
+        if (directName) return String(directName);
+        const id = entry.documentTypeId ?? entry.DocumentTypeId ?? entry.documentId ?? entry.DocumentId ?? entry.id ?? entry.Id;
+        return documentOptions.find(option => String(option.id) === String(id))?.name;
+      }
+      return documentOptions.find(option => String(option.id) === String(entry))?.name;
+    })
+    .filter((name): name is string => Boolean(name));
 
   const attachments = leadDocuments || [];
 

@@ -483,7 +483,11 @@ export default function LeadDetailsScreen() {
             <SubmittedDocumentsCard
               leadDocuments={lead.leadDocuments || lead.documents || []}
               submittedDocumentTypeIds={
-                lead.submittedDocumentTypeIds || lead.submittedDocumentIds || []
+                lead.submittedDocumentTypeIds || lead.SubmittedDocumentTypeIds ||
+                lead.submittedDocumentIds || lead.SubmittedDocumentIds ||
+                lead.documentSubmittedIds || lead.DocumentSubmittedIds ||
+                lead.documentsSubmitted || lead.DocumentsSubmitted ||
+                lead.submittedDocuments || lead.SubmittedDocuments || []
               }
             />
           </LeadDetails>

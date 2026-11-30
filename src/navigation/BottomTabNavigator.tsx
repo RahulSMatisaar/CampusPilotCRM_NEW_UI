@@ -10,16 +10,13 @@ import LeadsScreen from '../modules/leads/screens/LeadsScreen';
 import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
 import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
 import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
-import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
 import ProfileScreen from '../modules/profile/screens/ProfileScreen';
-import { notificationInbox, useUnreadNotificationCount } from '../modules/notifications/services/notificationInbox';
+import { notificationInbox } from '../modules/notifications/services/notificationInbox';
 
 const Tab = createBottomTabNavigator();
 
 export default function BottomTabNavigator() {
-  const unreadNotifications = useUnreadNotificationCount();
-
-  // Alerts badge: read when the tabs open (signed in) and whenever the app comes back to the foreground.
+  // Alerts badge in AppHeader: refresh when the tabs open (signed in) and whenever the app comes back to the foreground.
   useEffect(() => {
     void notificationInbox.refresh();
     const subscription = AppState.addEventListener('change', state => {
@@ -82,10 +79,6 @@ export default function BottomTabNavigator() {
               iconName = 'event-available';
               break;
 
-            case 'Alerts':
-              iconName = 'notifications-none';
-              break;
-
             case 'Analytics':
               iconName = 'analytics';
               break;
@@ -123,15 +116,6 @@ export default function BottomTabNavigator() {
         name="FollowUps"
         component={FollowUpsScreen}
         options={{ tabBarLabel: 'Follow-ups' }}
-      />
-
-      <Tab.Screen
-        name="Alerts"
-        component={NotificationsScreen}
-        options={{
-          tabBarLabel: 'Alerts',
-          tabBarBadge: unreadNotifications > 0 ? (unreadNotifications > 99 ? '99+' : unreadNotifications) : undefined,
-        }}
       />
 
       <Tab.Screen

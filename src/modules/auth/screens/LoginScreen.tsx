@@ -24,6 +24,7 @@ import LoginInput from '../components/LoginInput';
 import { useDispatch } from 'react-redux';
 
 import { loginSuccess } from '../../../store/slices/authSlice';
+import { clearPendingNavigation } from '../../../navigation/navigationService';
 
 import AuthKeyboardView from '../components/AuthKeyboardView';
 
@@ -145,6 +146,10 @@ export default function LoginScreen({
           console.warn('[LoginScreen] Could not fetch user details:', detailErr);
         }
       }
+
+      // Ensure any pre-login Alerts fallback queued by startup deep links/notifications
+      // does not override the default Home / Dashboard screen after login.
+      clearPendingNavigation('Alerts');
 
       dispatch(
         loginSuccess({
