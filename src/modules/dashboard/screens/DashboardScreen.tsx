@@ -207,8 +207,8 @@ export default function DashboardScreen({ navigation }: any) {
                 value={loading ? '—' : data.admitted ?? 0}
                 tone="success"
                 icon={
-                  <MaterialCommunityIcons
-                    name="check-circle-outline"
+                  <Ionicons
+                    name="school-outline"
                     size={20}
                     color="#16A34A"
                   />
@@ -256,8 +256,8 @@ export default function DashboardScreen({ navigation }: any) {
                 value={loading ? '—' : data.admitted ?? 0}
                 tone="success"
                 icon={
-                  <MaterialCommunityIcons
-                    name="check-circle-outline"
+                  <Ionicons
+                    name="school-outline"
                     size={20}
                     color="#16A34A"
                   />
@@ -285,8 +285,8 @@ export default function DashboardScreen({ navigation }: any) {
                 value={loading ? '—' : data.admitted ?? 0}
                 tone="success"
                 icon={
-                  <MaterialCommunityIcons
-                    name="check-circle-outline"
+                  <Ionicons
+                    name="school-outline"
                     size={20}
                     color="#16A34A"
                   />
