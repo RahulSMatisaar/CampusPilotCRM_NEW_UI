@@ -13,6 +13,8 @@ import { store } from '../../store';
 
 export interface TeamMember {
   loginId: number;
+  /** Display code from the numbering scheme (e.g. CNS-2627-0001). */
+  personCode?: string | null;
   name: string;
   email?: string | null;
   mobile?: string | null;
@@ -79,6 +81,7 @@ async function fetchPeople(path: 'my-counsellors' | 'my-reporting-managers'): Pr
     const active = field(row, 'isActive', 'active', 'isEnabled');
     return {
       loginId: num(field(row, 'loginId', 'userId', 'personId', 'id')),
+      personCode: field(row, 'personCode', 'code', 'employeeCode') ?? null,
       name: String(field(row, 'fullName', 'name', 'displayName') ?? '').trim() || 'Unnamed',
       email: field(row, 'email', 'emailAddress') ?? null,
       mobile: field(row, 'mobileNumber', 'mobile', 'phoneNumber') ?? null,

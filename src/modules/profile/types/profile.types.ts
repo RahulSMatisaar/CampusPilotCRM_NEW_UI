@@ -1,6 +1,8 @@
 // Response of GET /api/Counselor/{loginId}. Most fields can be null.
 export interface CounselorProfile {
   id: number;
+  // Display code from the numbering scheme (e.g. CNS-2627-0001). The URL still uses the numeric id.
+  personCode?: string | null;
   employeeId?: string | number | null;
   capacity?: string | number | null;
   firstName?: string | null;

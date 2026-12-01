@@ -19,6 +19,7 @@ import {
 
 export interface AdminUserDetails {
   id: number;
+  personCode?: string | null;
   firstName?: string | null;
   middleName?: string | null;
   lastName?: string | null;
@@ -187,6 +188,7 @@ export async function getAdminUserDetails(
 
   for (const key of [
     'id',
+    'personCode',
     'firstName',
     'middleName',
     'lastName',

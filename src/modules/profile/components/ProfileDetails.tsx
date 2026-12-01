@@ -87,7 +87,7 @@ export default function ProfileDetails({
   ];
 
   const personalReadOnlyRows: Row[] = [
-    { label: 'Employee ID', value: profile.employeeId },
+    { label: 'Employee ID', value: profile.personCode ?? profile.employeeId },
     { label: 'First Name', value: profile.firstName },
     { label: 'Middle Name', value: profile.middleName },
     { label: 'Last Name', value: profile.lastName },

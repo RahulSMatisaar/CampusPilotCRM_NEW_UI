@@ -52,6 +52,12 @@ function PersonCard({ member, onPress }: { member: TeamMember; onPress?: () => v
         <View style={styles.avatar}><Text style={styles.avatarText}>{getInitials(member.name, '?')}</Text></View>
         <View style={styles.cardInfo}>
           <Text style={styles.name} numberOfLines={1}>{member.name}</Text>
+          {!!member.personCode && (
+            <View style={styles.codeChip}>
+              <MaterialIcons name="tag" size={11} color="#596AF0" />
+              <Text style={styles.codeText} numberOfLines={1} selectable>{member.personCode}</Text>
+            </View>
+          )}
           {!!member.email && <Text style={styles.subtitle} numberOfLines={1}>{member.email}</Text>}
         </View>
         <View style={[styles.chip, member.isActive ? styles.chipOn : styles.chipOff]}>
@@ -215,6 +221,17 @@ const styles = StyleSheet.create({
   cardInfo: { flex: 1 },
   name: { color: '#182238', fontSize: 14, fontWeight: '700' },
   subtitle: { color: '#7B8498', fontSize: 10.5, marginTop: 2 },
+  codeChip: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF0FE',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginTop: 3,
+  },
+  codeText: { marginLeft: 3, fontSize: 10.5, fontWeight: '700', color: '#596AF0', letterSpacing: 0.3 },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   chipOn: { backgroundColor: '#DDF8EC' },
   chipOff: { backgroundColor: '#F0F3F9' },
