@@ -502,6 +502,13 @@ export default function StudentDetailsTab({
       <Text style={styles.sectionTitle}>Student Basic Details</Text>
 
       <Field
+        label="Lead ID"
+        disabled
+        value={form.leadCode || 'Generated on save'}
+        onChangeText={() => {}}
+        autoCapitalize="none"
+      />
+      <Field
         label="Student Name"
         disabled={Boolean(locks.studentName)}
         required

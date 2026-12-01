@@ -310,6 +310,14 @@ export default function LeadSummaryCard({
         </View>
 
         <View style={styles.nameContainer}>
+          {!!lead?.leadCode && (
+            <View style={styles.codeChip}>
+              <MaterialIcons name="tag" size={12} color="#596AF0" />
+              <Text style={styles.codeText} numberOfLines={1} selectable>
+                {lead.leadCode}
+              </Text>
+            </View>
+          )}
           <Text style={styles.name} numberOfLines={1}>
             {lead?.studentName || '--'}
           </Text>
@@ -541,6 +549,17 @@ const styles = StyleSheet.create({
   },
   nameContainer: { flex: 1, minWidth: 0 },
   name: { fontSize: 17, fontWeight: '700', color: '#252A3A' },
+  codeChip: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF0FE',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    marginBottom: 4,
+  },
+  codeText: { marginLeft: 3, fontSize: 11, fontWeight: '700', color: '#596AF0', letterSpacing: 0.3 },
   contactRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
   mobile: { marginLeft: 6, fontSize: 12, color: '#596274' },
   email: { marginLeft: 6, fontSize: 12, color: '#7C8496', flexShrink: 1 },

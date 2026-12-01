@@ -373,6 +373,7 @@ export function mapApiLeadToForm(lead: any, fallbackOwnerId: number): LeadFormSt
     academic.jeeAttemptStatus || (jeeScore !== null ? 'Attempted' : '');
 
   return {
+    leadCode: lead?.leadCode ?? basic.leadCode ?? '',
     studentName: basic.studentName ?? lead?.studentName ?? '',
     studentMobile: basic.studentMobile ?? lead?.studentMobile ?? '',
     parentMobile: basic.parentMobile ?? lead?.parentMobile ?? '',

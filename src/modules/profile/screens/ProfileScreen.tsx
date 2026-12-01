@@ -118,6 +118,7 @@ export default function ProfileScreen() {
           setAdminDetails(d);
           setProfile({
             id: Number(d.id),
+            personCode: d.personCode ?? null,
             firstName: d.firstName ?? null,
             middleName: d.middleName ?? null,
             lastName: d.lastName ?? null,
@@ -330,11 +331,10 @@ export default function ProfileScreen() {
     'Counsellor';
 
   const roleLabel = profile?.roleType || userRoleName || '';
+  const displayCode = profile?.personCode ?? profile?.employeeId;
   const employeeIdText =
-    profile?.employeeId !== null &&
-    profile?.employeeId !== undefined &&
-    String(profile.employeeId).trim() !== ''
-      ? String(profile.employeeId)
+    displayCode !== null && displayCode !== undefined && String(displayCode).trim() !== ''
+      ? String(displayCode)
       : null;
 
   return (
