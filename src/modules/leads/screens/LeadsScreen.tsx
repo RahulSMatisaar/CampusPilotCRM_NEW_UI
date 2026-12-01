@@ -39,6 +39,7 @@ import {
 
 import { getStatusCountByName, getStatusCountsTotal } from '../utils/statusCounts';
 import { showToast } from '../../../components/Toast';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import LeadListHeader from '../components/LeadListHeader';
 import LeadStatusTabs from '../components/LeadStatusTabs';
 import { useRole } from '../../../roles/useRole';
@@ -562,6 +563,7 @@ export default function LeadsScreen({
   const handleStatusSelect = (status: string) => {
     if (status === selectedStatus) return;
 
+    void trackGoogleAnalyticsEvent('lead_status_tab_selected', { status });
     setPage(1);
     setSelectedStatus(status);
 
@@ -594,6 +596,7 @@ export default function LeadsScreen({
 
   const handleSearch = (term?: string) => {
     const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
+    void trackGoogleAnalyticsEvent('lead_search_submitted', { has_query: Boolean(textToSearch) });
     setAppliedSearch(textToSearch);
     setSearchTrigger(current => current + 1);
 
@@ -780,6 +783,7 @@ export default function LeadsScreen({
                   style={[styles.assignmentTab, active && styles.assignmentTabActive]}
                   activeOpacity={0.8}
                   onPress={() => {
+                    void trackGoogleAnalyticsEvent('lead_assignment_filter_selected', { filter: item });
                     setAssignmentFilter(item);
                     setPage(1);
                     listRef.current?.scrollToOffset({ offset: 0, animated: false });

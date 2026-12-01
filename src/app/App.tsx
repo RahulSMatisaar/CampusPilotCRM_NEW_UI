@@ -40,6 +40,14 @@ import {
   handleNotificationNavigation,
 } from '../modules/notifications/services/notificationLinks';
 import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
+import {
+  initGoogleAnalytics,
+  identifyGoogleAnalyticsUser,
+  resetGoogleAnalyticsUser,
+  trackGoogleAnalyticsEvent,
+  trackGoogleAnalyticsScreen,
+} from '../firebase/analytics';
+import { isNavigatorContainerRoute } from '../firebase/screenNames';
 import AppErrorBoundary from '../components/AppErrorBoundary';
 import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
 import { InAppUpdateMonitor } from '../modules/inAppUpdate';
@@ -195,6 +203,7 @@ function useFirebaseMonitor() {
       },
       onNotificationOpened: message => {
         console.warn('[FirebaseMonitor] Notification opened/tapped:', message.messageId);
+        void trackGoogleAnalyticsEvent('notification_opened', { source: 'fcm_opened' });
         try {
           handleNotificationNavigation(
             {
@@ -209,18 +218,22 @@ function useFirebaseMonitor() {
       },
     });
 
+    void initGoogleAnalytics();
+
     // Analytics identifies users by internal numeric loginId and stores only the
     // approved username property. Restored sessions do not generate a synthetic login event.
     let currentUser = store.getState().auth.user;
     let currentAnalyticsId = getInternalAnalyticsId(currentUser);
     if (currentAnalyticsId) {
       void identifyInternalUser(currentAnalyticsId, currentUser?.username);
+      void identifyGoogleAnalyticsUser(currentUser, store.getState().auth.accessToken);
     }
 
     // Tag crash reports with the signed-in user.
     void setCrashlyticsUser(currentUser);
     const unsubscribeStore = store.subscribe(() => {
       const nextUser = store.getState().auth.user;
+      const nextToken = store.getState().auth.accessToken;
       const userChanged = nextUser !== currentUser;
       if (userChanged) {
         currentUser = nextUser;
@@ -231,6 +244,7 @@ function useFirebaseMonitor() {
       if (nextAnalyticsId === currentAnalyticsId) {
         if (userChanged && nextAnalyticsId) {
           void identifyInternalUser(nextAnalyticsId, nextUser?.username);
+          void identifyGoogleAnalyticsUser(nextUser, nextToken);
         }
         return;
       }
@@ -239,16 +253,20 @@ function useFirebaseMonitor() {
 
       if (!nextAnalyticsId) {
         // Centralized: covers explicit logout and session-expiry logout.
-        if (previousAnalyticsId) void trackLogoutAndResetIdentity();
+        if (previousAnalyticsId) {
+          void trackLogoutAndResetIdentity();
+        } else {
+          void resetGoogleAnalyticsUser();
+        }
       } else if (previousAnalyticsId) {
         // Defensive account switch: close the old identity before identifying the new one.
         void (async () => {
           await trackLogoutAndResetIdentity();
-          await trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username);
+          await trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username, nextUser, nextToken);
         })();
       } else {
         // A newly authenticated Redux user; a persisted user was already present on mount.
-        void trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username);
+        void trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username, nextUser, nextToken);
       }
     });
 
@@ -512,11 +530,16 @@ let lastRouteName: string | undefined;
 const handleNavigationStateChange = () => {
   flushPendingNavigation();
   const routeName = getCurrentRouteName();
-  if (routeName && routeName !== lastRouteName) {
+  if (
+    routeName &&
+    !isNavigatorContainerRoute(routeName) &&
+    routeName !== lastRouteName
+  ) {
     lastRouteName = routeName;
     logCrashlytics(`[Screen] ${routeName}`);
     // `routeName` is the static React Navigation route name, never params or a URL.
     void trackAnalyticsEvent('Screen Viewed', { screen_name: routeName });
+    void trackGoogleAnalyticsScreen(routeName);
   }
   // Also when only the params change (another lead's profile).
   const route = navigationRef.isReady() ? navigationRef.getCurrentRoute() : undefined;
@@ -573,11 +596,21 @@ function useMobileCallingBridge() {
 }
 
 function AppContent() {
+  const isAuthenticated = useSelector(
+    (state: RootState) => state.auth.isAuthenticated,
+  );
   useAuthSessionWatcher();
   useMobileCallingBridge();
   useFirebaseMonitor();
   useDeepLinkMonitor();
   usePulseMonitor();
+
+  // Ensure auth/stack swaps (Login <-> AppStack) sync current leaf screen idempotently.
+  useEffect(() => {
+    if (navigationRef.isReady()) {
+      handleNavigationStateChange();
+    }
+  }, [isAuthenticated]);
 
   return (
     <View

@@ -28,6 +28,7 @@ import {
 import {
   dialerService,
 } from '../services/dialerService';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 import type {
   AuthStackParamList,
@@ -100,14 +101,13 @@ const [
             await dialerService.canDrawOverlays();
 
           if (!canOverlay) {
+            void trackGoogleAnalyticsEvent('dialer_gate_overlay_prompted');
             setStep('needsSwitch');
             setShowOverlayModal(true);
             return;
           }
 
-        
-
-        
+          void trackGoogleAnalyticsEvent('dialer_gate_completed', { overlay_granted: true });
 
           navigation.reset({
             index: 0,
@@ -587,6 +587,7 @@ const [
           badgeIcon="layers"
           onAllow={async () => {
             setShowOverlayModal(false);
+            void trackGoogleAnalyticsEvent('dialer_gate_completed', { overlay_prompt_action: 'allowed' });
             try {
               await dialerService.requestOverlayPermission();
             } finally {
@@ -598,6 +599,7 @@ const [
           }}
           onDeny={() => {
             setShowOverlayModal(false);
+            void trackGoogleAnalyticsEvent('dialer_gate_completed', { overlay_prompt_action: 'deferred' });
             navigation.reset({
               index: 0,
               routes: [{ name: 'Splash' }],

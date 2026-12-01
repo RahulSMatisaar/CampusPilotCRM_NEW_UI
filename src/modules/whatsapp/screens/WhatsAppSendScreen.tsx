@@ -17,6 +17,7 @@ import {
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { showToast } from '../../../components/Toast';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
 import {
   EmailTemplateListSkeleton,
@@ -254,6 +255,7 @@ export default function WhatsAppSendScreen({
           );
         }
 
+        void trackGoogleAnalyticsEvent('whatsapp_sent', { mode: 'app' });
         showToast(
           'WhatsApp opened. Send the message to complete the dispatch.',
         );
@@ -275,6 +277,7 @@ export default function WhatsAppSendScreen({
         );
       }
 
+      void trackGoogleAnalyticsEvent('whatsapp_sent', { mode: 'official_api' });
       showToast(
         response.message ||
           'WhatsApp message dispatched successfully.',
@@ -329,6 +332,7 @@ export default function WhatsAppSendScreen({
         throw new Error(response.message || 'Failed to schedule WhatsApp message.');
       }
 
+      void trackGoogleAnalyticsEvent('whatsapp_scheduled');
       setScheduleSelection(selection);
       setSchedulePickerVisible(false);
       showToast(`${response.message || 'WhatsApp message scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);

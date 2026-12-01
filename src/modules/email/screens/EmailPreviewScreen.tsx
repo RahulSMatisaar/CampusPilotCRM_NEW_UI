@@ -13,6 +13,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import RenderHtml from 'react-native-render-html';
 import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
 import { showToast } from '../../../components/Toast';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import { EmailPreviewSkeleton } from '../../../components/skeleton';
 import IstSchedulePicker from '../../../components/IstSchedulePicker';
 import {
@@ -178,6 +179,7 @@ const EmailPreviewScreen = () => {
         excludedTemplateAttachmentIds: [],
       });
 
+      void trackGoogleAnalyticsEvent('email_sent');
       showToast(
         response.message || 'Email queued successfully.',
       );
@@ -237,6 +239,7 @@ const EmailPreviewScreen = () => {
         throw new Error(response.message || 'Failed to schedule email.');
       }
 
+      void trackGoogleAnalyticsEvent('email_scheduled');
       setScheduleSelection(selection);
       setSchedulePickerVisible(false);
       showToast(`${response.message || 'Email scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);

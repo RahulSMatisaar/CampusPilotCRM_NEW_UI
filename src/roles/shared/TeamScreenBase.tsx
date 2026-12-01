@@ -13,6 +13,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
 import AppHeader from '../../components/AppHeader';
 import { getInitials } from '../../utils/getInitials';
+import { trackGoogleAnalyticsEvent } from '../../firebase/analytics';
 import {
   getTeamOverview,
   type TeamMember,
@@ -114,8 +115,10 @@ export default function TeamScreenBase({ role }: Props) {
     void load();
   }, [load]));
 
-  const openCounselorLeads = (item: TeamMember) =>
+  const openCounselorLeads = (item: TeamMember) => {
+    void trackGoogleAnalyticsEvent('team_counselor_opened');
     navigation.navigate('Leads', { initialOwnerId: item.loginId, initialOwnerName: item.name });
+  };
 
   const showManagers = isAdmin && tab === 'managers';
   const list = showManagers ? data.managers : data.counselors;
@@ -142,7 +145,10 @@ export default function TeamScreenBase({ role }: Props) {
               <TouchableOpacity
                 key={key}
                 style={[styles.segmentButton, tab === key && styles.segmentActive]}
-                onPress={() => setTab(key)}
+                onPress={() => {
+                  void trackGoogleAnalyticsEvent('team_tab_switched', { tab: key });
+                  setTab(key);
+                }}
                 accessibilityRole="button"
               >
                 <Text style={[styles.segmentText, tab === key && styles.segmentTextActive]}>

@@ -14,6 +14,7 @@ import Modal from '../../../components/TrackedModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { showToast } from '../../../components/Toast';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Skeleton } from '../../../components/skeleton';
 
@@ -646,6 +647,7 @@ export default function LeadFilterScreen({
     const hasActiveFilters = Object.keys(payload).filter(
       k => k !== 'PageNumber' && k !== 'PageSize',
     ).length > 0;
+    void trackGoogleAnalyticsEvent('lead_filter_applied', { has_active_filters: hasActiveFilters });
     onApply(hasActiveFilters ? payload : null);
   };
 
@@ -669,6 +671,7 @@ export default function LeadFilterScreen({
         filter: filterPayload,
       });
 
+      void trackGoogleAnalyticsEvent('lead_filter_saved');
       setSaveModalVisible(false);
 
       showToast('Filter saved successfully.');

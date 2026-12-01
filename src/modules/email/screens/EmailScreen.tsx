@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { getEmailTemplates } from '../../../api/emailApi';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import type { EmailTemplate } from '../types/email.types';
 import type { AppStackParamList } from '../../../navigation/AppStackNavigator';
 import { EmailTemplateListSkeleton } from '../../../components/skeleton';
@@ -171,7 +172,8 @@ export default function EmailScreen({
                     key={template.id}
                     style={styles.templateCard}
                     activeOpacity={0.8}
-                    onPress={() =>
+                    onPress={() => {
+                      void trackGoogleAnalyticsEvent('email_template_selected');
                       navigation.navigate(
                         'EmailPreview',
                         {
@@ -181,8 +183,8 @@ export default function EmailScreen({
                           templateName:
                             template.templateName,
                         },
-                      )
-                    }
+                      );
+                    }}
                   >
                     <View style={styles.templateIcon}>
                       <MaterialIcons

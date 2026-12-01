@@ -1,4 +1,9 @@
 import { Mixpanel } from 'mixpanel-react-native';
+import {
+  identifyGoogleAnalyticsUser,
+  resetGoogleAnalyticsUser,
+  trackGoogleAnalyticsEvent,
+} from '../firebase/analytics';
 
 const token = process.env.EXPO_PUBLIC_MIXPANEL_TOKEN?.trim() ?? '';
 const serverURL =
@@ -160,10 +165,16 @@ export const trackAnalyticsEvent = async (
   eventName: AnalyticsEventName,
   properties: AnalyticsProperties = {},
 ): Promise<void> => {
+  const safeProperties = sanitizeProperties(eventName, properties);
+
+  // Forward CRM business events to GA4 regardless of whether Mixpanel is configured.
+  if (eventName !== 'Screen Viewed') {
+    void trackGoogleAnalyticsEvent(eventName, safeProperties);
+  }
+
   if (!mixpanel) return;
   try {
     await initializeMixpanel();
-    const safeProperties = sanitizeProperties(eventName, properties);
 
     if (__DEV__) {
       // This confirms the wrapper reached the SDK call without logging any values.
@@ -210,17 +221,15 @@ export const identifyInternalUser = async (
   }
 };
 
-/** Track logout under the current identity, then reset Mixpanel's local identity. */
+/** Track logout under the current identity, then reset Mixpanel and GA4 local identity. */
 export const trackLogoutAndResetIdentity = async (): Promise<void> => {
-  if (!mixpanel) {
-    identifiedInternalId = null;
-    identifiedUsername = null;
-    return;
-  }
   try {
     await trackAnalyticsEvent('User Logout');
-    await initializeMixpanel();
-    await mixpanel.reset();
+    await resetGoogleAnalyticsUser();
+    if (mixpanel) {
+      await initializeMixpanel();
+      await mixpanel.reset();
+    }
   } catch {
     // Reset failures must not interrupt logout.
     if (__DEV__) {
@@ -235,8 +244,13 @@ export const trackLogoutAndResetIdentity = async (): Promise<void> => {
 export const trackLoginAfterIdentify = async (
   internalLoginId: unknown,
   username?: unknown,
+  user?: Record<string, any> | null,
+  accessToken?: string | null,
 ): Promise<void> => {
   if (!validInternalId(internalLoginId)) return;
   await identifyInternalUser(internalLoginId, username);
+  if (user) {
+    await identifyGoogleAnalyticsUser(user, accessToken);
+  }
   await trackAnalyticsEvent('User Login', { username });
 };

@@ -28,6 +28,7 @@ import {
   useUnreadNotificationCount,
 } from '../services/notificationInbox';
 import { openNotificationTarget } from '../services/notificationLinks';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 const BLUE = '#344DB5';
 const PAGE_SIZE = 20;
@@ -114,6 +115,7 @@ export default function NotificationsScreen() {
   };
 
   const handleOpen = (item: NotificationInboxItem) => {
+    void trackGoogleAnalyticsEvent('notification_opened', { source: 'inbox' });
     if (!item.isRead) {
       setNotifications(current =>
         current.map(n => (n.id === item.id ? { ...n, isRead: true } : n)),
@@ -125,6 +127,7 @@ export default function NotificationsScreen() {
   };
 
   const handleMarkAllRead = () => {
+    void trackGoogleAnalyticsEvent('notifications_mark_all_read');
     setNotifications(current =>
       current.map(notification => ({
         ...notification,

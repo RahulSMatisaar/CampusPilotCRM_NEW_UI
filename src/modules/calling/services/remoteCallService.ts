@@ -9,6 +9,7 @@ import { dialerService } from './dialerService';
 import { leadCallService } from './leadCallService';
 
 import { registeredSimService } from './registeredSimService';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 import type {
   RemoteCallAckStatus,
@@ -274,6 +275,7 @@ class RemoteCallService {
       );
 
       setHandledState(request.requestId, 'dialed');
+      void trackGoogleAnalyticsEvent('remote_call_triggered', { source: 'web_click_to_call' });
       if (request.ackToken) {
         await acknowledge(request, 'Dialing');
       }

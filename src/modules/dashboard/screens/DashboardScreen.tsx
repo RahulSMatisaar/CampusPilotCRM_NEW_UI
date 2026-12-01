@@ -21,6 +21,7 @@ import { getDashboardData, type DashboardData, type DashboardRole } from '../ser
 import { getTeamOverview, type TeamMember } from '../../../roles/shared/teamApi';
 import { showToast } from '../../../components/Toast';
 import { useRole } from '../../../roles/useRole';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 const EMPTY_DATA: DashboardData = {
   myLeads: 0,
@@ -84,18 +85,45 @@ export default function DashboardScreen({ navigation }: any) {
     }, [loadDashboard]),
   );
 
-  const openLeads = () => navigation.navigate('Leads');
-  const openNewLeads = () => navigation.navigate('Leads', { initialStatus: 'New' });
-  const openHotLeads = () => navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
-  const openAdmittedLeads = () => navigation.navigate('Leads', { initialStatus: 'Admitted Leads' });
-  const openFollowUpsToday = () => navigation.navigate('FollowUps', { tab: 'today' });
-  const openOverdue = () => navigation.navigate('FollowUps', { tab: 'overdue' });
-  const openQuickAdd = () => navigation.navigate('QuickLead');
-  const openAddLead = () => navigation.navigate('AddLead');
-  const openLeadDetails = (item: any) =>
+  const openLeads = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'leads' });
+    navigation.navigate('Leads');
+  };
+  const openNewLeads = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'new_leads' });
+    navigation.navigate('Leads', { initialStatus: 'New' });
+  };
+  const openHotLeads = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'hot_leads' });
+    navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
+  };
+  const openAdmittedLeads = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'admitted_leads' });
+    navigation.navigate('Leads', { initialStatus: 'Admitted Leads' });
+  };
+  const openFollowUpsToday = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'followups_today' });
+    navigation.navigate('FollowUps', { tab: 'today' });
+  };
+  const openOverdue = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'followups_overdue' });
+    navigation.navigate('FollowUps', { tab: 'overdue' });
+  };
+  const openQuickAdd = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'quick_add' });
+    navigation.navigate('QuickLead');
+  };
+  const openAddLead = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'add_lead' });
+    navigation.navigate('AddLead');
+  };
+  const openLeadDetails = (item: any) => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'lead_details' });
     navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
+  };
 
   const openTeam = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'team' });
     const state = navigation.getState?.();
     if (state?.routeNames?.includes?.('Team')) {
       navigation.navigate('Team');

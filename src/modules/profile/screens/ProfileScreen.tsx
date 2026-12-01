@@ -47,6 +47,7 @@ import {
   useUnreadNotificationCount,
 } from '../../notifications/services/notificationInbox';
 import { logout, userProfileUpdated } from '../../../store/slices/authSlice';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 const APP_NAME = Constants.expoConfig?.name ?? appJson.expo?.name ?? 'LeadNest';
 const APP_VERSION =
@@ -263,6 +264,7 @@ export default function ProfileScreen() {
         }),
       );
       setEditing(false);
+      void trackGoogleAnalyticsEvent('profile_contact_updated');
       showToast('Profile contact details updated');
       void loadProfile();
     } catch (e: any) {
@@ -290,6 +292,7 @@ export default function ProfileScreen() {
         notificationInbox.refresh(),
       ]);
       setLastSyncedAt('Last synced just now');
+      void trackGoogleAnalyticsEvent('profile_sync_triggered');
       showToast('Synced latest CRM data');
     } finally {
       setSyncing(false);

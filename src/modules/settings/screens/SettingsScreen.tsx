@@ -20,6 +20,7 @@ import { logout, userProfileUpdated } from '../../../store/slices/authSlice';
 import { logoutApi, getUserDetailsApi } from '../../../api/authApi';
 import { CacheManager } from '../../../services/cache';
 import { showToast } from '../../../components/Toast';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import { colors } from '../../../theme/colors';
 
 import { getRegisteredUserRawPhone, formatDisplayMobile } from '../../calling/utils/registeredNumberUtils';
@@ -161,6 +162,7 @@ export default function SettingsScreen({ navigation }: any) {
     try {
       CacheManager.clearAll();
       setCacheCount(0);
+      void trackGoogleAnalyticsEvent('settings_cache_cleared');
       showToast('Local cache cleared successfully');
     } catch {
       showToast('Failed to clear cache');
@@ -211,12 +213,14 @@ export default function SettingsScreen({ navigation }: any) {
       try {
         const grants = await dialerService.requestCallPermissions();
         setPermissionGrants(grants);
+        void trackGoogleAnalyticsEvent('settings_permissions_requested', { type: 'call' });
       } finally {
         setPermLoading(false);
       }
     } else if (currentType === 'overlay') {
       try {
         await dialerService.requestOverlayPermission();
+        void trackGoogleAnalyticsEvent('settings_permissions_requested', { type: 'overlay' });
       } catch {
         showToast('Failed to open overlay settings');
       }

@@ -12,6 +12,7 @@ import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { showToast } from '../../../components/Toast';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import {
   EmailPreviewSkeleton,
   EmailTemplateListSkeleton,
@@ -138,6 +139,7 @@ export default function SmsSendScreen({ navigation, route }: Props) {
         throw new Error(response.message || 'Failed to queue SMS.');
       }
 
+      void trackGoogleAnalyticsEvent('sms_sent');
       const successMessage = response.message || 'SMS queued successfully.';
       showToast(successMessage);
       setTimeout(() => navigation.goBack(), 1800);
@@ -188,6 +190,7 @@ export default function SmsSendScreen({ navigation, route }: Props) {
         throw new Error(response.message || 'Failed to schedule SMS.');
       }
 
+      void trackGoogleAnalyticsEvent('sms_scheduled');
       setScheduleSelection(selection);
       setSchedulePickerVisible(false);
       showToast(`${response.message || 'SMS scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);

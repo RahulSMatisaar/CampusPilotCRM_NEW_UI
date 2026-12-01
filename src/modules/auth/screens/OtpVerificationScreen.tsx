@@ -7,6 +7,7 @@ import {
   verifyOtpApi,
   forgotPasswordApi,
 } from '../../../api/authApi';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 import {
   View,
@@ -107,6 +108,7 @@ export default function OtpVerificationScreen({
       if (
         response.data?.success
       ) {
+        void trackGoogleAnalyticsEvent('password_reset_otp_verified');
 
         navigation.replace(
           'ResetPassword',
