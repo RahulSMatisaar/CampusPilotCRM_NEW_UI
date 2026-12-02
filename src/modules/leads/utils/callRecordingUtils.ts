@@ -237,12 +237,14 @@ export const formatCallDateTime = (dateString?: string): string => {
   try {
     const d = new Date(dateString);
     if (isNaN(d.getTime())) return String(dateString);
-    return d.toLocaleString(undefined, {
+    const ist = new Date(d.getTime() + 330 * 60_000);
+    return ist.toLocaleString(undefined, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: 'UTC',
     });
   } catch {
     return String(dateString);
