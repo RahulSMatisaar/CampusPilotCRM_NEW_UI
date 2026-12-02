@@ -134,9 +134,10 @@ export default function LoginScreen({
         AuthSessionManager.clearRememberedEmail();
       }
 
-      // Fetch rich user profile details (including mobileNumber) from /api/Users/details/{id}
+      // Fetch rich user profile details (including mobileNumber & status) from /api/Users/details/{loginId}
+      // Backend GET /api/Users/details/{id} queries Login.Id (`loginId`), not personId.
       let profileDetails: any = {};
-      const targetUserId = result?.personId || result?.loginId || result?.id;
+      const targetUserId = result?.loginId ?? result?.id ?? result?.personId;
       if (targetUserId && accessToken) {
         try {
           const detailsResponse = await getUserDetailsApi(targetUserId, accessToken);
@@ -159,6 +160,7 @@ export default function LoginScreen({
           user: {
             ...result,
             ...profileDetails,
+            loginId: result?.loginId ?? profileDetails?.id,
             mobileNumber: profileDetails?.mobileNumber || result?.mobileNumber,
             accessToken,
             refreshToken,

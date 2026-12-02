@@ -2,6 +2,7 @@ import { Mixpanel } from 'mixpanel-react-native';
 import {
   identifyGoogleAnalyticsUser,
   resetGoogleAnalyticsUser,
+  resolveAnalyticsContext,
   trackGoogleAnalyticsEvent,
 } from '../firebase/analytics';
 
@@ -23,7 +24,14 @@ if (__DEV__) {
 
 let initialization: Promise<void> | null = null;
 let identifiedInternalId: string | null = null;
-let identifiedUsername: string | null = null;
+let identifiedProfileKey: string | null = null;
+
+export interface InternalUserProfileMeta {
+  user_role?: string | null;
+  tenant_id?: string | null;
+  organization_id?: string | null;
+  account_status?: string | null;
+}
 
 export type AnalyticsEventName =
   | 'Screen Viewed'
@@ -76,6 +84,13 @@ const safeSmallInteger = (value: unknown): number | null =>
     ? value
     : null;
 
+const safeShortToken = (value: unknown, maxLen = 64): string | null => {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = String(value).trim();
+  if (!text || text.length > maxLen || /[\u0000-\u001F\u007F]/.test(text)) return null;
+  return text;
+};
+
 /**
  * Event-by-event property allowlist. Arbitrary properties, route params, CRM
  * payloads, passwords, tokens, phone numbers and record IDs are never forwarded.
@@ -97,6 +112,14 @@ const sanitizeProperties = (
       safe.auth_method = 'password';
       const username = safeUsername(properties.username);
       if (username) safe.username = username;
+      const userRole = safeShortToken(properties.user_role, 36);
+      if (userRole) safe.user_role = userRole;
+      const tenantId = safeShortToken(properties.tenant_id, 36);
+      if (tenantId) safe.tenant_id = tenantId;
+      const organizationId = safeShortToken(properties.organization_id, 36);
+      if (organizationId) safe.organization_id = organizationId;
+      const loginTimestamp = safeShortToken(properties.login_timestamp, 40);
+      if (loginTimestamp) safe.login_timestamp = loginTimestamp;
       break;
     }
     case 'User Login Failed': {
@@ -197,6 +220,7 @@ export const trackAnalyticsEvent = async (
 export const identifyInternalUser = async (
   internalLoginId: unknown,
   username?: unknown,
+  profileMeta?: InternalUserProfileMeta,
 ): Promise<void> => {
   if (!mixpanel) return;
   const safeId = validInternalId(internalLoginId);
@@ -206,13 +230,34 @@ export const identifyInternalUser = async (
     if (identifiedInternalId !== safeId) {
       await mixpanel.identify(`loginId:${safeId}`);
       identifiedInternalId = safeId;
-      identifiedUsername = null;
+      identifiedProfileKey = null;
     }
+
     const safeName = safeUsername(username);
-    if (safeName && identifiedUsername !== safeName) {
-      mixpanel.getPeople().set('username', safeName);
-      identifiedUsername = safeName;
-    }
+    const userRole = safeShortToken(profileMeta?.user_role, 36);
+    const tenantId = safeShortToken(profileMeta?.tenant_id, 36);
+    const organizationId = safeShortToken(profileMeta?.organization_id, 36);
+    const accountStatus = safeShortToken(profileMeta?.account_status, 36);
+
+    const profileKey = `${safeId}|${safeName ?? ''}|${userRole ?? ''}|${tenantId ?? ''}|${organizationId ?? ''}|${accountStatus ?? ''}`;
+    if (profileKey === identifiedProfileKey) return;
+    identifiedProfileKey = profileKey;
+
+    const peopleProps: Record<string, string> = { login_id: safeId };
+    if (safeName) peopleProps.username = safeName;
+    if (userRole) peopleProps.user_role = userRole;
+    if (tenantId) peopleProps.tenant_id = tenantId;
+    if (organizationId) peopleProps.organization_id = organizationId;
+    if (accountStatus) peopleProps.account_status = accountStatus;
+
+    mixpanel.getPeople().set(peopleProps);
+
+    const superProps: Record<string, string> = { login_id: safeId };
+    if (userRole) superProps.user_role = userRole;
+    if (tenantId) superProps.tenant_id = tenantId;
+    if (organizationId) superProps.organization_id = organizationId;
+    if (accountStatus) superProps.account_status = accountStatus;
+    mixpanel.registerSuperProperties(superProps);
   } catch {
     // Never fall back from the internal ID or authenticated username to other identity data.
     if (__DEV__) {
@@ -237,7 +282,7 @@ export const trackLogoutAndResetIdentity = async (): Promise<void> => {
     }
   } finally {
     identifiedInternalId = null;
-    identifiedUsername = null;
+    identifiedProfileKey = null;
   }
 };
 
@@ -248,9 +293,26 @@ export const trackLoginAfterIdentify = async (
   accessToken?: string | null,
 ): Promise<void> => {
   if (!validInternalId(internalLoginId)) return;
-  await identifyInternalUser(internalLoginId, username);
+  const ctx = resolveAnalyticsContext(user, accessToken);
+  const meta: InternalUserProfileMeta | undefined = ctx
+    ? {
+        user_role: ctx.userRole,
+        tenant_id: ctx.tenantId,
+        organization_id: ctx.organizationId,
+        account_status: ctx.accountStatus,
+      }
+    : undefined;
+
+  await identifyInternalUser(internalLoginId, username, meta);
   if (user) {
     await identifyGoogleAnalyticsUser(user, accessToken);
   }
-  await trackAnalyticsEvent('User Login', { username });
+  await trackAnalyticsEvent('User Login', {
+    auth_method: 'password',
+    username,
+    user_role: ctx?.userRole,
+    tenant_id: ctx?.tenantId,
+    organization_id: ctx?.organizationId,
+    login_timestamp: new Date().toISOString(),
+  });
 };

@@ -20,6 +20,10 @@ export interface User {
   contactNo?: string;
   isDraft?: boolean;
   draftId?: number | null;
+  isActive?: boolean;
+  personStatus?: number | null;
+  status?: number | null;
+  statusName?: string | null;
   accessToken?: string;
   refreshToken?: string;
   accessTokenExpiry?: string;
@@ -43,6 +47,9 @@ export interface LoginResponse {
     email: string;
     isDraft?: boolean;
     draftId?: number | null;
+    isActive?: boolean;
+    personStatus?: number | null;
+    statusName?: string | null;
     accessToken: string;
     refreshToken: string;
     accessTokenExpiry: string;
