@@ -15,7 +15,7 @@ import {
 import Modal from '../../../components/TrackedModal';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
+import { formatLeadAge, leadCreatedAt, isAdmittedLeadStatus } from '../utils/leadValidation';
 
 import { store } from '../../../store';
 import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
@@ -23,9 +23,24 @@ import { showToast } from '../../../components/Toast';
 import {
   getLeadDropdowns,
   getSubStatusesForStatus,
+  getAdmissionDropdowns,
+  getLookupDropdown,
   updateLeadStatus,
+  AdmissionDropdowns,
   DropdownOption,
 } from '../../../api/leadApi';
+
+type AdmissionKey = 'academicYear' | 'organization' | 'campus' | 'program' | 'course';
+
+const ADMISSION_FIELDS: { key: AdmissionKey; label: string; placeholder: string }[] = [
+  { key: 'academicYear', label: 'Academic Year', placeholder: 'Select Academic Year' },
+  { key: 'organization', label: 'Organization', placeholder: 'Select Organization' },
+  { key: 'campus', label: 'Campus', placeholder: 'Select Campus' },
+  { key: 'program', label: 'Program', placeholder: 'Select Program' },
+  { key: 'course', label: 'Course', placeholder: 'Select Course' },
+];
+
+type AdmissionSelection = Partial<Record<AdmissionKey, DropdownOption>>;
 
 interface Props {
   lead: any;
@@ -66,8 +81,20 @@ export default function LeadSummaryCard({
   );
 
   const [openPicker, setOpenPicker] = useState<
-    'status' | 'substatus' | null
+    'status' | 'substatus' | AdmissionKey | null
   >(null);
+
+  /* ---- Admission details (only used when the new status is Admitted) ---- */
+  const [admissionOptions, setAdmissionOptions] = useState<AdmissionDropdowns | null>(null);
+  const [courseOptions, setCourseOptions] = useState<DropdownOption[]>([]);
+  const [admission, setAdmission] = useState<AdmissionSelection>({});
+  const [admissionLoading, setAdmissionLoading] = useState(false);
+  // Admission details are only needed while moving a lead TO Admitted. Once the lead is saved as
+  // Admitted, the selected status equals the saved one and the panel hides again.
+  const isAdmittedSelected =
+    isAdmittedLeadStatus(selectedStatusName) &&
+    selectedStatusId != null &&
+    selectedStatusId !== (lead?.leadJourney?.leadStatusMasterId ?? null);
 
   const [saving, setSaving] = useState(false);
   const [statusRemark, setStatusRemark] = useState('');
@@ -106,6 +133,48 @@ export default function LeadSummaryCard({
       }
     })();
   }, [selectedStatusId]);
+
+  /* =======================================================
+     EFFECT 2b — LOAD ADMISSION DROPDOWNS WHEN ADMITTED IS PICKED
+  ======================================================= */
+
+  useEffect(() => {
+    if (!isAdmittedSelected || admissionOptions) return;
+    let cancelled = false;
+    setAdmissionLoading(true);
+    (async () => {
+      const opts = await getAdmissionDropdowns();
+      if (cancelled) return;
+      setAdmissionOptions(opts);
+      // Pre-select when there is only one choice (e.g. a single academic year or organization).
+      setAdmission(prev => ({
+        ...prev,
+        academicYear: prev.academicYear ?? (opts.AcademicYear.length === 1 ? opts.AcademicYear[0] : undefined),
+        organization: prev.organization ?? (opts.Organization.length === 1 ? opts.Organization[0] : undefined),
+      }));
+      setAdmissionLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmittedSelected, admissionOptions]);
+
+  /* Courses depend on the chosen Program */
+  const admissionProgramId = admission.program?.id;
+  useEffect(() => {
+    if (!admissionProgramId) {
+      setCourseOptions([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const list = await getLookupDropdown('Course', admissionProgramId);
+      if (!cancelled) setCourseOptions(list);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [admissionProgramId]);
 
   /* =======================================================
      EFFECT 3 — RESYNC WHEN LEAD PROP REFRESHES
@@ -158,6 +227,7 @@ export default function LeadSummaryCard({
     setSelectedStatusName(lead?.leadJourney?.leadStatusName ?? '');
     setSelectedSubStatusName(lead?.leadJourney?.subStatusName ?? '');
     setStatusRemark('');
+    setAdmission({});
   };
 
   /* =======================================================
@@ -170,6 +240,14 @@ export default function LeadSummaryCard({
     if (!selectedStatusId || !selectedSubStatusId) {
       showToast('Please select both status and sub-status');
       return;
+    }
+
+    if (isAdmittedSelected) {
+      const missing = ADMISSION_FIELDS.find(f => !admission[f.key]?.id);
+      if (missing) {
+        showToast(`Please select ${missing.label}`);
+        return;
+      }
     }
 
     const effectiveUserId =
@@ -190,6 +268,17 @@ export default function LeadSummaryCard({
         changedBy: Number(effectiveUserId),
         nextActionAt: null,
         remarks: statusRemark.trim(),
+        ...(isAdmittedSelected
+          ? {
+              admission: {
+                academicYearId: Number(admission.academicYear?.id),
+                organizationId: Number(admission.organization?.id),
+                campusId: Number(admission.campus?.id),
+                programId: Number(admission.program?.id),
+                courseId: Number(admission.course?.id),
+              },
+            }
+          : {}),
       };
 
       await updateLeadStatus(payload);
@@ -198,6 +287,7 @@ export default function LeadSummaryCard({
         to_status_id: Number(selectedStatusId),
       });
       setStatusRemark('');
+      setAdmission({});
       showToast('Lead status updated successfully');
       onStatusChanged?.();
     } catch (err: any) {
@@ -437,6 +527,40 @@ export default function LeadSummaryCard({
         )}
       </View>
 
+      {isAdmittedSelected && (
+        <View style={styles.admissionPanel}>
+          <Text style={styles.admissionTitle}>Admission details</Text>
+          {admissionLoading && <ActivityIndicator size="small" color="#596AF0" />}
+          {ADMISSION_FIELDS.map(f => {
+            const disabled = f.key === 'course' && !admission.program;
+            const value = admission[f.key]?.name;
+            return (
+              <View key={f.key} style={styles.admissionField}>
+                <Text style={styles.remarkLabel}>
+                  {f.label.toUpperCase()} <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <TouchableOpacity
+                  style={[styles.admissionSelect, disabled && styles.admissionSelectDisabled]}
+                  activeOpacity={0.75}
+                  disabled={disabled}
+                  onPress={() => setOpenPicker(f.key)}
+                  accessibilityRole="button"
+                  accessibilityLabel={f.label}
+                >
+                  <Text
+                    style={[styles.admissionSelectText, !value && styles.admissionPlaceholder]}
+                    numberOfLines={1}
+                  >
+                    {value || (disabled ? 'Select Program first' : f.placeholder)}
+                  </Text>
+                  <MaterialIcons name="arrow-drop-down" size={20} color="#646B7B" />
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
       {isDirty && (
         <View style={styles.remarkField}>
           <Text style={styles.remarkLabel}>Status change remark</Text>
@@ -506,6 +630,38 @@ export default function LeadSummaryCard({
         }}
         onClose={() => setOpenPicker(null)}
       />
+
+      {ADMISSION_FIELDS.map(f => {
+        const data =
+          f.key === 'course'
+            ? courseOptions
+            : admissionOptions?.[
+                ({
+                  academicYear: 'AcademicYear',
+                  organization: 'Organization',
+                  campus: 'Campus',
+                  program: 'Program',
+                } as const)[f.key as Exclude<AdmissionKey, 'course'>]
+              ] ?? [];
+        return (
+          <PickerModal
+            key={f.key}
+            visible={openPicker === f.key}
+            title={`Select ${f.label}`}
+            data={data}
+            selectedId={admission[f.key]?.id != null ? Number(admission[f.key]?.id) : null}
+            onPick={opt =>
+              setAdmission(prev => ({
+                ...prev,
+                [f.key]: opt,
+                // Changing the Program invalidates the chosen Course.
+                ...(f.key === 'program' ? { course: undefined } : {}),
+              }))
+            }
+            onClose={() => setOpenPicker(null)}
+          />
+        );
+      })}
 
       <PickerModal
         visible={openPicker === 'substatus'}
@@ -595,6 +751,32 @@ const styles = StyleSheet.create({
   remarkField: {
     marginTop: 12,
   },
+  admissionPanel: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#F6F7FD',
+    borderWidth: 1,
+    borderColor: '#E3E6F8',
+  },
+  admissionTitle: { fontSize: 13, fontWeight: '700', color: '#252A3A', marginBottom: 4 },
+  admissionField: { marginTop: 10 },
+  requiredStar: { color: '#E5484D' },
+  admissionSelect: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#D9DDEB',
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  admissionSelectDisabled: { backgroundColor: '#EEF0F5' },
+  admissionSelectText: { flex: 1, fontSize: 13, color: '#252A3A' },
+  admissionPlaceholder: { color: '#9AA0AE' },
   remarkLabel: {
     fontSize: 11,
     fontWeight: '600',
