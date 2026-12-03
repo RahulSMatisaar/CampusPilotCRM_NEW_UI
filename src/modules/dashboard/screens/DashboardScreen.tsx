@@ -396,12 +396,13 @@ export default function DashboardScreen({ navigation }: any) {
           <TeamTodayCard
             members={teamMembers}
             onSeeTeam={openTeam}
-            onMemberPress={member =>
+            onMemberPress={member => {
+              if (!member.loginId) return; // no login yet, so no leads to open
               navigation.navigate('Leads', {
                 initialOwnerId: member.loginId,
                 initialOwnerName: member.name,
-              })
-            }
+              });
+            }}
           />
         ) : null}
       </ScrollView>

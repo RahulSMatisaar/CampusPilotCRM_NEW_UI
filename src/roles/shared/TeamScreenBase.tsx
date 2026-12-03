@@ -77,6 +77,12 @@ function PersonCard({ member, onPress }: { member: TeamMember; onPress?: () => v
       <Text style={styles.metaLine}>
         {`Admitted ${fmt(member.studentsAdmitted)}  ·  Conversion ${percent(member.conversionPercent)}  ·  Contacted ${fmt(member.contactedLeads)}`}
       </Text>
+      {member.counsellorsCount !== undefined && (
+        <Text style={styles.metaLine}>{`Counsellors ${fmt(member.counsellorsCount)}`}</Text>
+      )}
+      {!!member.reportingManagerName && member.counsellorsCount === undefined && (
+        <Text style={styles.metaLine} numberOfLines={1}>{`Reports to ${member.reportingManagerName}`}</Text>
+      )}
     </>
   );
   return onPress ? (
@@ -122,6 +128,8 @@ export default function TeamScreenBase({ role }: Props) {
   }, [load]));
 
   const openCounselorLeads = (item: TeamMember) => {
+    // A person without a login cannot own leads, so there is nothing to open for them.
+    if (!item.loginId) return;
     void trackGoogleAnalyticsEvent('team_counselor_opened');
     navigation.navigate('Leads', { initialOwnerId: item.loginId, initialOwnerName: item.name });
   };
@@ -186,9 +194,9 @@ export default function TeamScreenBase({ role }: Props) {
         ) : list.length ? (
           list.map((item, index) => (
             <PersonCard
-              key={`${showManagers ? 'm' : 'c'}-${item.loginId || `row${index}`}`}
+              key={`${showManagers ? 'm' : 'c'}-${item.personId || item.loginId || `row${index}`}`}
               member={item}
-              onPress={showManagers ? undefined : () => openCounselorLeads(item)}
+              onPress={showManagers || !item.loginId ? undefined : () => openCounselorLeads(item)}
             />
           ))
         ) : (
