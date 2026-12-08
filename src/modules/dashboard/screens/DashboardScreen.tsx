@@ -1,176 +1,494 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import DashboardHeader from '../components/DashboardHeader';
 import StatCard from '../components/StatCard';
 import DashboardFollowUpItem from '../components/DashboardFollowUpItem';
-import { getDashboardData, type DashboardData } from '../services/dashboardService';
+import AddLeadFabMenu from '../components/AddLeadFabMenu';
+import TeamTodayCard from '../components/TeamTodayCard';
+import { getDashboardData, type DashboardData, type DashboardRole } from '../services/dashboardService';
+import { getTeamOverview, type TeamMember } from '../../../roles/shared/teamApi';
 import { showToast } from '../../../components/Toast';
 import { useRole } from '../../../roles/useRole';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
-const EMPTY_DATA: DashboardData = { myLeads: 0, dueToday: 0, overdue: 0, hotLeads: 0, overdueFollowUps: [], todayFollowUps: [] };
+const EMPTY_DATA: DashboardData = {
+  myLeads: 0,
+  dueToday: 0,
+  overdue: 0,
+  newLeads: 0,
+  hotLeads: 0,
+  overdueFollowUps: [],
+  todayFollowUps: [],
+};
+
+const formatCurrencyCompact = (amount: number | null | undefined): string => {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—';
+  if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
+  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+};
 
 export default function DashboardScreen({ navigation }: any) {
-  const role = useRole();
+  const role = useRole() as DashboardRole;
   const isCounselor = role === 'counselor';
+  const isSuperAdmin = role === 'super-admin';
+
   const [data, setData] = useState<DashboardData>(EMPTY_DATA);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadDashboard = useCallback(async (showLoader = true) => {
-    if (showLoader) setLoading(true);
-    try {
-      const result = await getDashboardData(role);
-      setData(result);
-    } catch (error: any) {
-      showToast(error?.response?.data?.message ?? 'Could not load dashboard data');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+  const loadDashboard = useCallback(
+    async (showLoader = true) => {
+      if (showLoader) setLoading(true);
+      try {
+        const [result, teamResult] = await Promise.allSettled([
+          getDashboardData(role),
+          isCounselor
+            ? Promise.resolve(null)
+            : getTeamOverview(role === 'admin' || role === 'super-admin'),
+        ]);
+
+        if (result.status === 'fulfilled') {
+          setData(result.value);
+        } else {
+          showToast(
+            (result.reason as any)?.response?.data?.message ?? 'Could not load dashboard data',
+          );
+        }
+
+        if (teamResult.status === 'fulfilled' && teamResult.value) {
+          setTeamMembers(teamResult.value.counselors);
+        }
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [isCounselor, role],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadDashboard(false);
+    }, [loadDashboard]),
+  );
+
+  const openLeads = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'leads' });
+    navigation.navigate('Leads');
+  };
+  const openNewLeads = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'new_leads' });
+    navigation.navigate('Leads', { initialStatus: 'New' });
+  };
+  const openHotLeads = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'hot_leads' });
+    navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
+  };
+  const openAdmittedLeads = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'admitted_leads' });
+    navigation.navigate('Leads', { initialStatus: 'Admitted Leads' });
+  };
+  const openFollowUpsToday = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'followups_today' });
+    navigation.navigate('FollowUps', { tab: 'today' });
+  };
+  const openOverdue = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'followups_overdue' });
+    navigation.navigate('FollowUps', { tab: 'overdue' });
+  };
+  const openQuickAdd = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'quick_add' });
+    navigation.navigate('QuickLead');
+  };
+  const openAddLead = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'add_lead' });
+    navigation.navigate('AddLead');
+  };
+  const openLeadDetails = (item: any) => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'lead_details' });
+    navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
+  };
+
+  const openTeam = () => {
+    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'team' });
+    const state = navigation.getState?.();
+    if (state?.routeNames?.includes?.('Team')) {
+      navigation.navigate('Team');
+    } else {
+      navigation.navigate('Leads');
     }
-  }, [role]);
+  };
 
-  useFocusEffect(useCallback(() => {
-    void loadDashboard(false);
-  }, [loadDashboard]));
-
-  const openLeads = () => navigation.navigate('Leads');
-  const openHotLeads = () => navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
-  const openFollowUps = () => navigation.navigate('FollowUps', { tab: 'overdue' });
-  const openOverdue = () => navigation.navigate('FollowUps', { tab: 'overdue' });
-  const openAddLead = () => navigation.navigate('AddLead');
-  const openAdmittedLeads = () => navigation.navigate('Leads', { initialStatus: 'Admitted Leads' });
-  const openLeadDetails = (item: any) => navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
-  // Overdue first, then today's follow-ups.
-  const cardItems = [...data.overdueFollowUps, ...data.todayFollowUps];
-  const overdueIds = new Set(data.overdueFollowUps.map(item => String(item.id)));
+  const cardItems = data.todayFollowUps;
   const visibleFollowUps = cardItems.slice(0, 4);
 
   return (
     <View style={styles.screen}>
       <DashboardHeader navigation={navigation} />
+
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          !isSuperAdmin && styles.contentWithFab,
+        ]}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadDashboard(false); }} tintColor="#596AF0" />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void loadDashboard(false);
+            }}
+            tintColor="#2F4AA6"
+          />
+        }
       >
         <View style={styles.statsGrid}>
           {isCounselor ? (
             <>
-              <StatCard title="My leads" value={loading ? '—' : data.myLeads} subtitle="assigned to you" onPress={openLeads} />
-              <StatCard title="Due today" value={loading ? '—' : data.dueToday} subtitle="follow-ups pending" onPress={openFollowUps} />
-              <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openOverdue} />
-              <StatCard title="Hot leads" value={loading ? '—' : data.hotLeads} subtitle="ready to convert" onPress={openHotLeads} />
+              <StatCard
+                title="Due today"
+                value={loading ? '—' : data.dueToday}
+                tone="primary"
+                icon={
+                  <MaterialCommunityIcons
+                    name="calendar-check-outline"
+                    size={20}
+                    color="#2F4AA6"
+                  />
+                }
+                onPress={openFollowUpsToday}
+              />
+              <StatCard
+                title="Overdue"
+                value={loading ? '—' : data.overdue}
+                tone="danger"
+                icon={<Ionicons name="alarm-outline" size={20} color="#DC2626" />}
+                onPress={openOverdue}
+              />
+              <StatCard
+                title="New leads"
+                value={loading ? '—' : data.newLeads}
+                tone="neutral"
+                icon={<Ionicons name="sparkles-outline" size={20} color="#111827" />}
+                onPress={openNewLeads}
+              />
+              <StatCard
+                title="Hot leads"
+                value={loading ? '—' : data.hotLeads}
+                tone="warning"
+                icon={<Ionicons name="flame-outline" size={20} color="#B45309" />}
+                onPress={openHotLeads}
+              />
             </>
           ) : role === 'reporting-manager' ? (
             <>
-              <StatCard title="Team leads" value={loading ? '—' : data.myLeads} subtitle="you and your team" onPress={openLeads} />
-              <StatCard title="Due today" value={loading ? '—' : data.dueToday} subtitle="follow-ups pending" onPress={openFollowUps} />
-              <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openOverdue} />
-              <StatCard title="Admitted" value={loading ? '—' : (data.admitted ?? 0)} subtitle="students admitted" onPress={openAdmittedLeads} />
+              <StatCard
+                title="Team leads"
+                value={loading ? '—' : data.myLeads}
+                tone="primary"
+                icon={
+                  <MaterialCommunityIcons
+                    name="account-group-outline"
+                    size={20}
+                    color="#2F4AA6"
+                  />
+                }
+                onPress={openLeads}
+              />
+              <StatCard
+                title="Due today"
+                value={loading ? '—' : data.dueToday}
+                tone="neutral"
+                icon={
+                  <MaterialCommunityIcons
+                    name="calendar-check-outline"
+                    size={20}
+                    color="#111827"
+                  />
+                }
+                onPress={openFollowUpsToday}
+              />
+              <StatCard
+                title="Overdue"
+                value={loading ? '—' : data.overdue}
+                tone="danger"
+                icon={<Ionicons name="alarm-outline" size={20} color="#DC2626" />}
+                onPress={openOverdue}
+              />
+              <StatCard
+                title="Admitted"
+                value={loading ? '—' : data.admitted ?? 0}
+                tone="success"
+                icon={
+                  <Ionicons
+                    name="school-outline"
+                    size={20}
+                    color="#16A34A"
+                  />
+                }
+                onPress={openAdmittedLeads}
+              />
+            </>
+          ) : role === 'admin' ? (
+            <>
+              <StatCard
+                title="Total leads"
+                value={loading ? '—' : data.myLeads}
+                tone="neutral"
+                icon={
+                  <MaterialCommunityIcons
+                    name="contacts-outline"
+                    size={20}
+                    color="#111827"
+                  />
+                }
+                onPress={openLeads}
+              />
+              <StatCard
+                title="Unassigned"
+                value={loading ? '—' : data.unassigned ?? '—'}
+                tone="warning"
+                icon={
+                  <Ionicons
+                    name="person-add-outline"
+                    size={20}
+                    color="#B45309"
+                  />
+                }
+                onPress={openLeads}
+              />
+              <StatCard
+                title="Overdue"
+                value={loading ? '—' : data.overdue}
+                tone="danger"
+                icon={<Ionicons name="alarm-outline" size={20} color="#DC2626" />}
+                onPress={openOverdue}
+              />
+              <StatCard
+                title="Admitted"
+                value={loading ? '—' : data.admitted ?? 0}
+                tone="success"
+                icon={
+                  <Ionicons
+                    name="school-outline"
+                    size={20}
+                    color="#16A34A"
+                  />
+                }
+                onPress={openAdmittedLeads}
+              />
             </>
           ) : (
             <>
-              <StatCard title="Total leads" value={loading ? '—' : data.myLeads} subtitle="all leads" onPress={openLeads} />
-              <StatCard title="Unassigned" value={loading ? '—' : (data.unassigned ?? '—')} subtitle="need an owner" onPress={openLeads} />
-              <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openOverdue} />
-              <StatCard title="Admitted" value={loading ? '—' : (data.admitted ?? 0)} subtitle="students admitted" onPress={openAdmittedLeads} />
+              <StatCard
+                title="Leads"
+                value={loading ? '—' : data.myLeads}
+                tone="primary"
+                icon={
+                  <MaterialCommunityIcons
+                    name="account-group-outline"
+                    size={20}
+                    color="#2F4AA6"
+                  />
+                }
+                onPress={openLeads}
+              />
+              <StatCard
+                title="Admitted"
+                value={loading ? '—' : data.admitted ?? 0}
+                tone="success"
+                icon={
+                  <Ionicons
+                    name="school-outline"
+                    size={20}
+                    color="#16A34A"
+                  />
+                }
+                onPress={openAdmittedLeads}
+              />
+              <StatCard
+                title="Spend"
+                value={loading ? '—' : formatCurrencyCompact(data.spend)}
+                tone="neutral"
+                icon={
+                  <MaterialCommunityIcons
+                    name="currency-inr"
+                    size={20}
+                    color="#4F46E5"
+                  />
+                }
+              />
+              <StatCard
+                title="Cost per lead"
+                value={loading ? '—' : formatCurrencyCompact(data.costPerLead)}
+                tone="warning"
+                icon={
+                  <MaterialCommunityIcons
+                    name="chart-line"
+                    size={20}
+                    color="#B45309"
+                  />
+                }
+              />
             </>
           )}
         </View>
 
-        <TouchableOpacity style={styles.addLead} onPress={openAddLead} activeOpacity={0.75}>
-          <View style={styles.addIcon}><MaterialIcons name="person-add" size={24} color="#596AF0" /></View>
-          <Text style={styles.addLabel}>Add lead</Text>
-        </TouchableOpacity>
-
         <View style={styles.followUpsCard}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>{isCounselor ? "Today's follow-ups" : 'Team follow-ups today'}</Text>
-            <TouchableOpacity onPress={openFollowUps} hitSlop={8}>
-              <Text style={styles.seeAll}>See all</Text>
+            <Text style={styles.sectionTitle}>
+              {isCounselor ? "Today's follow-ups" : 'Team follow-ups today'}
+            </Text>
+            <TouchableOpacity
+              onPress={openFollowUpsToday}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={styles.seeAll}>View all</Text>
             </TouchableOpacity>
           </View>
+
           {loading && cardItems.length === 0 ? (
-            <View style={styles.stateRow}><ActivityIndicator color="#596AF0" /><Text style={styles.stateText}>Loading follow-ups…</Text></View>
+            <View style={styles.stateRow}>
+              <ActivityIndicator color="#2F4AA6" />
+              <Text style={styles.stateText}>Loading follow-ups…</Text>
+            </View>
           ) : visibleFollowUps.length ? (
-            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} overdue={overdueIds.has(String(item.id))} onLeadPress={openLeadDetails} />)
+            visibleFollowUps.map(item => (
+              <DashboardFollowUpItem
+                key={String(item.id)}
+                item={item}
+                onLeadPress={openLeadDetails}
+              />
+            ))
           ) : (
-            <View style={styles.stateRow}><MaterialIcons name="event-available" size={18} color="#98A2B3" /><Text style={styles.stateText}>No follow-ups scheduled for today.</Text></View>
+            <View style={styles.stateRow}>
+              <MaterialIcons name="event-available" size={18} color="#94A3B8" />
+              <Text style={styles.stateText}>No follow-ups scheduled for today.</Text>
+            </View>
           )}
-          {!loading && cardItems.length > visibleFollowUps.length && (
-            <TouchableOpacity style={styles.moreRow} onPress={openFollowUps}>
-              <Text style={styles.moreText}>View {cardItems.length - visibleFollowUps.length} more follow-ups</Text>
-              <MaterialIcons name="chevron-right" size={17} color="#596AF0" />
+
+          {!loading && cardItems.length > visibleFollowUps.length ? (
+            <TouchableOpacity style={styles.moreRow} onPress={openFollowUpsToday}>
+              <Text style={styles.moreText}>
+                View {cardItems.length - visibleFollowUps.length} more follow-ups
+              </Text>
+              <MaterialIcons name="chevron-right" size={17} color="#2F4AA6" />
             </TouchableOpacity>
-          )}
+          ) : null}
         </View>
+
+        {!isCounselor ? (
+          <TeamTodayCard
+            members={teamMembers}
+            onSeeTeam={openTeam}
+            onMemberPress={member => {
+              if (!member.loginId) return; // no login yet, so no leads to open
+              navigation.navigate('Leads', {
+                initialOwnerId: member.loginId,
+                initialOwnerName: member.name,
+              });
+            }}
+          />
+        ) : null}
       </ScrollView>
+
+      {!isSuperAdmin ? (
+        <AddLeadFabMenu
+          onQuickAdd={openQuickAdd}
+          onFullEnquiry={openAddLead}
+          bottomOffset={16}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F3F5FA' },
-  scroll: { flex: 1 },
-  content: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 20, gap: 10 },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  stateRow: { minHeight: 64, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderTopWidth: 1, borderTopColor: '#EEF1F6' },
-  stateText: { color: '#7B8498', fontSize: 10 },
-  moreRow: { minHeight: 35, borderTopWidth: 1, borderTopColor: '#EEF1F6', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3 },
-  moreText: { color: '#344DB5', fontSize: 10, fontWeight: '700' },
-   addLead: {
-    minHeight: 100,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: '#DDE3EE',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
+  screen: {
+    flex: 1,
+    backgroundColor: '#F4F6FA',
   },
-
-  addIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#EEF2FF',
-    alignItems: 'center',
-    justifyContent: 'center',
+  scroll: {
+    flex: 1,
   },
-
-  addLabel: {
-    color: '#182238',
-    fontSize: 14,
-    fontWeight: '700',
+  content: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 24,
+    gap: 12,
   },
-
+  contentWithFab: {
+    paddingBottom: 88,
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
   followUpsCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDE3EE',
-    borderRadius: 11,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
     overflow: 'hidden',
   },
-
   sectionHeader: {
-    minHeight: 58,
+    minHeight: 52,
     paddingHorizontal: 15,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-
   sectionTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '800',
-    color: '#182238',
+    color: '#0F172A',
   },
-
   seeAll: {
-    color: '#344DB5',
+    color: '#2F4AA6',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  stateRow: {
+    minHeight: 64,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#EEF1F6',
+  },
+  stateText: {
+    color: '#64748B',
+    fontSize: 12,
+  },
+  moreRow: {
+    minHeight: 38,
+    borderTopWidth: 1,
+    borderTopColor: '#EEF1F6',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 3,
+  },
+  moreText: {
+    color: '#2F4AA6',
     fontSize: 12,
     fontWeight: '700',
   },

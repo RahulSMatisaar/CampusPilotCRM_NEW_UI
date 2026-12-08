@@ -23,6 +23,7 @@ import {
 
 import { showToast } from '../../../components/Toast';
 import { validateEmail } from '../../../utils/emailValidation';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 import {
   forgotPasswordSchema,
@@ -84,6 +85,7 @@ export default function ForgotPasswordScreen({
         'Forgot Password',
         response.data.message,
       );
+      void trackGoogleAnalyticsEvent('password_reset_requested');
 
       navigation.navigate(
         'OtpVerification',

@@ -40,9 +40,25 @@ import {
   handleNotificationNavigation,
 } from '../modules/notifications/services/notificationLinks';
 import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
+import {
+  initGoogleAnalytics,
+  identifyGoogleAnalyticsUser,
+  resetGoogleAnalyticsUser,
+  resolveAnalyticsContext,
+  trackGoogleAnalyticsEvent,
+  trackGoogleAnalyticsScreen,
+} from '../firebase/analytics';
+import { isNavigatorContainerRoute } from '../firebase/screenNames';
 import AppErrorBoundary from '../components/AppErrorBoundary';
 import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
 import { InAppUpdateMonitor } from '../modules/inAppUpdate';
+import {
+  getInternalAnalyticsId,
+  identifyInternalUser,
+  trackAnalyticsEvent,
+  trackLoginAfterIdentify,
+  trackLogoutAndResetIdentity,
+} from '../analytics/mixpanelAnalytics';
 import baseApi from '../api/baseApi';
 import { notePulseTouch, startPulse, trackScreen } from '../monitoring/pulse';
 
@@ -119,7 +135,8 @@ function useAuthSessionWatcher() {
       try {
         const currentUser = store.getState().auth.user;
         if (currentUser && !currentUser.mobileNumber) {
-          const userId = currentUser.personId || currentUser.loginId || currentUser.id;
+          // Backend GET /api/Users/details/{id} queries Login.Id (`loginId`), not personId.
+          const userId = currentUser.loginId || currentUser.id || currentUser.personId;
           const currentToken = store.getState().auth.accessToken || effectiveAccessToken;
           if (userId && currentToken) {
             const detailsRes = await getUserDetailsApi(userId, currentToken);
@@ -188,6 +205,7 @@ function useFirebaseMonitor() {
       },
       onNotificationOpened: message => {
         console.warn('[FirebaseMonitor] Notification opened/tapped:', message.messageId);
+        void trackGoogleAnalyticsEvent('notification_opened', { source: 'fcm_opened' });
         try {
           handleNotificationNavigation(
             {
@@ -202,14 +220,90 @@ function useFirebaseMonitor() {
       },
     });
 
-    // Tag crash reports with the signed-in user
+    void initGoogleAnalytics();
+
+    // Analytics identifies users by internal numeric loginId and stores non-PII
+    // role/tenant/org/status metadata. Restored sessions do not generate a synthetic login event.
     let currentUser = store.getState().auth.user;
+    let currentToken = store.getState().auth.accessToken;
+    let currentAnalyticsId = getInternalAnalyticsId(currentUser);
+    let authSyncQueue: Promise<void> = Promise.resolve();
+    const enqueueAuthSync = (task: () => Promise<void> | void) => {
+      authSyncQueue = authSyncQueue
+        .then(() => Promise.resolve(task()))
+        .catch(() => {});
+    };
+
+    const syncAnalyticsProfile = async (
+      analyticsId: string,
+      userObj: Record<string, any> | null | undefined,
+      token: string | null | undefined,
+    ) => {
+      const ctx = resolveAnalyticsContext(userObj, token);
+      await identifyInternalUser(analyticsId, userObj?.username, ctx
+        ? {
+            user_role: ctx.userRole,
+            tenant_id: ctx.tenantId,
+            organization_id: ctx.organizationId,
+            account_status: ctx.accountStatus,
+          }
+        : undefined);
+      await identifyGoogleAnalyticsUser(userObj, token);
+    };
+
+    if (currentAnalyticsId) {
+      enqueueAuthSync(() =>
+        syncAnalyticsProfile(currentAnalyticsId as string, currentUser, currentToken),
+      );
+    } else {
+      enqueueAuthSync(() => resetGoogleAnalyticsUser());
+    }
+
+    // Tag crash reports with the signed-in user.
     void setCrashlyticsUser(currentUser);
     const unsubscribeStore = store.subscribe(() => {
       const nextUser = store.getState().auth.user;
-      if (nextUser !== currentUser) {
+      const nextToken = store.getState().auth.accessToken;
+      const userChanged = nextUser !== currentUser;
+      const tokenChanged = nextToken !== currentToken;
+      if (userChanged) {
         currentUser = nextUser;
         void setCrashlyticsUser(nextUser);
+      }
+      if (tokenChanged) {
+        currentToken = nextToken;
+      }
+
+      const nextAnalyticsId = getInternalAnalyticsId(nextUser);
+      if (nextAnalyticsId === currentAnalyticsId) {
+        if ((userChanged || tokenChanged) && nextAnalyticsId) {
+          enqueueAuthSync(() =>
+            syncAnalyticsProfile(nextAnalyticsId, nextUser, nextToken),
+          );
+        }
+        return;
+      }
+      const previousAnalyticsId = currentAnalyticsId;
+      currentAnalyticsId = nextAnalyticsId;
+
+      if (!nextAnalyticsId) {
+        // Centralized: covers explicit logout and session-expiry logout.
+        if (previousAnalyticsId) {
+          enqueueAuthSync(() => trackLogoutAndResetIdentity());
+        } else {
+          enqueueAuthSync(() => resetGoogleAnalyticsUser());
+        }
+      } else if (previousAnalyticsId) {
+        // Defensive account switch: close the old identity before identifying the new one.
+        enqueueAuthSync(async () => {
+          await trackLogoutAndResetIdentity();
+          await trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username, nextUser, nextToken);
+        });
+      } else {
+        // A newly authenticated Redux user; a persisted user was already present on mount.
+        enqueueAuthSync(() =>
+          trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username, nextUser, nextToken),
+        );
       }
     });
 
@@ -473,9 +567,16 @@ let lastRouteName: string | undefined;
 const handleNavigationStateChange = () => {
   flushPendingNavigation();
   const routeName = getCurrentRouteName();
-  if (routeName && routeName !== lastRouteName) {
+  if (
+    routeName &&
+    !isNavigatorContainerRoute(routeName) &&
+    routeName !== lastRouteName
+  ) {
     lastRouteName = routeName;
     logCrashlytics(`[Screen] ${routeName}`);
+    // `routeName` is the static React Navigation route name, never params or a URL.
+    void trackAnalyticsEvent('Screen Viewed', { screen_name: routeName });
+    void trackGoogleAnalyticsScreen(routeName);
   }
   // Also when only the params change (another lead's profile).
   const route = navigationRef.isReady() ? navigationRef.getCurrentRoute() : undefined;
@@ -486,7 +587,7 @@ const handleNavigationStateChange = () => {
  * Matisaar Pulse: screens, activity minutes (touches, time in the foreground, time on calls), errors. Asks
  * LeadService where Pulse is (api/pulse/installation), so it stays off where the installation has monitoring off.
  */
-function PulseMonitor() {
+function usePulseMonitor() {
   useEffect(() => {
     startPulse({
       getAccessToken: () => store.getState().auth.accessToken,
@@ -501,8 +602,6 @@ function PulseMonitor() {
       subscribePhoneState: callback => dialerService.subscribePhoneState(event => callback(event.state)),
     });
   }, []);
-
-  return null;
 }
 
 /** Keeps this phone available for Click-to-Call from the web CRM while the user is logged in. */
@@ -534,20 +633,35 @@ function useMobileCallingBridge() {
 }
 
 function AppContent() {
+  const isAuthenticated = useSelector(
+    (state: RootState) => state.auth.isAuthenticated,
+  );
   useAuthSessionWatcher();
   useMobileCallingBridge();
   useFirebaseMonitor();
   useDeepLinkMonitor();
+  usePulseMonitor();
+
+  // Ensure auth/stack swaps (Login <-> AppStack) sync current leaf screen idempotently.
+  useEffect(() => {
+    if (navigationRef.isReady()) {
+      handleNavigationStateChange();
+    }
+  }, [isAuthenticated]);
 
   return (
-    <View style={styles.rootContainer}>
+    <View
+      style={styles.rootContainer}
+      // Counts touches for Pulse's activity minutes (only how many, never where).
+      onTouchStart={notePulseTouch}
+    >
       <NavigationContainer
         ref={navigationRef}
         onReady={handleNavigationStateChange}
         onStateChange={handleNavigationStateChange}
       >
         <View style={styles.navigationWrapper}>
-          <StatusBar style="light" />
+          <StatusBar style="dark" />
           <RootNavigator />
         </View>
       </NavigationContainer>
@@ -564,32 +678,6 @@ export default function App() {
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AppErrorBoundary>
         <Provider store={store}>
-          <AuthSessionWatcher />
-          <PhoneCallMonitor />
-          <MobileCallingBridge />
-          <FirebaseMonitor />
-          <DeepLinkMonitor />
-          <InAppUpdateMonitor />
-          <PulseMonitor />
-
-          <NavigationContainer
-            ref={navigationRef}
-            onReady={handleNavigationStateChange}
-            onStateChange={handleNavigationStateChange}
-          >
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: '#596AF0',
-              }}
-              // Counts touches for Pulse's activity minutes (only how many, never where).
-              onTouchStart={notePulseTouch}
-            >
-              <StatusBar style="light" />
-
-              <RootNavigator />
-            </View>
-          </NavigationContainer>
           <AppContent />
         </Provider>
       </AppErrorBoundary>
@@ -600,10 +688,10 @@ export default function App() {
 const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    backgroundColor: '#596AF0',
+    backgroundColor: '#FFFFFF',
   },
   navigationWrapper: {
     flex: 1,
-    backgroundColor: '#596AF0',
+    backgroundColor: '#FFFFFF',
   },
 });

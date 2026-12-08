@@ -97,3 +97,29 @@ export const openWhatsAppMessage = async (
 
   return response.data;
 };
+
+export interface ScheduleWhatsAppRequest {
+  leadId: string;
+  templateId: string;
+  templateName: string;
+  dynamicVariables: Record<string, string> | null;
+  scheduledAt: string;
+}
+
+export interface ScheduleWhatsAppResponse {
+  success: boolean;
+  message: string;
+  data?: { scheduleId?: number | string; scheduledAt?: string } | null;
+  errors?: unknown;
+}
+
+/** Schedule a WhatsApp template through the official WhatsApp API. */
+export const scheduleWhatsAppMessage = async (
+  request: ScheduleWhatsAppRequest,
+): Promise<ScheduleWhatsAppResponse> => {
+  const response = await baseApi.post<ScheduleWhatsAppResponse>(
+    '/WhatsApp/schedule',
+    request,
+  );
+  return response.data;
+};

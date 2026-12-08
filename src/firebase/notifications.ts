@@ -1,5 +1,10 @@
 import { PermissionsAndroid, Platform } from 'react-native';
-import notifee, { AndroidImportance, AndroidStyle, EventType } from '@notifee/react-native';
+import notifee, {
+  AndroidGroupAlertBehavior,
+  AndroidImportance,
+  AndroidStyle,
+  EventType,
+} from '@notifee/react-native';
 import messaging, {
   FirebaseMessagingTypes,
 } from '@react-native-firebase/messaging';
@@ -7,6 +12,161 @@ import {
   parseRemoteCallRequest,
   remoteCallService,
 } from '../modules/calling/services/remoteCallService';
+
+const NOTIFICATION_GROUP_ID = 'leadnest_notifications';
+const MIN_VALID_TIMESTAMP_MS = Date.UTC(2020, 0, 1);
+const FUTURE_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Normalizes a candidate timestamp (ms, sec, us, ns, or ISO/date string) into a valid
+ * Unix epoch millisecond timestamp, rejecting unset (0), epoch-era, or far-future values.
+ */
+export const parseValidTimestampMs = (raw: unknown, nowMs = Date.now()): number | null => {
+  if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
+
+  const maxValidMs = nowMs + FUTURE_CLOCK_SKEW_MS;
+  const inRange = (ms: number) =>
+    Number.isFinite(ms) && ms >= MIN_VALID_TIMESTAMP_MS && ms <= maxValidMs;
+
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    if (inRange(raw)) return Math.round(raw);
+    if (inRange(raw * 1000)) return Math.round(raw * 1000);
+    if (inRange(raw / 1000)) return Math.round(raw / 1000);
+    if (inRange(raw / 1e6)) return Math.round(raw / 1e6);
+    return null;
+  }
+
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+
+    if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
+      return parseValidTimestampMs(Number(trimmed), nowMs);
+    }
+
+    const parsed = Date.parse(trimmed);
+    return inRange(parsed) ? Math.round(parsed) : null;
+  }
+
+  return null;
+};
+
+/**
+ * Resolves the actual notification timestamp in milliseconds from the FCM payload,
+ * falling back to `message.sentTime` and finally `Date.now()`.
+ */
+export const resolveNotificationTimestamp = (message: RemoteMessage, nowMs = Date.now()): number => {
+  const data = message.data || {};
+  const candidates: unknown[] = [
+    data.timestamp,
+    data.sentAt,
+    data.sent_at,
+    data.createdAt,
+    data.created_at,
+    data.occurredAt,
+    data.occurred_at,
+    data.eventTime,
+    data.event_time,
+    data.time,
+    data.date,
+    message.sentTime,
+  ];
+
+  for (const candidate of candidates) {
+    const parsed = parseValidTimestampMs(candidate, nowMs);
+    if (parsed !== null) {
+      return parsed;
+    }
+  }
+
+  return nowMs;
+};
+
+let summarySyncChain: Promise<void> = Promise.resolve();
+
+/**
+ * Keeps an explicit Android group summary notification synced with the latest child timestamp
+ * when 2+ notifications are active, avoiding Android's auto-group summary (`when = 0` / 57y).
+ */
+const syncGroupSummaryNotification = (latestChildTimestamp: number, useCustomIcon: boolean) => {
+  if (Platform.OS !== 'android') return Promise.resolve();
+
+  const run = async () => {
+    try {
+      const displayed = await notifee.getDisplayedNotifications();
+      const groupChildren = displayed.filter(item => {
+        if (item.id === NOTIFICATION_GROUP_ID) return false;
+        const android = item.notification?.android as
+          | { groupId?: string; group?: string }
+          | undefined;
+        return (android?.groupId ?? android?.group) === NOTIFICATION_GROUP_ID;
+      });
+
+      if (groupChildren.length < 2) {
+        if (displayed.some(item => item.id === NOTIFICATION_GROUP_ID)) {
+          await notifee.cancelDisplayedNotification(NOTIFICATION_GROUP_ID);
+        }
+        return;
+      }
+
+      const nowMs = Date.now();
+      let summaryTimestamp = latestChildTimestamp;
+      for (const child of groupChildren) {
+        const candidate =
+          parseValidTimestampMs(child.notification?.android?.timestamp, nowMs) ??
+          parseValidTimestampMs(child.date, nowMs);
+        if (candidate !== null && candidate > summaryTimestamp) {
+          summaryTimestamp = candidate;
+        }
+      }
+
+      const displaySummary = async (withCustomIcon: boolean) => {
+        await notifee.displayNotification({
+          id: NOTIFICATION_GROUP_ID,
+          title: 'LeadNest',
+          body: `${groupChildren.length} notifications`,
+          data: {
+            _isGroupSummary: 'true',
+          },
+          android: {
+            channelId: 'default',
+            ...(withCustomIcon
+              ? {
+                  smallIcon: 'ic_notification',
+                  color: '#023c69',
+                }
+              : {}),
+            importance: AndroidImportance.HIGH,
+            groupId: NOTIFICATION_GROUP_ID,
+            groupSummary: true,
+            groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
+            timestamp: summaryTimestamp,
+            showTimestamp: true,
+            autoCancel: true,
+            pressAction: {
+              id: 'default',
+              launchActivity: 'default',
+            },
+          },
+        });
+      };
+
+      try {
+        await displaySummary(useCustomIcon);
+      } catch {
+        if (useCustomIcon) {
+          await displaySummary(false);
+        }
+      }
+    } catch (error) {
+      console.warn('[Notifications] Failed to sync group summary notification:', error);
+    }
+  };
+
+  summarySyncChain = summarySyncChain.then(run, run);
+  return summarySyncChain;
+};
 
 type RemoteMessage = FirebaseMessagingTypes.RemoteMessage;
 
@@ -114,6 +274,7 @@ export const displayNotification = async (message: RemoteMessage) => {
       (data.image as string | undefined);
 
     const notificationId = message.messageId || String(Date.now());
+    const timestamp = resolveNotificationTimestamp(message);
     const notificationPayloadData = {
       ...data,
       ...(message.messageId ? { messageId: message.messageId } : {}),
@@ -122,6 +283,7 @@ export const displayNotification = async (message: RemoteMessage) => {
     console.warn(`[Notifications] Displaying notification in bar: "${title}" - "${body}" (ID: ${notificationId})`);
 
     // Primary attempt: with custom smallIcon and styling
+    let usedCustomIcon = true;
     try {
       await notifee.displayNotification({
         id: notificationId,
@@ -135,6 +297,11 @@ export const displayNotification = async (message: RemoteMessage) => {
           importance: AndroidImportance.HIGH,
           sound: 'default',
           vibrationPattern: [300, 500],
+          groupId: NOTIFICATION_GROUP_ID,
+          groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
+          timestamp,
+          showTimestamp: true,
+          autoCancel: true,
           pressAction: {
             id: 'default',
             launchActivity: 'default',
@@ -154,6 +321,7 @@ export const displayNotification = async (message: RemoteMessage) => {
       });
       console.warn(`[Notifications] Notification successfully displayed in bar (ID: ${notificationId})`);
     } catch (primaryErr) {
+      usedCustomIcon = false;
       console.warn('[Notifications] Primary display with custom icon failed, retrying with fallback launcher icon:', primaryErr);
       // Fallback attempt: omit smallIcon (Notifee automatically falls back to app icon ic_launcher)
       await notifee.displayNotification({
@@ -165,6 +333,11 @@ export const displayNotification = async (message: RemoteMessage) => {
           channelId: 'default',
           importance: AndroidImportance.HIGH,
           sound: 'default',
+          groupId: NOTIFICATION_GROUP_ID,
+          groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
+          timestamp,
+          showTimestamp: true,
+          autoCancel: true,
           pressAction: {
             id: 'default',
             launchActivity: 'default',
@@ -173,6 +346,8 @@ export const displayNotification = async (message: RemoteMessage) => {
       });
       console.warn(`[Notifications] Fallback notification successfully displayed in bar (ID: ${notificationId})`);
     }
+
+    await syncGroupSummaryNotification(timestamp, usedCustomIcon);
   } catch (error) {
     console.warn('[Notifications] Failed to display notification in mobile notification bar:', error);
   }
@@ -352,7 +527,7 @@ let pendingOpened: RemoteMessage | null = null;
 
 const dispatchNotificationOpened = (message: RemoteMessage) => {
   const id = message.messageId;
-  if (id) {
+  if (id && id !== NOTIFICATION_GROUP_ID) {
     if (handledOpenIds.has(id)) return;
     handledOpenIds.add(id);
   }

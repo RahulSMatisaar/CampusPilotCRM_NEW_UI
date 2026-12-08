@@ -51,6 +51,7 @@ export default function LeadDropdown({
         ]}
         onPress={onPress}
         activeOpacity={0.75}
+        disabled={disabled}
       >
 
         <Text
@@ -66,12 +67,14 @@ export default function LeadDropdown({
 
         <View style={styles.arrowContainer}>
           <MaterialIcons
-            name="keyboard-arrow-down"
-            size={20}
+            name={disabled ? 'lock' : 'keyboard-arrow-down'}
+            size={disabled ? 16 : 20}
             color={
-              value
-                ? '#128C7E'
-                : '#7A858B'
+              disabled
+                ? '#8A949A'
+                : value
+                  ? '#128C7E'
+                  : '#7A858B'
             }
           />
         </View>
@@ -131,6 +134,7 @@ const styles = StyleSheet.create({
     borderColor: '#E05252',
     backgroundColor: '#FFF7F7',
   },
+
 
   errorText: {
     marginTop: 5,

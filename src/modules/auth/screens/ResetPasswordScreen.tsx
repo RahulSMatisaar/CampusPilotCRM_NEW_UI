@@ -20,6 +20,7 @@ import LoginInput from '../components/LoginInput';
 import {
   resetPasswordApi,
 } from '../../../api/authApi';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 import {
   resetPasswordSchema,
@@ -74,6 +75,7 @@ export default function ResetPasswordScreen({
         'Reset Password',
         response.data,
       );
+      void trackGoogleAnalyticsEvent('password_reset_completed');
 
       navigation.popToTop();
 

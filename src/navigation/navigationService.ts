@@ -15,6 +15,8 @@ const TAB_ROUTES = new Set([
   'Dashboard',
   'Leads',
   'FollowUps',
+  'Team',
+  'Reports',
   'Profile',
   'Activities',
 ]);

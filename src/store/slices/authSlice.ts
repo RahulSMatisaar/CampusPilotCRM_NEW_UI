@@ -19,6 +19,10 @@ export interface User {
   contactNo?: string;
   isDraft?: boolean;
   draftId?: number | null;
+  isActive?: boolean;
+  personStatus?: number | null;
+  status?: number | null;
+  statusName?: string | null;
 
   accessToken?: string;
   refreshToken?: string;
@@ -26,6 +30,8 @@ export interface User {
   refreshTokenExpiry?: string;
 
   roles: string[];
+  roleNames?: string[];
+  systemRoles?: string[];
   userTypes: string[];
   permissions: string[];
   [key: string]: any;

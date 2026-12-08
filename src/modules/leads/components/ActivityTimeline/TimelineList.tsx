@@ -11,6 +11,10 @@ import TimelineConnector from './TimelineConnector';
 import TimelineIcon from './TimelineIcon';
 
 import { TimelineItem } from '../../types/timeline.types';
+import {
+  formatTimelineDate,
+  getTimelineDateKey,
+} from '../../utils/formatTimeline';
 
 interface TimelineListProps {
   data: TimelineItem[];
@@ -26,15 +30,11 @@ const TimelineList = ({
   return (
     <View style={styles.contentContainer}>
       {data.map((item, index) => {
-        const currentDate = new Date(
-          item.activityDate,
-        ).toDateString();
+        const currentDate = getTimelineDateKey(item.activityDate);
 
         const previousDate =
           index > 0
-            ? new Date(
-                data[index - 1].activityDate,
-              ).toDateString()
+            ? getTimelineDateKey(data[index - 1].activityDate)
             : null;
 
         const showDateHeader =
@@ -42,9 +42,7 @@ const TimelineList = ({
 
         const nextDate =
           index < data.length - 1
-            ? new Date(
-                data[index + 1].activityDate,
-              ).toDateString()
+            ? getTimelineDateKey(data[index + 1].activityDate)
             : null;
 
         const isLast =
@@ -78,17 +76,7 @@ const TimelineList = ({
               <View style={styles.dateHeader}>
                 <View style={styles.dateBar}>
                   <Text style={styles.dateText}>
-                    {new Date(
-                      item.activityDate,
-                    ).toLocaleDateString(
-                      'en-US',
-                      {
-                        month: 'long',
-                        day: '2-digit',
-                        year: 'numeric',
-                        timeZone: 'UTC',
-                      },
-                    )}
+                    {formatTimelineDate(item.activityDate)}
                   </Text>
                 </View>
               </View>

@@ -12,6 +12,7 @@ import {
   getLocalDateTimeString,
 } from '../utils/callDateUtils';
 import { trackAction } from '../../../monitoring/pulse';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 /** The lead fields a call needs (a full Lead also fits). */
 export type CallableLead =
@@ -41,6 +42,7 @@ class LeadCallService {
   ): Promise<void> {
     // Mobile only: a call to a lead started from the app (a Pulse action).
     trackAction('call.dial');
+    void trackGoogleAnalyticsEvent('call_initiated', { channel: 'dialer' });
     if (!lead.id) {
       throw new Error(
         'Cannot start call: lead ID is missing.',

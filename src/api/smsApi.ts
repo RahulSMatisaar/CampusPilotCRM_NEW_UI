@@ -60,3 +60,30 @@ export const sendSms =
 
     return response.data;
   };
+
+export interface ScheduleSmsRequest {
+  leadId: string | number;
+  recipientMobile: string;
+  templateId: string | number;
+  templateName: string;
+  messageText: string;
+  scheduledAt: string;
+}
+
+export interface ScheduleSmsResponse {
+  success: boolean;
+  message: string;
+  data?: { scheduleId?: number | string; scheduledAt?: string } | null;
+  errors?: unknown;
+}
+
+/** Schedule an SMS using the supplied API contract. */
+export const scheduleSms = async (
+  request: ScheduleSmsRequest,
+): Promise<ScheduleSmsResponse> => {
+  const response = await baseApi.post<ScheduleSmsResponse>(
+    '/Communication/schedule-sms',
+    request,
+  );
+  return response.data;
+};

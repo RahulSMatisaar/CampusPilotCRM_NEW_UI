@@ -11,13 +11,23 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import RenderHtml from 'react-native-render-html';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
 import { showToast } from '../../../components/Toast';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import { EmailPreviewSkeleton } from '../../../components/skeleton';
+import IstSchedulePicker from '../../../components/IstSchedulePicker';
+import {
+  formatIstDateKey,
+  formatIstTime,
+  getCurrentIstSelection,
+  isUtcScheduleInFuture,
+  istSelectionToUtcIso,
+} from '../../../utils/istSchedulingTime';
 
 import {
   previewEmailTemplate,
   sendEmail,
+  scheduleEmail,
 } from '../../../api/emailApi';
 
 type RouteParams = {
@@ -36,7 +46,7 @@ type Attachment = {
 };
 
 const EmailPreviewScreen = () => {
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomBarInset();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { width } = useWindowDimensions();
@@ -52,6 +62,9 @@ const EmailPreviewScreen = () => {
   const [preview, setPreview] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [schedulePickerVisible, setSchedulePickerVisible] = useState(false);
+  const [scheduleSelection, setScheduleSelection] = useState(() => getCurrentIstSelection());
   const [error, setError] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
 
@@ -166,6 +179,7 @@ const EmailPreviewScreen = () => {
         excludedTemplateAttachmentIds: [],
       });
 
+      void trackGoogleAnalyticsEvent('email_sent');
       showToast(
         response.message || 'Email queued successfully.',
       );
@@ -189,6 +203,57 @@ const EmailPreviewScreen = () => {
     }
   };
 
+  const handleSchedule = async (selection: { dateKey: string; time: string }) => {
+    if (!recipient) {
+      showToast('Lead email address is not available.');
+      return;
+    }
+    if (!preview) {
+      showToast('Please load the email preview before scheduling.');
+      return;
+    }
+    if (attachments.length > 0) {
+      showToast('Scheduled email does not support additional attachments yet. Remove them to schedule.');
+      return;
+    }
+
+    try {
+      const scheduledAt = istSelectionToUtcIso(selection.dateKey, selection.time);
+      if (!isUtcScheduleInFuture(scheduledAt)) {
+        showToast('Choose a future date and time (IST).');
+        return;
+      }
+
+      setScheduleBusy(true);
+      setError(null);
+      const response = await scheduleEmail({
+        LeadId: leadId,
+        RecipientEmail: recipient,
+        TemplateId: templateId,
+        Subject: preview.subject || '',
+        HtmlBody: preview.message || '',
+        ScheduledAt: scheduledAt,
+      });
+
+      if (response.success === false) {
+        throw new Error(response.message || 'Failed to schedule email.');
+      }
+
+      void trackGoogleAnalyticsEvent('email_scheduled');
+      setScheduleSelection(selection);
+      setSchedulePickerVisible(false);
+      showToast(`${response.message || 'Email scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);
+      setTimeout(() => navigation.pop(2), 2500);
+    } catch (err: any) {
+      console.error('[EmailPreviewScreen] Schedule failed:', err);
+      const message = err?.response?.data?.message || err?.message || 'Failed to schedule email.';
+      setError(message);
+      showToast(message);
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
   React.useEffect(() => {
     loadPreview();
   }, []);
@@ -196,7 +261,7 @@ const EmailPreviewScreen = () => {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 32 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottomInset, 16) + 32 }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
@@ -352,10 +417,10 @@ const EmailPreviewScreen = () => {
             <TouchableOpacity
               style={[
                 styles.sendButton,
-                sending && styles.sendButtonDisabled,
+                (sending || scheduleBusy) && styles.sendButtonDisabled,
               ]}
               onPress={handleSend}
-              disabled={sending}
+              disabled={sending || scheduleBusy}
             >
               {sending ? (
                 <View style={styles.sendLoading}>
@@ -374,9 +439,27 @@ const EmailPreviewScreen = () => {
                 </Text>
               )}
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.scheduleButton, (sending || scheduleBusy) && styles.sendButtonDisabled]}
+              onPress={() => {
+                setScheduleSelection(getCurrentIstSelection());
+                setSchedulePickerVisible(true);
+              }}
+              disabled={sending || scheduleBusy}
+            >
+              <Text style={styles.scheduleButtonText}>Schedule Email</Text>
+            </TouchableOpacity>
           </>
         )}
       </ScrollView>
+      <IstSchedulePicker
+        visible={schedulePickerVisible}
+        initialDateKey={scheduleSelection.dateKey}
+        initialTime={scheduleSelection.time}
+        busy={scheduleBusy}
+        onCancel={() => setSchedulePickerVisible(false)}
+        onConfirm={handleSchedule}
+      />
     </View>
   );
 };
@@ -631,6 +714,23 @@ const styles = StyleSheet.create({
 
   sendButtonDisabled: {
     opacity: 0.6,
+  },
+
+  scheduleButton: {
+    height: 48,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#596AF0',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+
+  scheduleButtonText: {
+    color: '#596AF0',
+    fontSize: 15,
+    fontWeight: '700',
   },
 
   sendButtonText: {

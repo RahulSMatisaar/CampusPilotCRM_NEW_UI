@@ -7,6 +7,11 @@ const authConfig = () => ({
   headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
 });
 
+export type UpdateContactPayload = {
+  mobileNumber: string;
+  emailId: string;
+};
+
 // The id in the URL is the logged-in user's loginId (kept in one place so it is easy to change).
 export async function getCounselorProfile(id: number | string): Promise<CounselorProfile> {
   const response = await axios.get(`${ENV.LEAD_API_URL}/Counselor/${id}`, authConfig());
@@ -29,6 +34,36 @@ export async function getReportingManagerProfile(id: number | string): Promise<C
     throw new Error('Profile data is unavailable');
   }
   return root as CounselorProfile;
+}
+
+// Counselor contact update: PUT /Counselor/{loginId}/profile (MobileNumber + EmailId only).
+export async function updateCounselorContact(
+  loginId: number | string,
+  payload: UpdateContactPayload,
+): Promise<void> {
+  await axios.put(
+    `${ENV.LEAD_API_URL}/Counselor/${loginId}/profile`,
+    {
+      mobileNumber: payload.mobileNumber.trim(),
+      emailId: payload.emailId.trim(),
+    },
+    authConfig(),
+  );
+}
+
+// Reporting manager contact update: PUT /ReportingManager/{loginId} (MobileNumber + EmailId).
+export async function updateReportingManagerContact(
+  loginId: number | string,
+  payload: UpdateContactPayload,
+): Promise<void> {
+  await axios.put(
+    `${ENV.LEAD_API_URL}/ReportingManager/${loginId}`,
+    {
+      mobileNumber: payload.mobileNumber.trim(),
+      emailId: payload.emailId.trim(),
+    },
+    authConfig(),
+  );
 }
 
 type CounselorDirectoryItem = {

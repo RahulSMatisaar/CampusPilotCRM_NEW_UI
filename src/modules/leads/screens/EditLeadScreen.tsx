@@ -11,21 +11,30 @@ import AcademicDetailsTab from '../components/AcademicDetailsTab';
 import DocumentDetailsTab from '../components/DocumentDetailsTab';
 import OptionFormTab from '../components/OptionFormTab';
 import { LeadFormSkeleton } from '../../../components/skeleton';
-import { getLeadById, getLeadDropdowns, updateLead, DropdownResponse } from '../../../api/leadApi';
+import { getLeadById, getLeadDropdowns, updateLead, isCurrentUserAdmin, DropdownResponse } from '../../../api/leadApi';
 import { LeadFormState } from '../types/leadForm';
-import { store } from '../../../store';
-import { formatLeadApiError, getLeadEmailError } from '../utils/leadValidation';
 import {
+  LEAD_FORM_TAB_ORDER,
   buildAcademicPayloadForSubmit,
   createEmptyAcademic,
   getAcademicStepIssue,
   getDocumentsStepError,
   getStudentStepError,
-  LEAD_FORM_TAB_ORDER,
   mapApiLeadToForm,
   prepareOptionFormDocuments,
   resolveStatusAndSubStatusForSubmit,
 } from '../utils/leadFormHelpers';
+import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
+import { store } from '../../../store';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
+import { validateEmail } from '../../../utils/emailValidation';
+import { formatLeadApiError, getLeadEmailError, getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
+
+const createPreferenceId = (): string => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+  const r = (Math.random() * 16) | 0;
+  const v = c === 'x' ? r : (r & 0x3) | 0x8;
+  return v.toString(16);
+});
 
 const emptyForm: LeadFormState = {
   studentName: '',
@@ -95,6 +104,8 @@ export default function EditLeadScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
+  const [locks, setLocks] = useState<FieldLocks>({});
+  const hasLockedFields = Object.values(locks).some(Boolean);
 
   useEffect(() => {
     if (leadId) loadScreen();
@@ -109,7 +120,9 @@ export default function EditLeadScreen() {
       ]);
       setDropdowns(dropdownResponse);
       const apiLead = leadResponse.data?.data ?? leadResponse.data;
-      setForm(mapApiLeadToForm(apiLead, loggedInUserId));
+      const mappedForm = mapApiLeadToForm(apiLead, loggedInUserId);
+      setForm(mappedForm);
+      setLocks(buildFieldLocks(mappedForm, isCurrentUserAdmin()));
     } catch (error: any) {
       console.error('Load edit lead error:', error?.response?.data || error);
       showToast('Unable to load lead details.');
@@ -130,7 +143,7 @@ export default function EditLeadScreen() {
   const updateDocuments = (ids: number[]) =>
     setForm((previous) => ({ ...previous, submittedDocumentTypeIds: ids }));
 
-  const studentStepError = getStudentStepError(form);
+  const studentStepError = getStudentStepError(form, locks);
   const studentStepValid = studentStepError === null;
   const academicIssue = getAcademicStepIssue(form, dropdowns);
   const academicStepValid = academicIssue === null;
@@ -172,7 +185,7 @@ export default function EditLeadScreen() {
   const handleInvalidStudentStep = () => {
     setShowValidationErrors(true);
     setActiveTab('student');
-    const message = getStudentStepError(form);
+    const message = getStudentStepError(form, locks);
     if (message) showToast(message);
 
     if (message?.startsWith('Program')) scrollToPreferredCourse();
@@ -303,8 +316,9 @@ export default function EditLeadScreen() {
       };
 
       await updateLead(String(leadId), payload);
-      showToast('Lead updated successfully!');
-      setTimeout(() => navigation.goBack(), 1500);
+      void trackAnalyticsEvent('Lead Updated');
+      showToast('Lead updated successfully.');
+      setTimeout(() => navigation.goBack(), 2000);
     } catch (error: any) {
       console.error('Update lead error:', error?.response?.data || error);
       showToast(formatLeadApiError(error, 'Unable to update lead.'));
@@ -363,6 +377,7 @@ export default function EditLeadScreen() {
         {activeTab === 'student' && (
           <StudentDetailsTab
             form={form}
+            locks={locks}
             dropdowns={dropdowns}
             updateForm={updateForm}
             updateJourney={updateJourney}
@@ -381,6 +396,7 @@ export default function EditLeadScreen() {
         {activeTab === 'academic' && (
           <AcademicDetailsTab
             form={form}
+            locks={locks}
             dropdowns={dropdowns}
             updateAcademic={updateAcademic}
             showValidationErrors={showValidationErrors}

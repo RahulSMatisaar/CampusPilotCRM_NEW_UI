@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import OnboardingSlide from '../components/OnboardingSlide';
 import PaginationDots from '../components/PaginationDots';
 import { onboardingData } from '../constants/onboardingData';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 export default function IntroScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
@@ -55,6 +56,7 @@ export default function IntroScreen({ navigation }: any) {
       'onboardingCompleted',
       'true',
     );
+    void trackGoogleAnalyticsEvent('intro_completed', { skipped: false });
 
     navigation.replace('Login');
   };
@@ -64,6 +66,7 @@ export default function IntroScreen({ navigation }: any) {
       'onboardingCompleted',
       'true',
     );
+    void trackGoogleAnalyticsEvent('intro_completed', { skipped: true });
 
     navigation.replace('Login');
   };

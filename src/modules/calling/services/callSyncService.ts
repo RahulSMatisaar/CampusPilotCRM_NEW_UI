@@ -18,6 +18,7 @@ import {
 } from '../utils/callDateUtils';
 
 import { CacheManager } from '../../../services/cache';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 type GlobalListener = (records: CallSyncRecord[]) => void;
 type LeadListener = (record: CallSyncRecord | null) => void;
@@ -684,6 +685,11 @@ class CallSyncService {
         syncedAt: new Date().toISOString(),
         hasRecording: Boolean(existing.recordingPath),
       });
+      void trackGoogleAnalyticsEvent('call_sync_completed', {
+        call_type: resolvedCallType,
+        call_status: resolvedCallStatus,
+        has_recording: Boolean(existing.recordingPath),
+      });
 
       if (existing.leadId) {
         CacheManager.invalidateTimeline(existing.leadId);
@@ -732,6 +738,10 @@ class CallSyncService {
       this.updateStatus(id, willRetry ? 'uploading' : 'failed', {
         errorMessage,
         retryCount,
+      });
+      void trackGoogleAnalyticsEvent('call_sync_failed', {
+        call_type: existing.callType === 'incoming' ? 'incoming' : 'outgoing',
+        will_retry: willRetry,
       });
 
       console.warn('[CallSyncService] Call sync attempt failed:', {

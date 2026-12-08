@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ActivityIndicator, FlatList, Keyboard, Modal, Platform, Pressable, RefreshControl,
+  ActivityIndicator, FlatList, Keyboard, Platform, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import Modal from '../../../components/TrackedModal';
@@ -18,6 +18,7 @@ import FollowUpHeader from '../components/FollowUpHeader';
 import FollowUpCard from '../components/FollowUpCard';
 import { showToast } from '../../../components/Toast';
 import { createFollowUp, getFollowUps, isFollowUpDone, isOverdueFollowUp, markFollowUpDone, reopenFollowUp, rescheduleFollowUp } from '../services/followUpApi';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 
 type LeadOption = { id: number | string; studentName: string; studentMobile?: string; preferredCourse?: string; leadOwner?: string };
 type CommOption = { id: number; label: string; icon: string };
@@ -145,7 +146,8 @@ export default function FollowUpsScreen() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scheduleScrollRef = useRef<ScrollView | null>(null);
   const rescheduleScrollRef = useRef<ScrollView | null>(null);
-  const remarkFocusedRef = useRef<'schedule' | 'reschedule' | null>(null);
+  const doneScrollRef = useRef<ScrollView | null>(null);
+  const remarkFocusedRef = useRef<'schedule' | 'reschedule' | 'done' | null>(null);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -157,6 +159,8 @@ export default function FollowUpsScreen() {
         setTimeout(() => scheduleScrollRef.current?.scrollToEnd({ animated: true }), 80);
       } else if (remarkFocusedRef.current === 'reschedule') {
         setTimeout(() => rescheduleScrollRef.current?.scrollToEnd({ animated: true }), 80);
+      } else if (remarkFocusedRef.current === 'done') {
+        setTimeout(() => doneScrollRef.current?.scrollToEnd({ animated: true }), 80);
       }
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
@@ -169,11 +173,11 @@ export default function FollowUpsScreen() {
   }, []);
 
   useEffect(() => {
-    if (!sheetVisible && !rescheduleTarget) {
+    if (!sheetVisible && !rescheduleTarget && !doneTarget) {
       setKeyboardHeight(0);
       remarkFocusedRef.current = null;
     }
-  }, [sheetVisible, rescheduleTarget]);
+  }, [sheetVisible, rescheduleTarget, doneTarget]);
 
   const openCustomTimePicker = (target: 'schedule' | 'reschedule') => {
     const selected = target === 'schedule' ? scheduledTime : rescheduleTime;
@@ -279,6 +283,7 @@ export default function FollowUpsScreen() {
         scheduledTime: `${String(scheduledTime.getHours()).padStart(2, '0')}:${String(scheduledTime.getMinutes()).padStart(2, '0')}:00`,
         assignedTo: 0, remark: note.trim(),
       });
+      void trackAnalyticsEvent('Follow Up Created', { communication_type_id: communicationType.id });
       setSheetVisible(false); setCustomSlotsVisible(false);
       notify('Follow-up saved'); await load(true);
     } catch (error: any) { notify(error?.response?.data?.message ?? 'Could not save follow-up'); }
@@ -296,6 +301,7 @@ export default function FollowUpsScreen() {
     setActionBusyId(item.id);
     try {
       await markFollowUpDone(item.id, doneRemark.trim());
+      void trackAnalyticsEvent('Follow Up Completed');
       setDoneTarget(null);
       setDoneRemark('');
       notify('Follow-up done');
@@ -305,7 +311,7 @@ export default function FollowUpsScreen() {
   };
   const doReopen = async (item: FollowUp) => {
     setActionBusyId(item.id);
-    try { await reopenFollowUp(item.id); notify('Follow-up reopened'); await load(true); }
+    try { await reopenFollowUp(item.id); void trackAnalyticsEvent('Follow Up Reopened'); notify('Follow-up reopened'); await load(true); }
     catch (error: any) { notify(error?.response?.data?.message ?? 'Could not reopen follow-up'); }
     finally { setActionBusyId(null); }
   };
@@ -349,6 +355,7 @@ export default function FollowUpsScreen() {
         `${String(rescheduleTime.getHours()).padStart(2, '0')}:` +
         `${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`;
       await rescheduleFollowUp(rescheduleTarget.id, nextActionDate, rescheduleReason.trim());
+      void trackAnalyticsEvent('Follow Up Rescheduled');
       setRescheduleTarget(null);
       notify('Follow-up rescheduled');
       await load(true);
@@ -805,10 +812,10 @@ export default function FollowUpsScreen() {
       </View>
     </Modal>
 
-    <Modal visible={!!doneTarget} transparent animationType="fade" onRequestClose={() => setDoneTarget(null)}>
-      <View style={styles.sheetBackdrop}>
+    <Modal visible={!!doneTarget} transparent animationType="slide" onRequestClose={() => setDoneTarget(null)}>
+      <View style={[styles.sheetBackdrop, { paddingBottom: sheetKeyboardOffset }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setDoneTarget(null)} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) + 16 }]}>
+        <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
             <View>
@@ -819,11 +826,18 @@ export default function FollowUpsScreen() {
               <MaterialIcons name="close" size={22} color="#667085" />
             </TouchableOpacity>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView ref={doneScrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.fieldLabel}>Completion remark *</Text>
             <TextInput
               value={doneRemark}
               onChangeText={setDoneRemark}
+              onFocus={() => {
+                remarkFocusedRef.current = 'done';
+                setTimeout(() => doneScrollRef.current?.scrollToEnd({ animated: true }), 120);
+              }}
+              onBlur={() => {
+                if (remarkFocusedRef.current === 'done') remarkFocusedRef.current = null;
+              }}
               placeholder="What happened during this follow-up?"
               placeholderTextColor="#98A2B3"
               style={styles.noteInput}
@@ -833,7 +847,7 @@ export default function FollowUpsScreen() {
             <TouchableOpacity style={styles.saveButton} onPress={doDone}>
               <Text style={styles.saveButtonText}>Save and mark done</Text>
             </TouchableOpacity>
-            <View style={{ height: 20 }} />
+            <View style={{ height: 12 }} />
           </ScrollView>
         </View>
       </View>

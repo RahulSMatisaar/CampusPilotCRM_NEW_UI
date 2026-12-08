@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Text, TextInput } from 'react-native';
 
@@ -36,6 +37,9 @@ interface Props {
   onSubStatusLayout?: (y: number) => void;
   onStatusLayout?: (y: number) => void;
   onStudentFieldLayout?: (field: string, y: number) => void;
+
+  /** Fields locked for this user (see utils/leadEditPermissions). */
+  locks?: Record<string, boolean>;
 }
 
 const FALLBACK_GENDER_OPTIONS: SelectionOption[] = [
@@ -45,9 +49,15 @@ const FALLBACK_GENDER_OPTIONS: SelectionOption[] = [
 ];
 
 const toOptions = (list: any[]): SelectionOption[] =>
-  (list || []).map((item) => ({ id: item.id, label: item.name }));
+  (list || []).map((item) => ({
+    id: item.id,
+    label: item.name,
+  }));
 
-const getStaticOptions = (dropdowns: DropdownResponse, key: string): SelectionOption[] => {
+const getStaticOptions = (
+  dropdowns: DropdownResponse,
+  key: string,
+): SelectionOption[] => {
   const provider = dropdowns?.[key];
   if (!provider || !provider.data) return [];
   return toOptions(provider.data);
@@ -66,10 +76,13 @@ export default function StudentDetailsTab({
   onSubStatusLayout,
   onStatusLayout,
   onStudentFieldLayout,
+  locks = {},
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const markTouched = (key: string) => setTouched((prev) => ({ ...prev, [key]: true }));
+
+  const markTouched = (key: string) =>
+    setTouched((prev) => ({ ...prev, [key]: true }));
 
   /* ---- Static from GetMultiple ---- */
   const apiGenderOptions = getStaticOptions(dropdowns, 'Gender');
@@ -147,12 +160,14 @@ export default function StudentDetailsTab({
   /* State -> District */
   useEffect(() => {
     let cancel = false;
+
     (async () => {
       if (!form.stateId) {
         if (!cancel) setDistrictOptions([]);
         return;
       }
       const d = await getLookupDropdown('District', form.stateId);
+
       if (!cancel) setDistrictOptions(toOptions(d));
     })();
     return () => {
@@ -163,6 +178,7 @@ export default function StudentDetailsTab({
   /* District -> Taluka (matches web useTalukaCityOptions) */
   useEffect(() => {
     let cancel = false;
+
     (async () => {
       if (!form.districtId) {
         if (!cancel) setTalukaState({ districtId: 0, options: [] });
@@ -212,14 +228,17 @@ export default function StudentDetailsTab({
 
   /* Program -> Course */
   const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
+
   useEffect(() => {
     let cancel = false;
+
     (async () => {
       if (!programId) {
         if (!cancel) setCourseOptions([]);
         return;
       }
       const c = await getLookupDropdown('Course', programId);
+
       if (!cancel) setCourseOptions(toOptions(c));
     })();
     return () => {
@@ -229,14 +248,17 @@ export default function StudentDetailsTab({
 
   /* Channel -> Source (matches web: empty when no channel chosen) */
   const channelId = form.leadJourney?.channelId ?? 0;
+
   useEffect(() => {
     let cancel = false;
+
     (async () => {
       if (!channelId) {
         if (!cancel) setSourceOptions([]);
         return;
       }
       const s = await getLookupDropdown('Source', channelId);
+
       if (!cancel) setSourceOptions(toOptions(s));
     })();
     return () => {
@@ -245,21 +267,27 @@ export default function StudentDetailsTab({
   }, [channelId]);
 
   /* Status -> SubStatus */
+
   const statusId = form.leadJourney?.leadStatusMasterId ?? 0;
+
   useEffect(() => {
     let cancel = false;
+
     (async () => {
       if (!statusId) {
         if (!cancel) setSubStatusOptions([]);
         return;
       }
       const ss = await getSubStatusesForStatus(statusId);
+
       if (!cancel) setSubStatusOptions(toOptions(ss));
     })();
     return () => {
       cancel = true;
     };
   }, [statusId]);
+
+  /* ---- Validation ---- */
 
   /* ---- Inline Validation matching Web StudentDetailsTab.jsx ---- */
   const nameVal = (form.studentName || '').trim();
@@ -311,6 +339,8 @@ export default function StudentDetailsTab({
     return options.find((item) => String(item.id) === String(id))?.label || fallback || '';
   };
 
+  /* ---- Selection handling ---- */
+
   const selectOption = (option: SelectionOption) => {
     switch (modal) {
       case 'gender':
@@ -332,7 +362,10 @@ export default function StudentDetailsTab({
         updateForm({ casteId: Number(option.id) });
         break;
       case 'program': {
+        if (locks.program) break;
+
         const id = Number(option.id);
+
         if (Number.isFinite(id) && id > 0) {
           const newProgramName = option.label || '';
           updateForm({ programName: newProgramName });
@@ -344,9 +377,15 @@ export default function StudentDetailsTab({
         }
         break;
       }
+
       case 'course': {
+        if (locks.course) break;
+
         const id = Number(option.id);
-        if (Number.isFinite(id) && id > 0) updatePreference({ courseId: id });
+
+        if (Number.isFinite(id) && id > 0) {
+          updatePreference({ courseId: id });
+        }
         break;
       }
       case 'channel':
@@ -356,6 +395,7 @@ export default function StudentDetailsTab({
         updateJourney({ sourceIds: [Number(option.id)] });
         break;
       case 'status': {
+
         const newStatusId = Number(option.id);
         if (newStatusId !== Number(form.leadJourney.leadStatusMasterId || 0)) {
           updateJourney({ leadStatusMasterId: newStatusId, subStatusId: 0 });
@@ -383,6 +423,7 @@ export default function StudentDetailsTab({
       default:
         break;
     }
+
     setModal(null);
   };
 
@@ -461,7 +502,15 @@ export default function StudentDetailsTab({
       <Text style={styles.sectionTitle}>Student Basic Details</Text>
 
       <Field
+        label="Lead ID"
+        disabled
+        value={form.leadCode || 'Generated on save'}
+        onChangeText={() => {}}
+        autoCapitalize="none"
+      />
+      <Field
         label="Student Name"
+        disabled={Boolean(locks.studentName)}
         required
         value={form.studentName}
         onChangeText={(v) => updateForm({ studentName: v })}
@@ -472,6 +521,7 @@ export default function StudentDetailsTab({
       />
       <Field
         label="Student Mobile"
+        disabled={Boolean(locks.studentMobile)}
         required
         value={form.studentMobile}
         onChangeText={(v) => updateForm({ studentMobile: normalizeStudentMobileInput(v) })}
@@ -484,6 +534,7 @@ export default function StudentDetailsTab({
       />
       <Field
         label="Parent's Mobile"
+        disabled={Boolean(locks.parentMobile)}
         value={form.parentMobile}
         onChangeText={(v) => updateForm({ parentMobile: normalizeStudentMobileInput(v) })}
         onBlur={() => markTouched('parentMobile')}
@@ -495,11 +546,13 @@ export default function StudentDetailsTab({
       />
       <LeadDropdown
         label="Gender"
+        disabled={Boolean(locks.gender)}
         value={selectedName(genderOptions, form.gender)}
         onPress={() => setModal('gender')}
       />
       <Field
         label="Email Address"
+        disabled={Boolean(locks.email)}
         value={form.email}
         onChangeText={(v) => updateForm({ email: v })}
         onBlur={() => markTouched('email')}
@@ -511,6 +564,7 @@ export default function StudentDetailsTab({
       />
       <LeadDropdown
         label="Caste Category"
+        disabled={Boolean(locks.casteId)}
         value={selectedName(casteOptions, form.casteId, form.fallbackNames?.caste)}
         onPress={() => setModal('caste')}
       />
@@ -518,11 +572,13 @@ export default function StudentDetailsTab({
       <Text style={styles.sectionTitle}>Location</Text>
       <LeadDropdown
         label="State"
+        disabled={Boolean(locks.stateId)}
         value={selectedName(stateOptions, form.stateId, form.fallbackNames?.state)}
         onPress={() => setModal('state')}
       />
       <LeadDropdown
         label="District"
+        disabled={Boolean(locks.districtId)}
         value={selectedName(districtOptions, form.districtId, form.fallbackNames?.district)}
         onPress={() => {
           if (!form.stateId) {
@@ -534,6 +590,7 @@ export default function StudentDetailsTab({
       />
       <LeadDropdown
         label="Taluka"
+        disabled={Boolean(locks.talukaId)}
         value={selectedName(talukaOptions, form.talukaId, form.fallbackNames?.taluka)}
         onPress={() => {
           if (!form.districtId) {
@@ -547,7 +604,7 @@ export default function StudentDetailsTab({
         label="City"
         value={selectedName(cityOptions, form.cityId, form.fallbackNames?.city) || ''}
         placeholder={cityPlaceholder}
-        disabled={!cityEnabled}
+        disabled={Boolean(locks.cityId) || !cityEnabled}
         onPress={() => {
           if (!cityEnabled) {
             showToast(cityPlaceholder);
@@ -562,12 +619,14 @@ export default function StudentDetailsTab({
         <LeadDropdown
           label="Program"
           required
+          disabled={Boolean(locks.program)}
           value={selectedName(programOptions, preference?.programIds?.[0], form.fallbackNames?.program)}
           onPress={() => setModal('program')}
           error={showValidationErrors && !preference?.programIds?.[0] ? 'Program is required.' : null}
         />
         <LeadDropdown
           label="Course"
+          disabled={Boolean(locks.course)}
           value={selectedName(courseOptions, preference?.courseId, form.fallbackNames?.course)}
           onPress={() => {
             if (!programId) {
@@ -582,13 +641,14 @@ export default function StudentDetailsTab({
       <Text style={styles.sectionTitle}>Lead Journey Details</Text>
       <LeadDropdown
         label="Channel"
+        disabled={Boolean(locks.channelId)}
         value={selectedName(channelOptions, form.leadJourney.channelId, form.fallbackNames?.channel)}
         onPress={() => setModal('channel')}
       />
       <LeadDropdown
         label="Source"
         value={selectedName(sourceOptions, form.leadJourney.sourceIds?.[0], form.fallbackNames?.source)}
-        disabled={!channelId}
+        disabled={Boolean(locks.sourceIds) || !channelId}
         placeholder={!channelId ? 'Select Channel first' : 'Select Source'}
         onPress={() => {
           if (!channelId) {
@@ -684,6 +744,7 @@ interface FieldProps {
   maxLength?: number;
   error?: string | null;
   onLayoutY?: (y: number) => void;
+  disabled?: boolean;
 }
 
 function Field({
@@ -699,8 +760,10 @@ function Field({
   maxLength,
   error,
   onLayoutY,
+  disabled = false,
 }: FieldProps) {
   const hasError = Boolean(error);
+
   return (
     <View style={styles.fieldContainer} onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}>
       <Text style={styles.label}>
@@ -718,7 +781,8 @@ function Field({
         autoCapitalize={autoCapitalize}
         maxLength={maxLength}
         autoCorrect={false}
-        style={[styles.input, hasError && styles.inputError, multiline && styles.multiline]}
+        editable={!disabled}
+        style={[styles.input, hasError && styles.inputError, multiline && styles.multiline, disabled && styles.inputDisabled]}
       />
       {hasError && <Text style={styles.errorText}>{error}</Text>}
     </View>
@@ -750,6 +814,7 @@ const styles = StyleSheet.create({
     color: '#172126',
     fontSize: 13,
   },
+  inputDisabled: { backgroundColor: '#F1F4F5', color: '#7A858B' },
   inputError: { borderColor: '#E05252', backgroundColor: '#FFF7F7' },
   errorText: { marginTop: 5, fontSize: 10.5, color: '#E05252', fontWeight: '600' },
   multiline: { minHeight: 100, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' },

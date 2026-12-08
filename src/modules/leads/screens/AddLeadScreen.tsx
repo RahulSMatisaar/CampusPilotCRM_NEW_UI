@@ -12,18 +12,21 @@ import OptionFormTab from '../components/OptionFormTab';
 import { LeadFormCardSkeleton } from '../../../components/skeleton';
 import { createLead, getLeadDropdowns, DropdownResponse } from '../../../api/leadApi';
 import { LeadFormState } from '../types/leadForm';
-import { store } from '../../../store';
-import { formatLeadApiError, getLeadEmailError, normalizeStudentMobileInput } from '../utils/leadValidation';
 import {
+  LEAD_FORM_TAB_ORDER,
   buildAcademicPayloadForSubmit,
   createEmptyAcademic,
   getAcademicStepIssue,
   getDocumentsStepError,
   getStudentStepError,
-  LEAD_FORM_TAB_ORDER,
+  mapApiLeadToForm,
   prepareOptionFormDocuments,
   resolveStatusAndSubStatusForSubmit,
 } from '../utils/leadFormHelpers';
+import { store } from '../../../store';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
+import { validateEmail } from '../../../utils/emailValidation';
+import { formatLeadApiError, getLeadEmailError, getParentMobileError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 const initialForm: LeadFormState = {
   studentName: '',
@@ -44,7 +47,7 @@ const initialForm: LeadFormState = {
   academic: createEmptyAcademic(),
   preferences: [
     {
-      preferenceId: '',
+      preferenceId: null,
       courseId: 0,
       programIds: [],
       shiftId: 0,
@@ -304,8 +307,9 @@ export default function AddLeadScreen() {
       };
 
       await createLead(payload);
-      showToast('Lead added successfully!');
-      setTimeout(() => navigation.goBack(), 1500);
+      void trackAnalyticsEvent('Lead Created', { entry_point: 'full_form' });
+      showToast('Lead created successfully.');
+      setTimeout(() => navigation.goBack(), 2000);
     } catch (error: any) {
       console.error('Create lead error:', error?.response?.data || error);
       showToast(formatLeadApiError(error, 'Unable to create lead.'));

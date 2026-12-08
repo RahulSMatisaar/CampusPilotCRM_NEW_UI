@@ -33,6 +33,7 @@ import {
 } from '../../../api/leadApi';
 import { store } from '../../../store';
 import { CacheManager, CACHE_KEYS } from '../../../services/cache';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 export default function LeadDetailsScreen() {
   const navigation =
@@ -377,11 +378,10 @@ export default function LeadDetailsScreen() {
               'details' &&
               styles.activeTab,
           ]}
-          onPress={() =>
-            setActiveTab(
-              'details',
-            )
-          }
+          onPress={() => {
+            void trackGoogleAnalyticsEvent('lead_details_tab_switched', { tab: 'details' });
+            setActiveTab('details');
+          }}
           activeOpacity={0.7}
         >
           <View
@@ -424,11 +424,10 @@ export default function LeadDetailsScreen() {
               'timeline' &&
               styles.activeTab,
           ]}
-          onPress={() =>
-            setActiveTab(
-              'timeline',
-            )
-          }
+          onPress={() => {
+            void trackGoogleAnalyticsEvent('lead_details_tab_switched', { tab: 'timeline' });
+            setActiveTab('timeline');
+          }}
           activeOpacity={0.7}
         >
           <View

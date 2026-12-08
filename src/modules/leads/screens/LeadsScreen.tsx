@@ -39,9 +39,12 @@ import {
 
 import { getStatusCountByName, getStatusCountsTotal } from '../utils/statusCounts';
 import { showToast } from '../../../components/Toast';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import LeadListHeader from '../components/LeadListHeader';
 import LeadStatusTabs from '../components/LeadStatusTabs';
+import { useRole } from '../../../roles/useRole';
 import LeadCard from '../components/LeadCard';
+import AddLeadFabMenu from '../../dashboard/components/AddLeadFabMenu';
 import LeadSearchBar from '../components/LeadSearchBar';
 import LeadPagination from '../components/LeadPagination';
 import { LeadListSkeleton } from '../../../components/skeleton';
@@ -76,6 +79,8 @@ export default function LeadsScreen({
   route,
 }: any) {
   const insets = useSafeAreaInsets();
+  const isAdmin = useRole() === 'admin';
+  const [assignmentFilter, setAssignmentFilter] = useState<'All' | 'Assigned' | 'Unassigned'>('All');
 
   const [selectedStatus, setSelectedStatus] =
     useState('All');
@@ -180,16 +185,27 @@ export default function LeadsScreen({
 
     const hasSearch = appliedSearch.trim().length > 0;
 
-    const hasFilters = Boolean(
+    const hasCustomFilters = Boolean(
       appliedFilters &&
         Object.keys(appliedFilters).filter(
           k => k !== 'PageNumber' && k !== 'PageSize',
         ).length > 0,
     );
+    const hasFilters = hasCustomFilters || isAdmin;
+    const requestFilters = {
+      ...(appliedFilters ?? {}),
+      ...(isAdmin
+        ? {
+            IsAdmin: true,
+            AssignmentStatus:
+              assignmentFilter === 'All' ? undefined : assignmentFilter,
+          }
+        : {}),
+    };
 
     const cacheKey = CACHE_KEYS.leadsList(
       page,
-      selectedStatus,
+      isAdmin ? `${selectedStatus}:${assignmentFilter}` : selectedStatus,
       hasSearch ? appliedSearch.trim() : '',
       hasFilters ? appliedFilters : undefined,
     );
@@ -274,8 +290,8 @@ export default function LeadsScreen({
       if (hasFilters) {
         /* -------- Filter endpoint (PascalCase) -------- */
         response = await getFilteredLeads({
+          ...requestFilters,
           ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
-          ...appliedFilters,
           PageNumber: page,
           PageSize: pageSize,
           Search: hasSearch ? appliedSearch.trim() : undefined,
@@ -341,8 +357,8 @@ export default function LeadsScreen({
       if (hasFilters) {
         try {
           const filterCountParams = {
+            ...requestFilters,
             ...(selectedStatus !== 'All' ? { Status: selectedStatus } : {}),
-            ...appliedFilters,
           };
           // The count endpoint returns a paged envelope and defaults to 10 rows
           // if these are omitted, which can make the filter pager show one page.
@@ -485,7 +501,7 @@ export default function LeadsScreen({
         setLoading(false);
       }
     }
-  }, [appliedFilters, appliedSearch, page, pageSize, searchTrigger, selectedStatus]);
+  }, [appliedFilters, appliedSearch, assignmentFilter, isAdmin, page, pageSize, searchTrigger, selectedStatus]);
 
   // The header and the "All Leads" tab show the same number: the status-counts "All" row.
   const displayTotal = getStatusCountsTotal(allStatusCounts) || allTotalRecords;
@@ -536,17 +552,18 @@ export default function LeadsScreen({
       appliedFilters &&
         Object.keys(appliedFilters).filter(k => k !== 'PageNumber' && k !== 'PageSize').length > 0,
     );
-    if (hasSearch || hasFilters) return;
+    if (isAdmin || hasSearch || hasFilters) return;
     const tabCount = getStatusCountByName(allStatusCounts, selectedStatus);
     if (tabCount <= 0) return;
     const pages = Math.max(1, Math.ceil(tabCount / pageSize));
     setTotalPages(pages);
     setHasNextPage(page < pages);
-  }, [allStatusCounts, selectedStatus, appliedSearch, appliedFilters, page, pageSize]);
+  }, [allStatusCounts, selectedStatus, appliedSearch, appliedFilters, isAdmin, page, pageSize]);
 
   const handleStatusSelect = (status: string) => {
     if (status === selectedStatus) return;
 
+    void trackGoogleAnalyticsEvent('lead_status_tab_selected', { status });
     setPage(1);
     setSelectedStatus(status);
 
@@ -579,6 +596,7 @@ export default function LeadsScreen({
 
   const handleSearch = (term?: string) => {
     const textToSearch = typeof term === 'string' ? term.trim() : search.trim();
+    void trackGoogleAnalyticsEvent('lead_search_submitted', { has_query: Boolean(textToSearch) });
     setAppliedSearch(textToSearch);
     setSearchTrigger(current => current + 1);
 
@@ -754,6 +772,29 @@ export default function LeadsScreen({
           selected={selectedStatus}
           onSelect={handleStatusSelect}
         />
+
+        {isAdmin && (
+          <View style={styles.assignmentTabs}>
+            {(['All', 'Assigned', 'Unassigned'] as const).map(item => {
+              const active = assignmentFilter === item;
+              return (
+                <TouchableOpacity
+                  key={item}
+                  style={[styles.assignmentTab, active && styles.assignmentTabActive]}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    void trackGoogleAnalyticsEvent('lead_assignment_filter_selected', { filter: item });
+                    setAssignmentFilter(item);
+                    setPage(1);
+                    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                  }}
+                >
+                  <Text style={[styles.assignmentTabText, active && styles.assignmentTabTextActive]}>{item}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </View>
 
       <FlatList
@@ -805,23 +846,11 @@ export default function LeadsScreen({
         }
       />
 
-      <TouchableOpacity
-        style={[
-          styles.fab,
-          {
-            // Bottom tab bar is 60 + safe-area points tall; leave a small 8pt gap.
-            bottom: 6 + insets.bottom,
-          },
-        ]}
-        activeOpacity={0.85}
-        onPress={() => navigation.navigate('QuickLead')}
-      >
-        <MaterialIcons
-          name="person-add"
-          size={22}
-          color="#FFFFFF"
-        />
-      </TouchableOpacity>
+      <AddLeadFabMenu
+        onQuickAdd={() => navigation.navigate('QuickLead')}
+        onFullEnquiry={() => navigation.navigate('AddLead')}
+        bottomOffset={6 + insets.bottom}
+      />
     </View>
   );
 }
@@ -908,6 +937,50 @@ const styles = StyleSheet.create({
     color: '#596AF0',
   },
 
+  assignmentTabs: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 16,
+    marginTop: 0,
+    marginBottom: 8,
+    padding: 3,
+    gap: 2,
+    borderRadius: 10,
+    backgroundColor: '#EEF1F6',
+  },
+
+  assignmentTab: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+
+  assignmentTabActive: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+
+  assignmentTabText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+
+  assignmentTabTextActive: {
+    color: '#2F4AA6',
+    fontWeight: '700',
+  },
+
   listContent: {
     paddingTop: 2,
   },
@@ -922,21 +995,5 @@ const styles = StyleSheet.create({
   simpleEmptyText: {
     fontSize: 13,
     color: '#858A98',
-  },
-
-  fab: {
-    position: 'absolute',
-    right: 18,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#596AF0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
   },
 });

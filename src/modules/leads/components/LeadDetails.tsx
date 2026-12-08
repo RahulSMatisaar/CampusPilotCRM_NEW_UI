@@ -16,8 +16,10 @@ import {
 import Modal from '../../../components/TrackedModal';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useRole } from '../../../roles/useRole';
 
 import { store } from '../../../store';
+import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
 import { showToast } from '../../../components/Toast';
 import {
@@ -122,6 +124,7 @@ export default function LeadDetails({
   onCloseOwnerHistoryModal,
   children,
 }: Props) {
+  const isAdmin = useRole() === 'admin';
   const DetailItem = ({
     icon,
     label,
@@ -378,6 +381,10 @@ export default function LeadDetails({
   const isDirty = ownerDirty;
 
   const openOwnerPicker = async () => {
+    if (!isAdmin) {
+      showToast('Only Admin users can reassign leads');
+      return;
+    }
 
     setOpenPicker('owner');
     setLoadingOwners(true);
@@ -410,6 +417,10 @@ export default function LeadDetails({
 
   const handleSave = async () => {
     if (!isDirty || saving) return;
+    if (ownerDirty && !isAdmin) {
+      showToast('Only Admin users can reassign leads');
+      return;
+    }
 
     setSaving(true);
 
@@ -432,6 +443,7 @@ export default function LeadDetails({
           });
 
           ownerSaved = true;
+          void trackAnalyticsEvent('Lead Assigned');
           setReassignComment('');
           ownerMessage =
             response?.data?.message ??
@@ -686,22 +698,26 @@ export default function LeadDetails({
         <View style={styles.divider} />
 
         <View style={styles.grid}>
-          <TouchableOpacity
-            style={styles.item}
-            activeOpacity={0.75}
-            onPress={openOwnerPicker}
-          >
-            <View style={styles.iconBox}>
-              <MaterialIcons name="person" size={17} color="#596AF0" />
-            </View>
-            <View style={styles.itemContent}>
-              <Text style={styles.label}>Lead Owner</Text>
-              <View style={styles.valueRow}>
-                <Text style={styles.value} numberOfLines={1}>{selectedOwnerName || '--'}</Text>
-                <MaterialIcons name="arrow-drop-down" size={18} color="#596AF0" />
+          {isAdmin ? (
+            <TouchableOpacity
+              style={styles.item}
+              activeOpacity={0.75}
+              onPress={openOwnerPicker}
+            >
+              <View style={styles.iconBox}>
+                <MaterialIcons name="person" size={17} color="#596AF0" />
               </View>
-            </View>
-          </TouchableOpacity>
+              <View style={styles.itemContent}>
+                <Text style={styles.label}>Lead Owner</Text>
+                <View style={styles.valueRow}>
+                  <Text style={styles.value} numberOfLines={1}>{selectedOwnerName || '--'}</Text>
+                  <MaterialIcons name="arrow-drop-down" size={18} color="#596AF0" />
+                </View>
+              </View>
+            </TouchableOpacity>
+          ) : (
+            <DetailItem icon="person" label="Lead Owner" value={selectedOwnerName} />
+          )}
 
           <DetailItem
             icon="share"
@@ -1096,7 +1112,7 @@ export default function LeadDetails({
 
       {/* OWNER PICKER MODAL */}
       <Modal
-        visible={openPicker === 'owner'}
+        visible={isAdmin && openPicker === 'owner'}
         transparent
         animationType="fade"
         onRequestClose={() =>

@@ -1,5 +1,6 @@
 import { navigate } from '../../../navigation/navigationService';
 import { logCrashlytics } from '../../../firebase/crashlytics';
+import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import { notificationInbox } from './notificationInbox';
 import { remoteCallService } from '../../calling/services/remoteCallService';
 
@@ -265,6 +266,9 @@ export const openDeepLink = (url: string | null | undefined): boolean => {
 
   const [section = '', id] = match[2].split('/').filter(Boolean).map(part => decodeURIComponent(part));
   logCrashlytics(`[DeepLink] ${section}${id ? '/' + id : ''}`);
+  void trackGoogleAnalyticsEvent('deep_link_opened', {
+    section: section.toLowerCase() || 'home',
+  });
   console.warn(`[DeepLink] Resolving section: "${section}", id: "${id || ''}"`);
 
   const cleanId = normalizeEntityId(id);

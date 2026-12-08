@@ -1,8 +1,9 @@
 # Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+users.json
 
 # dependencies
 node_modules/
-
+users.json
 # Expo
 .expo/
 dist/

@@ -1,54 +1,264 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import type { RoleKey } from '../../../roles/types';
 import type { CounselorProfile } from '../types/profile.types';
 
 type Row = { label: string; value?: string | number | null };
-const display = (value?: string | number | null) => value === null || value === undefined || String(value).trim() === '' ? '—' : String(value);
-const groups = (profile: CounselorProfile) => [
-  { title: 'Personal details', rows: [
-    { label: 'Employee ID', value: profile.employeeId },
-    { label: 'First name', value: profile.firstName },
-    { label: 'Middle name', value: profile.middleName },
-    { label: 'Last name', value: profile.lastName },
-    { label: 'Mobile number', value: profile.mobileNumber },
-    { label: 'Email', value: profile.emailId },
-  ] },
-  { title: 'Institute & program', rows: [
-    { label: 'Institute', value: profile.institute },
-    { label: 'Program', value: profile.program },
-    { label: 'Course', value: profile.course },
-    { label: 'Campus', value: profile.campus },
-  ] },
-  { title: 'Location', rows: [
-    { label: 'Location', value: profile.location },
-    { label: 'City', value: profile.city },
-    { label: 'Taluka', value: profile.taluka },
-    { label: 'District', value: profile.district },
-    { label: 'Pincode', value: profile.pincode },
-  ] },
-  { title: 'Role & reporting', rows: [
-    { label: 'Expertise', value: profile.expertise },
-    { label: 'Role type', value: profile.roleType },
-    { label: 'Reporting manager', value: profile.reportingManager },
-    { label: 'Reporting manager ID', value: profile.reportingManagerId },
-    { label: 'Capacity', value: profile.capacity },
-  ] },
-] as Array<{title: string; rows: Row[]}>;
 
-export default function ProfileDetails({ profile }: { profile: CounselorProfile }) {
-  return <>{groups(profile).map(group => <View key={group.title} style={styles.card}>
-    <View style={styles.headingRow}><View style={styles.headingAccent} /><Text style={styles.cardTitle}>{group.title}</Text></View>
-    {group.rows.map(row => <View key={row.label} style={styles.row}>
-      <Text style={styles.label}>{row.label}</Text><Text style={styles.value}>{display(row.value)}</Text>
-    </View>)}
-  </View>)}</>;
+interface Props {
+  profile: CounselorProfile;
+  role: RoleKey;
+  teamSummary?: string | null;
+  editing?: boolean;
+  mobileDraft?: string;
+  emailDraft?: string;
+  onMobileChange?: (value: string) => void;
+  onEmailChange?: (value: string) => void;
 }
+
+const display = (value?: string | number | null) =>
+  value === null || value === undefined || String(value).trim() === '' ? '—' : String(value);
+
+const formatCapacity = (capacity?: string | number | null) => {
+  if (capacity === null || capacity === undefined || String(capacity).trim() === '') return '—';
+  const text = String(capacity).trim();
+  return /^\d+$/.test(text) ? `${text} leads` : text;
+};
+
+export default function ProfileDetails({
+  profile,
+  role,
+  teamSummary,
+  editing = false,
+  mobileDraft = '',
+  emailDraft = '',
+  onMobileChange,
+  onEmailChange,
+}: Props) {
+  const isCounselor = role === 'counselor';
+
+  const roleRows: Row[] = isCounselor
+    ? [
+        { label: 'Expertise', value: profile.expertise },
+        { label: 'Role Type', value: profile.roleType },
+        { label: 'Reporting Manager', value: profile.reportingManager },
+        { label: 'Reporting Manager ID', value: profile.reportingManagerId },
+        { label: 'Capacity', value: formatCapacity(profile.capacity) },
+      ]
+    : [
+        { label: 'Expertise', value: profile.expertise },
+        { label: 'Role', value: profile.roleType },
+        { label: 'Reports to', value: profile.reportingManager },
+        { label: 'Team', value: teamSummary ?? '—' },
+      ];
+
+  const staticSections: Array<{
+    title: string;
+    icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+    rows: Row[];
+  }> = [
+    {
+      title: 'INSTITUTE & PROGRAM',
+      icon: 'office-building-outline',
+      rows: [
+        { label: 'Institute', value: profile.institute },
+        { label: 'Program', value: profile.program },
+        { label: 'Course', value: profile.course },
+        { label: 'Campus', value: profile.campus },
+      ],
+    },
+    {
+      title: 'LOCATION',
+      icon: 'map-marker-outline',
+      rows: [
+        { label: 'Location', value: profile.location },
+        { label: 'City', value: profile.city },
+        { label: 'Taluka', value: profile.taluka },
+        { label: 'District', value: profile.district },
+        { label: 'Pincode', value: profile.pincode },
+      ],
+    },
+    {
+      title: 'ROLE & REPORTING',
+      icon: 'badge-account-outline',
+      rows: roleRows,
+    },
+  ];
+
+  const personalReadOnlyRows: Row[] = [
+    { label: 'Employee ID', value: profile.personCode ?? profile.employeeId },
+    { label: 'First Name', value: profile.firstName },
+    { label: 'Middle Name', value: profile.middleName },
+    { label: 'Last Name', value: profile.lastName },
+    ...(!editing
+      ? [
+          { label: 'Mobile', value: profile.mobileNumber },
+          { label: 'Email', value: profile.emailId },
+        ]
+      : []),
+  ];
+
+  return (
+    <>
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle}>PERSONAL DETAILS</Text>
+          <MaterialCommunityIcons name="account-outline" size={16} color="#9AA1B1" />
+        </View>
+
+        <View style={styles.rowsWrap}>
+          {personalReadOnlyRows.map((row, index) => {
+            const isLast = !editing && index === personalReadOnlyRows.length - 1;
+            return (
+              <View key={row.label} style={[styles.row, isLast && styles.rowLast]}>
+                <Text style={styles.label}>{row.label}</Text>
+                <Text style={styles.value}>{display(row.value)}</Text>
+              </View>
+            );
+          })}
+
+          {editing ? (
+            <View style={styles.editFields}>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Mobile</Text>
+                <TextInput
+                  style={styles.input}
+                  value={mobileDraft}
+                  onChangeText={onMobileChange}
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                  placeholder="10-digit mobile number"
+                  placeholderTextColor="#9AA1B1"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Email</Text>
+                <TextInput
+                  style={styles.input}
+                  value={emailDraft}
+                  onChangeText={onEmailChange}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder="email@domain.com"
+                  placeholderTextColor="#9AA1B1"
+                />
+              </View>
+
+              <Text style={styles.helperText}>
+                Only mobile and email can be edited. Contact your admin to change other details.
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+
+      {staticSections.map(section => (
+        <View key={section.title} style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>{section.title}</Text>
+            <MaterialCommunityIcons name={section.icon} size={16} color="#9AA1B1" />
+          </View>
+          <View style={styles.rowsWrap}>
+            {section.rows.map((row, index) => {
+              const isLast = index === section.rows.length - 1;
+              return (
+                <View key={row.label} style={[styles.row, isLast && styles.rowLast]}>
+                  <Text style={styles.label}>{row.label}</Text>
+                  <Text style={styles.value}>{display(row.value)}</Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', borderRadius: 17, paddingHorizontal: 16, paddingTop: 15, paddingBottom: 10, marginBottom: 14, borderWidth: 1, borderColor: '#DCE3F2', shadowColor: '#24366B', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.055, shadowRadius: 9, elevation: 2 },
-  headingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 11, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#E9EDFA' },
-  headingAccent: { width: 4, height: 18, borderRadius: 3, backgroundColor: '#596AF0', marginRight: 9 },
-  cardTitle: { fontSize: 11, fontWeight: '900', color: '#3447C5', letterSpacing: 1.05, textTransform: 'uppercase' },
-  row: { minHeight: 41, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#EEF1F7' },
-  label: { flex: 0.85, fontSize: 11, color: '#7B879F', letterSpacing: 0.2, paddingRight: 10, fontWeight: '500' },
-  value: { flex: 1.15, fontSize: 12, fontWeight: '700', color: '#26334D', marginTop: 0, textAlign: 'left', lineHeight: 18 },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E3E6EE',
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  cardHeader: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E3E6EE',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cardTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.9,
+    color: '#4B5263',
+    textTransform: 'uppercase',
+  },
+  rowsWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 2,
+    paddingBottom: 8,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2FD',
+  },
+  rowLast: {
+    borderBottomWidth: 0,
+  },
+  label: {
+    width: 112,
+    fontSize: 12.5,
+    color: '#6B7385',
+  },
+  value: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#1F2937',
+  },
+  editFields: {
+    paddingTop: 10,
+    paddingBottom: 6,
+    gap: 10,
+  },
+  inputGroup: {
+    gap: 5,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6B7385',
+  },
+  input: {
+    height: 44,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#C9D4F5',
+    borderRadius: 8,
+    fontSize: 14,
+    color: '#1F2937',
+    backgroundColor: '#FFFFFF',
+  },
+  helperText: {
+    fontSize: 12,
+    color: '#6B7385',
+    lineHeight: 17,
+    paddingTop: 2,
+  },
 });

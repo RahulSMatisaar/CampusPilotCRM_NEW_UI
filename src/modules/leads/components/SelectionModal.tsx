@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   View,
@@ -7,6 +7,11 @@ import {
   FlatList,
   StyleSheet,
   TextInput,
+  Keyboard,
+  NativeModules,
+  Platform,
+  useWindowDimensions,
+  type LayoutChangeEvent,
 } from 'react-native';
 import Modal from '../../../components/TrackedModal';
 
@@ -86,11 +91,80 @@ export default function SelectionModal({
   onClear,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const [searchQuery, setSearchQuery] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [nativeBottomInset, setNativeBottomInset] = useState(0);
+  const [overlayHeight, setOverlayHeight] = useState(0);
+  const baselineOverlayRef = useRef({ width: 0, height: 0 });
+  const bottomInset =
+    Platform.OS === 'android'
+      ? Math.max(insets.bottom, nativeBottomInset)
+      : insets.bottom;
 
-  React.useEffect(() => {
-    if (visible) setSearchQuery('');
+  useEffect(() => {
+    if (visible) {
+      setSearchQuery('');
+      Keyboard.dismiss();
+      return;
+    }
+    setKeyboardHeight(0);
+    setOverlayHeight(0);
+    baselineOverlayRef.current = { width: 0, height: 0 };
   }, [visible]);
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const systemInsets = NativeModules.SystemInsetsModule;
+    if (!systemInsets?.getBottomInsetDp) return;
+
+    let active = true;
+    systemInsets
+      .getBottomInsetDp()
+      .then((dp: number) => {
+        if (active && typeof dp === 'number' && Number.isFinite(dp)) {
+          setNativeBottomInset(Math.max(0, dp));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      const nextHeight = event.endCoordinates?.height ?? 0;
+      setKeyboardHeight(nextHeight > 0 ? nextHeight : 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
+
+  const handleOverlayLayout = (event: LayoutChangeEvent) => {
+    const { width: nextWidth, height: nextHeight } = event.nativeEvent.layout;
+    setOverlayHeight(nextHeight);
+    if (nextHeight <= 0) return;
+
+    const prev = baselineOverlayRef.current;
+    if (prev.width !== nextWidth) {
+      baselineOverlayRef.current = { width: nextWidth, height: nextHeight };
+    } else if (nextHeight > prev.height) {
+      baselineOverlayRef.current = { width: nextWidth, height: nextHeight };
+    }
+  };
   /**
    * Temporary selection state.
    *
@@ -227,6 +301,32 @@ export default function SelectionModal({
     onClose();
   };
 
+  const isKeyboardVisible = keyboardHeight > 0;
+  const effectiveOverlayHeight = overlayHeight > 0 ? overlayHeight : windowHeight;
+  const baselineHeight = baselineOverlayRef.current.height || effectiveOverlayHeight;
+  const nativeShrink =
+    isKeyboardVisible && overlayHeight > 0
+      ? Math.max(0, baselineHeight - overlayHeight)
+      : 0;
+  const nativeResizedForKeyboard =
+    isKeyboardVisible && nativeShrink >= keyboardHeight * 0.4;
+
+  // On Android edge-to-edge (API 35+) and iOS, Modal windows do not shrink for the IME,
+  // and RN's keyboardDidShow height excludes the navigation bar inset on Android.
+  const keyboardOffset =
+    isKeyboardVisible && !nativeResizedForKeyboard
+      ? Platform.OS === 'android'
+        ? keyboardHeight + bottomInset
+        : keyboardHeight
+      : 0;
+
+  const topSafeGap = Platform.OS === 'ios' ? Math.max(insets.top, 12) : 12;
+  const keyboardMaxSheetHeight = Math.max(
+    200,
+    effectiveOverlayHeight - keyboardOffset - topSafeGap,
+  );
+  const sheetBottomPadding = isKeyboardVisible ? 12 : Math.max(bottomInset, 16) + 16;
+
   return (
     <Modal
       visible={visible}
@@ -234,7 +334,13 @@ export default function SelectionModal({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <View
+        onLayout={handleOverlayLayout}
+        style={[
+          styles.overlay,
+          keyboardOffset > 0 && { paddingBottom: keyboardOffset },
+        ]}
+      >
 
         {/* Background */}
         <TouchableOpacity
@@ -244,10 +350,19 @@ export default function SelectionModal({
         />
 
         {/* Bottom Sheet */}
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+        <View
+          style={[
+            styles.sheet,
+            isKeyboardVisible && {
+              maxHeight: keyboardMaxSheetHeight,
+              paddingTop: 14,
+            },
+            { paddingBottom: sheetBottomPadding },
+          ]}
+        >
 
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[styles.header, isKeyboardVisible && styles.headerCompact]}>
             <Text style={styles.title}>
               {title}
             </Text>
@@ -288,6 +403,7 @@ export default function SelectionModal({
               placeholder={searchPlaceholder}
               placeholderTextColor="#94A3B8"
               autoCorrect={false}
+              returnKeyType="search"
               style={styles.searchInput}
               accessibilityLabel="Search options"
             />
@@ -312,6 +428,7 @@ export default function SelectionModal({
 
           {/* Options */}
           <FlatList
+            style={styles.optionsList}
             data={filteredOptions}
             keyExtractor={(item) =>
               String(item.id)
@@ -377,7 +494,7 @@ export default function SelectionModal({
           {/* Multi-select Apply */}
           {selectionMode === 'multiple' && (
             <TouchableOpacity
-              style={styles.applyButton}
+              style={[styles.applyButton, isKeyboardVisible && styles.applyButtonCompact]}
               activeOpacity={0.8}
               onPress={handleApplyMultiple}
             >
@@ -427,6 +544,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 16,
+  },
+
+  headerCompact: {
+    marginBottom: 10,
+  },
+
+  optionsList: {
+    flexShrink: 1,
   },
 
   title: {
@@ -518,6 +643,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#596AF0',
+  },
+
+  applyButtonCompact: {
+    marginTop: 10,
   },
 
   applyButtonText: {

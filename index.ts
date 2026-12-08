@@ -1,6 +1,7 @@
 import { registerRootComponent } from 'expo';
 
 import App from './App';
+import { initializeMixpanel } from './src/analytics/mixpanelAnalytics';
 import { initCrashlytics } from './src/firebase/crashlytics';
 import { installPulseErrorHandler } from './src/monitoring/pulse';
 import {
@@ -23,6 +24,7 @@ if (!__DEV__) {
 // in the mobile's notification bar; the Notifee handler takes taps on those notifications.
 try {
   void initCrashlytics();
+  void initializeMixpanel();
   // Uncaught JavaScript errors to Matisaar Pulse too (then on to Crashlytics' / React Native's handler).
   installPulseErrorHandler();
   void createDefaultNotificationChannel();

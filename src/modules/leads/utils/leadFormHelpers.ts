@@ -42,24 +42,37 @@ export const createEmptyAcademic = (): AcademicPayload => ({
   comment: '',
 });
 
-export const getStudentStepError = (form: LeadFormState): string | null => {
-  const nameError = validateStudentName(form.studentName || '');
-  if (nameError) return nameError;
+export const getStudentStepError = (
+  form: LeadFormState,
+  locks: Record<string, boolean> = {},
+): string | null => {
+  if (!locks.studentName) {
+    const nameError = validateStudentName(form.studentName || '');
+    if (nameError) return nameError;
+  }
 
-  const mobileError = getStudentMobileError(form.studentMobile || '');
-  if (mobileError) return mobileError;
+  if (!locks.studentMobile) {
+    const mobileError = getStudentMobileError(form.studentMobile || '');
+    if (mobileError) return mobileError;
+  }
 
-  const parentMobileError = getParentMobileError(form.parentMobile || '', form.studentMobile || '');
-  if (parentMobileError) return parentMobileError;
+  if (!locks.parentMobile) {
+    const parentMobileError = getParentMobileError(form.parentMobile || '', form.studentMobile || '');
+    if (parentMobileError) return parentMobileError;
+  }
 
-  const emailError = getLeadEmailError(form.email || '');
-  if (emailError) return emailError;
+  if (!locks.email) {
+    const emailError = getLeadEmailError(form.email || '');
+    if (emailError) return emailError;
+  }
 
   const programId = form.preferences?.[0]?.programIds?.[0] ?? 0;
-  if (!programId) return 'Program is required.';
+  if (!locks.program && !programId) return 'Program is required.';
 
-  const remarkError = meaningfulTextError('Remark', form.remarks);
-  if (remarkError) return remarkError;
+  if (!locks.remarks) {
+    const remarkError = meaningfulTextError('Remark', form.remarks);
+    if (remarkError) return remarkError;
+  }
 
   return null;
 };
@@ -360,6 +373,7 @@ export function mapApiLeadToForm(lead: any, fallbackOwnerId: number): LeadFormSt
     academic.jeeAttemptStatus || (jeeScore !== null ? 'Attempted' : '');
 
   return {
+    leadCode: lead?.leadCode ?? basic.leadCode ?? '',
     studentName: basic.studentName ?? lead?.studentName ?? '',
     studentMobile: basic.studentMobile ?? lead?.studentMobile ?? '',
     parentMobile: basic.parentMobile ?? lead?.parentMobile ?? '',
