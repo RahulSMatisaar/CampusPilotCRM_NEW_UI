@@ -44,6 +44,7 @@ import {
   initGoogleAnalytics,
   identifyGoogleAnalyticsUser,
   resetGoogleAnalyticsUser,
+  resolveAnalyticsContext,
   trackGoogleAnalyticsEvent,
   trackGoogleAnalyticsScreen,
 } from '../firebase/analytics';
@@ -134,7 +135,8 @@ function useAuthSessionWatcher() {
       try {
         const currentUser = store.getState().auth.user;
         if (currentUser && !currentUser.mobileNumber) {
-          const userId = currentUser.personId || currentUser.loginId || currentUser.id;
+          // Backend GET /api/Users/details/{id} queries Login.Id (`loginId`), not personId.
+          const userId = currentUser.loginId || currentUser.id || currentUser.personId;
           const currentToken = store.getState().auth.accessToken || effectiveAccessToken;
           if (userId && currentToken) {
             const detailsRes = await getUserDetailsApi(userId, currentToken);
@@ -220,13 +222,41 @@ function useFirebaseMonitor() {
 
     void initGoogleAnalytics();
 
-    // Analytics identifies users by internal numeric loginId and stores only the
-    // approved username property. Restored sessions do not generate a synthetic login event.
+    // Analytics identifies users by internal numeric loginId and stores non-PII
+    // role/tenant/org/status metadata. Restored sessions do not generate a synthetic login event.
     let currentUser = store.getState().auth.user;
+    let currentToken = store.getState().auth.accessToken;
     let currentAnalyticsId = getInternalAnalyticsId(currentUser);
+    let authSyncQueue: Promise<void> = Promise.resolve();
+    const enqueueAuthSync = (task: () => Promise<void> | void) => {
+      authSyncQueue = authSyncQueue
+        .then(() => Promise.resolve(task()))
+        .catch(() => {});
+    };
+
+    const syncAnalyticsProfile = async (
+      analyticsId: string,
+      userObj: Record<string, any> | null | undefined,
+      token: string | null | undefined,
+    ) => {
+      const ctx = resolveAnalyticsContext(userObj, token);
+      await identifyInternalUser(analyticsId, userObj?.username, ctx
+        ? {
+            user_role: ctx.userRole,
+            tenant_id: ctx.tenantId,
+            organization_id: ctx.organizationId,
+            account_status: ctx.accountStatus,
+          }
+        : undefined);
+      await identifyGoogleAnalyticsUser(userObj, token);
+    };
+
     if (currentAnalyticsId) {
-      void identifyInternalUser(currentAnalyticsId, currentUser?.username);
-      void identifyGoogleAnalyticsUser(currentUser, store.getState().auth.accessToken);
+      enqueueAuthSync(() =>
+        syncAnalyticsProfile(currentAnalyticsId as string, currentUser, currentToken),
+      );
+    } else {
+      enqueueAuthSync(() => resetGoogleAnalyticsUser());
     }
 
     // Tag crash reports with the signed-in user.
@@ -235,16 +265,21 @@ function useFirebaseMonitor() {
       const nextUser = store.getState().auth.user;
       const nextToken = store.getState().auth.accessToken;
       const userChanged = nextUser !== currentUser;
+      const tokenChanged = nextToken !== currentToken;
       if (userChanged) {
         currentUser = nextUser;
         void setCrashlyticsUser(nextUser);
       }
+      if (tokenChanged) {
+        currentToken = nextToken;
+      }
 
       const nextAnalyticsId = getInternalAnalyticsId(nextUser);
       if (nextAnalyticsId === currentAnalyticsId) {
-        if (userChanged && nextAnalyticsId) {
-          void identifyInternalUser(nextAnalyticsId, nextUser?.username);
-          void identifyGoogleAnalyticsUser(nextUser, nextToken);
+        if ((userChanged || tokenChanged) && nextAnalyticsId) {
+          enqueueAuthSync(() =>
+            syncAnalyticsProfile(nextAnalyticsId, nextUser, nextToken),
+          );
         }
         return;
       }
@@ -254,19 +289,21 @@ function useFirebaseMonitor() {
       if (!nextAnalyticsId) {
         // Centralized: covers explicit logout and session-expiry logout.
         if (previousAnalyticsId) {
-          void trackLogoutAndResetIdentity();
+          enqueueAuthSync(() => trackLogoutAndResetIdentity());
         } else {
-          void resetGoogleAnalyticsUser();
+          enqueueAuthSync(() => resetGoogleAnalyticsUser());
         }
       } else if (previousAnalyticsId) {
         // Defensive account switch: close the old identity before identifying the new one.
-        void (async () => {
+        enqueueAuthSync(async () => {
           await trackLogoutAndResetIdentity();
           await trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username, nextUser, nextToken);
-        })();
+        });
       } else {
         // A newly authenticated Redux user; a persisted user was already present on mount.
-        void trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username, nextUser, nextToken);
+        enqueueAuthSync(() =>
+          trackLoginAfterIdentify(nextAnalyticsId, nextUser?.username, nextUser, nextToken),
+        );
       }
     });
 

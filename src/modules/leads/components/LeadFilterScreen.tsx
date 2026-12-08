@@ -642,16 +642,28 @@ export default function LeadFilterScreen({
     ));
   };
 
+  const hasSelectedFilters = (payload: Record<string, any>) =>
+    Object.keys(payload).some(k => k !== 'PageNumber' && k !== 'PageSize');
+
+  const getSavableFilterPayload = (): Record<string, any> | null => {
+    const filterPayload = buildFilterPayload();
+    if (!hasSelectedFilters(filterPayload)) {
+      showToast('Please select at least one filter before saving.');
+      return null;
+    }
+    return filterPayload;
+  };
+
   const handleApply = () => {
     const payload = buildFilterPayload();
-    const hasActiveFilters = Object.keys(payload).filter(
-      k => k !== 'PageNumber' && k !== 'PageSize',
-    ).length > 0;
+    const hasActiveFilters = hasSelectedFilters(payload);
     void trackGoogleAnalyticsEvent('lead_filter_applied', { has_active_filters: hasActiveFilters });
     onApply(hasActiveFilters ? payload : null);
   };
 
   const handleSaveFilter = () => {
+    if (!getSavableFilterPayload()) return;
+
     setSaveFilterName('');
     setSaveModalVisible(true);
   };
@@ -660,10 +672,11 @@ export default function LeadFilterScreen({
     const name = saveFilterName.trim();
     if (!name) return;
 
+    const filterPayload = getSavableFilterPayload();
+    if (!filterPayload) return;
+
     try {
       setSaving(true);
-
-      const filterPayload = buildFilterPayload();
 
       await createSavedFilter({
         filterName: name,
