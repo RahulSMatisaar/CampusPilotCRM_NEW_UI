@@ -272,14 +272,59 @@ const withDialerPackage = (config) =>
     let contents = modConfig.modResults.contents;
 
     if (!contents.includes('.dialer.DialerPackage()')) {
-      const anchor = /PackageList\(this\)\.packages\.apply \{/;
-      if (!anchor.test(contents)) {
-        throw new Error('[withCampusPilotNative] Could not find PackageList(this).packages.apply in MainApplication.');
+      const applyAnchor = /PackageList\(this\)\.packages\.apply \{/;
+      const bareAnchor = /val packages = PackageList\(this\)\.packages/;
+      if (applyAnchor.test(contents)) {
+        contents = contents.replace(applyAnchor, (match) => `${match}\n          ${registration}`);
+      } else if (bareAnchor.test(contents)) {
+        contents = contents.replace(bareAnchor, `val packages = PackageList(this).packages.apply {\n              ${registration}\n            }`);
+      } else {
+        throw new Error('[withCampusPilotNative] Could not find PackageList(this).packages in MainApplication.');
       }
-      contents = contents.replace(anchor, (match) => `${match}\n          ${registration}`);
     }
 
     modConfig.modResults.contents = contents;
+    return modConfig;
+  });
+
+const withNativeNotificationChannel = (config) =>
+  withMainApplication(config, (modConfig) => {
+    let contents = modConfig.modResults.contents;
+    if (!contents.includes('createDefaultNotificationChannel()')) {
+      const onCreateAnchor = /super\.onCreate\(\)/;
+      if (onCreateAnchor.test(contents)) {
+        contents = contents.replace(onCreateAnchor, 'super.onCreate()\n    createDefaultNotificationChannel()');
+      }
+      const helperMethod = `
+  private fun createDefaultNotificationChannel() {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+      val channelId = "default"
+      val channelName = "LeadNest Notifications"
+      val channelDesc = "Default notifications for LeadNest CRM"
+      val importance = android.app.NotificationManager.IMPORTANCE_HIGH
+      val channel = android.app.NotificationChannel(channelId, channelName, importance).apply {
+        description = channelDesc
+        enableLights(true)
+        enableVibration(true)
+        setShowBadge(true)
+        val defaultSound = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+        val audioAttributes = android.media.AudioAttributes.Builder()
+          .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+          .build()
+        setSound(defaultSound, audioAttributes)
+      }
+      val manager = getSystemService(android.app.NotificationManager::class.java)
+      manager?.createNotificationChannel(channel)
+    }
+  }
+`;
+      const lastBraceIndex = contents.lastIndexOf('}');
+      if (lastBraceIndex !== -1) {
+        contents = contents.substring(0, lastBraceIndex) + helperMethod + '\n}\n';
+      }
+      modConfig.modResults.contents = contents;
+    }
     return modConfig;
   });
 
@@ -300,5 +345,5 @@ const withNotifeeMaven = (config) =>
   });
 
 module.exports = function withCampusPilotNative(config) {
-  return withNotifeeMaven(withDialerPackage(withNativeManifest(withNativeSources(config))));
+  return withNotifeeMaven(withNativeNotificationChannel(withDialerPackage(withNativeManifest(withNativeSources(config)))));
 };

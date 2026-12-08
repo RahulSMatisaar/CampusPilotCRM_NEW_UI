@@ -67,11 +67,15 @@ const withInAppUpdatePackage = (config) =>
     let contents = modConfig.modResults.contents;
 
     if (!contents.includes('.inappupdate.InAppUpdatePackage()')) {
-      const anchor = /PackageList\(this\)\.packages\.apply \{/;
-      if (!anchor.test(contents)) {
-        throw new Error('[withInAppUpdates] Could not find PackageList(this).packages.apply in MainApplication.');
+      const applyAnchor = /PackageList\(this\)\.packages\.apply \{/;
+      const bareAnchor = /val packages = PackageList\(this\)\.packages/;
+      if (applyAnchor.test(contents)) {
+        contents = contents.replace(applyAnchor, (match) => `${match}\n          ${registration}`);
+      } else if (bareAnchor.test(contents)) {
+        contents = contents.replace(bareAnchor, `val packages = PackageList(this).packages.apply {\n              ${registration}\n            }`);
+      } else {
+        throw new Error('[withInAppUpdates] Could not find PackageList(this).packages in MainApplication.');
       }
-      contents = contents.replace(anchor, (match) => `${match}\n          ${registration}`);
     }
 
     modConfig.modResults.contents = contents;

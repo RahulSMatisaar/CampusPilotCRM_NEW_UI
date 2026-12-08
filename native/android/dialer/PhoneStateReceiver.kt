@@ -82,7 +82,7 @@ class PhoneStateReceiver : BroadcastReceiver() {
                     val phoneToDisplay = if (!incomingNumber.isNullOrBlank()) {
                         incomingNumber
                     } else {
-                        lastIncomingNumber ?: CampusPilotOverlayService.getLastKnownNumber() ?: ""
+                        lastIncomingNumber ?: ""
                     }
                     if (canDraw) {
                         CampusPilotOverlayService.show(
@@ -134,6 +134,7 @@ class PhoneStateReceiver : BroadcastReceiver() {
                     lastState = TelephonyManager.EXTRA_STATE_IDLE
                     lastIncomingNumber = null
                     lastOutgoingNumber = null
+                    CampusPilotOverlayService.clearLastKnownNumber()
                 }
             }
         } catch (e: Exception) {

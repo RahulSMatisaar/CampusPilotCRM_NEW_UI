@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
+  TextInput,
 } from 'react-native';
 import Modal from '../../../components/TrackedModal';
 
@@ -60,8 +61,12 @@ interface Props {
    * Show Select All for multi-select.
    *
    * Default false so existing modal UI is unchanged.
-   */
+  */
   showSelectAll?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  allowClear?: boolean;
+  onClear?: () => void;
 }
 
 export default function SelectionModal({
@@ -75,8 +80,17 @@ export default function SelectionModal({
   onSelect,
   onSelectMultiple,
   showSelectAll = false,
+  searchable = false,
+  searchPlaceholder = 'Type to search',
+  allowClear = false,
+  onClear,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const [searchQuery, setSearchQuery] = useState('');
+
+  React.useEffect(() => {
+    if (visible) setSearchQuery('');
+  }, [visible]);
   /**
    * Temporary selection state.
    *
@@ -109,13 +123,19 @@ export default function SelectionModal({
     [temporarySelectedIds],
   );
 
+  const filteredOptions = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    if (!query) return options;
+    return options.filter(option => option.label.toLocaleLowerCase().includes(query));
+  }, [options, searchQuery]);
+
   /**
    * Determine whether every available option is selected.
    */
   const allSelected =
     selectionMode === 'multiple' &&
-    options.length > 0 &&
-    options.every((option) =>
+    filteredOptions.length > 0 &&
+    filteredOptions.every((option) =>
       selectedIdSet.has(String(option.id)),
     );
 
@@ -168,13 +188,18 @@ export default function SelectionModal({
    */
   const handleSelectAll = () => {
     if (allSelected) {
-      setTemporarySelectedIds([]);
+      setTemporarySelectedIds(current => current.filter(id =>
+        !filteredOptions.some(option => String(option.id) === String(id)),
+      ));
       return;
     }
 
-    setTemporarySelectedIds(
-      options.map((option) => option.id),
-    );
+    setTemporarySelectedIds(current => {
+      const currentSet = new Set(current.map(String));
+      return [...current, ...filteredOptions
+        .filter(option => !currentSet.has(String(option.id)))
+        .map(option => option.id)];
+    });
   };
 
   /**
@@ -227,21 +252,52 @@ export default function SelectionModal({
               {title}
             </Text>
 
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeButton}
-            >
-              <Text style={styles.close}>
-                ✕
-              </Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {allowClear &&
+                selectionMode === 'single' &&
+                selectedId !== undefined &&
+                selectedId !== null &&
+                selectedId !== '' &&
+                Number(selectedId) !== 0 && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      onClear?.();
+                      onClose();
+                    }}
+                    style={styles.clearButton}
+                  >
+                    <Text style={styles.clearText}>Clear</Text>
+                  </TouchableOpacity>
+                )}
+
+              <TouchableOpacity
+                onPress={onClose}
+                style={styles.closeButton}
+              >
+                <Text style={styles.close}>
+                  ✕
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
+
+          {searchable && (
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder={searchPlaceholder}
+              placeholderTextColor="#94A3B8"
+              autoCorrect={false}
+              style={styles.searchInput}
+              accessibilityLabel="Search options"
+            />
+          )}
 
           {/* Select All */}
           {selectionMode === 'multiple' &&
             showSelectAll && (
               <TouchableOpacity
-                style={styles.selectAllRow}
+                style={[styles.selectAllRow, allSelected && styles.selectedOption]}
                 activeOpacity={0.7}
                 onPress={handleSelectAll}
               >
@@ -251,15 +307,12 @@ export default function SelectionModal({
                     : 'Select All'}
                 </Text>
 
-                <Text style={styles.selectAllCheck}>
-                  {allSelected ? '−' : '✓'}
-                </Text>
               </TouchableOpacity>
             )}
 
           {/* Options */}
           <FlatList
-            data={options}
+            data={filteredOptions}
             keyExtractor={(item) =>
               String(item.id)
             }
@@ -309,11 +362,6 @@ export default function SelectionModal({
                     {item.label}
                   </Text>
 
-                  {selected && (
-                    <Text style={styles.check}>
-                      ✓
-                    </Text>
-                  )}
                 </TouchableOpacity>
               );
             }}
@@ -423,10 +471,15 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
 
-  selectAllCheck: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#F97316',
+  searchInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    color: '#111827',
+    fontSize: 14,
   },
 
   option: {
@@ -441,7 +494,7 @@ const styles = StyleSheet.create({
   },
 
   selectedOption: {
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#EEF2FF',
   },
 
   optionText: {
@@ -451,14 +504,7 @@ const styles = StyleSheet.create({
   },
 
   selectedText: {
-    color: '#F97316',
-    fontWeight: '700',
-  },
-
-  check: {
-    marginLeft: 10,
-    color: '#F97316',
-    fontSize: 18,
+    color: '#596AF0',
     fontWeight: '700',
   },
 
@@ -471,13 +517,26 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F97316',
+    backgroundColor: '#596AF0',
   },
 
   applyButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
+  },
+
+  clearButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#FEE2E2',
+  },
+
+  clearText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#DC2626',
   },
 
   emptyContainer: {

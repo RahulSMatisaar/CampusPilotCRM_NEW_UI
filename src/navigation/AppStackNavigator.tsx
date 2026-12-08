@@ -8,15 +8,19 @@ import DrawerNavigator from './DrawerNavigator';
 import EditLeadScreen from '../modules/leads/screens/EditLeadScreen';
 import LeadDetailsScreen from '../modules/leads/screens/LeadDetailsScreen';
 import AddLeadScreen from '../modules/leads/screens/AddLeadScreen';
+import QuickLeadScreen from '../modules/leads/screens/QuickLeadScreen';
+
 import LeadFilterScreen from '../modules/leads/components/LeadFilterScreen';
 import CalendarScreen from '../modules/calendar/screens/CalendarScreen';
 import WhatsAppSendScreen from '../modules/whatsapp/screens/WhatsAppSendScreen';
 import EmailScreen from '../modules/email/screens/EmailScreen';
 import EmailPreviewScreen from '../modules/email/screens/EmailPreviewScreen';
 import SmsSendScreen from '../modules/sms/screens/SmsSendScreen';
+import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
 
 export type AppStackParamList = {
   Main: undefined;
+  Alerts: undefined;
 
   LeadFilterScreen: {
     initialFilters?: any;
@@ -26,6 +30,7 @@ export type AppStackParamList = {
   LeadDetails: any;
   EditLead: any;
   AddLead: any;
+  QuickLead: undefined;
   CalendarScreen: any;
 
   WhatsAppSend: {
@@ -94,6 +99,7 @@ function LeadFilterScreenWrapper() {
 export default function AppStackNavigator() {
   return (
     <Stack.Navigator
+      initialRouteName="Main"
       screenOptions={{
         headerShown: false,
       }}
@@ -101,6 +107,11 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="Main"
         component={DrawerNavigator}
+      />
+
+      <Stack.Screen
+        name="Alerts"
+        component={NotificationsScreen}
       />
 
       <Stack.Screen
@@ -121,6 +132,10 @@ export default function AppStackNavigator() {
       <Stack.Screen
         name="AddLead"
         component={AddLeadScreen}
+      />
+      <Stack.Screen
+        name="QuickLead"
+        component={QuickLeadScreen}
       />
 
       <Stack.Screen

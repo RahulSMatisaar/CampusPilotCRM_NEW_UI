@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { FollowUp } from '../types/followUp.types';
+import { isFollowUpDone } from '../services/followUpApi';
 
 type Props = {
   item: FollowUp;
@@ -12,7 +13,7 @@ type Props = {
   onOpenLead: (item: FollowUp) => void;
 };
 const BLUE = '#344DB5';
-const isDone = (item: FollowUp) => String(item.status ?? '').toLowerCase() === 'done' || item.statusId === 1;
+const isDone = (item: FollowUp) => isFollowUpDone(item);
 const formatTime = (value?: string) => {
   if (!value) return '';
   const [hour, minute] = value.split(':').map(Number);
@@ -31,7 +32,8 @@ export default function FollowUpCard({ item, busy = false, onDone, onReopen, onR
         <View style={styles.timeLine}><Text style={styles.time}>{formatTime(item.scheduledTime)}</Text><Text style={styles.type}>{item.communicationTypeName ?? 'Follow-up'}</Text><View style={{ flex: 1 }} /><Text style={[styles.status, done ? styles.doneStatus : item.status === 'DueToday' ? styles.dueStatus : styles.upcomingStatus]}>{done ? 'Done' : item.status === 'DueToday' ? 'Due today' : item.status === 'Upcoming' ? 'Upcoming' : item.status}</Text></View>
         <Text style={[styles.name, done && styles.muted]}>{item.lead?.studentName ?? `Lead #${item.leadId}`}</Text>
         <Text style={styles.meta} numberOfLines={1}>{[item.lead?.preferredCourse, item.lead?.leadOwner].filter(Boolean).join(' · ') || item.lead?.studentMobile || ''}</Text>
-        {!!item.remark && <Text style={styles.remark}>{item.remark}</Text>}
+        {!!item.remark && <Text style={styles.remark}>Scheduled: {item.remark}</Text>}
+        {done && !!(item.completionRemark ?? item.doneRemark) && <Text style={styles.remark}>Completed: {item.completionRemark ?? item.doneRemark}</Text>}
       </View>
     </View>
     <View style={styles.actions}>{done ? <Action label="Reopen" icon="refresh" onPress={() => onReopen(item)} disabled={busy} /> : <><Action label="Reschedule" icon="event" onPress={() => onReschedule(item)} disabled={busy} /><Action label="Mark as done" icon="check" onPress={() => onDone(item)} disabled={busy} primary /></>}<Action label="Open lead" icon="open-in-new" onPress={() => onOpenLead(item)} disabled={busy} /></View>

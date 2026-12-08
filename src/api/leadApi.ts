@@ -7,9 +7,45 @@ import { ENV } from '../../config/env';
 import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../services/cache';
 import { trackAction } from '../monitoring/pulse';
 
-const getAuthHeaders = () => {
+// FIX: pin Content-Type on every request so a stray multipart/form-data
+// default from another call can't leak into the PUT and cause Network Error.
+const getAuthHeaders = (): Record<string, string> => {
   const token = store.getState().auth.accessToken;
-  return { Authorization: `Bearer ${token}` };
+  return {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  };
+};
+
+// FIX: recursive sanitizer — drops undefined / NaN / Infinity / functions
+// so JSON.stringify cannot produce invalid values that break the PUT.
+const sanitizeJsonBody = <T>(value: T): T => {
+  if (value === null) return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeJsonBody(item)) as unknown as T;
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v === undefined) continue;
+      if (typeof v === 'number' && !Number.isFinite(v)) continue;
+      if (typeof v === 'function' || typeof v === 'symbol') continue;
+      out[k] = sanitizeJsonBody(v);
+    }
+    return out as T;
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return undefined as unknown as T;
+  }
+  return value;
+};
+
+const estimateBytes = (value: unknown): number => {
+  try {
+    return JSON.stringify(value).length;
+  } catch {
+    return -1;
+  }
 };
 
 /* =========================================================
@@ -31,8 +67,8 @@ export interface DropdownProvider {
 export type DropdownResponse = Record<string, DropdownProvider>;
 
 export const LEAD_DROPDOWN_KEYS = [
-  'Users', 'Caste', 'State', 'Program', 'Shift', 'Channel',
-  'LeadStatus', 'EnquiryFor', 'Expertise', 'Gender',
+  'Users', 'Caste', 'State', 'Program', 'Course', 'Shift', 'Channel',
+  'LeadStatus', 'EnquiryFor', 'Expertise', 'Gender', 'DiplomaStream', 'EntranceExam',
 ];
 
 export const DOCUMENT_DROPDOWN_KEYS = [
@@ -59,10 +95,10 @@ export const normalizeDropdown = (raw: any): DropdownOption[] => {
 
   return items.filter(Boolean).map((item, idx): DropdownOption => {
     if (typeof item === 'string' || typeof item === 'number') return { id: String(item), name: String(item) };
-    
+
     const id = item?.id ?? item?.Id ?? item?.subStatusId ?? item?.courseId ?? item?.programId ?? item?.districtId ?? item?.stateId ?? idx + 1;
     const name = item?.name ?? item?.Name ?? item?.subStatusName ?? item?.courseName ?? item?.programName ?? item?.districtName ?? item?.stateName ?? String(id);
-    
+
     return { id, name: String(name) };
   });
 };
@@ -104,6 +140,30 @@ export const getLeadDropdowns = async (options?: { forceRefresh?: boolean }): Pr
   }
 };
 
+export const getAllCourses = async (options?: { forceRefresh?: boolean }): Promise<DropdownOption[]> => {
+  const cacheKey = CACHE_KEYS.lookupDropdown('Course', 'all');
+
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+    if (cached.data && !cached.isStale) return cached.data;
+  }
+
+  try {
+    const response = await axios.get<any>(`${ENV.LEAD_API_URL}/Dropdown/GetMultiple`, {
+      params: { keys: 'Course' },
+      headers: getAuthHeaders(),
+    });
+    const raw = response.data?.data ?? response.data ?? {};
+    const normalized = normalizeDropdown(raw?.Course ?? raw);
+    CacheManager.set(cacheKey, normalized, CACHE_TTL.STATIC_METADATA);
+    return normalized;
+  } catch (err) {
+    const cached = CacheManager.get<DropdownOption[]>(cacheKey);
+    if (cached.data) return cached.data;
+    return [];
+  }
+};
+
 /* =========================================================
    CASCADING LOOKUP
 ========================================================= */
@@ -111,7 +171,7 @@ export const getLeadDropdowns = async (options?: { forceRefresh?: boolean }): Pr
 export const getLookupDropdown = async (type: string, parentId: number | string, options?: { forceRefresh?: boolean }): Promise<DropdownOption[]> => {
   if (!parentId || parentId === 0 || parentId === '0') return [];
   const cacheKey = CACHE_KEYS.lookupDropdown(type, parentId);
-  
+
   if (!options?.forceRefresh) {
     const cached = CacheManager.get<DropdownOption[]>(cacheKey);
     if (cached.data && !cached.isStale) return cached.data;
@@ -165,6 +225,7 @@ export interface AcademicPayload {
   graduationPercentage: number | null;
   hscPcmTotal: number | null;
   hscPmsTotal: number | null;
+  jeeAttemptStatus?: string | null;
   jeeScore: number | null;
   cetPcmScore: number | null;
   diplomaStreamId: number | null;
@@ -183,6 +244,7 @@ export interface PreferencePayload {
   shiftId: number | null;
   admissionTypeId: number | null;
   admissionCategoryId: number | null;
+  admissionCategoryIds?: number[];
   escalationCallId: number | null;
 }
 
@@ -197,18 +259,20 @@ export interface LeadJourneyPayload {
   enquiredForId: number | null;
   notes: string;
   uniqueSourceId: number | null;
+  campaignId?: number | null;
   nextActionAt: string | null;
 }
 
 export interface LeadDocumentPayload {
-  documentId: string | null;
+  documentId: string | number | null;
   documentTypeId: number | null;
+  documentPurpose?: string;
   originalFileName: string;
   storedFileName: string;
   fileUrl: string;
   contentType: string;
-  fileSize: number;
-  uploadedAt: string;
+  fileSize: number | null;
+  uploadedAt: string | null;
 }
 
 export interface LeadBasicPayload {
@@ -260,18 +324,27 @@ export interface UpdateLeadPayload {
 export const createLead = (payload: CreateLeadPayload) => {
   trackAction('enquiry.create');
   const cleanedPreferences = Array.isArray(payload.preferences)
-    ? payload.preferences.map((p) => ({
-        preferenceId: null,
-        programId: p.programId || p.programIds?.[0] || null,
-        courseIds: p.courseIds && p.courseIds.length > 0 ? p.courseIds : (p.courseId ? [p.courseId] : []),
-        shiftId: p.shiftId || null,
-        admissionTypeId: p.admissionTypeId || null,
-        admissionCategoryId: p.admissionCategoryId || null,
-        escalationCallId: p.escalationCallId || null,
-      }))
+    ? payload.preferences.map((p) => {
+        const categoryIds = Array.isArray(p.admissionCategoryIds)
+          ? p.admissionCategoryIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+          : p.admissionCategoryId
+            ? [Number(p.admissionCategoryId)].filter((id) => Number.isFinite(id) && id > 0)
+            : [];
+        return {
+          preferenceId: null,
+          programId: p.programId || p.programIds?.[0] || null,
+          courseIds: p.courseIds && p.courseIds.length > 0 ? p.courseIds : (p.courseId ? [p.courseId] : []),
+          shiftId: p.shiftId || null,
+          admissionTypeId: p.admissionTypeId || null,
+          admissionCategoryId: categoryIds[0] || p.admissionCategoryId || null,
+          admissionCategoryIds: categoryIds,
+          escalationCallId: p.escalationCallId || null,
+        };
+      })
     : [];
 
-  const body = {
+  // FIX: sanitize the create body too (drops undefined / NaN / Infinity)
+  const body = sanitizeJsonBody({
     studentName: payload.studentName,
     studentMobile: payload.studentMobile,
     parentMobile: payload.parentMobile,
@@ -292,7 +365,10 @@ export const createLead = (payload: CreateLeadPayload) => {
     leadJourney: payload.leadJourney,
     leadDocuments: payload.leadDocuments,
     submittedDocumentTypeIds: payload.submittedDocumentTypeIds,
-  };
+  });
+
+  // FIX: diagnostics
+  console.log('[leadApi.createLead] POST', API_ENDPOINTS.LEADS.CREATE, 'bytes:', estimateBytes(body));
 
   return axios.post(API_ENDPOINTS.LEADS.CREATE, body, { headers: getAuthHeaders() })
     .then(async (res) => {
@@ -311,7 +387,6 @@ export const createLead = (payload: CreateLeadPayload) => {
           if (topId != null) newLeadId = String(topId);
         }
 
-        // If ID wasn't directly in response, do an immediate search by phone
         if (!newLeadId && payload.studentMobile) {
           try {
             const foundLead = await searchLeadByPhone(payload.studentMobile);
@@ -351,7 +426,16 @@ export const createLead = (payload: CreateLeadPayload) => {
       return res;
     })
     .catch((err) => {
-      console.error('[leadApi.createLead] FAILED:', err?.response?.data);
+      console.error('[leadApi.createLead] FAILED:', {
+        name: err?.name,
+        message: err?.message,
+        code: err?.code,
+        url: err?.config?.url,
+        hasResponse: !!err?.response,
+        status: err?.response?.status,
+        responseData: err?.response?.data,
+        bodyBytes: estimateBytes(body),
+      });
       throw err;
     });
 };
@@ -360,32 +444,62 @@ export const updateLead = (
   leadId: string | number,
   payload: UpdateLeadPayload,
 ) => {
-  const body = {
+  // FIX 1: guard against unresolved endpoint config
+  const base = API_ENDPOINTS.LEADS.UPDATE;
+  if (!base || typeof base !== 'string' || base.trim() === '') {
+    const msg =
+      '[leadApi.updateLead] API_ENDPOINTS.LEADS.UPDATE is not configured ' +
+      '(resolved to: ' + String(base) + '). Check config/endpoints.ts.';
+    console.error(msg);
+    throw new Error(msg);
+  }
+  const url = `${base}/${leadId}`;
+
+  // FIX 2: strip server-echoed documents — only send new uploads
+  const newDocuments = Array.isArray(payload.leadDocuments)
+    ? payload.leadDocuments.filter((doc: any) => !doc?.documentId)
+    : [];
+
+  // FIX 3: sanitize body + normalized preferences
+  const body = sanitizeJsonBody({
     ...payload,
     preferences: Array.isArray(payload.preferences)
-      ? payload.preferences.map((p) => ({
-          preferenceId: p.preferenceId ?? null,
-          programId: p.programId ?? p.programIds?.[0] ?? null,
-          courseIds: p.courseIds?.length
-            ? p.courseIds
-            : p.courseId
-              ? [p.courseId]
-              : [],
-          shiftId: p.shiftId || null,
-          admissionTypeId: p.admissionTypeId || null,
-          admissionCategoryId: p.admissionCategoryId || null,
-          escalationCallId: p.escalationCallId || null,
-        }))
+      ? payload.preferences.map((p) => {
+          const categoryIds = Array.isArray(p.admissionCategoryIds)
+            ? p.admissionCategoryIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+            : p.admissionCategoryId
+              ? [Number(p.admissionCategoryId)].filter((id) => Number.isFinite(id) && id > 0)
+              : [];
+          return {
+            preferenceId: p.preferenceId ?? null,
+            programId: p.programId ?? p.programIds?.[0] ?? null,
+            courseIds: p.courseIds?.length
+              ? p.courseIds
+              : p.courseId
+                ? [p.courseId]
+                : [],
+            shiftId: p.shiftId || null,
+            admissionTypeId: p.admissionTypeId || null,
+            admissionCategoryId: categoryIds[0] || p.admissionCategoryId || null,
+            admissionCategoryIds: categoryIds,
+            escalationCallId: p.escalationCallId || null,
+          };
+        })
       : [],
-  };
+    leadDocuments: newDocuments,
+  });
+
+  // FIX 4: diagnostics before the request
+  console.log(
+    '[leadApi.updateLead] PUT', url,
+    'bytes:', estimateBytes(body),
+    'newDocs:', newDocuments.length,
+  );
 
   return axios
-    .put(
-      `${API_ENDPOINTS.LEADS.UPDATE}/${leadId}`,
-      body,
-      { headers: getAuthHeaders() },
-    )
+    .put(url, body, { headers: getAuthHeaders() })
     .then((res) => {
+      console.log('[leadApi.updateLead] SUCCESS:', res.status);
       CacheManager.invalidateLead(leadId);
       try {
         const studentMobile = payload.leadBasic?.studentMobile;
@@ -417,6 +531,24 @@ export const updateLead = (
         );
       }
       return res;
+    })
+    .catch((err: any) => {
+      // FIX 5: full diagnostic — code, url, hasResponse, body size
+      console.error('[leadApi.updateLead] FAILED:', {
+        name: err?.name,
+        message: err?.message,
+        code: err?.code,
+        url: err?.config?.url,
+        method: err?.config?.method,
+        baseURL: err?.config?.baseURL,
+        timeout: err?.config?.timeout,
+        hasResponse: !!err?.response,
+        status: err?.response?.status,
+        statusText: err?.response?.statusText,
+        responseData: err?.response?.data,
+        bodyBytes: estimateBytes(body),
+      });
+      throw err;
     });
 };
 
@@ -428,29 +560,101 @@ export interface GetLeadsParams { pageNumber?: number; pageSize?: number; search
 
 export const isCurrentUserAdmin = (): boolean => {
   const user = store.getState().auth.user;
-  const roleValues = [...(Array.isArray(user?.roles) ? user.roles : []), ...(Array.isArray(user?.userTypes) ? user.userTypes : [])];
-  return roleValues.some((value) => /(^|[^a-z])(admin|administrator|superadmin)([^a-z]|$)/i.test(String(value)));
+  if (!user) return false;
+  if (user.isAdmin === true) return true;
+  const roleValues = [
+    ...(Array.isArray(user.systemRoles) ? user.systemRoles : []),
+    ...(Array.isArray(user.roles) ? user.roles : []),
+    ...(Array.isArray(user.userTypes) ? user.userTypes : []),
+  ];
+  return roleValues.some((value) => {
+    const raw =
+      typeof value === 'object' && value !== null
+        ? value.roleName ?? value.name ?? value.code ?? ''
+        : value;
+    return /(^|[^a-z])(admin|administrator|superadmin|reporting\s*_?\s*manager|reportingmanager|team\s*lead|teamlead)([^a-z]|$)/i.test(
+      String(raw),
+    );
+  });
+};
+
+const buildAssignedLeadsListQuery = (
+  params: {
+    pageNumber?: number;
+    pageSize?: number;
+    search?: string;
+    status?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+    fromDate?: string;
+    toDate?: string;
+    courseId?: number;
+    programId?: number;
+    counsellorId?: number;
+  },
+  defaultPageSize: number,
+): Record<string, any> => {
+  const loginId = store.getState().auth.user?.loginId;
+  const query: Record<string, any> = {
+    PageNumber: params.pageNumber ?? 1,
+    PageSize: params.pageSize ?? defaultPageSize,
+  };
+
+  if (loginId !== undefined && loginId !== null) {
+    query.UserId = loginId;
+  }
+  if (isCurrentUserAdmin()) {
+    query.IsAdmin = true;
+  }
+  if (params.status && params.status !== 'All') {
+    query.Status = params.status;
+  }
+  if (params.search?.trim()) {
+    query.Search = params.search.trim();
+  }
+  if (params.sortBy) {
+    query.SortBy = params.sortBy;
+    if (params.sortOrder) {
+      query.SortOrder = params.sortOrder;
+      query.SortDirection = params.sortOrder;
+    }
+  }
+  if (params.fromDate) query.FromCreationDate = params.fromDate;
+  if (params.toDate) query.ToCreationDate = params.toDate;
+  if (params.programId != null) {
+    query.PreferredCourseId = params.programId;
+    query.PreferredCourseIds = [params.programId];
+  }
+  if (params.courseId != null) {
+    query.ProgramId = params.courseId;
+    query.ProgramIds = [params.courseId];
+  }
+  if (params.counsellorId != null) {
+    query.AssignedTo = params.counsellorId;
+  }
+
+  return query;
 };
 
 export const getAssignedLeads = (params: GetLeadsParams) => {
   const { signal, ...restParams } = params;
-  return axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, { params: restParams, headers: getAuthHeaders(), signal });
+  return axios.get(API_ENDPOINTS.LEADS.GET_ASSIGNED, {
+    params: buildAssignedLeadsListQuery(restParams, 50),
+    headers: getAuthHeaders(),
+    signal,
+    paramsSerializer: { indexes: null },
+  });
 };
 
 export const getAssignedLeadsCount = (params: GetLeadsParams = {}) => {
-  const user = store.getState().auth.user;
-  const loginId = user?.loginId;
+  const loginId = store.getState().auth.user?.loginId;
   if (!loginId) throw new Error('Missing loginId');
-  const isAdmin = isCurrentUserAdmin();
+  const { signal, ...restParams } = params;
   return axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUserCount/count`, {
-    params: {
-      PageNumber: params.pageNumber ?? 1, PageSize: params.pageSize ?? 100, UserId: loginId,
-      ...(!isAdmin ? { AssignedTo: loginId } : {}),
-      ...(isAdmin ? { IsAdmin: true } : { AssignmentStatus: 'Assigned' }),
-      ...(params.search?.trim() ? { Search: params.search.trim() } : {}),
-      ...(params.status && params.status !== 'All' ? { Status: params.status } : {}),
-    },
+    params: buildAssignedLeadsListQuery(restParams, 100),
     headers: getAuthHeaders(),
+    signal,
+    paramsSerializer: { indexes: null },
   });
 };
 
@@ -462,6 +666,15 @@ export type LeadFilterParams = Record<string, any> & {
   signal?: AbortSignal;
 };
 
+const toNumericIdList = (single: unknown, multi: unknown): number[] => {
+  const list = Array.isArray(multi)
+    ? multi.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+    : [];
+  if (list.length > 0) return list;
+  const n = Number(single);
+  return single != null && single !== '' && Number.isFinite(n) && n > 0 ? [n] : [];
+};
+
 const buildAssignedLeadFilterQuery = (
   params: Record<string, any>,
 ): Record<string, any> => {
@@ -471,15 +684,12 @@ const buildAssignedLeadFilterQuery = (
     throw new Error('Authenticated user login ID is unavailable.');
   }
 
+  // Match web buildAssignedLeadsQueryParams: always send UserId, send IsAdmin=true for
+  // Admin/ReportingManager, and only filter by AssignedTo when explicitly chosen.
   const query: Record<string, any> = {
     ...params,
     UserId: loginId,
-    ...(!isCurrentUserAdmin() && params.LeadOwnerId == null
-      ? { AssignedTo: loginId }
-      : {}),
-    ...(isCurrentUserAdmin()
-      ? { IsAdmin: true }
-      : { AssignmentStatus: 'Assigned' }),
+    ...(isCurrentUserAdmin() ? { IsAdmin: true } : {}),
   };
 
   if (params.LeadOwnerId != null) {
@@ -487,18 +697,64 @@ const buildAssignedLeadFilterQuery = (
   }
   delete query.LeadOwnerId;
 
-  if (params.PreferredCourseId != null) {
-    query.PreferredCourseIds = [params.PreferredCourseId];
-    query.PreferredCourseOperator =
-      params.PreferredCourseOperator ?? 'Equal To';
+  // Backend LeadAssignedFilterDto keeps the legacy swapped key names:
+  // PreferredCourse* holds Program IDs, Program* holds Course IDs.
+  const preferredCourseIds = toNumericIdList(params.PreferredCourseId, params.PreferredCourseIds);
+  if (preferredCourseIds.length > 0) {
+    query.PreferredCourseIds = preferredCourseIds;
+    query.PreferredCourseId = preferredCourseIds[0];
+    query.PreferredCourseOperator = params.PreferredCourseOperator ?? 'Equal To';
   }
 
-  if (params.SourceId != null) {
-    query.SourceIds = [params.SourceId];
+  const programIds = toNumericIdList(params.ProgramId, params.ProgramIds);
+  if (programIds.length > 0) {
+    query.ProgramIds = programIds;
+    query.ProgramId = programIds[0];
+    query.ProgramOperator = params.ProgramOperator ?? 'Equal To';
   }
+
+  const sourceIds = toNumericIdList(params.SourceId, params.SourceIds);
+  if (sourceIds.length > 0) {
+    query.SourceIds = sourceIds;
+    query.SourceId = sourceIds[0];
+  }
+
+  const statusIds = toNumericIdList(params.StatusId, params.StatusIds);
+  if (statusIds.length > 0) {
+    query.StatusIds = statusIds;
+    query.StatusId = statusIds[0];
+  }
+
+  const subStatusIds = toNumericIdList(params.SubStatusId, params.SubStatusIds);
+  if (subStatusIds.length > 0) {
+    query.SubStatusIds = subStatusIds;
+    query.SubStatusId = subStatusIds[0];
+  }
+
+  const channelIds = toNumericIdList(params.ChannelId, params.ChannelIds);
+  if (channelIds.length > 0) {
+    query.ChannelIds = channelIds;
+    query.ChannelId = channelIds[0];
+  }
+
+  const uniqueSourceIds = toNumericIdList(params.UniqueSourceId, params.UniqueSourceIds);
+  if (uniqueSourceIds.length > 0) {
+    query.UniqueSourceIds = uniqueSourceIds;
+    query.UniqueSourceId = uniqueSourceIds[0];
+  }
+
+  if (Array.isArray(params.CommunicationTypeIds) && params.CommunicationTypeIds.length > 0 && !params.CommunicationTypes) {
+    query.CommunicationTypes = params.CommunicationTypeIds;
+  }
+  delete query.CommunicationTypeIds;
 
   Object.keys(query).forEach((key) => {
-    if (query[key] === undefined || query[key] === null || query[key] === '') {
+    if (
+      query[key] === undefined ||
+      query[key] === null ||
+      query[key] === '' ||
+      (Array.isArray(query[key]) && query[key].length === 0)
+    ) {
       delete query[key];
     }
   });
@@ -541,15 +797,13 @@ export const getFilteredLeadsCount = (params: LeadFilterParams) => {
 export interface SearchLeadsParams { search?: string; status?: string; fromDate?: string; toDate?: string; courseId?: number; programId?: number; counsellorId?: number; pageNumber?: number; pageSize?: number; sortBy?: string; sortOrder?: 'asc' | 'desc'; signal?: AbortSignal; }
 
 export const searchLeads = (params: SearchLeadsParams) => {
-  const cleanParams: Record<string, any> = {};
-  if (params.search?.trim()) cleanParams.Search = params.search.trim();
-  if (params.status && params.status !== 'All') cleanParams.Status = params.status;
-  cleanParams.PageNumber = params.pageNumber ?? 1;
-  cleanParams.PageSize = params.pageSize ?? 50;
-  if (params.sortBy) cleanParams.SortBy = params.sortBy;
-  if (params.sortOrder) cleanParams.SortOrder = params.sortOrder;
-
-  return axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeadsAssignedToUser`, { params: cleanParams, headers: getAuthHeaders(), signal: params.signal });
+  const { signal, ...restParams } = params;
+  return axios.get(API_ENDPOINTS.LEADS.SEARCH, {
+    params: buildAssignedLeadsListQuery(restParams, 50),
+    headers: getAuthHeaders(),
+    signal,
+    paramsSerializer: { indexes: null },
+  });
 };
 
 /* =========================================================
@@ -637,6 +891,39 @@ export const searchLeadByPhone = async (phoneNumber: string) => {
     }
     console.warn('[searchLeadByPhone] error:', error);
     return null;
+  }
+};
+
+/* =========================================================
+   FULL-TABLE SEARCH (name / phone / anything)
+   Mirrors the /Leads/GetLeads/filter fallback that
+   searchLeadByPhone already uses, but as a reusable helper
+   so name searches can span the entire lead pool too.
+========================================================= */
+
+export const searchLeadsFull = async (
+  query: string,
+  pageSize: number = 20,
+): Promise<any[]> => {
+  const clean = query.trim();
+  if (!clean) return [];
+
+  try {
+    const res = await axios.get(`${ENV.LEAD_API_URL}/Leads/GetLeads/filter`, {
+      params: { Search: clean, PageNumber: 1, PageSize: pageSize },
+      headers: getAuthHeaders(),
+    });
+
+    const list =
+      res.data?.data?.data ??
+      res.data?.data?.items ??
+      res.data?.data ??
+      res.data?.items ??
+      [];
+
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
   }
 };
 
@@ -766,3 +1053,214 @@ export const getSavedFilterById = (id: string | number) =>
     `${ENV.LEAD_API_URL}/Leads/GetSavedFilterById/saved-filters/${id}`,
     { headers: getAuthHeaders() },
   );
+
+export interface LeadCommunicationNote {
+  id: number;
+  leadId: number;
+  note: string;
+  createdBy: number;
+  createdByName?: string | null;
+  createdAt: string;
+  attachments?: any[];
+}
+
+export const getLeadCommunicationNotes = (leadId: string | number) =>
+  axios.get<LeadCommunicationNote[]>(
+    `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
+    { params: { leadId }, headers: getAuthHeaders() },
+  );
+
+export const createLeadCommunicationNote = (payload: {
+  leadId: number;
+  note: string;
+  createdBy?: number;
+}) => {
+  const form = new FormData();
+  form.append('Note', payload.note);
+  form.append('note', payload.note);
+  form.append('notes', payload.note);
+
+  return axios.post<LeadCommunicationNote>(
+    `${ENV.LEAD_API_URL}/LeadCommunicationNotes`,
+    form,
+    {
+      params: { leadId: payload.leadId },
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'multipart/form-data',
+      },
+    },
+  );
+};
+
+/* =========================================================
+   CAMPAIGNS / OPTION FORM / DUPLICATE CHECK / WELCOME
+========================================================= */
+
+export interface LinkableCampaignOption {
+  id: number;
+  name: string;
+  campaignCode?: string;
+}
+
+export const getLinkableCampaigns = async (): Promise<LinkableCampaignOption[]> => {
+  try {
+    const response = await axios.get<any>(`${ENV.LEAD_API_URL}/Campaigns/linkable`, {
+      headers: getAuthHeaders(),
+    });
+    const list = response.data?.data ?? response.data;
+    return Array.isArray(list) ? list : [];
+  } catch (error) {
+    console.warn('[leadApi.getLinkableCampaigns] failed:', error);
+    return [];
+  }
+};
+
+export const isOptionFormDocument = (doc: any): boolean => {
+  if (!doc) return false;
+  return (
+    doc.documentPurpose === 'OptionForm' ||
+    Number(doc.documentTypeId) === 17 ||
+    String(doc.documentTypeId) === '17' ||
+    /option\s*form/i.test(doc.documentTypeName || '') ||
+    /option\s*form/i.test(doc.originalFileName || '') ||
+    /option\s*form/i.test(doc.fileName || '') ||
+    /option\s*form/i.test(doc.name || '')
+  );
+};
+
+export const getOptionFormDocument = (docs: any[] = []): any | null => {
+  if (!Array.isArray(docs)) return null;
+  return docs.find(isOptionFormDocument) || null;
+};
+
+export const uploadOptionFormFile = async (
+  file: { uri: string; name: string; mimeType?: string; size?: number | null },
+  leadId?: string | number | null,
+): Promise<LeadDocumentPayload[]> => {
+  const buildFormData = (includeLeadId: boolean) => {
+    const fd = new FormData();
+    const filePart: any = {
+      uri: file.uri,
+      name: file.name || 'option_form',
+      type: file.mimeType || 'application/octet-stream',
+    };
+    fd.append('File', filePart);
+    fd.append('file', filePart);
+    fd.append('DocumentPurpose', 'OptionForm');
+    fd.append('documentPurpose', 'OptionForm');
+    if (includeLeadId && leadId) {
+      fd.append('LeadId', String(leadId));
+      fd.append('leadId', String(leadId));
+    }
+    return fd;
+  };
+
+  const token = store.getState().auth.accessToken;
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'multipart/form-data',
+  };
+
+  const normalizeUploadResult = (raw: any): LeadDocumentPayload[] => {
+    const data = raw?.data ?? raw;
+    const arr = Array.isArray(data) ? data : data && typeof data === 'object' ? [data] : [];
+    return arr.map((doc: any) => ({
+      documentId: doc.documentId ?? null,
+      documentTypeId: doc.documentTypeId ? Number(doc.documentTypeId) : null,
+      documentPurpose: doc.documentPurpose || 'OptionForm',
+      originalFileName: doc.originalFileName || file.name,
+      storedFileName: doc.storedFileName || '',
+      fileUrl: doc.fileUrl || '',
+      contentType: doc.contentType || file.mimeType || 'application/pdf',
+      fileSize: doc.fileSize ?? file.size ?? null,
+      uploadedAt: doc.uploadedAt || new Date().toISOString(),
+    }));
+  };
+
+  try {
+    const res = await axios.post(`${ENV.LEAD_API_URL}/LeadDocuments/pre-upload`, buildFormData(false), { headers });
+    return normalizeUploadResult(res.data);
+  } catch (err) {
+    if (leadId) {
+      const directRes = await axios.post(`${ENV.LEAD_API_URL}/LeadDocuments/upload`, buildFormData(true), { headers });
+      return normalizeUploadResult(directRes.data);
+    }
+    throw err;
+  }
+};
+
+export const deleteLeadDocument = async (documentId: string | number): Promise<boolean> => {
+  if (!documentId) return false;
+  try {
+    await axios.delete(`${ENV.LEAD_API_URL}/LeadDocuments/deleteuploadeddocument/${documentId}`, {
+      headers: getAuthHeaders(),
+    });
+    return true;
+  } catch (error) {
+    console.warn(`[leadApi.deleteLeadDocument] Failed to delete document ${documentId}:`, error);
+    return false;
+  }
+};
+
+export const checkDuplicateLead = async ({
+  mobile,
+  email,
+}: {
+  mobile?: string;
+  email?: string;
+}): Promise<{ isDuplicate: boolean; duplicateLeadId?: string | number; message: string } | null> => {
+  const cleanMobile = (mobile || '').trim();
+  const cleanEmail = (email || '').trim();
+  const term = cleanMobile.length >= 5 ? cleanMobile : cleanEmail.length >= 5 ? cleanEmail : '';
+  if (!term) return null;
+
+  try {
+    const response = await getAssignedLeads({
+      search: term,
+      pageNumber: 1,
+      pageSize: 1,
+    });
+    const payload = response?.data?.data ?? response?.data;
+    const list = payload?.data ?? payload?.items ?? (Array.isArray(payload) ? payload : []);
+    if (Array.isArray(list) && list.length > 0) {
+      const match = list[0];
+      return {
+        isDuplicate: true,
+        duplicateLeadId: match.id ?? match.leadId ?? match.leadCode,
+        message: `A lead with similar contact info already exists (${match.studentName || match.name || match.email || match.mobile || ''})`,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+export const sendWelcomeEmail = async (payload: {
+  leadId?: string | number;
+  email: string;
+  studentName: string;
+  courseName?: string;
+}) => {
+  const response = await axios.post(
+    `${ENV.LEAD_API_URL}/Communication/send-welcome-email`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+  return response.data;
+};
+
+export const sendWelcomeSms = async (payload: {
+  leadId?: string | number;
+  mobile: string;
+  studentName: string;
+  courseName?: string;
+}) => {
+  const response = await axios.post(
+    `${ENV.LEAD_API_URL}/Communication/send-welcome-sms`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+  return response.data;
+};

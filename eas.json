@@ -6,16 +6,34 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "development",
+        "EXPO_PUBLIC_AUTH_API_URL": "http://114.143.208.204:9097/api",
+        "EXPO_PUBLIC_LEAD_API_URL": "http://114.143.208.204:9098/api",
+        "EXPO_PUBLIC_TENANT_ID": "5"
+      }
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "staging",
+        "EXPO_PUBLIC_AUTH_API_URL": "http://114.143.208.204:9097/api",
+        "EXPO_PUBLIC_LEAD_API_URL": "http://114.143.208.204:9098/api",
+        "EXPO_PUBLIC_TENANT_ID": "5"
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_AUTH_API_URL": "https://app-auth-dev-ci-01-dvabgagudyh5dubj.centralindia-01.azurewebsites.net/api",
+        "EXPO_PUBLIC_LEAD_API_URL": "https://app-lead-dev-ci-01-hqf0c2dhargeekdp.centralindia-01.azurewebsites.net/api",
+        "EXPO_PUBLIC_TENANT_ID": "10"
+      }
     }
   },
   "submit": {

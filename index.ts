@@ -4,6 +4,7 @@ import App from './App';
 import { initCrashlytics } from './src/firebase/crashlytics';
 import { installPulseErrorHandler } from './src/monitoring/pulse';
 import {
+  createDefaultNotificationChannel,
   registerBackgroundMessageHandler,
   registerNotifeeBackgroundHandler,
 } from './src/firebase/notifications';
@@ -24,6 +25,7 @@ try {
   void initCrashlytics();
   // Uncaught JavaScript errors to Matisaar Pulse too (then on to Crashlytics' / React Native's handler).
   installPulseErrorHandler();
+  void createDefaultNotificationChannel();
   registerBackgroundMessageHandler();
   registerNotifeeBackgroundHandler();
 } catch (error) {

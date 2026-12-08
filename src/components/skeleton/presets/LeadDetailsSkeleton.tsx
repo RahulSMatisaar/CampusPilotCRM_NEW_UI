@@ -102,12 +102,12 @@ export function LeadDetailsSkeleton() {
 
         {/* TAB CHIPS */}
         <View style={styles.tabsRow}>
-          {['Details', 'Activity', 'Recordings', 'Documents'].map(tab => (
+          {['Details', 'Timeline'].map(tab => (
             <Skeleton
               key={tab}
-              width={78}
-              height={32}
-              borderRadius={16}
+              width={110}
+              height={36}
+              borderRadius={12}
               style={styles.tabChip}
             />
           ))}

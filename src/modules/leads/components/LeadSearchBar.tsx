@@ -33,7 +33,7 @@ export default function LeadSearchBar({
   onSearch,
   onClear,
   placeholder = 'Search name, email or phone',
-  autoSearchDelay = 150,
+  autoSearchDelay = 300,
   loading = false,
   style,
 }: Props) {

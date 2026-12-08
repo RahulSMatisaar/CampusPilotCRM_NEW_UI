@@ -6,101 +6,22 @@ import {
 } from 'react-native';
 
 import TimelineCard from './TimelineCard';
+import TimelineCallCard from './TimelineCallCard';
 import TimelineConnector from './TimelineConnector';
 import TimelineIcon from './TimelineIcon';
 
-import {
-  TimelineItem,
-} from '../../types/timeline.types';
+import { TimelineItem } from '../../types/timeline.types';
 
 interface TimelineListProps {
   data: TimelineItem[];
+  onPlay?: (recording: any) => void;
+  playingCallId?: number | null;
 }
-
-/*
- * Decide icon + color for a timeline item.
- * Sticking to the app palette.
- */
-const resolveIcon = (
-  item: TimelineItem,
-): { icon: string; color: string } => {
-  const title = (
-    item.title || ''
-  ).toLowerCase();
-
-  // WhatsApp
-  if (title.includes('whatsapp')) {
-    return {
-      icon: 'whatsapp',
-      color: '#25D366',
-    };
-  }
-
-  // Email
-  if (title.includes('email')) {
-    const failed =
-      title.includes('failed');
-
-    return {
-      icon: 'email-outline',
-      color: failed
-        ? '#E05252'
-        : '#596AF0',
-    };
-  }
-
-  // Call
-  if (title.includes('call')) {
-    return {
-      icon: 'phone-outline',
-      color: '#596AF0',
-    };
-  }
-
-  // Status change
-  if (
-    title.includes('status') ||
-    item.activityType === 'Status'
-  ) {
-    return {
-      icon: 'refresh',
-      color: '#596AF0',
-    };
-  }
-
-  // Lead reassigned
-  if (title.includes('reassigned')) {
-    return {
-      icon: 'account-switch-outline',
-      color: '#596AF0',
-    };
-  }
-
-  // Lead assigned
-  if (title.includes('assigned')) {
-    return {
-      icon: 'account-check-outline',
-      color: '#596AF0',
-    };
-  }
-
-  // Lead created
-  if (title.includes('created')) {
-    return {
-      icon: 'account-plus-outline',
-      color: '#596AF0',
-    };
-  }
-
-  // Fallback
-  return {
-    icon: 'history',
-    color: '#8A93A5',
-  };
-};
 
 const TimelineList = ({
   data,
+  onPlay,
+  playingCallId,
 }: TimelineListProps) => {
   return (
     <View style={styles.contentContainer}>
@@ -112,8 +33,7 @@ const TimelineList = ({
         const previousDate =
           index > 0
             ? new Date(
-                data[index - 1]
-                  .activityDate,
+                data[index - 1].activityDate,
               ).toDateString()
             : null;
 
@@ -123,8 +43,7 @@ const TimelineList = ({
         const nextDate =
           index < data.length - 1
             ? new Date(
-                data[index + 1]
-                  .activityDate,
+                data[index + 1].activityDate,
               ).toDateString()
             : null;
 
@@ -132,8 +51,24 @@ const TimelineList = ({
           index === data.length - 1 ||
           currentDate !== nextDate;
 
-        const { icon, color } =
-          resolveIcon(item);
+        const isCall = Boolean(
+          item.isCall ||
+          item.rawRecording ||
+          String(item.activityType || '').trim().toLowerCase() === 'call'
+        );
+
+        const itemCallId =
+          item.rawRecording?.callId ??
+          item.rawRecording?.CallId ??
+          item.rawRecording?.id ??
+          item.rawRecording?.Id ??
+          item.referenceId;
+
+        const isPlayingThis = Boolean(
+          playingCallId != null &&
+          itemCallId != null &&
+          String(itemCallId) === String(playingCallId)
+        );
 
         return (
           <React.Fragment
@@ -161,18 +96,26 @@ const TimelineList = ({
 
             <View style={styles.row}>
               <View style={styles.leftSection}>
-                <TimelineIcon
-                  icon={icon}
-                  color={color}
+                <TimelineConnector
+                  showUpperLine={!showDateHeader}
+                  showLowerLine={!isLast}
                 />
 
-                <TimelineConnector
-                  showLine={!isLast}
+                <TimelineIcon
+                  color="#596AF0"
                 />
               </View>
 
               <View style={styles.rightSection}>
-                <TimelineCard item={item} />
+                {isCall ? (
+                  <TimelineCallCard
+                    item={item}
+                    onPlay={onPlay || (() => {})}
+                    isPlayingThis={isPlayingThis}
+                  />
+                ) : (
+                  <TimelineCard item={item} />
+                )}
               </View>
             </View>
           </React.Fragment>
@@ -210,12 +153,13 @@ const styles = StyleSheet.create({
 
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
   },
 
   leftSection: {
     width: 38,
     alignItems: 'center',
+    position: 'relative',
   },
 
   rightSection: {

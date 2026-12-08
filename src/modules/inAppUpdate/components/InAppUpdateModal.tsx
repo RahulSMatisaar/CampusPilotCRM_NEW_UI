@@ -23,8 +23,6 @@ export const InAppUpdateModal: React.FC<InAppUpdateModalProps> = ({
   onUpdate,
   onLater,
 }) => {
-  if (!visible) return null;
-
   return (
     <Modal
       animationType="fade"

@@ -41,9 +41,9 @@ const TimelineCard = ({
       </Text>
     </View>
 
-    {item.activityType === 'Status' && (item.remark || item.comment) ? (
+    {(item.activityType !== 'Communication' && (item.remark || item.comment)) ? (
       <View style={styles.remarkRow}>
-        <Text style={styles.remarkLabel}>Remark</Text>
+        <Text style={styles.remarkLabel}>{/lead created remark/i.test(item.title) ? 'Lead created remark' : /lead update remark/i.test(item.title) ? 'Lead update remark' : /communication|note/i.test(`${item.activityType} ${item.title}`) ? 'Communication note' : /follow-up marked done/i.test(item.title) ? 'Completion remark' : /follow-up rescheduled/i.test(item.title) ? 'Reschedule remark' : 'Remark'}</Text>
         <Text style={styles.remark}>
           {item.remark || item.comment}
         </Text>
@@ -69,7 +69,7 @@ export default TimelineCard;
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: 9,
   },  
 header: {
   flexDirection: 'row',

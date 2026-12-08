@@ -15,6 +15,7 @@ import {
 import Modal from '../../../components/TrackedModal';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
 
 import { store } from '../../../store';
 import { showToast } from '../../../components/Toast';
@@ -327,11 +328,11 @@ export default function LeadSummaryCard({
           onPress={onAgePress}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel={`Lead age ${lead?.leadAgeInDays != null ? `${lead.leadAgeInDays} days` : 'not available'}. Open age and metrics`}
+          accessibilityLabel={`Lead age ${formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays)}. Open age and metrics`}
         >
           <Text style={styles.ageLabel}>AGE</Text>
-          <Text style={styles.ageText}>
-            {lead?.leadAgeInDays != null ? `${lead.leadAgeInDays}d` : '--'}
+          <Text style={styles.ageText} numberOfLines={2}>
+            {formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays)}
           </Text>
         </TouchableOpacity>
       </View>
@@ -554,10 +555,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   ageText: {
+    maxWidth: 82,
     marginTop: 2,
     fontSize: 13,
     fontWeight: '700',
     color: '#596274',
+    textAlign: 'center',
   },
   statusRow: {
     flexDirection: 'row',

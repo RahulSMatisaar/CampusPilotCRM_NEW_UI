@@ -47,6 +47,7 @@ const CALL_PERMISSION_LABELS: Record<string, string> = {
   'android.permission.READ_CALL_LOG': 'Call log & duration sync',
   'android.permission.READ_MEDIA_AUDIO': 'Audio recording access',
   'android.permission.READ_EXTERNAL_STORAGE': 'Storage access',
+  'android.permission.POST_NOTIFICATIONS': 'Push notifications',
 };
 
 function getInitials(name?: string): string {
