@@ -1,0 +1,66 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261208084530
+Username: DESKTOP-7MOCD5I\matisaar
+RunAs User: DESKTOP-7MOCD5I\matisaar
+Configuration Name: 
+Machine: DESKTOP-7MOCD5I (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\matisaar\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 24820
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+Test start time: 2026-12-08 08:45:30  (use this to match phone and server logs)
+Running: k6 run -e AUTH_URL=http://114.143.208.204:9097 -e LEAD_URL=http://114.143.208.204:9098 -e PROFILE=smoke -e THINK_SCALE=3 --summary-export D:\ZEAL CRM Project\CampusPilotCRM\reports\20261208_084530\summary.json D:\ZEAL CRM Project\CampusPilotCRM\crm_mobile_load_test.js
+    data_received..................: 8.6 kB 436 B/s
+    data_sent......................: 7.3 kB 369 B/s
+
+
+
+
+running (00m19.8s), 0/1 VUs, 1 complete and 0 interrupted iterations
+mobile_users ✓ [======================================] 1 VUs  00m19.8s/10m0s  1/1 iters, 1 per VU
+
+Test end time:   2026-12-08 08:45:51
+
+Per endpoint:
+
+Name             Requests Avg_ms Median_ms P90_ms P95_ms Max_ms FailPercent
+----             -------- ------ --------- ------ ------ ------ -----------
+AssignedCount           1   61.7      61.7   61.7   61.7   61.7           0
+CommLogs                0      0         0      0      0      0           0
+FollowUpList            1   82.7      82.7   82.7   82.7   82.7           0
+FollowUpTypes           1   26.1      26.1   26.1   26.1   26.1           0
+KpiSummary              0      0         0      0      0      0           0
+LeadDocuments           0      0         0      0      0      0           0
+LeadHistory             0      0         0      0      0      0           0
+LeadList                1   29.7      29.7   29.7   29.7   29.7           0
+LeadNotes               0      0         0      0      0      0           0
+LeadProfile             0      0         0      0      0      0           0
+LeadTimeline            0      0         0      0      0      0           0
+Login                   1  387.4     387.4  387.4  387.4  387.4           0
+MyPermissions           1   55.3      55.3   55.3   55.3   55.3           0
+NotificationList        1   14.6      14.6   14.6   14.6   14.6           0
+PipelineOptions         1   31.8      31.8   31.8   31.8   31.8           0
+StatusCounts            1   25.4      25.4   25.4   25.4   25.4           0
+UnreadCount             1   22.0      22.0   22.0   22.0   22.0           0
+Per role:
+
+Name       Requests Avg_ms Median_ms P90_ms P95_ms Max_ms FailPercent
+----       -------- ------ --------- ------ ------ ------ -----------
+admin             0      0         0      0      0      0           0
+counsellor       10   73.6      30.8  113.1  250.2  387.4           0
+rm                0      0         0      0      0      0           0
+
+Report folder: D:\ZEAL CRM Project\CampusPilotCRM\reports\20261208_084530
+**********************
+Windows PowerShell transcript end
+End time: 20261208084552
+**********************

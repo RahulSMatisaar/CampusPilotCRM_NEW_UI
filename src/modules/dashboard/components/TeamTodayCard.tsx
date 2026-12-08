@@ -33,7 +33,7 @@ export default function TeamTodayCard({
       {preview.length ? (
         preview.map(member => (
           <TouchableOpacity
-            key={String(member.loginId)}
+            key={String(member.personId || member.loginId)}
             style={styles.row}
             activeOpacity={0.75}
             disabled={!onMemberPress}

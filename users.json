@@ -1,3 +1,5 @@
-[
-  {"username": "counsellor412@yopmail.com", "password": "Admin@123456"}
+﻿[
+  {"username":"yashvinikam@gmail.com","password":"Admin@123","role":"admin"},
+  {"username":"yashvinikam@yopmail.com","password":"Admin@123","role":"counsellor"},
+  {"username":"yashvinikam870@gmail.com","password":"Admin@123","role":"rm"}
 ]

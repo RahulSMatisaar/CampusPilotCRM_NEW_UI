@@ -3,16 +3,20 @@ import { ENV } from '../../../config/env';
 import { store } from '../../store';
 
 /*
- * Team data for the reporting manager and admin "Team" tab.
- * Both calls are on the auth server and are limited by the server to the logged-in user:
- *   GET /Users/my-counsellors          reporting manager: their counsellors, admin: all counsellors
- *   GET /Users/my-reporting-managers   admin only
- * Each person already comes with their counts (leads, due today, overdue, hot ...),
- * so the screen needs one call per list.
+ * Team data for the reporting manager and admin "Team" tab. Both calls are on the auth server
+ * and are limited by the server to the logged-in user:
+ *   GET /Users/my-reporting-managers   admin: every reporting manager, each with their
+ *                                      counsellors nested inside ("counsellors": [...]).
+ *   GET /Users/my-counsellors          reporting manager: their own counsellors.
+ * Each person already comes with their counts (leads, due today, overdue, hot ...).
+ * For the admin one call is enough: the counsellor list is built from the nested counsellors.
  */
 
 export interface TeamMember {
-  loginId: number;
+  /** Unique row id. Use this for list keys. */
+  personId: number;
+  /** Login of the person. Null when they have no login yet (then they cannot own leads). */
+  loginId: number | null;
   /** Display code from the numbering scheme (e.g. CNS-2627-0001). */
   personCode?: string | null;
   name: string;
@@ -30,6 +34,10 @@ export interface TeamMember {
   contactedLeads: number;
   lastCheckInAt?: string | null;
   lastCheckInLocation?: string | null;
+  /** Counsellors only: who they report to. */
+  reportingManagerName?: string | null;
+  /** Managers only: how many counsellors sit under them. */
+  counsellorsCount?: number;
 }
 
 export type TeamCounselor = TeamMember;
@@ -73,62 +81,83 @@ const authConfig = () => ({
   headers: { Authorization: `Bearer ${store.getState().auth.accessToken}` },
 });
 
-async function fetchPeople(path: 'my-counsellors' | 'my-reporting-managers'): Promise<TeamMember[]> {
-  const response = await axios.get(`${ENV.AUTH_API_URL}/Users/${path}`, authConfig());
-  const rows = rowsFrom(response?.data);
+const toMember = (row: any): TeamMember => {
+  const active = field(row, 'isActive', 'active', 'isEnabled');
+  // When the server sends a loginId key, trust it as is, including null. Falling back to the
+  // personId would point at somebody else's leads, because the two ids are different numbers.
+  const hasLoginKey = !!row && Object.prototype.hasOwnProperty.call(row, 'loginId');
+  const loginId = hasLoginKey
+    ? (row.loginId === null || row.loginId === undefined ? null : num(row.loginId))
+    : num(field(row, 'userId', 'personId', 'id')) || null;
+  const personId = num(field(row, 'personId', 'id', 'loginId', 'userId'));
+  return {
+    personId,
+    loginId,
+    personCode: field(row, 'personCode', 'code', 'employeeCode') ?? null,
+    name: String(field(row, 'fullName', 'name', 'displayName') ?? '').trim() || 'Unnamed',
+    email: field(row, 'email', 'emailAddress') ?? null,
+    mobile: field(row, 'mobileNumber', 'mobile', 'phoneNumber') ?? null,
+    isActive: active === undefined ? true : active === true || active === 1 || String(active).toLowerCase() === 'true',
+    totalLeads: num(field(row, 'totalLeads', 'leadCount', 'totalLeadCount')),
+    today: num(field(row, 'today', 'dueToday', 'todayFollowUps', 'todayFollowups')),
+    overdue: num(field(row, 'overdue', 'overdueCount', 'overdueFollowUps', 'overdueFollowups')),
+    hot: num(field(row, 'hot', 'hotLeads', 'hotLeadCount')),
+    todayMeetings: num(field(row, 'todayMeetings', 'meetingsToday')),
+    studentsAdmitted: num(field(row, 'studentsAdmitted', 'admittedStudents', 'admissionCount')),
+    conversionPercent: num(field(row, 'conversionPercent', 'conversionRate')),
+    contactedLeads: num(field(row, 'contactedLeads', 'leadsContacted', 'contactedLeadCount')),
+    lastCheckInAt: field(row, 'lastCheckInAt', 'lastCheckinAt') ?? null,
+    lastCheckInLocation: field(row, 'lastCheckInLocation', 'lastCheckinLocation') ?? null,
+    reportingManagerName: field(row, 'reportingManagerName', 'reportingManager') ?? null,
+    counsellorsCount: field(row, 'counsellorsCount') === undefined ? undefined : num(field(row, 'counsellorsCount')),
+  };
+};
 
-  const people = rows.map((row: any): TeamMember => {
-    const active = field(row, 'isActive', 'active', 'isEnabled');
-    return {
-      loginId: num(field(row, 'loginId', 'userId', 'personId', 'id')),
-      personCode: field(row, 'personCode', 'code', 'employeeCode') ?? null,
-      name: String(field(row, 'fullName', 'name', 'displayName') ?? '').trim() || 'Unnamed',
-      email: field(row, 'email', 'emailAddress') ?? null,
-      mobile: field(row, 'mobileNumber', 'mobile', 'phoneNumber') ?? null,
-      isActive: active === undefined ? true : active === true || active === 1 || String(active).toLowerCase() === 'true',
-      totalLeads: num(field(row, 'totalLeads', 'leadCount', 'totalLeadCount')),
-      today: num(field(row, 'today', 'dueToday', 'todayFollowUps', 'todayFollowups')),
-      overdue: num(field(row, 'overdue', 'overdueCount', 'overdueFollowUps', 'overdueFollowups')),
-      hot: num(field(row, 'hot', 'hotLeads', 'hotLeadCount')),
-      todayMeetings: num(field(row, 'todayMeetings', 'meetingsToday')),
-      studentsAdmitted: num(field(row, 'studentsAdmitted', 'admittedStudents', 'admissionCount')),
-      conversionPercent: num(field(row, 'conversionPercent', 'conversionRate')),
-      contactedLeads: num(field(row, 'contactedLeads', 'leadsContacted', 'contactedLeadCount')),
-      lastCheckInAt: field(row, 'lastCheckInAt', 'lastCheckinAt') ?? null,
-      lastCheckInLocation: field(row, 'lastCheckInLocation', 'lastCheckinLocation') ?? null,
-    };
-  });
-
-  // The server can send the same person more than once (for example a counsellor who is
-  // listed under two managers). Show each person once, so rows and totals are not doubled.
+// Show each person once, so rows and totals are not doubled.
+const uniqueById = (people: TeamMember[]): TeamMember[] => {
   const seen = new Set<number>();
-  return people.filter((person: TeamMember) => {
-    if (!person.loginId) return false;
-    if (seen.has(person.loginId)) return false;
-    seen.add(person.loginId);
+  return people.filter(person => {
+    const key = person.personId || person.loginId || 0;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
+};
+
+// A counsellor row with no login is an unfinished or duplicate record (the same person is often
+// listed again with a login), so it is left out of the counsellor list.
+const hasLogin = (person: TeamMember) => !!person.loginId;
+
+/** Reporting manager: their counsellors. */
+async function fetchMyCounsellors(): Promise<TeamMember[]> {
+  const response = await axios.get(`${ENV.AUTH_API_URL}/Users/my-counsellors`, authConfig());
+  return uniqueById(rowsFrom(response?.data).map(toMember));
 }
 
-/**
- * Loads everything the Team tab needs. A list that fails is left empty;
- * the call only throws when nothing could be loaded at all.
- */
+/** Admin: every reporting manager with their counsellors nested inside. */
+async function fetchManagersWithCounsellors(): Promise<TeamOverview> {
+  const response = await axios.get(`${ENV.AUTH_API_URL}/Users/my-reporting-managers`, authConfig());
+  const rows = rowsFrom(response?.data);
+
+  const managers = uniqueById(rows.map(toMember));
+  // The server nests everyone who reports to a manager under "counsellors", including other
+  // reporting managers (there is no role field to tell them apart). A person who is in the manager
+  // list is a manager, so keep them out of the counsellor list or they are counted twice.
+  const managerIds = new Set(managers.map(m => m.personId).filter(id => id > 0));
+  const counselors = uniqueById(
+    rows.flatMap((row: any) => {
+      const nested = field(row, 'counsellors', 'counselors');
+      const managerName = String(field(row, 'fullName', 'name') ?? '').trim() || null;
+      return Array.isArray(nested)
+        ? nested.map(toMember).map(c => ({ ...c, reportingManagerName: c.reportingManagerName ?? managerName }))
+        : [];
+    }).filter((c: TeamMember) => !managerIds.has(c.personId) && hasLogin(c)),
+  );
+  return { counselors, managers };
+}
+
+/** Loads everything the Team tab needs. Throws when the call fails. */
 export async function getTeamOverview(includeManagers: boolean): Promise<TeamOverview> {
-  const [counselorsResult, managersResult] = await Promise.allSettled([
-    fetchPeople('my-counsellors'),
-    includeManagers ? fetchPeople('my-reporting-managers') : Promise.resolve([] as TeamMember[]),
-  ]);
-
-  if (
-    counselorsResult.status === 'rejected' &&
-    (!includeManagers || managersResult.status === 'rejected')
-  ) {
-    throw counselorsResult.reason;
-  }
-
-  return {
-    counselors: counselorsResult.status === 'fulfilled' ? counselorsResult.value : [],
-    managers: managersResult.status === 'fulfilled' ? managersResult.value : [],
-  };
+  if (includeManagers) return fetchManagersWithCounsellors();
+  return { counselors: (await fetchMyCounsellors()).filter(hasLogin), managers: [] };
 }

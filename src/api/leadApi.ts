@@ -286,6 +286,51 @@ export const getAllCourses = async (options?: { forceRefresh?: boolean }): Promi
 };
 
 /* =========================================================
+   ADMISSION DETAILS (shown when a lead is moved to Admitted)
+   GET /Dropdown/GetMultiple?keys=AcademicYear,Organization,Campus,Program
+   Courses come from getLookupDropdown('Course', programId) once a Program is picked.
+========================================================= */
+
+export interface AdmissionDropdowns {
+  AcademicYear: DropdownOption[];
+  Organization: DropdownOption[];
+  Campus: DropdownOption[];
+  Program: DropdownOption[];
+}
+
+export const getAdmissionDropdowns = async (options?: {
+  forceRefresh?: boolean;
+}): Promise<AdmissionDropdowns> => {
+  const cacheKey = CACHE_KEYS.lookupDropdown('AdmissionMeta', 'all');
+
+  if (!options?.forceRefresh) {
+    const cached = CacheManager.get<AdmissionDropdowns>(cacheKey);
+    if (cached.data && !cached.isStale) return cached.data;
+  }
+
+  try {
+    const response = await axios.get<any>(`${ENV.LEAD_API_URL}/Dropdown/GetMultiple`, {
+      params: { keys: 'AcademicYear,Organization,Campus,Program' },
+      headers: getAuthHeaders(),
+    });
+    const raw = response.data?.data ?? response.data ?? {};
+    const result: AdmissionDropdowns = {
+      AcademicYear: normalizeDropdown(raw?.AcademicYear),
+      Organization: normalizeDropdown(raw?.Organization),
+      Campus: normalizeDropdown(raw?.Campus),
+      Program: normalizeDropdown(raw?.Program),
+    };
+    CacheManager.set(cacheKey, result, CACHE_TTL.STATIC_METADATA);
+    return result;
+  } catch (err) {
+    const cached = CacheManager.get<AdmissionDropdowns>(cacheKey);
+    if (cached.data) return cached.data;
+    console.error('[getAdmissionDropdowns] failed', err);
+    return { AcademicYear: [], Organization: [], Campus: [], Program: [] };
+  }
+};
+
+/* =========================================================
    CASCADING LOOKUP
 ========================================================= */
 
@@ -1046,6 +1091,14 @@ export interface UpdateLeadStatusRequest {
   changedBy: number;
   nextActionAt?: string | null;
   remarks: string;
+  // Only sent when moving a lead to Admitted (required by the backend in that case).
+  admission?: {
+    academicYearId: number;
+    organizationId: number;
+    campusId: number;
+    programId: number;
+    courseId: number;
+  };
 }
 
 export const updateLeadStatus = (payload: UpdateLeadStatusRequest) => {
