@@ -1,12 +1,12 @@
 import React from 'react';
 import {
-  Modal,
   View,
   Text,
   TouchableOpacity,
   TouchableWithoutFeedback,
   StyleSheet,
 } from 'react-native';
+import Modal from '../../../components/TrackedModal';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import type { SimCardInfo } from '../services/dialerService';
 

@@ -7,11 +7,16 @@ import { store } from '../store';
 // Requests that upload/download files set their own, longer timeout.
 axios.defaults.timeout = 30000;
 
+// Every call says it comes from the mobile app, so Matisaar Pulse can tell the app's API traffic from the web CRM's
+// (the services copy X-Client into what they report). Both the shared instance and the default axios carry it.
+axios.defaults.headers.common['X-Client'] = 'mobile';
+
 const baseApi = axios.create({
   baseURL: ENV.LEAD_API_URL,
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
+    'X-Client': 'mobile',
   },
 });
 

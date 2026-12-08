@@ -9,11 +9,11 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
-  Modal,
   FlatList,
   ScrollView,
   TextInput,
 } from 'react-native';
+import Modal from '../../../components/TrackedModal';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 

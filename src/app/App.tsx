@@ -43,6 +43,8 @@ import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/cra
 import AppErrorBoundary from '../components/AppErrorBoundary';
 import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
 import { InAppUpdateMonitor } from '../modules/inAppUpdate';
+import baseApi from '../api/baseApi';
+import { notePulseTouch, startPulse, trackScreen } from '../monitoring/pulse';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
 setupAuthInterceptors();
@@ -463,7 +465,10 @@ function useDeepLinkMonitor() {
   }, []);
 }
 
-/** Opens queued deep links once the signed-in screens exist and leaves a screen breadcrumb in crash reports. */
+/**
+ * Opens queued deep links once the signed-in screens exist, leaves a screen breadcrumb in crash reports and sends
+ * the screen to Matisaar Pulse.
+ */
 let lastRouteName: string | undefined;
 const handleNavigationStateChange = () => {
   flushPendingNavigation();
@@ -472,7 +477,33 @@ const handleNavigationStateChange = () => {
     lastRouteName = routeName;
     logCrashlytics(`[Screen] ${routeName}`);
   }
+  // Also when only the params change (another lead's profile).
+  const route = navigationRef.isReady() ? navigationRef.getCurrentRoute() : undefined;
+  trackScreen(route?.name, route?.params as Record<string, unknown> | undefined);
 };
+
+/**
+ * Matisaar Pulse: screens, activity minutes (touches, time in the foreground, time on calls), errors. Asks
+ * LeadService where Pulse is (api/pulse/installation), so it stays off where the installation has monitoring off.
+ */
+function PulseMonitor() {
+  useEffect(() => {
+    startPulse({
+      getAccessToken: () => store.getState().auth.accessToken,
+      getLoginId: () => store.getState().auth.user?.loginId,
+      fetchInstallation: async () => {
+        const { data } = await baseApi.get('/pulse/installation');
+        const info = data?.data;
+        return info
+          ? { installationId: info.installationId ?? null, collectorUrl: info.collectorUrl ?? null }
+          : null;
+      },
+      subscribePhoneState: callback => dialerService.subscribePhoneState(event => callback(event.state)),
+    });
+  }, []);
+
+  return null;
+}
 
 /** Keeps this phone available for Click-to-Call from the web CRM while the user is logged in. */
 function useMobileCallingBridge() {
@@ -533,6 +564,32 @@ export default function App() {
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AppErrorBoundary>
         <Provider store={store}>
+          <AuthSessionWatcher />
+          <PhoneCallMonitor />
+          <MobileCallingBridge />
+          <FirebaseMonitor />
+          <DeepLinkMonitor />
+          <InAppUpdateMonitor />
+          <PulseMonitor />
+
+          <NavigationContainer
+            ref={navigationRef}
+            onReady={handleNavigationStateChange}
+            onStateChange={handleNavigationStateChange}
+          >
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: '#596AF0',
+              }}
+              // Counts touches for Pulse's activity minutes (only how many, never where).
+              onTouchStart={notePulseTouch}
+            >
+              <StatusBar style="light" />
+
+              <RootNavigator />
+            </View>
+          </NavigationContainer>
           <AppContent />
         </Provider>
       </AppErrorBoundary>

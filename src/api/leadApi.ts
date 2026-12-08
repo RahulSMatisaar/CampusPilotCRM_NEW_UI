@@ -5,6 +5,7 @@ import { store } from '../store';
 import { API_ENDPOINTS } from '../../config/endpoints';
 import { ENV } from '../../config/env';
 import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../services/cache';
+import { trackAction } from '../monitoring/pulse';
 
 // FIX: pin Content-Type on every request so a stray multipart/form-data
 // default from another call can't leak into the PUT and cause Network Error.
@@ -321,6 +322,7 @@ export interface UpdateLeadPayload {
 ========================================================= */
 
 export const createLead = (payload: CreateLeadPayload) => {
+  trackAction('enquiry.create');
   const cleanedPreferences = Array.isArray(payload.preferences)
     ? payload.preferences.map((p) => {
         const categoryIds = Array.isArray(p.admissionCategoryIds)
@@ -994,9 +996,11 @@ export const getLeadTimeline = ({
 
 export interface UpdateLeadStatusRequest { leadId: string; leadStatusId: number; subStatusId: number; changedBy: number; nextActionAt?: string | null; remarks: string; }
 
-export const updateLeadStatus = (payload: UpdateLeadStatusRequest) =>
-  axios.put(`${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`, payload, { headers: getAuthHeaders() })
+export const updateLeadStatus = (payload: UpdateLeadStatusRequest) => {
+  trackAction('lead.change-status.save');
+  return axios.put(`${ENV.LEAD_API_URL}/Leads/UpdateLeadStatus`, payload, { headers: getAuthHeaders() })
     .then(res => { CacheManager.invalidateLead(payload.leadId); return res; });
+};
 
 export interface MatchingCounsellor { loginId: number; personId: number; name: string; isMatching: boolean; capacity: number | null; assignedLeads: number; activeLeads: number; pendingLeads: number; utilization: number; capacityStatus: string; }
 
@@ -1009,9 +1013,11 @@ export const getMatchingCounsellors = async (leadId: string | number): Promise<M
 
 export interface ReferLeadRequest { leadId: string; leadOwnerId: number; previousLeadOwnerId: number; comment: string; }
 
-export const referLead = (payload: ReferLeadRequest) =>
-  axios.post(`${ENV.LEAD_API_URL}/Leads/ReferLead`, payload, { headers: getAuthHeaders() })
+export const referLead = (payload: ReferLeadRequest) => {
+  trackAction('lead.reassign.save');
+  return axios.post(`${ENV.LEAD_API_URL}/Leads/ReferLead`, payload, { headers: getAuthHeaders() })
     .then(res => { CacheManager.invalidateLead(payload.leadId); return res; });
+};
 
 export interface OwnershipHistory { currentOwner: { id?: number; name?: string; from?: string; [key: string]: any; } | null; previousOwners: Array<{ [key: string]: any }>; }
 

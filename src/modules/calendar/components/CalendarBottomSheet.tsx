@@ -1,11 +1,11 @@
 import React, { memo } from 'react';
 import {
-  Modal,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import Modal from '../../../components/TrackedModal';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import CalendarGrid from './CalendarGrid';
 import CalendarHeader from './CalendarHeader';

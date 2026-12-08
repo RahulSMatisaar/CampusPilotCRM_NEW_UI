@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Modal,
   View,
   Text,
   TouchableOpacity,
@@ -9,6 +8,7 @@ import {
   StyleSheet,
   TextInput,
 } from 'react-native';
+import Modal from '../../../components/TrackedModal';
 
 export interface SelectionOption {
   id: number | string;

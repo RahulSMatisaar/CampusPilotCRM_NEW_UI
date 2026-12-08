@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   PanResponder,
   Dimensions,
 } from 'react-native';
+import Modal from '../../../components/TrackedModal';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
