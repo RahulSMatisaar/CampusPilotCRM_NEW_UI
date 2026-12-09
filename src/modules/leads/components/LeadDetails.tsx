@@ -180,6 +180,14 @@ export default function LeadDetails({
 
   const [loadingOwners, setLoadingOwners] =
     useState(false);
+  const [ownerSearch, setOwnerSearch] = useState('');
+  const filteredCounsellors = useMemo(() => {
+    const query = ownerSearch.trim().toLowerCase();
+    if (!query) return counsellors;
+    return counsellors.filter(owner =>
+      String(owner.name ?? '').toLowerCase().includes(query),
+    );
+  }, [counsellors, ownerSearch]);
   const [reassignComment, setReassignComment] = useState('');
   const [communicationNote, setCommunicationNote] = useState('');
   const [savingCommunicationNote, setSavingCommunicationNote] = useState(false);
@@ -386,6 +394,7 @@ export default function LeadDetails({
       return;
     }
 
+    setOwnerSearch('');
     setOpenPicker('owner');
     setLoadingOwners(true);
 
@@ -1131,6 +1140,19 @@ export default function LeadDetails({
               Select Lead Owner
             </Text>
 
+            <View style={styles.ownerSearchContainer}>
+              <MaterialIcons name="search" size={18} color="#8A91A2" />
+              <TextInput
+                style={styles.ownerSearchInput}
+                value={ownerSearch}
+                onChangeText={setOwnerSearch}
+                placeholder="Search owners"
+                placeholderTextColor="#9298A7"
+                autoCapitalize="none"
+                returnKeyType="search"
+              />
+            </View>
+
             {loadingOwners ? (
               <ActivityIndicator
                 style={{ paddingVertical: 24 }}
@@ -1140,9 +1162,11 @@ export default function LeadDetails({
               <Text style={styles.modalEmpty}>
                 No counselors available
               </Text>
+            ) : filteredCounsellors.length === 0 ? (
+              <Text style={styles.modalEmpty}>No owners match your search.</Text>
             ) : (
               <FlatList
-                data={counsellors}
+                data={filteredCounsellors}
                 keyExtractor={c =>
                   String(c.loginId)
                 }
@@ -1497,6 +1521,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#374151',
     backgroundColor: '#FFFFFF',
+  },
+  ownerSearchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E1E5ED',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  ownerSearchInput: {
+    flex: 1,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    color: '#374151',
+    fontSize: 13,
   },
   modalTitle: {
     fontSize: 13,
