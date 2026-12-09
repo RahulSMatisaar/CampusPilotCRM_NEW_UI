@@ -1,4 +1,4 @@
-﻿// Matisaar Pulse telemetry for the mobile app; the counterpart of the web CRM's src/monitoring/pulse.js. Sends to the
+// Matisaar Pulse telemetry for the mobile app; the counterpart of the web CRM's src/monitoring/pulse.js. Sends to the
 // same endpoint (api/ingest/browser) with the user's own CRM token, so Pulse reads the user and tenant from the token:
 //   - screen views ("pageview", path /app/<Screen>[/<id>]),
 //   - one "activity" per minute with channel "mobile": touches (modals too, see TrackedModal), typing (keyboard open),
