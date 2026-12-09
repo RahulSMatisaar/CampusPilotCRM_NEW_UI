@@ -205,6 +205,19 @@ export const createDefaultNotificationChannel = async () => {
 };
 
 /**
+ * When the notification happened, in epoch milliseconds. Notifee does not fill this in itself: without an explicit
+ * android.timestamp the notification's `when` stays at 0/unset and Android renders the age of 1970 ("57y", "2032y").
+ * FCM's sentTime is the server send time; it is used only if it is a sane epoch-ms value, else the receipt time.
+ */
+const notificationTimestamp = (message: RemoteMessage): number => {
+  const now = Date.now();
+  const sent = Number(message.sentTime);
+  const fiveMinutes = 5 * 60 * 1000;
+  // Reject 0/undefined, second-based values (< year 2001) and clock-skewed future times.
+  return Number.isFinite(sent) && sent > 978307200000 && sent <= now + fiveMinutes ? sent : now;
+};
+
+/**
  * Displays an incoming Firebase message in the mobile's notification bar
  * (Android status bar / notification drawer / heads-up banner).
  */
