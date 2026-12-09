@@ -1,4 +1,5 @@
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import type { MMKV } from 'react-native-mmkv';
+import { createEncryptedMMKV } from '../storage/encryptedMMKV';
 import { CACHE_PREFIXES, CACHE_KEYS, CACHE_TTL } from './cacheKeys';
 
 let storageInstance: MMKV | null = null;
@@ -7,7 +8,8 @@ const memoryFallback = new Map<string, string>();
 function getStorage(): MMKV | null {
   if (storageInstance) return storageInstance;
   try {
-    storageInstance = createMMKV({ id: 'campuspilot-cache' });
+    // Holds cached lead records (names, phones, emails): encrypted at rest.
+    storageInstance = createEncryptedMMKV('campuspilot-cache');
     return storageInstance;
   } catch (error) {
     // In environments where native MMKV is unavailable (e.g. Node tests, Web, or mock), fallback to memory

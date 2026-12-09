@@ -20,6 +20,8 @@ export interface Lead {
 
   sources: string[];
   programs: string[];
+  programName?: string | null;
+  courseNames?: string[];
 }
 
 export interface LeadStatusCount {

@@ -6,22 +6,22 @@ import DashboardHeader from '../components/DashboardHeader';
 import StatCard from '../components/StatCard';
 import DashboardFollowUpItem from '../components/DashboardFollowUpItem';
 import { getDashboardData, type DashboardData } from '../services/dashboardService';
-import { markFollowUpDone, reopenFollowUp } from '../../followup/services/followUpApi';
-import type { FollowUp } from '../../followup/types/followUp.types';
 import { showToast } from '../../../components/Toast';
+import { useRole } from '../../../roles/useRole';
 
-const EMPTY_DATA: DashboardData = { myLeads: 0, dueToday: 0, overdue: 0, hotLeads: 0, todayFollowUps: [] };
+const EMPTY_DATA: DashboardData = { myLeads: 0, dueToday: 0, overdue: 0, hotLeads: 0, overdueFollowUps: [], todayFollowUps: [] };
 
 export default function DashboardScreen({ navigation }: any) {
+  const role = useRole();
+  const isCounselor = role === 'counselor';
   const [data, setData] = useState<DashboardData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyId, setBusyId] = useState<string | number | null>(null);
 
   const loadDashboard = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true);
     try {
-      const result = await getDashboardData();
+      const result = await getDashboardData(role);
       setData(result);
     } catch (error: any) {
       showToast(error?.response?.data?.message ?? 'Could not load dashboard data');
@@ -29,37 +29,23 @@ export default function DashboardScreen({ navigation }: any) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [role]);
 
   useFocusEffect(useCallback(() => {
     void loadDashboard(false);
   }, [loadDashboard]));
 
-  const toggleFollowUp = async (item: FollowUp) => {
-    setBusyId(item.id);
-    try {
-      const done = String(item.status ?? '').toLowerCase() === 'done' || Number(item.statusId) === 1;
-      if (done) {
-        await reopenFollowUp(item.id);
-        showToast('Follow-up reopened');
-      } else {
-        await markFollowUpDone(item.id, item.remark ?? '');
-        showToast('Follow-up marked as done');
-      }
-      await loadDashboard(false);
-    } catch (error: any) {
-      showToast(error?.response?.data?.message ?? 'Could not update follow-up');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const openLeads = () => navigation.navigate('Leads');
   const openHotLeads = () => navigation.navigate('Leads', { initialStatus: 'Hot Leads' });
-  const openFollowUps = () => navigation.navigate('FollowUps');
+  const openFollowUps = () => navigation.navigate('FollowUps', { tab: 'overdue' });
+  const openOverdue = () => navigation.navigate('FollowUps', { tab: 'overdue' });
   const openAddLead = () => navigation.navigate('AddLead');
-  const openLeadDetails = (item: FollowUp) => navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
-  const visibleFollowUps = data.todayFollowUps.slice(0, 4);
+  const openAdmittedLeads = () => navigation.navigate('Leads', { initialStatus: 'Admitted Leads' });
+  const openLeadDetails = (item: any) => navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
+  // Overdue first, then today's follow-ups.
+  const cardItems = [...data.overdueFollowUps, ...data.todayFollowUps];
+  const overdueIds = new Set(data.overdueFollowUps.map(item => String(item.id)));
+  const visibleFollowUps = cardItems.slice(0, 4);
 
   return (
     <View style={styles.screen}>
@@ -71,10 +57,28 @@ export default function DashboardScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadDashboard(false); }} tintColor="#596AF0" />}
       >
         <View style={styles.statsGrid}>
-          <StatCard title="My leads" value={loading ? '—' : data.myLeads} subtitle="assigned to you" onPress={openLeads} />
-          <StatCard title="Due today" value={loading ? '—' : data.dueToday} subtitle="follow-ups pending" onPress={openFollowUps} />
-          <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openFollowUps} />
-          <StatCard title="Hot leads" value={loading ? '—' : data.hotLeads} subtitle="ready to convert" onPress={openHotLeads} />
+          {isCounselor ? (
+            <>
+              <StatCard title="My leads" value={loading ? '—' : data.myLeads} subtitle="assigned to you" onPress={openLeads} />
+              <StatCard title="Due today" value={loading ? '—' : data.dueToday} subtitle="follow-ups pending" onPress={openFollowUps} />
+              <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openOverdue} />
+              <StatCard title="Hot leads" value={loading ? '—' : data.hotLeads} subtitle="ready to convert" onPress={openHotLeads} />
+            </>
+          ) : role === 'reporting-manager' ? (
+            <>
+              <StatCard title="Team leads" value={loading ? '—' : data.myLeads} subtitle="you and your team" onPress={openLeads} />
+              <StatCard title="Due today" value={loading ? '—' : data.dueToday} subtitle="follow-ups pending" onPress={openFollowUps} />
+              <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openOverdue} />
+              <StatCard title="Admitted" value={loading ? '—' : (data.admitted ?? 0)} subtitle="students admitted" onPress={openAdmittedLeads} />
+            </>
+          ) : (
+            <>
+              <StatCard title="Total leads" value={loading ? '—' : data.myLeads} subtitle="all leads" onPress={openLeads} />
+              <StatCard title="Unassigned" value={loading ? '—' : (data.unassigned ?? '—')} subtitle="need an owner" onPress={openLeads} />
+              <StatCard title="Overdue" value={loading ? '—' : data.overdue} subtitle="needs attention" tone="danger" onPress={openOverdue} />
+              <StatCard title="Admitted" value={loading ? '—' : (data.admitted ?? 0)} subtitle="students admitted" onPress={openAdmittedLeads} />
+            </>
+          )}
         </View>
 
         <TouchableOpacity style={styles.addLead} onPress={openAddLead} activeOpacity={0.75}>
@@ -84,21 +88,21 @@ export default function DashboardScreen({ navigation }: any) {
 
         <View style={styles.followUpsCard}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Today's follow-ups</Text>
+            <Text style={styles.sectionTitle}>{isCounselor ? "Today's follow-ups" : 'Team follow-ups today'}</Text>
             <TouchableOpacity onPress={openFollowUps} hitSlop={8}>
               <Text style={styles.seeAll}>See all</Text>
             </TouchableOpacity>
           </View>
-          {loading && data.todayFollowUps.length === 0 ? (
+          {loading && cardItems.length === 0 ? (
             <View style={styles.stateRow}><ActivityIndicator color="#596AF0" /><Text style={styles.stateText}>Loading follow-ups…</Text></View>
           ) : visibleFollowUps.length ? (
-            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} busy={busyId === item.id} onToggle={toggleFollowUp} onLeadPress={openLeadDetails} />)
+            visibleFollowUps.map(item => <DashboardFollowUpItem key={String(item.id)} item={item} overdue={overdueIds.has(String(item.id))} onLeadPress={openLeadDetails} />)
           ) : (
             <View style={styles.stateRow}><MaterialIcons name="event-available" size={18} color="#98A2B3" /><Text style={styles.stateText}>No follow-ups scheduled for today.</Text></View>
           )}
-          {!loading && data.todayFollowUps.length > visibleFollowUps.length && (
+          {!loading && cardItems.length > visibleFollowUps.length && (
             <TouchableOpacity style={styles.moreRow} onPress={openFollowUps}>
-              <Text style={styles.moreText}>View {data.todayFollowUps.length - visibleFollowUps.length} more follow-ups</Text>
+              <Text style={styles.moreText}>View {cardItems.length - visibleFollowUps.length} more follow-ups</Text>
               <MaterialIcons name="chevron-right" size={17} color="#596AF0" />
             </TouchableOpacity>
           )}

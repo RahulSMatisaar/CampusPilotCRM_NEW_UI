@@ -1,18 +1,17 @@
 
 import React, { useEffect } from 'react';
-import { AppState, TouchableOpacity, View, Text, StyleSheet } from 'react-native';
+import { AppState, TouchableOpacity } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomBarInset } from './useBottomBarInset';
 
 import DashboardScreen from '../modules/dashboard/screens/DashboardScreen';
 import LeadsScreen from '../modules/leads/screens/LeadsScreen';
 import ActivitiesScreen from '../modules/activities/screens/ActivitiesScreen';
-import WhatsAppScreen from '../modules/whatsapp/screens/WhatsAppScreen';
 import AnalyticsScreen from '../modules/analytics/screens/AnalyticsScreen';
 import FollowUpsScreen from '../modules/followup/screens/FollowUpsScreen';
 import NotificationsScreen from '../modules/notifications/screens/NotificationsScreen';
+import ProfileScreen from '../modules/profile/screens/ProfileScreen';
 import { notificationInbox, useUnreadNotificationCount } from '../modules/notifications/services/notificationInbox';
 
 const Tab = createBottomTabNavigator();
@@ -28,11 +27,13 @@ export default function BottomTabNavigator() {
     });
     return () => subscription.remove();
   }, []);
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomBarInset();
+  const bottomPadding = Math.max(bottomInset, 8);
 
   return (
     <Tab.Navigator
       initialRouteName="Dashboard"
+      safeAreaInsets={{ bottom: bottomInset }}
       screenOptions={({ route }) => ({
         headerShown: false,
 
@@ -49,26 +50,16 @@ export default function BottomTabNavigator() {
         ),
 
         tabBarStyle: {
-          height: 60 + insets.bottom,
-          paddingBottom: Math.max(insets.bottom, 8),
+          height: 58 + bottomPadding,
+          paddingBottom: bottomPadding,
           paddingTop: 8,
+          backgroundColor: '#FFFFFF',
           elevation: 0,
           shadowOpacity: 0,
           borderTopWidth: 0,
         },
 
         tabBarIcon: ({ color, size }) => {
-          // WhatsApp uses MaterialCommunityIcons
-          if (route.name === 'WhatsApp') {
-            return (
-              <MaterialCommunityIcons
-                name="whatsapp"
-                size={size}
-                color={color}
-              />
-            );
-          }
-
           // All other tabs use MaterialIcons
           let iconName: React.ComponentProps<
             typeof MaterialIcons
@@ -97,6 +88,10 @@ export default function BottomTabNavigator() {
 
             case 'Analytics':
               iconName = 'analytics';
+              break;
+
+            case 'Profile':
+              iconName = 'person';
               break;
 
             default:
@@ -140,8 +135,8 @@ export default function BottomTabNavigator() {
       />
 
       <Tab.Screen
-        name="WhatsApp"
-        component={WhatsAppScreen}
+        name="Profile"
+        component={ProfileScreen}
       />
 
       {/*

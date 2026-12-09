@@ -67,12 +67,8 @@ class MobileCallingSession {
         this.registration = null;
         void this.ensure();
       }),
-      pushNotificationService.subscribeForegroundMessages(data => {
-        const request = parseRemoteCallRequest(data);
-        if (request) {
-          void remoteCallService.handleIncoming(request, 'foreground');
-        }
-      }),
+      // Foreground FCM call requests are handled by initNotifications (src/firebase/notifications.ts),
+      // which is active whenever the app runs; a second onMessage listener here would handle each twice.
     );
 
     this.appStateSubscription =
@@ -121,6 +117,21 @@ class MobileCallingSession {
     }
   }
 
+  /**
+   * Updates the push token and triggers backend re-registration if active.
+   */
+  updatePushToken(token: string): void {
+    if (!token) return;
+    if (this.pushToken !== token) {
+      console.log('[MobileCalling] Push token:', token);
+      this.pushToken = token;
+      this.registration = null;
+      if (this.active) {
+        void this.ensure();
+      }
+    }
+  }
+
   /** Registers the device and connects the hub if either is missing. Safe to call repeatedly. */
   private ensure(): Promise<void> {
     if (!this.ensuring) {
@@ -140,11 +151,19 @@ class MobileCallingSession {
       const deviceId = getInstallationId();
 
       if (!this.registration) {
+        console.warn(
+          `[MobileCalling] Registering device token with backend: deviceId=${deviceId}, hasToken=${Boolean(
+            this.pushToken,
+          )}`,
+        );
         this.registration = await registerDeviceApi({
           deviceId,
           pushToken: this.pushToken,
           ...describeDevice(),
         });
+        console.warn(
+          `[MobileCalling] Device registered successfully with backend. Push enabled: ${this.registration?.pushEnabled}`,
+        );
       }
 
       if (!this.active) {

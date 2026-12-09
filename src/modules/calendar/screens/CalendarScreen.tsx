@@ -68,7 +68,7 @@ const CalendarScreen = ({ navigation }: any) => {
   }, [events, selectedRange]);
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <View style={styles.leftSection}>
           {navigation?.openDrawer && (

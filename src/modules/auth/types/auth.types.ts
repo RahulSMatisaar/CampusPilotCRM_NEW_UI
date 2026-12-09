@@ -11,6 +11,13 @@ export interface User {
   username: string;
   fullName: string;
   email: string;
+  mobile?: string;
+  mobileNumber?: string;
+  mobileNo?: string;
+  phoneNumber?: string;
+  phone?: string;
+  contactNumber?: string;
+  contactNo?: string;
   isDraft?: boolean;
   draftId?: number | null;
   accessToken?: string;
@@ -20,6 +27,7 @@ export interface User {
   roles: string[];
   userTypes: string[];
   permissions: string[];
+  [key: string]: any;
 }
 
 export interface LoginResponse {

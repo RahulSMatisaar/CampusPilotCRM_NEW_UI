@@ -11,9 +11,11 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
+  TextInput,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { formatLeadAge, leadCreatedAt } from '../utils/leadValidation';
 
 import { store } from '../../../store';
 import { showToast } from '../../../components/Toast';
@@ -67,6 +69,7 @@ export default function LeadSummaryCard({
   >(null);
 
   const [saving, setSaving] = useState(false);
+  const [statusRemark, setStatusRemark] = useState('');
 
   /* =======================================================
      EFFECT 1 — LOAD STATUS MASTER ONCE
@@ -153,6 +156,7 @@ export default function LeadSummaryCard({
     setSelectedSubStatusId(lead?.leadJourney?.subStatusId ?? null);
     setSelectedStatusName(lead?.leadJourney?.leadStatusName ?? '');
     setSelectedSubStatusName(lead?.leadJourney?.subStatusName ?? '');
+    setStatusRemark('');
   };
 
   /* =======================================================
@@ -184,10 +188,11 @@ export default function LeadSummaryCard({
         subStatusId: Number(selectedSubStatusId),
         changedBy: Number(effectiveUserId),
         nextActionAt: null,
-        remarks: lead?.remarks ?? '',
+        remarks: statusRemark.trim(),
       };
 
       await updateLeadStatus(payload);
+      setStatusRemark('');
       showToast('Lead status updated successfully');
       onStatusChanged?.();
     } catch (err: any) {
@@ -323,11 +328,11 @@ export default function LeadSummaryCard({
           onPress={onAgePress}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel={`Lead age ${lead?.leadAgeInDays != null ? `${lead.leadAgeInDays} days` : 'not available'}. Open age and metrics`}
+          accessibilityLabel={`Lead age ${formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays)}. Open age and metrics`}
         >
           <Text style={styles.ageLabel}>AGE</Text>
-          <Text style={styles.ageText}>
-            {lead?.leadAgeInDays != null ? `${lead.leadAgeInDays}d` : '--'}
+          <Text style={styles.ageText} numberOfLines={2}>
+            {formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays)}
           </Text>
         </TouchableOpacity>
       </View>
@@ -418,6 +423,23 @@ export default function LeadSummaryCard({
           </View>
         )}
       </View>
+
+      {isDirty && (
+        <View style={styles.remarkField}>
+          <Text style={styles.remarkLabel}>Status change remark</Text>
+          <TextInput
+            value={statusRemark}
+            onChangeText={setStatusRemark}
+            placeholder="Add a reason or context for this status change"
+            placeholderTextColor="#9AA0AE"
+            multiline
+            maxLength={500}
+            textAlignVertical="top"
+            style={styles.remarkInput}
+            accessibilityLabel="Status change remark"
+          />
+        </View>
+      )}
 
       <View style={styles.divider} />
 
@@ -533,16 +555,38 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   ageText: {
+    maxWidth: 82,
     marginTop: 2,
     fontSize: 13,
     fontWeight: '700',
     color: '#596274',
+    textAlign: 'center',
   },
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     marginTop: 16,
+  },
+  remarkField: {
+    marginTop: 12,
+  },
+  remarkLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#596274',
+    marginBottom: 6,
+  },
+  remarkInput: {
+    minHeight: 64,
+    borderWidth: 1,
+    borderColor: '#E3E5EC',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: '#252A3A',
+    backgroundColor: '#FFFFFF',
   },
   statusChip: {
     flexDirection: 'row',

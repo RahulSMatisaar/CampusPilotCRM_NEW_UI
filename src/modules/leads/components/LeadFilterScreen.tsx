@@ -87,7 +87,7 @@ interface AdvancedState {
 }
 
 const AGE_OPTIONS: Option[] = [
-  { id: 0, name: 'All' },
+  { id: 0, name: 'All Ages' },
   { id: 1, name: 'Today' },
   { id: 2, name: '1 - 7 Days' },
   { id: 3, name: '8 - 15 Days' },
@@ -255,6 +255,9 @@ export default function LeadFilterScreen({
   const [programOptions, setProgramOptions] =
     useState<Option[]>([]);
 
+  const [courseOptions, setCourseOptions] =
+    useState<Option[]>([]);
+
   const [sourceOptions, setSourceOptions] =
     useState<Option[]>([]);
 
@@ -298,25 +301,51 @@ export default function LeadFilterScreen({
     loadDropdowns();
   }, []);
 
+  /*
+   * Source is shown without a Channel picker (same as the web CRM), so load
+   * the sources of every channel and merge them into one de-duplicated list.
+   * The 'Source' key of /Dropdown/GetMultiple is not served by the backend
+   * (it answers "provider source not found"). Each channel lookup is cached.
+   */
   useEffect(() => {
     let cancelled = false;
+    const channels = dropdowns['Channel'] ?? [];
 
-    if (!filters.channelId) {
-      setSourceOptions(dropdowns['Source'] ?? []);
+    if (!channels.length) {
+      setSourceOptions([]);
       return () => {
         cancelled = true;
       };
     }
 
-    getLookupDropdown('Source', filters.channelId)
-      .then(options => {
-        if (!cancelled) setSourceOptions(options);
+    Promise.all(
+      channels.map(channel =>
+        getLookupDropdown('Source', channel.id).catch(() => [] as Option[]),
+      ),
+    ).then(lists => {
+      if (cancelled) return;
+
+      const seen = new Set<string>();
+      const merged: Option[] = [];
+
+      lists.forEach(list => {
+        list.forEach(option => {
+          const key = String(option.id);
+          if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(option);
+          }
+        });
       });
+
+      merged.sort((a, b) => a.name.localeCompare(b.name));
+      setSourceOptions(merged);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [dropdowns, filters.channelId]);
+  }, [dropdowns]);
 
   useEffect(() => {
     if (!filters.statusId) {
@@ -329,16 +358,21 @@ export default function LeadFilterScreen({
       .catch(() => setSubStatuses([]));
   }, [filters.statusId]);
 
+  /*
+   * Program is the parent of Course:
+   * selecting a Program loads its Courses via
+   *   Dropdown/lookup/Course?parentId=<programId>
+   */
   useEffect(() => {
-    if (!filters.preferredCourseId) {
-      setProgramOptions([]);
+    if (!filters.programId) {
+      setCourseOptions([]);
       return;
     }
 
-    getLookupDropdown('Program', filters.preferredCourseId)
-      .then(result => setProgramOptions(result))
-      .catch(() => setProgramOptions([]));
-  }, [filters.preferredCourseId]);
+    getLookupDropdown('Course', filters.programId)
+      .then(result => setCourseOptions(result))
+      .catch(() => setCourseOptions([]));
+  }, [filters.programId]);
 
   const loadDropdowns = async () => {
     try {
@@ -368,14 +402,21 @@ export default function LeadFilterScreen({
   };
 
   const statusOptions = dropdowns['LeadStatus'] ?? [];
-  const courseOptions = dropdowns['Course'] ?? [];
-  const shiftOptions = dropdowns['Shift'] ?? [];
   const channelOptions = dropdowns['Channel'] ?? [];
   const uniqueSourceOptions = dropdowns['UniqueSource'] ?? [];
   const ownerOptions = dropdowns['Users'] ?? [];
   const communicationOptions = COMMUNICATION_TYPE_OPTIONS;
   const counselorOptions = dropdowns['Users'] ?? [];
   const currentStatusOptions = statusOptions;
+
+  // First option of a dropdown that clears the selection (id 0), like the
+  // "All Statuses" / "Select Course" entries of the web <select>.
+  const withAll = (label: string, options: Option[]): Option[] =>
+    options.length ? [{ id: 0, name: label }, ...options] : [];
+
+  // 0 (the "All" entry) -> null so no filter is sent.
+  const toId = (value: number | string): number | null =>
+    Number(value) || null;
 
   const updateFilter = <K extends keyof LeadFilterState>(
     key: K,
@@ -427,6 +468,7 @@ export default function LeadFilterScreen({
 
     setSubStatuses([]);
     setProgramOptions([]);
+    setCourseOptions([]);
     setOpenDropdown(null);
     setMultiModal(null);
     setDateModal(null);
@@ -487,43 +529,6 @@ export default function LeadFilterScreen({
 
       LeadAgeFrom: ageRange.from ?? undefined,
       LeadAgeTo: ageRange.to ?? undefined,
-
-      /*
-       * ====================================================
-       * ADVANCED FIELDS - DISABLED, do not send to backend.
-       * ====================================================
-       *
-       * isTouched: advanced.isTouched,
-       * isPrimaryEmailPresent: advanced.isPrimaryEmailPresent,
-       * isPrimaryMobilePresent: advanced.isPrimaryMobilePresent,
-       * isParentMobilePresent: advanced.isParentMobilePresent,
-       * preferredCourseOperator: advanced.preferredCourseOperator,
-       * programOperator: advanced.programOperator,
-       *
-       * fromCreationDate: advanced.creationFrom
-       *   ? `${advanced.creationFrom}T00:00:00` : undefined,
-       * toCreationDate: advanced.creationTo
-       *   ? `${advanced.creationTo}T23:59:59` : undefined,
-       * fromModificationDate: advanced.modificationFrom
-       *   ? `${advanced.modificationFrom}T00:00:00` : undefined,
-       * toModificationDate: advanced.modificationTo
-       *   ? `${advanced.modificationTo}T23:59:59` : undefined,
-       * fromNextActionDate: advanced.nextActionFrom
-       *   ? `${advanced.nextActionFrom}T00:00:00` : undefined,
-       * toNextActionDate: advanced.nextActionTo
-       *   ? `${advanced.nextActionTo}T23:59:59` : undefined,
-       *
-       * ====================================================
-       * MULTI SELECT - DISABLED
-       * ====================================================
-       *
-       * statusIds: multi.currentStatusIds.length ? multi.currentStatusIds : undefined,
-       * counselorIds: multi.counselorIds.length ? multi.counselorIds : undefined,
-       * channelIds: multi.channelIds.length ? multi.channelIds : undefined,
-       * sourceIds: filters.sourceId ? [filters.sourceId] : undefined,
-       * uniqueSourceIds: multi.uniqueSourceIds.length ? multi.uniqueSourceIds : undefined,
-       * communicationTypes: multi.communicationTypeIds.length ? multi.communicationTypeIds : undefined,
-       */
     };
 
     /* Strip empty values so backend doesn't filter on blanks */
@@ -673,7 +678,7 @@ export default function LeadFilterScreen({
     const from = filters.leadAgeFrom;
     const to = filters.leadAgeTo;
 
-    if (from === null && to === null) return 'All';
+    if (from === null && to === null) return 'All Ages';
     if (from === 0 && to === 0) return 'Today';
     if (from === 1 && to === 7) return '1 - 7 Days';
     if (from === 8 && to === 15) return '8 - 15 Days';
@@ -681,7 +686,7 @@ export default function LeadFilterScreen({
     if (from === 31 && to === 60) return '31 - 60 Days';
     if (from === 61 && to === 90) return '61 - 90 Days';
     if (from === 91 && to === null) return '90+ Days';
-    return 'All';
+    return 'All Ages';
   }, [filters.leadAgeFrom, filters.leadAgeTo]);
 
   const yesNoText = (value: boolean | null) => {
@@ -1114,64 +1119,77 @@ export default function LeadFilterScreen({
 
         {/* BASIC */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Basic Filters
-          </Text>
+          <View style={styles.sectionHeaderRow}>
+            <MaterialIcons name="layers" size={18} color="#343B8F" />
+            <Text style={styles.basicTitle}>Basic Filters</Text>
+          </View>
 
-          <FilterDropdown
-            label="Status"
-            value={optionName(statusOptions, filters.statusId)}
-            loading={loadingDropdowns}
-            onPress={() => setOpenDropdown('status')}
-          />
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown
+                label="Status"
+                placeholder="All Statuses"
+                value={optionName(statusOptions, filters.statusId)}
+                loading={loadingDropdowns}
+                onPress={() => setOpenDropdown('status')}
+              />
+            </View>
 
-          <FilterDropdown
-            label="Preferred Course"
-            value={optionName(courseOptions, filters.preferredCourseId)}
-            loading={loadingDropdowns}
-            onPress={() => setOpenDropdown('preferredCourse')}
-          />
+            <View style={styles.fieldCol}>
+              <FilterDropdown
+                label="Program"
+                placeholder="Select Program"
+                value={optionName(programOptions, filters.programId)}
+                loading={loadingDropdowns}
+                onPress={() => setOpenDropdown('program')}
+              />
+            </View>
+          </View>
 
-          <FilterDropdown
-            label="Program"
-            value={optionName(programOptions, filters.programId)}
-            loading={loadingDropdowns}
-            onPress={() => setOpenDropdown('program')}
-          />
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown
+                label="Preferred Course"
+                placeholder="Select Course"
+                value={optionName(courseOptions, filters.preferredCourseId)}
+                loading={loadingDropdowns}
+                disabled={!filters.programId}
+                onPress={() => setOpenDropdown('preferredCourse')}
+              />
+            </View>
 
-          <FilterDropdown
-            label="Channel"
-            value={optionName(channelOptions, filters.channelId)}
-            loading={loadingDropdowns}
-            onPress={() => setOpenDropdown('channel')}
-          />
+            <View style={styles.fieldCol}>
+              <FilterDropdown
+                label="Source"
+                placeholder="Select Source"
+                value={optionName(sourceOptions, filters.sourceId)}
+                loading={loadingDropdowns}
+                onPress={() => setOpenDropdown('source')}
+              />
+            </View>
+          </View>
 
-          <FilterDropdown
-            label="Shift"
-            value={optionName(shiftOptions, filters.shiftId)}
-            loading={loadingDropdowns}
-            onPress={() => setOpenDropdown('shift')}
-          />
+          <View style={styles.fieldRow}>
+            <View style={styles.fieldCol}>
+              <FilterDropdown
+                label="Lead Age"
+                placeholder="All Ages"
+                value={selectedAge === 'All Ages' ? 'Select' : selectedAge}
+                onPress={() => setOpenDropdown('leadAge')}
+              />
+            </View>
 
-          <FilterDropdown
-            label="Source"
-            value={optionName(sourceOptions, filters.sourceId)}
-            loading={loadingDropdowns}
-            onPress={() => setOpenDropdown('source')}
-          />
-
-          <FilterDropdown
-            label="Lead Age"
-            value={selectedAge}
-            onPress={() => setOpenDropdown('leadAge')}
-          />
-
-          <FilterDropdown
-            label="Lead Owner"
-            value={optionName(ownerOptions, filters.leadOwnerId)}
-            loading={loadingDropdowns}
-            onPress={() => setOpenDropdown('leadOwner')}
-          />
+            <View style={styles.fieldCol}>
+              <FilterDropdown
+                label="Lead Owner"
+                placeholder="All Lead Owners"
+                value={optionName(ownerOptions, filters.leadOwnerId)}
+                loading={loadingDropdowns}
+                disabled={!loadingDropdowns && ownerOptions.length === 0}
+                onPress={() => setOpenDropdown('leadOwner')}
+              />
+            </View>
+          </View>
         </View>
 
         {/*
@@ -1194,7 +1212,7 @@ export default function LeadFilterScreen({
       <View
         style={[
           styles.bottomActions,
-          { paddingBottom: Math.max(insets.bottom, 16) },
+          { paddingBottom: Math.max(insets.bottom, 16) + 12 },
         ]}
       >
         <TouchableOpacity
@@ -1219,63 +1237,48 @@ export default function LeadFilterScreen({
       {renderDropdownModal(
         'status',
         'Status',
-        statusOptions,
-        filters.statusId,
-        value => updateFilter('statusId', Number(value)),
-      )}
-
-      {renderDropdownModal(
-        'preferredCourse',
-        'Preferred Course',
-        courseOptions,
-        filters.preferredCourseId,
-        value => updateFilter('preferredCourseId', Number(value)),
+        withAll('All Statuses', statusOptions),
+        filters.statusId ?? 0,
+        value => updateFilter('statusId', toId(value)),
       )}
 
       {renderDropdownModal(
         'program',
         'Program',
-        programOptions,
-        filters.programId,
-        value => updateFilter('programId', Number(value)),
-      )}
-
-      {renderDropdownModal(
-        'channel',
-        'Channel',
-        channelOptions,
-        filters.channelId,
-        value => {
+        withAll('Select Program', programOptions),
+        filters.programId ?? 0,
+        value =>
+          // Preferred Course depends on the program, so clear it when the
+          // program changes.
           setFilters(previous => ({
             ...previous,
-            channelId: Number(value),
-            sourceId: null,
-          }));
-        },
+            programId: toId(value),
+            preferredCourseId: null,
+          })),
       )}
 
       {renderDropdownModal(
-        'shift',
-        'Shift',
-        shiftOptions,
-        filters.shiftId,
-        value => updateFilter('shiftId', Number(value)),
+        'preferredCourse',
+        'Preferred Course',
+        withAll('Select Course', courseOptions),
+        filters.preferredCourseId ?? 0,
+        value => updateFilter('preferredCourseId', toId(value)),
       )}
 
       {renderDropdownModal(
         'source',
         'Source',
-        sourceOptions,
-        filters.sourceId,
-        value => updateFilter('sourceId', Number(value)),
+        withAll('Select Source', sourceOptions),
+        filters.sourceId ?? 0,
+        value => updateFilter('sourceId', toId(value)),
       )}
 
       {renderDropdownModal(
         'leadOwner',
         'Lead Owner',
-        ownerOptions,
-        filters.leadOwnerId,
-        value => updateFilter('leadOwnerId', Number(value)),
+        withAll('All Lead Owners', ownerOptions),
+        filters.leadOwnerId ?? 0,
+        value => updateFilter('leadOwnerId', toId(value)),
       )}
 
       {renderDropdownModal(
@@ -1531,16 +1534,20 @@ export default function LeadFilterScreen({
 interface FilterDropdownProps {
   label: string;
   value: string;
+  placeholder?: string;
   required?: boolean;
   loading?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }
 
 function FilterDropdown({
   label,
   value,
+  placeholder,
   required = false,
   loading = false,
+  disabled = false,
   onPress,
 }: FilterDropdownProps) {
   const hasValue =
@@ -1557,8 +1564,10 @@ function FilterDropdown({
         style={[
           styles.dropdown,
           hasValue && styles.dropdownValue,
+          disabled && styles.dropdownDisabled,
         ]}
         onPress={onPress}
+        disabled={disabled}
         activeOpacity={0.75}
       >
         {loading ? (
@@ -1568,10 +1577,11 @@ function FilterDropdown({
             style={[
               styles.dropdownText,
               hasValue && styles.dropdownTextValue,
+              disabled && styles.dropdownTextDisabled,
             ]}
             numberOfLines={1}
           >
-            {value}
+            {hasValue ? value : placeholder ?? value}
           </Text>
         )}
 
@@ -1579,7 +1589,7 @@ function FilterDropdown({
           <MaterialIcons
             name="keyboard-arrow-down"
             size={20}
-            color={hasValue ? '#596AF0' : '#7A858B'}
+            color={disabled ? '#C3CACE' : '#4F5A60'}
           />
         </View>
       </TouchableOpacity>
@@ -1761,13 +1771,13 @@ const styles = StyleSheet.create({
   required: { color: '#E05252' },
 
   dropdown: {
-    minHeight: 46,
+    minHeight: 42,
     backgroundColor: '#F8FAFB',
     borderWidth: 1,
     borderColor: '#E3E8EA',
-    borderRadius: 12,
+    borderRadius: 10,
     paddingLeft: 12,
-    paddingRight: 7,
+    paddingRight: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1789,14 +1799,44 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
+  dropdownDisabled: {
+    backgroundColor: '#F3F5F6',
+    borderColor: '#ECEFF1',
+  },
+
+  dropdownTextDisabled: {
+    color: '#C3CACE',
+  },
+
   arrowContainer: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: '#F0F4F3',
+    width: 22,
+    height: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 8,
+    marginLeft: 6,
+  },
+
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 18,
+  },
+
+  basicTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#172126',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+
+  fieldRow: {
+    flexDirection: 'column',
+  },
+
+  fieldCol: {
+    width: '100%',
   },
 
   operatorRow: { flexDirection: 'row', gap: 8 },

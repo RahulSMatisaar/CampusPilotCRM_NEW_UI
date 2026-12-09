@@ -4,7 +4,6 @@ import {
   View,
   StyleSheet,
   TouchableOpacity,
-  Linking,
   Text,
 } from 'react-native';
 
@@ -30,9 +29,11 @@ export default function LeadActionBar({
           style={styles.action}
           activeOpacity={0.75}
           onPress={() =>
-            Linking.openURL(
-              `sms:${lead.studentMobile}`,
-            )
+            navigation.navigate('SmsSend', {
+              leadId: lead.id,
+              leadMobile: lead.studentMobile,
+              leadName: lead.studentName,
+            })
           }
         >
           <View style={[styles.iconCircle, styles.smsIcon]}>

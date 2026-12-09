@@ -1,12 +1,17 @@
-import React, { useEffect } from 'react';
-import { View, AppState, Alert, Linking, type AppStateStatus } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, AppState, Linking, StyleSheet, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { store, type RootState } from '../store';
-import { logout } from '../store/slices/authSlice';
-import { isJwtSessionExpired, isRefreshTokenExpired } from '../services/cache/authSession';
+import { logout, userProfileUpdated } from '../store/slices/authSlice';
+import { getUserDetailsApi } from '../api/authApi';
+import {
+  isJwtSessionExpired,
+  isRefreshTokenExpired,
+  AuthSessionManager,
+} from '../services/cache/authSession';
 import {
   setupAuthInterceptors,
   refreshAuthSession,
@@ -17,6 +22,7 @@ import {
   navigationRef,
   navigate,
   flushPendingNavigation,
+  clearPendingNavigation,
   getCurrentRouteName,
 } from '../navigation/navigationService';
 import { phoneCallService } from '../modules/calling/services/phoneCallService';
@@ -28,18 +34,25 @@ import { remoteCallService } from '../modules/calling/services/remoteCallService
 import { ENV } from '../../config/env';
 import { initNotifications } from '../firebase/notifications';
 import { notificationInbox } from '../modules/notifications/services/notificationInbox';
-import { openDeepLink, openPushTarget } from '../modules/notifications/services/notificationLinks';
+import {
+  openDeepLink,
+  openPushTarget,
+  handleNotificationNavigation,
+} from '../modules/notifications/services/notificationLinks';
 import { logCrashlytics, reportError, setCrashlyticsUser } from '../firebase/crashlytics';
 import AppErrorBoundary from '../components/AppErrorBoundary';
+import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
+import { InAppUpdateMonitor } from '../modules/inAppUpdate';
 
 // Initialize global 401 interceptors to handle server-side JWT session expiration
 setupAuthInterceptors();
 
 /**
  * Monitors app state transitions (background -> active) and validates JWT session expiry.
- * Keeps the user logged in when app is backgrounded and reopened, and only logs out when the JWT session expires.
+ * Keeps users logged in continuously for 7 days via refresh token rotation, even after
+ * the 15-minute access token expires.
  */
-function AuthSessionWatcher() {
+function useAuthSessionWatcher() {
   const dispatch = useDispatch();
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated,
@@ -51,29 +64,70 @@ function AuthSessionWatcher() {
     (state: RootState) => state.auth.refreshToken,
   );
   const refreshTokenExpiry = useSelector(
-    (state: RootState) => state.auth.user?.refreshTokenExpiry,
+    (state: RootState) =>
+      state.auth.user?.refreshTokenExpiry ||
+      (state.auth.user as any)?.RefreshTokenExpiry,
   );
   const accessTokenExpiry = useSelector(
-    (state: RootState) => state.auth.user?.accessTokenExpiry,
+    (state: RootState) =>
+      state.auth.user?.accessTokenExpiry ||
+      (state.auth.user as any)?.AccessTokenExpiry,
   );
 
   useEffect(() => {
     const checkSession = async () => {
-      if (!isAuthenticated || !accessToken) return;
+      if (!isAuthenticated) return;
 
-      if (isJwtSessionExpired(accessToken, accessTokenExpiry)) {
-        console.log('⏰ [AuthSessionWatcher] Access token expired. Checking refresh token...');
-        if (refreshToken && !isRefreshTokenExpired(refreshToken, refreshTokenExpiry)) {
+      const storedSession = AuthSessionManager.getStoredSession();
+      const effectiveRefreshToken =
+        refreshToken ||
+        storedSession?.refreshToken ||
+        (storedSession?.user as any)?.refreshToken ||
+        (storedSession?.user as any)?.RefreshToken;
+
+      const effectiveAccessToken = accessToken || storedSession?.accessToken;
+      const savedAt = storedSession?.savedAt;
+
+      // When the 15-minute access token has expired (or is expiring):
+      if (isJwtSessionExpired(effectiveAccessToken, accessTokenExpiry)) {
+        console.log('⏰ [AuthSessionWatcher] Access token expired (15m). Validating 7-day refresh token...');
+
+        if (
+          effectiveRefreshToken &&
+          !isRefreshTokenExpired(effectiveRefreshToken, refreshTokenExpiry, savedAt)
+        ) {
           try {
-            console.log('🔄 [AuthSessionWatcher] Proactively refreshing expired access token...');
+            console.log('🔄 [AuthSessionWatcher] Proactively refreshing expired access token with server...');
             await refreshAuthSession();
-          } catch (error) {
-            console.warn('[AuthSessionWatcher] Proactive token refresh failed:', error);
+          } catch (error: any) {
+            // If offline, radio sleeping, or server transient error: do NOT log out!
+            // The session remains valid for 7 days and will retry on the next network request.
+            console.warn('[AuthSessionWatcher] Proactive refresh deferred (session retained):', error?.message || error);
           }
+        } else if (!effectiveRefreshToken) {
+          console.log('⏰ [AuthSessionWatcher] No refresh token available. Logging out.');
+          handleSessionExpired();
         } else {
-          console.log('⏰ [AuthSessionWatcher] Both access and refresh tokens expired. Logging out.');
+          console.log('⏰ [AuthSessionWatcher] Refresh token has exceeded the 7-day lifetime. Logging out.');
           handleSessionExpired();
         }
+      }
+
+      // Hydrate user profile with registered mobile number if missing from login payload
+      try {
+        const currentUser = store.getState().auth.user;
+        if (currentUser && !currentUser.mobileNumber) {
+          const userId = currentUser.personId || currentUser.loginId || currentUser.id;
+          const currentToken = store.getState().auth.accessToken || effectiveAccessToken;
+          if (userId && currentToken) {
+            const detailsRes = await getUserDetailsApi(userId, currentToken);
+            if (detailsRes?.data?.data) {
+              dispatch(userProfileUpdated(detailsRes.data.data));
+            }
+          }
+        }
+      } catch (profileErr) {
+        console.warn('[AuthSessionWatcher] User profile hydration deferred:', profileErr);
       }
     };
 
@@ -85,6 +139,7 @@ function AuthSessionWatcher() {
       if (nextState === 'active') {
         checkSession();
         callSyncService.retryAllPendingOrFailed();
+        void phoneCallService.ensureObserverStarted();
 
         const isAuth = store.getState().auth.isAuthenticated;
         if (isAuth) {
@@ -103,92 +158,42 @@ function AuthSessionWatcher() {
       subscription.remove();
     };
   }, [isAuthenticated, accessToken, refreshToken, accessTokenExpiry, refreshTokenExpiry, dispatch]);
-
-  return null;
 }
 
 // Shared by the call overlay and push notification taps. Notifications
-// deep-link by sending the same fields in their `data` payload,
-// e.g. { action: 'LeadDetails', leadId: '123' }.
+// deep-link by sending entity fields or action in their `data` payload.
 const handleOverlayAction = (event: any) => {
-  // CRM notifications (Settings > Notification Settings) open their `link`, else their lead, else the Alerts tab.
-  if (event?.type === 'notification') {
-    void notificationInbox.markReadFromPush(event.notificationId);
-    openPushTarget(event);
-    return;
-  }
-  // Any other push may carry just a leadnest:// link.
-  if (!event?.action && typeof event?.link === 'string') {
-    openDeepLink(event.link);
-    return;
-  }
-  if (!event?.action) return;
-  console.log('[App] Handling navigation action:', event);
-
-  switch (event.action) {
-    case 'AddLead':
-      navigate('AddLead', {
-        phone: event.phone || '',
-        name: event.name || '',
-        email: event.email || '',
-        courseId: event.courseId ? Number(event.courseId) : undefined,
-      });
-      break;
-
-    case 'LeadDetails':
-      navigate('LeadDetails', {
-        leadId: event.leadId || '',
-        initialTab: event.initialTab || 'details',
-      });
-      break;
-
-    case 'EditLead':
-      navigate('EditLead', {
-        leadId: event.leadId || '',
-      });
-      break;
-
-    case 'Activities':
-      navigate('Main', {
-        screen: 'Home',
-        params: {
-          screen: 'Activities',
-        },
-      });
-      break;
-
-    case 'WhatsAppSend':
-      navigate('WhatsAppSend', {
-        leadId: event.leadId || '',
-      });
-      break;
-
-    case 'RemoteCall':
-      // "Tap to call" notification for a call requested from the web CRM.
-      void remoteCallService.handleNotificationTap(event);
-      break;
-
-    default:
-      break;
-  }
+  console.warn('[App] Received notification/overlay action:', event);
+  handleNotificationNavigation(event, 'overlay_action');
 };
 
-function FirebaseMonitor() {
+function useFirebaseMonitor() {
   useEffect(() => {
     const unsubscribeNotifications = initNotifications({
       onToken: token => {
-        // TODO: send the token to the backend once a device-registration
-        // endpoint exists, so the server can target this device.
-        console.log('[FCM] Token:', token);
+        console.log('================ [FCM TOKEN] ================');
+        console.log('[FirebaseMonitor] FCM token:', token);
+        console.log('==============================================');
+        if (token) {
+          mobileCallingSession.updatePushToken(token);
+        }
       },
       onForegroundMessage: message => {
+        console.warn('[FirebaseMonitor] Foreground notification received:', message.messageId);
         // Firebase notifications are displayed directly in the mobile's notification bar;
         // a CRM notification also bumps the Alerts badge.
         if (message.data?.type === 'notification') void notificationInbox.refresh();
       },
       onNotificationOpened: message => {
+        console.warn('[FirebaseMonitor] Notification opened/tapped:', message.messageId);
         try {
-          handleOverlayAction(message.data);
+          handleNotificationNavigation(
+            {
+              ...(message.data || {}),
+              _messageId: message.messageId,
+            },
+            'fcm_opened',
+          );
         } catch (error) {
           reportError(error, '[Notifications] Opening a tapped notification failed');
         }
@@ -211,11 +216,25 @@ function FirebaseMonitor() {
       unsubscribeStore();
     };
   }, []);
-
-  return null;
 }
 
 function PhoneCallMonitor() {
+  const [modalConfig, setModalConfig] = useState<{
+    visible: boolean;
+    type: 'call' | 'overlay' | 'screening' | null;
+  }>({
+    visible: false,
+    type: null,
+  });
+
+  const promptOverlayPermission = () => {
+    setModalConfig({ visible: true, type: 'overlay' });
+  };
+
+  const promptScreeningRole = () => {
+    setModalConfig({ visible: true, type: 'screening' });
+  };
+
   useEffect(() => {
     const initialize = async () => {
       try {
@@ -232,23 +251,34 @@ function PhoneCallMonitor() {
             initialUser?.loginId ? String(initialUser.loginId) : undefined,
           );
           void dialerService.startOverlayService();
+        }
 
+        // Check essential dialer and call recording permissions
+        let hasMissingCallPerms = false;
+        try {
+          const permStatus = await dialerService.getCallPermissionStatus();
+          hasMissingCallPerms = Object.values(permStatus).some(granted => !granted);
+        } catch (e) {
+          console.warn('[App] Permission check/request error:', e);
+        }
+
+        if (hasMissingCallPerms) {
+          setModalConfig({ visible: true, type: 'call' });
+        } else {
+          // If call perms are already granted, ensure observer is started and check overlay & screening
+          void phoneCallService.ensureObserverStarted();
           try {
             const canDraw = await dialerService.canDrawOverlays();
             if (!canDraw) {
-              Alert.alert(
-                'Caller ID & Over-Screen Permission',
-                'Enable "Display over other apps" so LeadNest can show caller details and register leads during calls (like Truecaller).',
-                [
-                  { text: 'Later', style: 'cancel' },
-                  {
-                    text: 'Enable Now',
-                    onPress: () => {
-                      void dialerService.requestOverlayPermission();
-                    },
-                  },
-                ],
-              );
+              promptOverlayPermission();
+            } else {
+              const canScreen = await dialerService.canRequestCallScreeningRole();
+              if (canScreen) {
+                const isScreeningHeld = await dialerService.isCallScreeningRoleHeld();
+                if (!isScreeningHeld) {
+                  promptScreeningRole();
+                }
+              }
             }
           } catch {}
         }
@@ -283,6 +313,15 @@ function PhoneCallMonitor() {
             nextUser?.loginId ? String(nextUser.loginId) : undefined,
           );
           void dialerService.startOverlayService();
+
+          void (async () => {
+            try {
+              const canDraw = await dialerService.canDrawOverlays();
+              if (!canDraw) {
+                promptOverlayPermission();
+              }
+            } catch {}
+          })();
         } else {
           void dialerService.clearAuthCredentials();
           void dialerService.stopOverlayService();
@@ -298,14 +337,120 @@ function PhoneCallMonitor() {
     };
   }, []);
 
-  return null;
+  const handleAllow = async () => {
+    const currentType = modalConfig.type;
+    setModalConfig({ visible: false, type: null });
+
+    if (currentType === 'call') {
+      try {
+        await dialerService.requestCallPermissions();
+        await phoneCallService.ensureObserverStarted();
+        const canDraw = await dialerService.canDrawOverlays();
+        if (!canDraw) {
+          promptOverlayPermission();
+        } else {
+          const canScreen = await dialerService.canRequestCallScreeningRole();
+          if (canScreen) {
+            const isScreeningHeld = await dialerService.isCallScreeningRoleHeld();
+            if (!isScreeningHeld) {
+              promptScreeningRole();
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[App] Error requesting call permissions:', err);
+      }
+    } else if (currentType === 'overlay') {
+      void dialerService.requestOverlayPermission();
+    } else if (currentType === 'screening') {
+      void dialerService.requestCallScreeningRole();
+    }
+  };
+
+  const handleDeny = async () => {
+    const currentType = modalConfig.type;
+    setModalConfig({ visible: false, type: null });
+    if (currentType === 'call') {
+      try {
+        const canDraw = await dialerService.canDrawOverlays();
+        if (!canDraw) {
+          promptOverlayPermission();
+        }
+      } catch {}
+    }
+  };
+
+  const getModalTitle = () => {
+    switch (modalConfig.type) {
+      case 'call':
+        return 'Allow LeadNest to access Phone & Calls?';
+      case 'overlay':
+        return 'Allow LeadNest to display over other apps?';
+      case 'screening':
+        return 'Set LeadNest as your Caller ID app?';
+      default:
+        return 'Permission Required';
+    }
+  };
+
+  const getModalDescription = () => {
+    switch (modalConfig.type) {
+      case 'call':
+        return 'LeadNest needs phone and call tracking permissions to detect incoming calls, track duration, and sync audio recordings for your leads.';
+      case 'overlay':
+        return 'To show caller details and quick-save leads during calls (like Truecaller), LeadNest needs permission to display over other apps.';
+      case 'screening':
+        return 'Identify unknown incoming calls and spam automatically on your screen, just like Truecaller.';
+      default:
+        return '';
+    }
+  };
+
+  const getModalAllowText = () => {
+    switch (modalConfig.type) {
+      case 'call':
+        return 'Allow';
+      case 'overlay':
+        return 'Continue to Settings';
+      case 'screening':
+        return 'Set as Default';
+      default:
+        return 'Allow';
+    }
+  };
+
+  const getModalBadgeIcon = () => {
+    switch (modalConfig.type) {
+      case 'call':
+        return 'call';
+      case 'overlay':
+        return 'layers';
+      case 'screening':
+        return 'security';
+      default:
+        return 'layers';
+    }
+  };
+
+  return (
+    <OverlayPermissionModal
+      visible={modalConfig.visible}
+      title={getModalTitle()}
+      description={getModalDescription()}
+      allowText={getModalAllowText()}
+      denyText="Don't allow"
+      badgeIcon={getModalBadgeIcon()}
+      onAllow={handleAllow}
+      onDeny={handleDeny}
+    />
+  );
 }
 
 /**
  * Opens leadnest:// links (app launched from a link, or a link opened while running). Links that arrive before
  * sign-in are queued by navigationService and opened once the signed-in screens mount.
  */
-function DeepLinkMonitor() {
+function useDeepLinkMonitor() {
   useEffect(() => {
     void Linking.getInitialURL()
       .then(url => {
@@ -316,8 +461,6 @@ function DeepLinkMonitor() {
     const subscription = Linking.addEventListener('url', ({ url }) => openDeepLink(url));
     return () => subscription.remove();
   }, []);
-
-  return null;
 }
 
 /** Opens queued deep links once the signed-in screens exist and leaves a screen breadcrumb in crash reports. */
@@ -332,7 +475,7 @@ const handleNavigationStateChange = () => {
 };
 
 /** Keeps this phone available for Click-to-Call from the web CRM while the user is logged in. */
-function MobileCallingBridge() {
+function useMobileCallingBridge() {
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated,
   );
@@ -351,39 +494,53 @@ function MobileCallingBridge() {
       void mobileCallingSession.stop({ unregister: false });
     };
   }, [isAuthenticated]);
+}
 
-  return null;
+function AppContent() {
+  useAuthSessionWatcher();
+  useMobileCallingBridge();
+  useFirebaseMonitor();
+  useDeepLinkMonitor();
+
+  return (
+    <View style={styles.rootContainer}>
+      <NavigationContainer
+        ref={navigationRef}
+        onReady={handleNavigationStateChange}
+        onStateChange={handleNavigationStateChange}
+      >
+        <View style={styles.navigationWrapper}>
+          <StatusBar style="light" />
+          <RootNavigator />
+        </View>
+      </NavigationContainer>
+
+      {/* Floating UI overlays and modals mounted stably above NavigationContainer */}
+      <PhoneCallMonitor />
+      <InAppUpdateMonitor />
+    </View>
+  );
 }
 
 export default function App() {
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <AppErrorBoundary>
         <Provider store={store}>
-          <AuthSessionWatcher />
-          <PhoneCallMonitor />
-          <MobileCallingBridge />
-          <FirebaseMonitor />
-          <DeepLinkMonitor />
-
-          <NavigationContainer
-            ref={navigationRef}
-            onReady={handleNavigationStateChange}
-            onStateChange={handleNavigationStateChange}
-          >
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: '#596AF0',
-              }}
-            >
-              <StatusBar style="light" />
-
-              <RootNavigator />
-            </View>
-          </NavigationContainer>
+          <AppContent />
         </Provider>
       </AppErrorBoundary>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  rootContainer: {
+    flex: 1,
+    backgroundColor: '#596AF0',
+  },
+  navigationWrapper: {
+    flex: 1,
+    backgroundColor: '#596AF0',
+  },
+});

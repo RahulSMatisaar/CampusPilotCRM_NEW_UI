@@ -78,6 +78,12 @@ class CallingHubClient {
         .build();
 
     connection.on('TriggerCall', options.onTriggerCall);
+    connection.on('MobilePresenceChanged', (_data?: unknown) => {
+      // Backend broadcast when presence updates
+    });
+    connection.on('mobilepresencechanged', (_data?: unknown) => {
+      // Case variant from backend broadcast
+    });
 
     connection.onclose(() => {
       if (!this.stopped) {
@@ -88,6 +94,11 @@ class CallingHubClient {
     this.connection = connection;
 
     await this.connect();
+
+    // stop() (logout) or a newer start() may have run while connecting: don't leave a timer behind.
+    if (this.stopped || this.connection !== connection) {
+      return;
+    }
 
     const intervalMs =
       Math.max(options.heartbeatIntervalSeconds, 10) * 1000;

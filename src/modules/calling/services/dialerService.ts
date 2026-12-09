@@ -49,6 +49,25 @@ export interface SimCardInfo {
   subscriptionId: number;
   displayName: string;
   carrierName: string;
+  phoneNumber?: string;
+  countryIso?: string;
+  iccId?: string;
+}
+
+export interface NativeSimMatchResult {
+  status:
+    | 'MATCHED'
+    | 'MISMATCH'
+    | 'NUMBER_UNAVAILABLE'
+    | 'NO_SIM'
+    | 'PERMISSION_DENIED'
+    | 'INVALID_REGISTERED_NUMBER'
+    | 'ERROR';
+  simSlotIndex?: number;
+  subscriptionId?: number;
+  carrierName?: string;
+  phoneNumber?: string;
+  error?: string;
 }
 
 type PhoneStateCallback = (
@@ -115,6 +134,42 @@ class DialerService {
     return DialerModule.requestDefaultDialerRole();
   }
 
+  async requestCallScreeningRole(): Promise<boolean> {
+    if (!DialerModule?.requestCallScreeningRole) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.requestCallScreeningRole();
+    } catch {
+      return false;
+    }
+  }
+
+  async isCallScreeningRoleHeld(): Promise<boolean> {
+    if (!DialerModule?.isCallScreeningRoleHeld) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.isCallScreeningRoleHeld();
+    } catch {
+      return false;
+    }
+  }
+
+  async canRequestCallScreeningRole(): Promise<boolean> {
+    if (!DialerModule?.canRequestCallScreeningRole) {
+      return false;
+    }
+
+    try {
+      return await DialerModule.canRequestCallScreeningRole();
+    } catch {
+      return false;
+    }
+  }
+
   async requestCallPermissions(): Promise<
     Record<string, boolean>
   > {
@@ -139,6 +194,10 @@ class DialerService {
       grants[key as string] =
         results[key] === RESULTS.GRANTED;
     });
+
+    if (Platform.OS === 'android' && Number(Platform.Version) < 33) {
+      grants['android.permission.POST_NOTIFICATIONS'] = true;
+    }
 
     return grants;
   }
@@ -167,6 +226,10 @@ class DialerService {
       grants[key as string] =
         results[key] === RESULTS.GRANTED;
     });
+
+    if (Platform.OS === 'android' && Number(Platform.Version) < 33) {
+      grants['android.permission.POST_NOTIFICATIONS'] = true;
+    }
 
     return grants;
   }
@@ -267,37 +330,122 @@ class DialerService {
     }
   }
 
+  /**
+   * Queries native Android SubscriptionManager to find the SIM subscription
+   * matching the user's registered mobile number.
+   */
+  async findMatchingSim(
+    registeredMobile: string,
+  ): Promise<NativeSimMatchResult> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return { status: 'NO_SIM' };
+    }
+
+    try {
+      if (typeof DialerModule.findMatchingSim === 'function') {
+        return await DialerModule.findMatchingSim(registeredMobile);
+      }
+      return { status: 'NUMBER_UNAVAILABLE' };
+    } catch (error: any) {
+      console.warn('[DialerService] findMatchingSim failed:', error);
+      return { status: 'ERROR', error: error?.message };
+    }
+  }
+
+  /**
+   * Resolves the SIM slot index (0 for SIM 1, 1 for SIM 2) that corresponds
+   * to the registered logged-in phone number.
+   * If matched, returns the matching simSlotIndex.
+   * If single SIM is active, returns that SIM's slot.
+   * If multiple SIMs are present but no exact number match can be determined,
+   * returns undefined so Android uses the system default voice SIM or native dialer.
+   */
+  async resolveSimSlotForNumber(
+    registeredNumber?: string | null,
+  ): Promise<number | undefined> {
+    const sims = await this.getSimCards();
+    if (!sims || sims.length === 0) {
+      return undefined;
+    }
+
+    if (sims.length === 1) {
+      return sims[0].simSlotIndex;
+    }
+
+    const cleanRegistered = (registeredNumber || '').replace(/\D/g, '');
+    if (cleanRegistered.length >= 10) {
+      const reg10 = cleanRegistered.slice(-10);
+
+      // 1. Direct match on SIM phone number
+      for (const sim of sims) {
+        const simClean = (sim.phoneNumber || '').replace(/\D/g, '');
+        if (simClean.length >= 10) {
+          const sim10 = simClean.slice(-10);
+          if (sim10 === reg10) {
+            return sim.simSlotIndex;
+          }
+        }
+      }
+
+      // 2. Check if SIM display name or carrier contains the registered 10-digit number
+      for (const sim of sims) {
+        const displayClean = `${sim.displayName || ''} ${sim.carrierName || ''}`.replace(/\D/g, '');
+        if (displayClean.includes(reg10)) {
+          return sim.simSlotIndex;
+        }
+      }
+    }
+
+    return undefined;
+  }
+
   // ============================================================
   // REMOTE CALL (web CRM "Call" -> this phone)
   // ============================================================
 
   /**
-   * Places the call directly when CALL_PHONE is granted ("call"), otherwise opens the dialer
-   * with the number filled in ("dial"). Throws when the call screen could not be opened.
-   * If simSlotIndex is provided (e.g. 0 for SIM 1, 1 for SIM 2), routes the call to that SIM.
+   * Places an outgoing phone call directly (ACTION_CALL) strictly through the verified registered SIM.
+   * Throws if calling is not supported or if the matching SIM subscription cannot be resolved.
+   * NEVER falls back to default SIM.
    */
   async placeCall(
     phoneNumber: string,
     simSlotIndex?: number,
+    subscriptionId?: number,
   ): Promise<'call' | 'dial'> {
     if (!DialerModule) {
       throw new Error('Calling is not supported on this device.');
     }
 
     if (
-      typeof simSlotIndex === 'number' &&
-      simSlotIndex >= 0 &&
-      typeof DialerModule.placeCallWithSim === 'function'
+      typeof simSlotIndex !== 'number' &&
+      typeof subscriptionId !== 'number'
     ) {
-      return DialerModule.placeCallWithSim(
-        phoneNumber,
-        simSlotIndex,
+      throw new Error(
+        'Outgoing call blocked: A verified registered SIM subscription is required.',
       );
     }
 
-    return DialerModule.placeCall(
-      phoneNumber,
-    );
+    const slotIndex = typeof simSlotIndex === 'number' ? simSlotIndex : -1;
+    const subId = typeof subscriptionId === 'number' ? subscriptionId : -1;
+
+    if (typeof DialerModule.placeCallWithSubscription === 'function') {
+      return DialerModule.placeCallWithSubscription(
+        phoneNumber,
+        slotIndex,
+        subId,
+      );
+    }
+
+    if (typeof DialerModule.placeCallWithSim === 'function') {
+      return DialerModule.placeCallWithSim(
+        phoneNumber,
+        slotIndex,
+        subId,
+      );
+    }
+
+    throw new Error('Direct calling with registered SIM is not supported on this device.');
   }
 
   /** Heads-up "Tap to call" notification; tapping it emits overlay action "RemoteCall". */
@@ -684,6 +832,21 @@ class DialerService {
     }
   }
 
+  async getLastRegisteredLead(): Promise<{ leadId: string; phone: string } | null> {
+    if (!DialerModule || Platform.OS !== 'android') {
+      return null;
+    }
+    try {
+      if (typeof DialerModule.getLastRegisteredLead === 'function') {
+        return await DialerModule.getLastRegisteredLead();
+      }
+      return null;
+    } catch (error) {
+      console.warn('[DialerService] Failed to get last registered lead:', error);
+      return null;
+    }
+  }
+
   async getPendingOverlayAction(): Promise<any> {
     if (!DialerModule || Platform.OS !== 'android') {
       return null;
@@ -736,6 +899,26 @@ class DialerService {
           callback(event);
         },
       );
+
+    return () => {
+      subscription.remove();
+    };
+  }
+
+  subscribeLeadCreatedOnOverlay(
+    callback: (event: { leadId: string; phone: string; name?: string }) => void,
+  ): () => void {
+    if (!this.nativeEventEmitter) {
+      return () => {};
+    }
+
+    const subscription = this.nativeEventEmitter.addListener(
+      'lead-created-on-overlay',
+      (event: any) => {
+        console.log('[LEAD CREATED ON OVERLAY]', JSON.stringify(event));
+        callback(event);
+      },
+    );
 
     return () => {
       subscription.remove();

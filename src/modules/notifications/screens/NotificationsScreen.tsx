@@ -17,7 +17,6 @@ import {
   NotificationItemData,
   NotificationKind,
 } from '../types/notification.types';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {
   getNotificationsApi,
   markAllNotificationsReadApi,
@@ -56,7 +55,7 @@ const toItemData = (item: NotificationInboxItem): NotificationItemData => ({
 });
 
 /** Alerts tab: the signed-in user's notifications from the API, newest first, with paging and pull to refresh. */
-export default function NotificationsScreen({ navigation }: any) {
+export default function NotificationsScreen() {
   const [notifications, setNotifications] = useState<NotificationInboxItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -120,7 +119,7 @@ export default function NotificationsScreen({ navigation }: any) {
       notificationInbox.setUnreadCount(unreadCount - 1);
       markNotificationReadApi(item.id).catch(() => notificationInbox.refresh());
     }
-    if (item.leadId) openNotificationTarget(item);
+    openNotificationTarget(item);
   };
 
   const handleMarkAllRead = () => {
@@ -139,15 +138,6 @@ export default function NotificationsScreen({ navigation }: any) {
       <View style={styles.container}>
         {/* Separate Alerts header bar */}
         <View style={styles.headerBar}>
-          <TouchableOpacity
-            style={styles.menuButton}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Open navigation menu"
-            onPress={() => navigation.openDrawer()}
-          >
-            <MaterialIcons name="menu" size={23} color="#374151" />
-          </TouchableOpacity>
           <View style={styles.titleContainer}>
             <Text style={styles.headerTitle}>Alerts</Text>
             <Text style={styles.unreadCount}>
@@ -232,15 +222,6 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E6EAF2',
     flexDirection: 'row',
     alignItems: 'center',
-  },
-
-  menuButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F5F6FA',
   },
 
   titleContainer: {

@@ -10,6 +10,13 @@ export interface User {
   username: string;
   fullName: string;
   email: string;
+  mobile?: string;
+  mobileNumber?: string;
+  mobileNo?: string;
+  phoneNumber?: string;
+  phone?: string;
+  contactNumber?: string;
+  contactNo?: string;
   isDraft?: boolean;
   draftId?: number | null;
 
@@ -21,6 +28,7 @@ export interface User {
   roles: string[];
   userTypes: string[];
   permissions: string[];
+  [key: string]: any;
 }
 
 export interface AuthState {
@@ -30,7 +38,7 @@ export interface AuthState {
   user: User | null;
 }
 
-// Synchronously restore valid session from persistent cache on startup
+// Synchronously restore valid 7-day session from persistent cache on startup
 const savedSession = AuthSessionManager.getValidSession();
 
 const initialState: AuthState = savedSession
@@ -81,6 +89,15 @@ const authSlice = createSlice({
         state.refreshToken = action.payload.refreshToken;
       }
       if (state.user) {
+        const cleanUserUpdates: Record<string, any> = {};
+        if (action.payload.user && typeof action.payload.user === 'object') {
+          for (const [key, val] of Object.entries(action.payload.user)) {
+            if (val !== undefined && val !== null) {
+              cleanUserUpdates[key] = val;
+            }
+          }
+        }
+
         state.user = {
           ...state.user,
           accessToken: action.payload.accessToken,
@@ -93,7 +110,7 @@ const authSlice = createSlice({
           ...(action.payload.refreshTokenExpiry
             ? { refreshTokenExpiry: action.payload.refreshTokenExpiry }
             : {}),
-          ...(action.payload.user || {}),
+          ...cleanUserUpdates,
         };
       }
       AuthSessionManager.updateTokens({
@@ -102,6 +119,16 @@ const authSlice = createSlice({
         accessTokenExpiry: action.payload.accessTokenExpiry,
         refreshTokenExpiry: action.payload.refreshTokenExpiry,
       });
+    },
+
+    userProfileUpdated: (state, action: PayloadAction<Partial<User>>) => {
+      if (state.user) {
+        state.user = {
+          ...state.user,
+          ...action.payload,
+        };
+      }
+      AuthSessionManager.updateUser(action.payload);
     },
 
     logout: (state) => {
@@ -115,6 +142,6 @@ const authSlice = createSlice({
   },
 });
 
-export const { loginSuccess, tokenRefreshed, logout } = authSlice.actions;
+export const { loginSuccess, tokenRefreshed, userProfileUpdated, logout } = authSlice.actions;
 
 export default authSlice.reducer;

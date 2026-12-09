@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import OverlayPermissionModal from '../components/OverlayPermissionModal';
 
 import type {
   NativeStackNavigationProp,
@@ -49,6 +51,7 @@ type Step =
   | 'proceeding';
 
 export default function DialerGateScreen() {
+  const insets = useSafeAreaInsets();
   const navigation =
     useNavigation<Nav>();
 
@@ -64,10 +67,6 @@ const [
   setIsGoogleDialer,
 ] = useState<boolean>(false);
 
-  const [
-    isOverlayMissing,
-    setIsOverlayMissing,
-  ] = useState<boolean>(false);
 
   const [
     errorMessage,
@@ -75,6 +74,8 @@ const [
   ] = useState<string | null>(
     null,
   );
+
+  const [showOverlayModal, setShowOverlayModal] = useState<boolean>(false);
 
   /*
    * ============================================================
@@ -99,28 +100,14 @@ const [
             await dialerService.canDrawOverlays();
 
           if (!canOverlay) {
-            setIsOverlayMissing(true);
-            setErrorMessage(
-              'Please grant "Display over other apps" permission so LeadNest can show caller ID over your phone dialer.',
-            );
-            setStep(
-              'needsSwitch',
-            );
-            await dialerService.requestOverlayPermission();
+            setStep('needsSwitch');
+            setShowOverlayModal(true);
             return;
           }
 
-          setIsOverlayMissing(false);
+        
 
-          const started =
-            await dialerService
-              .startPhoneStateObserver();
-
-          if (!started) {
-            throw new Error(
-              'Phone-state observer could not be started.',
-            );
-          }
+        
 
           navigation.reset({
             index: 0,
@@ -162,10 +149,7 @@ const [
       setStep('checking');
       setErrorMessage(null);
 
-      try {
-        const canOverlay =
-          await dialerService.canDrawOverlays();
-        setIsOverlayMissing(!canOverlay);
+      try {     
 
         const defaultPackage =
           await dialerService.getDefaultDialerPackage();
@@ -301,7 +285,7 @@ const [
     >
       <View
         style={
-          styles.content
+          [styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]
         }
       >
 
@@ -523,40 +507,7 @@ const [
             </Text>
           </View>
         )}
-
-        {isOverlayMissing && (
-          <View style={styles.restrictedHelpCard}>
-            <View style={styles.restrictedHelpHeader}>
-              <MaterialIcons name="security" size={18} color="#EA580C" />
-              <Text style={styles.restrictedHelpTitle}>
-                If Android blocked permission (Preview APK):
-              </Text>
-            </View>
-            <Text style={styles.restrictedHelpStep}>
-              1. Tap the button below to open App Info
-            </Text>
-            <Text style={styles.restrictedHelpStep}>
-              2. Tap the three dots (⋮) in the top-right corner
-            </Text>
-            <Text style={styles.restrictedHelpStep}>
-              3. Tap &quot;Allow restricted settings&quot; &amp; confirm PIN
-            </Text>
-            <Text style={styles.restrictedHelpStep}>
-              4. Return here and tap Continue
-            </Text>
-
-            <TouchableOpacity
-              style={styles.restrictedButton}
-              onPress={() => dialerService.openAppDetailsSettings()}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons name="settings" size={15} color="#FFFFFF" />
-              <Text style={styles.restrictedButtonText}>
-                Open App Info (Three Dots Menu)
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
+    
 
         {/* =====================================================
             CHANGE PHONE APP
@@ -626,6 +577,33 @@ const [
           You can change your phone app later
           from your device settings.
         </Text>
+
+        <OverlayPermissionModal
+          visible={showOverlayModal}
+          title="Allow LeadNest to display over other apps?"
+          description='Please enable "Display over other apps" permission so LeadNest can show caller details and quick actions during calls.'
+          allowText="Continue to Settings"
+          denyText="Later"
+          badgeIcon="layers"
+          onAllow={async () => {
+            setShowOverlayModal(false);
+            try {
+              await dialerService.requestOverlayPermission();
+            } finally {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Splash' }],
+              });
+            }
+          }}
+          onDeny={() => {
+            setShowOverlayModal(false);
+            navigation.reset({
+              index: 0,
+              routes: [{ name: 'Splash' }],
+            });
+          }}
+        />
 
       </View>
     </View>
@@ -986,53 +964,5 @@ const styles =
       lineHeight: 16,
       color: '#A0A5B2',
       textAlign: 'center',
-    },
-
-    restrictedHelpCard: {
-      width: '100%',
-      backgroundColor: '#FFF7ED',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: '#FDBA74',
-      padding: 12,
-      marginBottom: 12,
-    },
-
-    restrictedHelpHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 6,
-    },
-
-    restrictedHelpTitle: {
-      marginLeft: 6,
-      fontSize: 12,
-      fontWeight: '700',
-      color: '#9A3412',
-    },
-
-    restrictedHelpStep: {
-      fontSize: 11,
-      color: '#7C2D12',
-      lineHeight: 16,
-      marginLeft: 4,
-    },
-
-    restrictedButton: {
-      marginTop: 8,
-      backgroundColor: '#EA580C',
-      borderRadius: 8,
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-
-    restrictedButtonText: {
-      color: '#FFFFFF',
-      fontSize: 11.5,
-      fontWeight: '700',
-      marginLeft: 6,
-    },
+    },   
   });

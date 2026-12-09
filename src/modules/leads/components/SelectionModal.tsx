@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Modal,
   View,
@@ -6,6 +7,7 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
+  TextInput,
 } from 'react-native';
 
 export interface SelectionOption {
@@ -59,8 +61,10 @@ interface Props {
    * Show Select All for multi-select.
    *
    * Default false so existing modal UI is unchanged.
-   */
+  */
   showSelectAll?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }
 
 export default function SelectionModal({
@@ -74,7 +78,15 @@ export default function SelectionModal({
   onSelect,
   onSelectMultiple,
   showSelectAll = false,
+  searchable = false,
+  searchPlaceholder = 'Type to search',
 }: Props) {
+  const insets = useSafeAreaInsets();
+  const [searchQuery, setSearchQuery] = useState('');
+
+  React.useEffect(() => {
+    if (visible) setSearchQuery('');
+  }, [visible]);
   /**
    * Temporary selection state.
    *
@@ -107,13 +119,19 @@ export default function SelectionModal({
     [temporarySelectedIds],
   );
 
+  const filteredOptions = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    if (!query) return options;
+    return options.filter(option => option.label.toLocaleLowerCase().includes(query));
+  }, [options, searchQuery]);
+
   /**
    * Determine whether every available option is selected.
    */
   const allSelected =
     selectionMode === 'multiple' &&
-    options.length > 0 &&
-    options.every((option) =>
+    filteredOptions.length > 0 &&
+    filteredOptions.every((option) =>
       selectedIdSet.has(String(option.id)),
     );
 
@@ -166,13 +184,18 @@ export default function SelectionModal({
    */
   const handleSelectAll = () => {
     if (allSelected) {
-      setTemporarySelectedIds([]);
+      setTemporarySelectedIds(current => current.filter(id =>
+        !filteredOptions.some(option => String(option.id) === String(id)),
+      ));
       return;
     }
 
-    setTemporarySelectedIds(
-      options.map((option) => option.id),
-    );
+    setTemporarySelectedIds(current => {
+      const currentSet = new Set(current.map(String));
+      return [...current, ...filteredOptions
+        .filter(option => !currentSet.has(String(option.id)))
+        .map(option => option.id)];
+    });
   };
 
   /**
@@ -217,7 +240,7 @@ export default function SelectionModal({
         />
 
         {/* Bottom Sheet */}
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
 
           {/* Header */}
           <View style={styles.header}>
@@ -235,11 +258,23 @@ export default function SelectionModal({
             </TouchableOpacity>
           </View>
 
+          {searchable && (
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder={searchPlaceholder}
+              placeholderTextColor="#94A3B8"
+              autoCorrect={false}
+              style={styles.searchInput}
+              accessibilityLabel="Search options"
+            />
+          )}
+
           {/* Select All */}
           {selectionMode === 'multiple' &&
             showSelectAll && (
               <TouchableOpacity
-                style={styles.selectAllRow}
+                style={[styles.selectAllRow, allSelected && styles.selectedOption]}
                 activeOpacity={0.7}
                 onPress={handleSelectAll}
               >
@@ -249,15 +284,12 @@ export default function SelectionModal({
                     : 'Select All'}
                 </Text>
 
-                <Text style={styles.selectAllCheck}>
-                  {allSelected ? '−' : '✓'}
-                </Text>
               </TouchableOpacity>
             )}
 
           {/* Options */}
           <FlatList
-            data={options}
+            data={filteredOptions}
             keyExtractor={(item) =>
               String(item.id)
             }
@@ -307,11 +339,6 @@ export default function SelectionModal({
                     {item.label}
                   </Text>
 
-                  {selected && (
-                    <Text style={styles.check}>
-                      ✓
-                    </Text>
-                  )}
                 </TouchableOpacity>
               );
             }}
@@ -421,10 +448,15 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
 
-  selectAllCheck: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#F97316',
+  searchInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    color: '#111827',
+    fontSize: 14,
   },
 
   option: {
@@ -439,7 +471,7 @@ const styles = StyleSheet.create({
   },
 
   selectedOption: {
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#EEF2FF',
   },
 
   optionText: {
@@ -449,14 +481,7 @@ const styles = StyleSheet.create({
   },
 
   selectedText: {
-    color: '#F97316',
-    fontWeight: '700',
-  },
-
-  check: {
-    marginLeft: 10,
-    color: '#F97316',
-    fontSize: 18,
+    color: '#596AF0',
     fontWeight: '700',
   },
 
@@ -469,7 +494,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F97316',
+    backgroundColor: '#596AF0',
   },
 
   applyButtonText: {

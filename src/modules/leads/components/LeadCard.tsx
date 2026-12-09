@@ -80,7 +80,9 @@ export default function LeadCard({
           : '📞 Call log synced';
 
       case 'uploading':
-        return '☁ Syncing call...';
+        return (callSync.retryCount || 0) > 0
+          ? '☁ Retrying sync...'
+          : '☁ Syncing call...';
 
       case 'pending':
       case 'waiting-for-recording':
@@ -90,7 +92,9 @@ export default function LeadCard({
         return '📞 Call not connected';
 
       case 'failed':
-        return '⚠ Sync failed';
+        return (callSync.retryCount || 0) < 3
+          ? '☁ Retrying sync...'
+          : '⚠ Sync failed';
 
       default:
         return null;
@@ -99,6 +103,14 @@ export default function LeadCard({
 
   const syncStatusText =
     getSyncStatusText();
+  const programDetails = [
+    ...(Array.isArray(lead.programs) ? lead.programs : []),
+    lead.programName,
+    ...(Array.isArray(lead.courseNames) ? lead.courseNames : []),
+  ]
+    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+    .filter((value, index, values) => values.indexOf(value) === index)
+    .join(' • ');
 
   const initials = lead.studentName
     ? lead.studentName
@@ -193,9 +205,7 @@ export default function LeadCard({
           style={styles.program}
           numberOfLines={2}
         >
-          {lead.programs?.length
-            ? lead.programs.join(' • ')
-            : 'No Program'}
+          {programDetails || 'No Program'}
         </Text>
       </View>
 
@@ -273,32 +283,65 @@ export default function LeadCard({
 
         <View style={styles.actionDivider} />
 
-        {/* EDIT */}
+        {/* SMS */}
         <TouchableOpacity
           style={styles.actionButton}
           activeOpacity={0.75}
           onPress={() =>
-            navigation.navigate('EditLead', {
+            navigation.navigate('SmsSend', {
               leadId: lead.id,
+              leadMobile: lead.studentMobile,
+              leadName: lead.studentName,
             })
           }
         >
-
           <View
             style={[
               styles.actionIcon,
-              styles.editIcon,
+              styles.smsIcon,
             ]}
           >
             <MaterialIcons
-              name="edit"
-              size={15}
-              color="#8B62D9"
+              name="message"
+              size={16}
+              color="#596AF0"
             />
           </View>
 
           <Text style={styles.actionText}>
-            Edit
+            SMS
+          </Text>
+        </TouchableOpacity>
+
+        <View style={styles.actionDivider} />
+
+        {/* EMAIL */}
+        <TouchableOpacity
+          style={styles.actionButton}
+          activeOpacity={0.75}
+          onPress={() =>
+            navigation.navigate('Email', {
+              leadId: lead.id,
+              leadEmail: lead.email,
+              leadName: lead.studentName,
+            })
+          }
+        >
+          <View
+            style={[
+              styles.actionIcon,
+              styles.emailIcon,
+            ]}
+          >
+            <MaterialIcons
+              name="email"
+              size={16}
+              color="#596AF0"
+            />
+          </View>
+
+          <Text style={styles.actionText}>
+            Email
           </Text>
         </TouchableOpacity>
       </View>
@@ -452,6 +495,14 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
 
+  ownerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+
+    marginTop: 8,
+    paddingHorizontal: 2,
+  },
+
   syncStatus: {
     marginTop: 8,
 
@@ -484,11 +535,10 @@ const styles = StyleSheet.create({
   actionButton: {
     flex: 1,
 
-    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
 
-    minHeight: 31,
+    minHeight: 46,
   },
 
   actionIcon: {
@@ -500,7 +550,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
 
-    marginRight: 5,
+    marginBottom: 3,
   },
 
   callIcon: {
@@ -509,6 +559,14 @@ const styles = StyleSheet.create({
 
   whatsappIcon: {
     backgroundColor: '#EAF8F1',
+  },
+
+  smsIcon: {
+    backgroundColor: '#EEF0FF',
+  },
+
+  emailIcon: {
+    backgroundColor: '#EEF0FF',
   },
 
   editIcon: {
@@ -524,7 +582,7 @@ const styles = StyleSheet.create({
 
   actionDivider: {
     width: 1,
-    height: 22,
+    height: 30,
 
     backgroundColor: '#ECEEF3',
   },

@@ -21,7 +21,6 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import CallRecordings from '../components/CallRecordings';
 import LeadSummaryCard from '../components/LeadSummaryCard';
 import LeadActionBar from '../components/LeadActionBar';
 import ActivityTimeline from '../components/ActivityTimeline';
@@ -63,8 +62,7 @@ export default function LeadDetailsScreen() {
   const [activeTab, setActiveTab] =
     useState<
       'details' |
-      'timeline' |
-      'recordings'
+      'timeline'
     >('details');
 
   const [showAgeMetricsModal, setShowAgeMetricsModal] = useState(false);
@@ -464,53 +462,6 @@ export default function LeadDetailsScreen() {
             Timeline
           </Text>
         </TouchableOpacity>
-
-        {/* RECORDINGS */}
-        <TouchableOpacity
-          style={[
-            styles.tab,
-            activeTab ===
-              'recordings' &&
-              styles.activeTab,
-          ]}
-          onPress={() =>
-            setActiveTab(
-              'recordings',
-            )
-          }
-          activeOpacity={0.7}
-        >
-          <View
-            style={[
-              styles.tabIcon,
-              activeTab ===
-                'recordings' &&
-                styles.activeTabIcon,
-            ]}
-          >
-            <MaterialIcons
-              name="mic-none"
-              size={16}
-              color={
-                activeTab ===
-                'recordings'
-                  ? '#596AF0'
-                  : '#9297A5'
-              }
-            />
-          </View>
-
-          <Text
-            style={[
-              styles.tabText,
-              activeTab ===
-                'recordings' &&
-                styles.activeTabText,
-            ]}
-          >
-            Recordings
-          </Text>
-        </TouchableOpacity>
       </View>
 
       {/* TAB CONTENT */}
@@ -526,18 +477,18 @@ export default function LeadDetailsScreen() {
             onStatusChanged={loadLead}
             showAgeMetricsModal={showAgeMetricsModal}
             onCloseAgeMetricsModal={() => setShowAgeMetricsModal(false)}
-            showOwnerHistoryModal={showOwnerHistoryModal} // 👈 ADDED
-            onCloseOwnerHistoryModal={() => setShowOwnerHistoryModal(false)} // 👈 ADDED
+            showOwnerHistoryModal={showOwnerHistoryModal}
+            onCloseOwnerHistoryModal={() => setShowOwnerHistoryModal(false)}
           >
-            <SubmittedDocumentsCard 
-              leadDocuments={lead.leadDocuments || lead.documents || []} 
-              submittedDocumentTypeIds={lead.submittedDocumentTypeIds || lead.submittedDocumentIds || []} 
+            <SubmittedDocumentsCard
+              leadDocuments={lead.leadDocuments || lead.documents || []}
+              submittedDocumentTypeIds={
+                lead.submittedDocumentTypeIds || lead.submittedDocumentIds || []
+              }
             />
           </LeadDetails>
-        ) : activeTab === 'timeline' ? (
-          <ActivityTimeline leadId={lead.id} />
         ) : (
-          <CallRecordings leadId={lead.id} />
+          <ActivityTimeline leadId={String(lead.id)} />
         )}
       </View>
 

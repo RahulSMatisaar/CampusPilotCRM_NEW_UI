@@ -36,7 +36,11 @@ export interface FollowUpPage {
   hasPreviousPage: boolean;
   meta?: {
     statusCounts?: Array<{ status: string; count: number }>;
-    dateCounts?: Array<{ date: string; count: number; statusCounts?: Array<{status: string; count: number}> }>;
+    dateCounts?: Array<{ 
+      date: string; 
+      count: number; 
+      statusCounts?: Array<{ status: string; count: number }> 
+    }>;
   };
 }
 
