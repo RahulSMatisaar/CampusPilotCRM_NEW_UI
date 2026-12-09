@@ -961,6 +961,8 @@ fun openDialer(
                     .setContentText("Tap to call $phoneNumber")
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_CALL)
+                    .setWhen(System.currentTimeMillis())
+                    .setShowWhen(true)
                     .setAutoCancel(true)
                     .setContentIntent(pendingIntent)
                     .addAction(android.R.drawable.sym_action_call, "Call", pendingIntent)

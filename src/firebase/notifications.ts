@@ -15,7 +15,7 @@ import {
 
 const NOTIFICATION_GROUP_ID = 'leadnest_notifications';
 const MIN_VALID_TIMESTAMP_MS = Date.UTC(2020, 0, 1);
-const FUTURE_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+const FUTURE_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 /**
  * Normalizes a candidate timestamp (ms, sec, us, ns, or ISO/date string) into a valid
@@ -89,7 +89,10 @@ let summarySyncChain: Promise<void> = Promise.resolve();
  * Keeps an explicit Android group summary notification synced with the latest child timestamp
  * when 2+ notifications are active, avoiding Android's auto-group summary (`when = 0` / 57y).
  */
-const syncGroupSummaryNotification = (latestChildTimestamp: number, useCustomIcon: boolean) => {
+const syncGroupSummaryNotification = (
+  latestChildTimestamp?: number,
+  useCustomIcon = true,
+) => {
   if (Platform.OS !== 'android') return Promise.resolve();
 
   const run = async () => {
@@ -111,7 +114,10 @@ const syncGroupSummaryNotification = (latestChildTimestamp: number, useCustomIco
       }
 
       const nowMs = Date.now();
-      let summaryTimestamp = latestChildTimestamp;
+      let summaryTimestamp =
+        latestChildTimestamp !== undefined
+          ? parseValidTimestampMs(latestChildTimestamp, nowMs) ?? 0
+          : 0;
       for (const child of groupChildren) {
         const candidate =
           parseValidTimestampMs(child.notification?.android?.timestamp, nowMs) ??
@@ -119,6 +125,9 @@ const syncGroupSummaryNotification = (latestChildTimestamp: number, useCustomIco
         if (candidate !== null && candidate > summaryTimestamp) {
           summaryTimestamp = candidate;
         }
+      }
+      if (summaryTimestamp <= 0) {
+        summaryTimestamp = nowMs;
       }
 
       const displaySummary = async (withCustomIcon: boolean) => {
@@ -205,19 +214,6 @@ export const createDefaultNotificationChannel = async () => {
 };
 
 /**
- * When the notification happened, in epoch milliseconds. Notifee does not fill this in itself: without an explicit
- * android.timestamp the notification's `when` stays at 0/unset and Android renders the age of 1970 ("57y", "2032y").
- * FCM's sentTime is the server send time; it is used only if it is a sane epoch-ms value, else the receipt time.
- */
-const notificationTimestamp = (message: RemoteMessage): number => {
-  const now = Date.now();
-  const sent = Number(message.sentTime);
-  const fiveMinutes = 5 * 60 * 1000;
-  // Reject 0/undefined, second-based values (< year 2001) and clock-skewed future times.
-  return Number.isFinite(sent) && sent > 978307200000 && sent <= now + fiveMinutes ? sent : now;
-};
-
-/**
  * Displays an incoming Firebase message in the mobile's notification bar
  * (Android status bar / notification drawer / heads-up banner).
  */
@@ -295,30 +291,38 @@ export const displayNotification = async (message: RemoteMessage) => {
 
     console.warn(`[Notifications] Displaying notification in bar: "${title}" - "${body}" (ID: ${notificationId})`);
 
+    const baseNotification = {
+      id: notificationId,
+      title,
+      body,
+      data: notificationPayloadData as { [key: string]: string | number | object },
+    };
+
+    const baseAndroidOptions = {
+      channelId: 'default',
+      importance: AndroidImportance.HIGH,
+      sound: 'default',
+      groupId: NOTIFICATION_GROUP_ID,
+      groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
+      timestamp,
+      showTimestamp: true,
+      autoCancel: true,
+      pressAction: {
+        id: 'default',
+        launchActivity: 'default',
+      },
+    };
+
     // Primary attempt: with custom smallIcon and styling
     let usedCustomIcon = true;
     try {
       await notifee.displayNotification({
-        id: notificationId,
-        title,
-        body,
-        data: notificationPayloadData as { [key: string]: string | number | object },
+        ...baseNotification,
         android: {
-          channelId: 'default',
+          ...baseAndroidOptions,
           smallIcon: 'ic_notification',
           color: '#023c69',
-          importance: AndroidImportance.HIGH,
-          sound: 'default',
           vibrationPattern: [300, 500],
-          groupId: NOTIFICATION_GROUP_ID,
-          groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
-          timestamp,
-          showTimestamp: true,
-          autoCancel: true,
-          pressAction: {
-            id: 'default',
-            launchActivity: 'default',
-          },
           style: imageUrl
             ? {
                 type: AndroidStyle.BIGPICTURE,
@@ -338,24 +342,8 @@ export const displayNotification = async (message: RemoteMessage) => {
       console.warn('[Notifications] Primary display with custom icon failed, retrying with fallback launcher icon:', primaryErr);
       // Fallback attempt: omit smallIcon (Notifee automatically falls back to app icon ic_launcher)
       await notifee.displayNotification({
-        id: notificationId,
-        title,
-        body,
-        data: notificationPayloadData as { [key: string]: string | number | object },
-        android: {
-          channelId: 'default',
-          importance: AndroidImportance.HIGH,
-          sound: 'default',
-          groupId: NOTIFICATION_GROUP_ID,
-          groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
-          timestamp,
-          showTimestamp: true,
-          autoCancel: true,
-          pressAction: {
-            id: 'default',
-            launchActivity: 'default',
-          },
-        },
+        ...baseNotification,
+        android: baseAndroidOptions,
       });
       console.warn(`[Notifications] Fallback notification successfully displayed in bar (ID: ${notificationId})`);
     }
@@ -565,6 +553,11 @@ export const registerNotifeeBackgroundHandler = () => {
   notifee.onBackgroundEvent(async ({ type, detail }) => {
     if (type === EventType.PRESS && detail.notification) {
       dispatchNotificationOpened(fromNotifeeNotification(detail.notification));
+    } else if (
+      type === EventType.DISMISSED &&
+      detail.notification?.id !== NOTIFICATION_GROUP_ID
+    ) {
+      await syncGroupSummaryNotification();
     }
   });
 };
@@ -675,11 +668,16 @@ export const initNotifications = ({
     dispatchNotificationOpened(message);
   });
 
-  // Listen for user tapping a foreground Notifee notification banner
+  // Listen for user tapping or dismissing a foreground Notifee notification banner
   const unsubscribeNotifeeForeground = notifee.onForegroundEvent(({ type, detail }) => {
     if (type === EventType.PRESS && detail.notification) {
       console.warn('[Notifications] Foreground notification banner tapped:', detail.notification.id);
       dispatchNotificationOpened(fromNotifeeNotification(detail.notification));
+    } else if (
+      type === EventType.DISMISSED &&
+      detail.notification?.id !== NOTIFICATION_GROUP_ID
+    ) {
+      void syncGroupSummaryNotification();
     }
   });
 
