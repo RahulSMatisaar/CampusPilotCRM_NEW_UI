@@ -325,6 +325,7 @@ export default function LeadFilterScreen({
 
   const [openDropdown, setOpenDropdown] =
     useState<string | null>(null);
+  const [ownerSearch, setOwnerSearch] = useState('');
 
   const [multiModal, setMultiModal] =
     useState<MultiKey | null>(null);
@@ -849,7 +850,14 @@ export default function LeadFilterScreen({
     options: Option[],
     value: number | string | null,
     onSelect: (value: number | string) => void,
-  ) => (
+  ) => {
+    const visibleOptions = key === 'leadOwner'
+      ? options.filter(option =>
+          option.name.toLowerCase().includes(ownerSearch.trim().toLowerCase()),
+        )
+      : options;
+
+    return (
     <Modal
       transparent
       visible={openDropdown === key}
@@ -866,11 +874,29 @@ export default function LeadFilterScreen({
         >
           <Text style={styles.modalTitle}>{title}</Text>
 
+          {key === 'leadOwner' && (
+            <View style={styles.ownerSearchContainer}>
+              <MaterialIcons name="search" size={18} color="#8A91A2" />
+              <TextInput
+                style={styles.ownerSearchInput}
+                value={ownerSearch}
+                onChangeText={setOwnerSearch}
+                placeholder="Search owners"
+                placeholderTextColor="#9298A7"
+                autoCapitalize="none"
+                returnKeyType="search"
+              />
+            </View>
+          )}
+
           {options.length === 0 ? (
             <Text style={styles.emptyText}>No options available.</Text>
           ) : (
+            visibleOptions.length === 0 ? (
+              <Text style={styles.emptyText}>No owners match your search.</Text>
+            ) : (
             <FlatList
-              data={options}
+              data={visibleOptions}
               keyExtractor={item => String(item.id)}
               showsVerticalScrollIndicator={false}
               renderItem={({ item }) => {
@@ -908,6 +934,7 @@ export default function LeadFilterScreen({
                 );
               }}
             />
+            )
           )}
 
           <TouchableOpacity
@@ -919,7 +946,8 @@ export default function LeadFilterScreen({
         </Pressable>
       </Pressable>
     </Modal>
-  );
+    );
+  };
 
   const renderMultiModal = (
     key: MultiKey,
@@ -1267,7 +1295,10 @@ export default function LeadFilterScreen({
                 value={optionName(ownerOptions, filters.leadOwnerId)}
                 loading={loadingDropdowns}
                 disabled={!loadingDropdowns && ownerOptions.length === 0}
-                onPress={() => setOpenDropdown('leadOwner')}
+                onPress={() => {
+                  setOwnerSearch('');
+                  setOpenDropdown('leadOwner');
+                }}
               />
             </View>
           </View>
@@ -2097,6 +2128,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.35)',
     justifyContent: 'center',
     padding: 20,
+  },
+
+  ownerSearchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E1E5ED',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+
+  ownerSearchInput: {
+    flex: 1,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    color: '#343B45',
+    fontSize: 14,
   },
 
   modalCard: {
