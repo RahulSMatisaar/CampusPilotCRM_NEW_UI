@@ -33,6 +33,7 @@ import { mobileCallingSession } from '../modules/calling/services/mobileCallingS
 import { remoteCallService } from '../modules/calling/services/remoteCallService';
 import { ENV } from '../../config/env';
 import { initNotifications } from '../firebase/notifications';
+import { maybePromptForBackgroundDelivery } from '../firebase/backgroundDelivery';
 import { notificationInbox } from '../modules/notifications/services/notificationInbox';
 import {
   openDeepLink,
@@ -625,8 +626,16 @@ function useMobileCallingBridge() {
       () => store.getState().auth.accessToken,
     );
 
+    // Push only reaches a closed app when Android lets it run in the background: ask once the home screen has settled.
+    const backgroundPromptTimer = setTimeout(() => {
+      if (AppState.currentState === 'active') {
+        void maybePromptForBackgroundDelivery();
+      }
+    }, 5000);
+
     // An explicit logout unregisters first (DrawerNavigator); this only ends the local session.
     return () => {
+      clearTimeout(backgroundPromptTimer);
       void mobileCallingSession.stop({ unregister: false });
     };
   }, [isAuthenticated]);
