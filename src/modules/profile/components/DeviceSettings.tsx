@@ -1,10 +1,17 @@
-import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, AppState, Platform } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { dialerService } from '../../calling/services/dialerService';
 import { CacheManager } from '../../../services/cache';
 import { showToast } from '../../../components/Toast';
+import {
+  getBackgroundDeliveryStatus,
+  openNotificationSettings,
+  openOemBackgroundSettings,
+  requestUnrestrictedBattery,
+  type BackgroundDeliveryStatus,
+} from '../../../firebase/backgroundDelivery';
 
 // Moved here from the old Settings screen: storage, call permissions and the over-screen permission.
 const PERMISSION_LABELS: Record<string, string> = {
@@ -22,6 +29,7 @@ export default function DeviceSettings() {
   const [overlayGranted, setOverlayGranted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [cacheCount, setCacheCount] = useState<number>(0);
+  const [delivery, setDelivery] = useState<BackgroundDeliveryStatus | null>(null);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -39,6 +47,12 @@ export default function DeviceSettings() {
     }
 
     try {
+      setDelivery(await getBackgroundDeliveryStatus());
+    } catch {
+      setDelivery(null);
+    }
+
+    try {
       const keys = CacheManager.getAllKeys();
       setCacheCount(keys.length);
     } catch {
@@ -51,6 +65,14 @@ export default function DeviceSettings() {
       refreshStatus();
     }, [refreshStatus])
   );
+
+  // Coming back from a system settings screen does not refocus the screen: re-read the status then too.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshStatus();
+    });
+    return () => subscription.remove();
+  }, [refreshStatus]);
 
   const handleGrantAll = async () => {
     setLoading(true);
@@ -126,6 +148,68 @@ export default function DeviceSettings() {
           <Text style={styles.clearCacheButtonText}>Clear Local Cache</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Background notifications: why push can stop while the app is closed */}
+      {Platform.OS === 'android' && delivery ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Background Notifications</Text>
+
+          <Text style={styles.explanation}>
+            Lead and follow-up notifications arrive while LeadNest is closed only if your phone lets it run in the
+            background.
+          </Text>
+
+          <View style={styles.permissionRow}>
+            <Text style={styles.permissionLabel}>Notifications</Text>
+            <Text style={delivery.notificationsAllowed && !delivery.channelBlocked ? styles.granted : styles.notGranted}>
+              {delivery.notificationsAllowed && !delivery.channelBlocked ? 'On' : 'Off'}
+            </Text>
+          </View>
+
+          <View style={styles.permissionRow}>
+            <Text style={styles.permissionLabel}>Run in background (battery)</Text>
+            <Text style={delivery.batteryOptimized ? styles.notGranted : styles.granted}>
+              {delivery.batteryOptimized ? 'Restricted' : 'Allowed'}
+            </Text>
+          </View>
+
+          {!delivery.notificationsAllowed || delivery.channelBlocked ? (
+            <TouchableOpacity
+              style={styles.button}
+              onPress={() => void openNotificationSettings(delivery.notificationsAllowed && delivery.channelBlocked)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.buttonText}>Turn On Notifications</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {delivery.batteryOptimized ? (
+            <TouchableOpacity
+              style={styles.button}
+              onPress={() => void requestUnrestrictedBattery()}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.buttonText}>Allow Background Activity</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {delivery.hasOemPowerManager ? (
+            <>
+              <Text style={[styles.explanation, styles.oemHint]}>
+                {delivery.manufacturer || 'This phone'} can also stop apps on its own: turn on Auto-start (or "No
+                restrictions") for LeadNest.
+              </Text>
+              <TouchableOpacity
+                style={[styles.button, styles.testOverlayButton]}
+                onPress={() => void openOemBackgroundSettings()}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.testOverlayButtonText}>Open Auto-start Settings</Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Call Permissions */}
       <View style={styles.card}>
@@ -203,4 +287,5 @@ const styles = StyleSheet.create({
   clearCacheButtonText: { color: '#C93636', fontWeight: '800', fontSize: 12 },
   testOverlayButton: { backgroundColor: '#EEF0FF', borderColor: '#D4DAFF', marginTop: 10, shadowOpacity: 0 },
   testOverlayButtonText: { color: '#4054D6', fontWeight: '800', fontSize: 12 },
+  oemHint: { marginTop: 12, marginBottom: 0 },
 });
