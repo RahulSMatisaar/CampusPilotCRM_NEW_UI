@@ -1,0 +1,81 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261211091259
+Username: DESKTOP-7MOCD5I\matisaar
+RunAs User: DESKTOP-7MOCD5I\matisaar
+Configuration Name: 
+Machine: DESKTOP-7MOCD5I (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\matisaar\AppData\Local\Programs\Microsoft VS Code\c1c08d4bc3\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 20836
+PSVersion: 5.1.26100.10248
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.10248
+BuildVersion: 10.0.26100.10248
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+Test start time: 2026-12-11 09:12:59  (use this to match phone and server logs)
+Live charts: http://localhost:5665
+Running: k6 run -e AUTH_URL=http://114.143.208.204:9097 -e LEAD_URL=http://114.143.208.204:9098 -e PROFILE=load -e LEVELS=40 -e STEP_HOLD=2m -e CLIMB=30s -e THINK_SCALE=1 -e SEED_LEADS=2 -e PHONE_PREFIX=6 -e REASSIGN_TARGETS=1405,1406 -e FOLLOWUP_COMM_TYPE=4 -e CAMPAIGN_ID=76 -e ABORT_RATE=0.2 -e RUN_ID=12110912 -e ENABLE_WRITES=true -e LOG_ERRORS=true --summary-export D:\ZEAL CRM Project\CampusPilotCRM\reports\20261211_091259\summary.json D:\ZEAL CRM Project\CampusPilotCRM\crm_mobile_load_test.js
+
+
+Test end time:   2026-12-11 09:16:06
+
+Per level (last minute of each hold; this is the table for the report):
+
+Name  Requests Avg_ms Median_ms P90_ms P95_ms Max_ms FailPercent Users
+----  -------- ------ --------- ------ ------ ------ ----------- -----
+L1_40     1608   78.7      18.3   42.8  240.8 7589.1           0    40
+Per endpoint:
+
+Name                Requests Avg_ms Median_ms P90_ms P95_ms Max_ms FailPercent
+----                -------- ------ --------- ------ ------ ------ -----------
+AssignedCount            804  265.4      14.7  140.3  279.9 7625.4           0
+CreateFollowUp            16   38.2      23.1   32.4   89.5  250.1           0
+CreateLead               288   30.2      16.6   39.9   47.9 1311.4           0
+FollowUpList            1074   32.2      19.7   29.0   82.1  597.8           0
+KpiSummary                28   46.2      17.2   28.1  174.7  568.8           0
+LeadHistory               40   37.8      19.5   33.8  251.8  260.2        7.50
+LeadList                 692   45.3      16.9   31.7  240.5 2245.1           0
+LeadListUnassigned        14   32.5      25.8   34.6   61.9  109.4           0
+LeadProfile               83   55.7      24.8   66.1  257.7  577.9           0
+LeadTimeline              40   40.8      19.5   32.3  123.5  485.0           0
+Login                     40  162.6     155.2  194.1  213.2  238.1           0
+MarkFollowUpDone           4   15.6      15.6   16.5   16.6   16.6           0
+MatchingCounsellors       16   67.5      66.6   72.7   74.1   75.3           0
+NotificationList         117   25.3      15.7   23.9   44.0  253.6           0
+ReferLead                 16   20.0      19.5   23.0   26.2   28.5           0
+Refresh                    0      0         0      0      0      0           0
+RescheduleFollowUp         3   33.4      32.5   36.6   37.1   37.6           0
+StatusCounts             804   98.8      14.3   31.0  267.1 2530.0           0
+UnreadCount              117   26.1      12.3   21.2   35.1  550.1           0
+UpdateLead                 6   37.0      36.2   39.8   41.2   42.7           0
+UpdateLeadStatus           4   86.3      31.4  188.5  222.0  255.5           0
+Per role:
+
+Name       Requests Avg_ms Median_ms P90_ms P95_ms Max_ms FailPercent
+----       -------- ------ --------- ------ ------ ------ -----------
+admin           302  853.5      24.7 2487.4 6759.1 7625.4        0.99
+counsellor      708   34.1      17.6   32.5  162.6  758.7           0
+rm             3356   33.9      16.8   30.3  160.5 1311.4           0
+
+Real failures (these count as failed requests):
+  5xx server errors ................ 3
+  no answer in 10 seconds .......... 0
+  connection errors / resets ....... 0
+  401 after token refresh .......... 0
+Rejections (validation / permission, NOT failures):
+  HTTP 4xx ......................... 253
+  success=false in a 200 answer .... 0
+Test data:
+  leads created .................... 36
+
+Report folder: D:\ZEAL CRM Project\CampusPilotCRM\reports\20261211_091259
+Give run-info.txt to the backend developer for the cleanup.
+**********************
+Windows PowerShell transcript end
+End time: 20261211091606
+**********************

@@ -3,39 +3,40 @@
  *
  * Each virtual user (VU) is one mobile app user: its own login, its own token refresh,
  * its own test leads. Roles per 100 VUs: 3 admin, 30 rm, 67 counsellor (role is read from
- * the login response, not trusted from users.json).
+ * the login response, not trusted from users.json). VUs 1-3 are admin, 4-33 rm, 34-100 counsellor.
  *
  * Calling, SMS, WhatsApp, e-mail and team assign are NOT part of this test.
  * sendEmail / sendSms are always false.
  *
  * PROFILE=smoke : 3 VUs (admin, rm, counsellor) each do ONE tour of every action. Use this first.
- * PROFILE=load  : climbs through LEVELS, holds each level, and keeps going until you stop it
- *                 or it hits the abort rule.
+ * PROFILE=load  : climbs through LEVELS, holds each level, and keeps going until the end
+ *                 or until it hits the abort rule.
  *
  * Environment variables (run_load_test.ps1 sets them for you):
- *   AUTH_URL, LEAD_URL          required, e.g. http://HOST:9097 and http://HOST:9098
+ *   AUTH_URL, LEAD_URL          required
  *   PROFILE                     smoke (default) | load
  *   LEVELS                      users per level, default 80,200,400,600,800,1000,1200,1500
  *   STEP_HOLD / CLIMB           default 2m / 30s per level
  *   THINK_SCALE                 multiplies the 1-3 s pause between actions (default 1)
  *   ENABLE_WRITES               true to create leads, follow-ups, status changes, edits, reassign
  *   SEED_LEADS                  leads each VU creates on its first iteration (default 5)
- *   PHONE_PREFIX                default 6 (numbers are 10 digits, unique per run/VU/lead)
+ *   PHONE_PREFIX                default 6 (10 digit numbers)
  *   REASSIGN_TARGETS            login ids admin may reassign test leads to (default 1405,1406)
  *   FOLLOWUP_COMM_TYPE          default 4
  *   CAMPAIGN_ID                 default 76
- *   ABORT_RATE                  stop the test when overall failures pass this share (default 0.2, 1 = never)
- *   RUN_ID                      number used in phone numbers so two runs never collide
+ *   ABORT_RATE                  stop when overall failures pass this share (default 0.2, 1 = never)
+ *   RUN_ID                      number used in phone numbers
  *   LOG_ERRORS                  true to print the first rejected requests of each VU
  *
- * Failure types are counted separately (see the lt_* counters in the report):
+ * Failure types are counted separately (lt_* counters):
  *   lt_5xx, lt_timeout (10 s), lt_conn_error, lt_401_after_refresh   -> real failures
- *   lt_rejected_4xx, lt_rejected_logical                              -> validation / permission, not failures
+ *   lt_rejected_4xx, lt_rejected_logical                              -> validation / permission
  */
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
 import { Counter } from 'k6/metrics';
+import exec from 'k6/execution';
 
 // ---------------- Config ----------------
 const AUTH_URL = __ENV.AUTH_URL;
@@ -91,8 +92,7 @@ function poolIndexes(role) {
 function userForVu(v) {
   if (PROFILE === 'smoke') {
     const r = ['admin', 'rm', 'counsellor'][(v - 1) % 3];
-    const p = poolIndexes(r);
-    return users[p[0]];
+    return users[poolIndexes(r)[0]];
   }
   const bucket = (v - 1) % 100;
   const k = Math.floor((v - 1) / 100);
@@ -156,19 +156,18 @@ export const options = {
 };
 
 // ---------------- Master data (loaded once) ----------------
-// Fallback ids come from the requests you copied out of the CRM; setup replaces them with live lookups when it can.
+// Fallback ids come from requests copied out of the CRM; setup replaces them with live lookups when it can.
+// Programs/courses are NOT here: each user loads their own after login.
 const FALLBACK = {
   subs: { 72: 250, 73: 255, 74: 257, 75: 250 },
   channelSources: [[62, 269], [61, 268]],
   uniqueSource: 450,
   enquiredFor: 223,
   gender: 26,
-  caste: 231,
   geo: [
     { stateId: 236, districtId: 5120, talukaId: 46610, cityId: 32451 },
     { stateId: 227, districtId: 4922, talukaId: 44817, cityId: 31065 },
   ],
-  progCourses: [[196, 426], [201, 452], [206, 456]],
   admissionTypeId: 232,
   admissionCategoryIds: [221, 222, 223],
 };
@@ -184,38 +183,29 @@ function dataList(res) {
 }
 
 export function setup() {
-  const info = { startMs: Date.now(), runId: __ENV.RUN_ID || String(Math.floor(Date.now() / 60000) % 100000), master: FALLBACK, notes: [] };
+  const info = { runId: __ENV.RUN_ID || String(Math.floor(Date.now() / 60000) % 100000), master: FALLBACK };
   const admins = poolIndexes('admin');
-  if (admins.length === 0) { info.notes.push('no admin login; using fallback master ids'); return info; }
+  if (admins.length === 0) { console.warn('setup: no admin login; using fallback ids'); return info; }
   const u = users[admins[0]];
   const lr = http.post(AUTH_URL + '/api/Auth/login', JSON.stringify({ username: u.username, password: u.password }),
     { headers: { 'Content-Type': 'application/json' }, tags: { name: 'Setup' }, timeout: '30s' });
   let token = null;
   try { token = lr.json('data.accessToken'); } catch (e) { /* handled below */ }
-  if (!token) { info.notes.push('setup login failed (status ' + lr.status + '); using fallback master ids'); return info; }
+  if (!token) { console.warn('setup login failed (status ' + lr.status + '); using fallback ids'); return info; }
   const h = { headers: { Authorization: 'Bearer ' + token, 'X-Client': 'mobile' }, tags: { name: 'Setup' }, timeout: '30s' };
   const m = JSON.parse(JSON.stringify(FALLBACK));
 
   [72, 73, 74, 75].forEach(function (sid) {
     const a = dataList(http.get(LEAD_URL + '/api/Dropdown/lookup/SubStatus?parentId=' + sid, h));
-    if (a.length) m.subs[sid] = a[0].id; else info.notes.push('SubStatus lookup empty for status ' + sid + ' (fallback used)');
+    if (a.length) m.subs[sid] = a[0].id;
   });
 
-  const ch = dataList(http.get(LEAD_URL + '/api/Dropdown/Channel', h));
   const pairs = [];
-  ch.slice(0, 4).forEach(function (c) {
+  dataList(http.get(LEAD_URL + '/api/Dropdown/Channel', h)).slice(0, 4).forEach(function (c) {
     const s = dataList(http.get(LEAD_URL + '/api/Dropdown/lookup/Source?parentId=' + c.id, h));
     if (s.length) pairs.push([c.id, s[0].id]);
   });
-  if (pairs.length) m.channelSources = pairs; else info.notes.push('Channel/Source lookup empty (fallback used)');
-
-  const pr = dataList(http.get(LEAD_URL + '/api/Dropdown/Program', h));
-  const pc = [];
-  pr.slice(0, 6).forEach(function (p) {
-    const c = dataList(http.get(LEAD_URL + '/api/Dropdown/lookup/Course?parentId=' + p.id, h));
-    if (c.length) pc.push([p.id, c[0].id]);
-  });
-  if (pc.length) m.progCourses = pc; else info.notes.push('Program/Course lookup empty (fallback used)');
+  if (pairs.length) m.channelSources = pairs;
 
   info.master = m;
   return info;
@@ -225,11 +215,12 @@ export function setup() {
 let T0 = 0;
 let M = FALLBACK;
 let RUN = '0';
-let S = null; // session: user, role, tokens, own leads, own follow-ups
+let S = null; // session: user, role, tokens, own programs, own leads, own follow-ups
 let loggedRejections = 0;
 
 function boot(data) {
-  if (T0 === 0) { T0 = data.startMs; M = data.master; RUN = data.runId; }
+  // time levels from the start of the load, not from the start of setup
+  if (T0 === 0) { T0 = exec.scenario.startTime; M = data.master; RUN = data.runId; }
 }
 
 function lvlTag() {
@@ -262,11 +253,16 @@ function classify(res, name, tags) {
   }
 }
 
+
+  let logged5xx = 0;
 function noteRejected(res, name, what) {
-  if (PROFILE === 'smoke' || (LOG_ERRORS && loggedRejections < 3)) {
-    loggedRejections++;
-    console.warn(name + ' -> ' + what + ': ' + String(res.body).slice(0, 300));
-  }
+  const is5xx = what.indexOf('HTTP 5') === 0;
+  const show = PROFILE === 'smoke' || (is5xx && logged5xx < 5) || (LOG_ERRORS && loggedRejections < 3);
+  if (!show) return;
+  if (is5xx) logged5xx++; else loggedRejections++;
+  const rq = res.request || {};
+  console.warn(new Date().toISOString() + ' [' + (S ? S.role + ' ' + S.user.username : 'setup') + '] ' + name + ' -> ' + what + ' ' + (rq.method || '') + ' ' + (rq.url || '') +
+    (rq.body ? ' BODY ' + String(rq.body).slice(0, 700) : '') + ' RESPONSE ' + String(res.body).slice(0, 300));
 }
 
 function params(name, json) {
@@ -315,7 +311,7 @@ function doRefresh() {
 }
 
 function ensureToken() {
-  // refresh 2 minutes before expiry, but never more than once a minute (protects against a wrong expiry value)
+  // refresh 2 minutes before expiry, but never more than once a minute
   if (Date.now() > S.exp - 120000 && Date.now() - S.lastRefresh > 60000) {
     S.lastRefresh = Date.now();
     return doRefresh();
@@ -368,6 +364,7 @@ function nextLead() {
   const no = __VU * 1000 + S.seq;
   const need = 10 - PHONE_PREFIX.length;
   const tail9 = pad(parseInt(RUN, 10) % 1000, 3) + pad(__VU % 10000, 4) + pad(S.seq % 100, 2);
+  // the backend requires the name to end with a letter, so digits become letters
   const code = pad(no, 6).replace(/\d/g, function (d) { return 'abcdefghij'[d]; });
   return { name: TAG_NAME + ' ' + code, mobile: (PHONE_PREFIX + tail9.slice(9 - need)).slice(0, 10) };
 }
@@ -384,6 +381,48 @@ function leadIdsFrom(res) {
 function anyLeadId() {
   const pool = (S.own.length && Math.random() < 0.5) ? S.own : (S.seen.length ? S.seen : S.own);
   return pool.length ? rnd(pool) : null;
+}
+
+// Each user may be mapped to different programs, so every user loads their own.
+function loadOwnPrograms() {
+  const pc = [];
+  dataList(get('/api/Dropdown/Program', 'Setup')).slice(0, 3).forEach(function (p) {
+    const c = dataList(get('/api/Dropdown/lookup/Course?parentId=' + p.id, 'Setup'));
+    if (c.length) pc.push([p.id, c[0].id]);
+  });
+  S.progCourses = pc;
+  if (!pc.length) console.warn('NO PROGRAMS for ' + S.user.username);
+
+  const pairs = [];
+  dataList(get('/api/Dropdown/Channel', 'Setup')).slice(0, 2).forEach(function (c) {
+    const src = dataList(get('/api/Dropdown/lookup/Source?parentId=' + c.id, 'Setup'));
+    if (src.length) pairs.push([c.id, src[0].id]);
+  });
+  S.channelSources = pairs;
+  if (!pairs.length) console.warn('NO CHANNELS for ' + S.user.username);
+
+  loadOwnStatuses();
+}
+
+// Status ids differ by pipeline. Pipeline 9 uses 72-75; other pipelines are read from the user's status counts.
+function loadOwnStatuses() {
+  let ids = [72, 73, 74, 75];
+  if (S.pipelineId !== 9) {
+    const scope = isStaffView() ? '&IsAdmin=true' : '&AssignedTo=' + S.loginId + '&AssignmentStatus=Assigned';
+    const rows = dataList(get('/api/Leads/GetLeadStatusCounts/status-counts?UserId=' + S.loginId + '&PageNumber=1&PageSize=100' + scope, 'Setup'));
+    ids = rows.filter(function (r) {
+      return r.statusId && [72, 73, 74, 75, 76].indexOf(r.statusId) === -1 && !/admit|clos|lost|reject|not |drop|junk|invalid/i.test(r.status);
+    }).map(function (r) { return r.statusId; });
+    if (!ids.length && S.pipelineId === 8) ids = [67]; // "New" in pipeline 8
+    if (!ids.length) console.warn('NO STATUS for ' + S.user.username + ' (pipeline ' + S.pipelineId + ')');
+  }
+  S.statusIds = ids;
+  S.newStatus = ids.indexOf(74) !== -1 ? 74 : ids[0];
+  S.subs = {};
+  ids.forEach(function (sid) {
+    const a = dataList(get('/api/Dropdown/lookup/SubStatus?parentId=' + sid, 'Setup'));
+    S.subs[sid] = a.length ? a[0].id : null;
+  });
 }
 
 // ---------------- Actions ----------------
@@ -403,11 +442,10 @@ function actHome() {
   }
   // the app fires these together
   const out = http.batch(reqs.map(function (r) {
-    const p = params(r.n, false);
-    return { method: 'GET', url: LEAD_URL + r.u, params: p };
+    return { method: 'GET', url: LEAD_URL + r.u, params: params(r.n, false) };
   }));
   out.forEach(function (res, i) {
-    if (res.status === 401) c401.add(1, { name: reqs[i].n });
+    if (res.status === 401) { get(reqs[i].u, reqs[i].n); return; } // refresh and retry
     classify(res, reqs[i].n, { name: reqs[i].n });
   });
 }
@@ -416,7 +454,7 @@ function actList(unassigned) {
   const r = Math.random();
   let q = 'PageNumber=' + (r < 0.7 ? 1 : 2) + '&PageSize=50&UserId=' + S.loginId + (isStaffView() ? '&IsAdmin=true' : '');
   if (unassigned) q += '&AssignmentStatus=Unassigned';
-  else if (r >= 0.6 && r < 0.8) q += '&StatusIds=' + rnd([72, 73, 74, 75]);
+  else if (r >= 0.6 && r < 0.8) q += '&StatusIds=' + rnd(S.statusIds && S.statusIds.length ? S.statusIds : [72, 73, 74, 75]);
   else if (r >= 0.8 && r < 0.9) q += '&Search=LoadTest';
   else if (r >= 0.9) q += '&FromCreationDate=' + ymd(dayPlus(-60)) + '&ToCreationDate=' + ymd(new Date());
   const res = get('/api/Leads/GetLeadsAssignedToUser?' + q, unassigned ? 'LeadListUnassigned' : 'LeadList');
@@ -443,14 +481,14 @@ function actNotifs() {
 
 function leadBody(full) {
   const n = nextLead();
-  const cs = rnd(M.channelSources);
-  const pc = rnd(M.progCourses);
+  const cs = rnd(S.channelSources);
+  const pc = rnd(S.progCourses);
   const geo = rnd(M.geo || FALLBACK.geo);
   const journey = {
     channelId: cs[0], sourceIds: [cs[1]],
-    leadStatusMasterId: 74, statusId: 74, subStatusId: M.subs[74],
+    leadStatusMasterId: S.newStatus, statusId: S.newStatus, subStatusId: S.subs[S.newStatus],
     leadOwnerId: S.loginId, sendEmail: false, sendSms: false,
-    notes: TAG_NAME + ' run ' + RUN, uniqueSourceId: M.uniqueSource, enquiredForId: M.enquiredFor,
+    notes: TAG_NAME + ' run ' + RUN, uniqueSourceId: null, enquiredForId: null,
     campaignId: CAMPAIGN_ID, nextActionAt: null,
   };
   const academic = {
@@ -463,15 +501,17 @@ function leadBody(full) {
     studentName: n.name, studentMobile: n.mobile, parentMobile: '', email: full ? 'lt' + n.mobile + '@example.com' : '',
     stateId: full ? geo.stateId : null, districtId: full ? geo.districtId : null,
     talukaId: full ? geo.talukaId : null, cityId: full ? geo.cityId : null,
-    casteId: full ? M.caste : null, gender: full ? M.gender : null,
+    casteId: null, gender: null,
     remarks: TAG_NAME, academic: academic,
-    preferences: [{ preferenceId: null, programId: pc[0], courseIds: [pc[1]], admissionTypeId: full ? M.admissionTypeId : null, admissionCategoryId: full ? M.admissionCategoryIds[0] : null, admissionCategoryIds: full ? M.admissionCategoryIds : [] }],
+    preferences: [{ preferenceId: null, programId: pc[0], courseIds: [pc[1]], admissionTypeId: null, admissionCategoryId: null, admissionCategoryIds: [] }],
     leadJourney: journey, leadDocuments: [], submittedDocumentTypeIds: [],
   };
 }
 
 let firstCreateLogged = false;
 function actCreate(full) {
+  if (!S.progCourses.length || !S.channelSources.length) loadOwnPrograms();
+  if (!S.progCourses.length || !S.channelSources.length) return null;
   const res = api('POST', LEAD_URL, '/api/Leads/Create', leadBody(full), 'CreateLead');
   if (!firstCreateLogged && (PROFILE === 'smoke')) { firstCreateLogged = true; console.log('CREATE LEAD response ' + res.status + ': ' + String(res.body).slice(0, 300)); }
   if (logical(res, 'CreateLead')) {
@@ -486,7 +526,7 @@ function actAddFollowUp() {
   if (!id) return;
   const body = {
     leadId: id, communicationTypeId: FOLLOWUP_COMM_TYPE, scheduledDate: ymd(dayPlus(1 + Math.floor(Math.random() * 6))),
-    scheduledTime: pad(9 + Math.floor(Math.random() * 9), 2) + ':00:00', assignedTo: S.loginId, remark: TAG_NAME,
+    scheduledTime: pad(9 + Math.floor(Math.random() * 9), 2) + ':' + pad(Math.floor(Math.random() * 60), 2) + ':00', assignedTo: S.loginId, remark: TAG_NAME,
   };
   const res = api('POST', LEAD_URL, '/api/LeadFollowUps/createfollowup', body, 'CreateFollowUp');
   if (logical(res, 'CreateFollowUp')) {
@@ -512,9 +552,10 @@ function actFollowUpChange() {
 function actStatus() {
   const id = S.own.length ? rnd(S.own) : null;
   if (!id) return;
-  const st = rnd([72, 73, 74, 75]); // never Admitted (76) or a closing status
+  if (!S.statusIds.length) return;
+  const st = rnd(S.statusIds); // never Admitted or a closing status
   const body = {
-    leadId: id, leadStatusId: st, subStatusId: M.subs[st], changedBy: S.loginId,
+    leadId: id, leadStatusId: st, subStatusId: S.subs[st], changedBy: S.loginId,
     nextActionAt: dayPlus(2).toISOString(), remarks: TAG_NAME,
   };
   logical(api('PUT', LEAD_URL, '/api/Leads/UpdateLeadStatus', body, 'UpdateLeadStatus'), 'UpdateLeadStatus');
@@ -537,8 +578,6 @@ function actEdit() {
   // counsellor and rm only fill empty places; admin may also change filled ones
   if (!basic.email) basic.email = 'lt' + d.studentMobile + '@example.com';
   if (!basic.remarks) basic.remarks = TAG_NAME + ' (edited)';
-  if (!basic.gender) basic.gender = M.gender;
-  if (!basic.casteId) basic.casteId = M.caste;
   if (!basic.stateId) { basic.stateId = geo.stateId; basic.districtId = geo.districtId; basic.talukaId = geo.talukaId; basic.cityId = geo.cityId; }
   if (admin) basic.remarks = TAG_NAME + ' edited by admin ' + __ITER;
   const body = {
@@ -575,7 +614,7 @@ function actReassign() {
 // ---------------- Action mix ----------------
 const WRITE_ACTS = { create: 1, addFollowUp: 1, followUpChange: 1, status: 1, edit: 1, reassign: 1 };
 const MIX_STAFF = [['home', 30], ['list', 25], ['detail', 10], ['followups', 10], ['notifs', 5], ['create', 8], ['addFollowUp', 5], ['followUpChange', 4], ['status', 3], ['edit', 2]];
-const MIX_ADMIN = [['home', 20], ['list', 20], ['unassigned', 10], ['detail', 10], ['followups', 5], ['notifs', 5], ['create', 5], ['addFollowUp', 3], ['status', 3], ['edit', 9], ['reassign', 10]];
+const MIX_ADMIN = [['home', 20], ['list', 20], ['unassigned', 10], ['detail', 10], ['followups', 5], ['notifs', 5], ['create', 5], ['addFollowUp', 3], ['followUpChange', 3], ['status', 3], ['edit', 9], ['reassign', 10]];
 
 function chooseAction() {
   let mix = S.role === 'admin' ? MIX_ADMIN : MIX_STAFF;
@@ -608,10 +647,11 @@ function runAction(a) {
 // ---------------- Entry points ----------------
 function startSession() {
   if (S) return true;
-  S = { user: userForVu(__VU), role: null, token: null, refresh: null, exp: 0, loginId: null, pipelineId: 9, seq: 0, own: [], fus: [], seen: [], seeded: false, lastRefresh: 0 };
+  S = { user: userForVu(__VU), role: null, token: null, refresh: null, exp: 0, loginId: null, pipelineId: 9, seq: 0, own: [], fus: [], seen: [], progCourses: [], channelSources: [], subs: {}, statusIds: [], newStatus: null, seeded: false, lastRefresh: 0 };
   S.role = S.user.role;
   sleep(Math.random() * 3); // spread the logins of a new batch of users
   if (!doLogin()) { S = null; return false; }
+  if (ENABLE_WRITES) loadOwnPrograms();
   return true;
 }
 
