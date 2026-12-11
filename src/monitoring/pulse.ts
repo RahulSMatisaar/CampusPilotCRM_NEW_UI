@@ -507,8 +507,15 @@ export const flush = async () => {
     } else if (response.status === 401 || response.status === 403) {
       // Pulse does not accept this installation's tokens (yet): not retried, and asked less often.
       pauseUntil = Date.now() + REFUSED_BACKOFF_MS;
-      report('refused', `Pulse answered ${response.status}: it does not accept this user's token for installation ${installation.id ?? '(none sent)'}. ` +
-        'LeadService must have registered with its JwtSettings (Pulse Installations page); retrying in 5 min');
+      // Pulse says which check failed (no readable JWT secret, signature, issuer, audience...), never the secret.
+      let reason = '';
+      try {
+        reason = (await response.text()).trim().slice(0, 300);
+      } catch {
+        // ignore
+      }
+      report('refused', `Pulse answered ${response.status} for installation ${installation.id ?? '(none sent)'}: ` +
+        `${reason || "it does not accept this user's token (LeadService must have registered its JwtSettings)"}; retrying in 5 min`);
     } else {
       // Not retried (the batch is malformed or not accepted); say why.
       let body = '';
