@@ -92,6 +92,36 @@ const sessionId = newId();
 
 let host: PulseHost | null = null;
 let queue: PulseEvent[] = [];
+// True while a copy of the queue is kept on the phone: it is then rewritten after every send, so it never holds
+// events already sent (Pulse adds up activity minutes, so a resent minute would count twice).
+let persisted = false;
+
+// ---- Diagnostics: one line per change of state, so a tester can see why nothing arrives ----
+// Release builds drop console.log (index.ts) but keep console.warn: adb logcat | grep "\[Pulse\]".
+let status = 'starting';
+let statusDetail: string | null = null;
+let lastSentUtc: string | null = null;
+const report = (next: string, detail: string | null = null) => {
+  if (next === status && detail === statusDetail) return;
+  status = next;
+  statusDetail = detail;
+  try {
+    (__DEV__ ? console.log : console.warn)(`[Pulse] ${next}${detail ? `: ${detail}` : ''}`);
+  } catch {
+    // ignore
+  }
+};
+
+/** Where monitoring stands, for a diagnostics screen or a debugger. */
+export const getPulseStatus = () => ({
+  status,
+  detail: statusDetail,
+  queued: queue.length,
+  collector: installation ? installation.url : installation === null ? 'off' : 'unknown',
+  installationId: installation?.id ?? null,
+  lastSentUtc,
+  sessionId,
+});
 // Whose events are queued: they are dropped, never sent with someone else's token, when another user signs in.
 let queueOwner: string | null = null;
 let flushing = false;
@@ -143,8 +173,9 @@ const currentOwner = (): string | null => {
   }
 };
 
-/** Drops what was queued for another user (or before sign-in). */
+/** Drops what was queued for another user (or before sign-in). Before start nobody is known yet: kept, decided at start. */
 const checkOwner = () => {
+  if (!host) return;
   const owner = currentOwner();
   if (owner !== queueOwner) {
     queue = [];
@@ -177,9 +208,11 @@ const persistQueue = () => {
     if (!store) return;
     if (queue.length === 0) {
       store.remove(STORE_KEY);
+      persisted = false;
       return;
     }
     store.set(STORE_KEY, JSON.stringify({ owner: queueOwner, events: queue.slice(-MAX_QUEUE) }));
+    persisted = true;
   } catch {
     // Not kept: lost if the app is closed.
   }
@@ -191,6 +224,7 @@ const restoreQueue = () => {
     const raw = store?.getString(STORE_KEY);
     if (!raw) return;
     store?.remove(STORE_KEY);
+    persisted = false;
     const saved = JSON.parse(raw) as { owner: string | null; events: PulseEvent[] };
     checkOwner();
     // Only the same user's events; another user's are dropped.
@@ -404,9 +438,16 @@ const refreshInstallation = () => {
     .then(info => {
       const url = info?.collectorUrl?.trim();
       installation = url ? { id: info?.installationId ?? null, url: url.replace(/\/+$/, '') } : null;
+      if (installation) report('ready', `sending to ${installation.url}${installation.id ? '' : ' (no installation id)'}`);
+      else
+        report('off', info
+          ? 'LeadService has monitoring on but no EduMonitor:CollectorUrl (or an older build without it); asked again in an hour'
+          : 'LeadService says monitoring is off (EduMonitor:Enabled false or no valid CollectorUrl); asked again in an hour');
     })
-    .catch(() => {
+    .catch((error: any) => {
       // Offline or not signed in yet: asked again in a minute.
+      const code = error?.response?.status;
+      report('waiting', `could not ask LeadService (api/pulse/installation) for Pulse's address: ${code ? `HTTP ${code}` : error?.message ?? 'no answer'}; retrying in a minute`);
     })
     .finally(() => {
       installationRequest = null;
@@ -422,14 +463,22 @@ export const flush = async () => {
   if (!token) {
     // Signed out: never sent later under the next user's token.
     queue = [];
+    if (persisted) persistQueue();
+    report('waiting', 'not signed in');
     return;
   }
   // The app renews the 15-minute token on its next call or when it comes back to the foreground: keep the events.
-  if (isJwtSessionExpired(token)) return;
+  if (isJwtSessionExpired(token)) {
+    report('waiting', 'access token expired; sends once the app renews it');
+    return;
+  }
 
   if (installation === undefined || installation === null) {
     refreshInstallation();
-    if (installation === null) queue = []; // monitoring is off for this installation
+    if (installation === null) {
+      queue = []; // monitoring is off for this installation
+      if (persisted) persistQueue();
+    }
     return;
   }
   if (Date.now() - installationCheckedAt > MONITORING_OFF_RECHECK_MS) refreshInstallation();
@@ -447,20 +496,38 @@ export const flush = async () => {
       },
       body: JSON.stringify({ items: batch }),
     });
-    if (response.status === 503 || response.status === 429) {
+    if (response.ok) {
+      lastSentUtc = new Date().toISOString();
+      report('sending', `events accepted by ${installation.url}`);
+    } else if (response.status === 503 || response.status === 429) {
       // Busy: kept for a later try.
       queue = batch.concat(queue).slice(-MAX_QUEUE);
       pauseUntil = Date.now() + BUSY_BACKOFF_MS;
+      report('busy', `Pulse answered ${response.status}; retrying in 30 s`);
     } else if (response.status === 401 || response.status === 403) {
       // Pulse does not accept this installation's tokens (yet): not retried, and asked less often.
       pauseUntil = Date.now() + REFUSED_BACKOFF_MS;
+      report('refused', `Pulse answered ${response.status}: it does not accept this user's token for installation ${installation.id ?? '(none sent)'}. ` +
+        'LeadService must have registered with its JwtSettings (Pulse Installations page); retrying in 5 min');
+    } else {
+      // Not retried (the batch is malformed or not accepted); say why.
+      let body = '';
+      try {
+        body = (await response.text()).slice(0, 200);
+      } catch {
+        // ignore
+      }
+      report('rejected', `Pulse answered ${response.status}${body ? ` (${body})` : ''}; ${batch.length} event(s) dropped`);
     }
-  } catch {
+  } catch (error: any) {
     // Offline: kept for a later try.
     queue = batch.concat(queue).slice(-MAX_QUEUE);
     pauseUntil = Date.now() + BUSY_BACKOFF_MS;
+    report('offline', `could not reach ${installation.url}: ${error?.message ?? 'network error'}; retrying in 30 s`);
   } finally {
     flushing = false;
+    // The phone's copy follows the queue: sent events leave it, a batch put back stays in it.
+    if (persisted) persistQueue();
   }
 };
 
@@ -471,7 +538,10 @@ export const startPulse = (pulseHost: PulseHost) => {
   if (started) return;
   started = true;
   host = pulseHost;
+  // Screens and errors from before start (the first screen usually) belong to whoever is signed in now.
+  queueOwner = currentOwner();
   restoreQueue();
+  report('starting', `session ${sessionId}, ${USER_AGENT}`);
   try {
     AppState.addEventListener('change', onAppState);
     pulseHost.subscribePhoneState?.(state => {
