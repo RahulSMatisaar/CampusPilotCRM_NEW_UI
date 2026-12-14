@@ -1,28 +1,67 @@
 /**
- * Expo config plugin: enable React Native Firebase (app + messaging + crashlytics) only when the Firebase
- * config file is present, so `expo prebuild` and builds keep working before a Firebase project is set up.
+ * Expo config plugin: enable React Native Firebase (app + messaging + crashlytics) when Firebase
+ * config files are present, while supporting flavor-specific Android configurations and independent
+ * iOS configuration.
  *
  * Firebase is used for push delivery (CRM notifications and the mobile call trigger: web CRM "Call" -> this
- * app) and for Crashlytics crash reports. Without it, call requests still arrive over SignalR while the app
- * is open, and src/firebase/* no-ops.
+ * app), analytics, and Crashlytics crash reports. Without it, call requests still arrive over SignalR
+ * while the app is open, and src/firebase/* no-ops.
  *
- *   Android: put the Firebase console's google-services.json at the project root.
- *   iOS:     put GoogleService-Info.plist at the project root (and enable Push + Background Modes).
+ *   Android (flavor-based, preferred):
+ *     firebase/android/google-services-testing.json
+ *     firebase/android/google-services-production.json
+ *     (synced to android/app/src/{staging,production}/google-services.json without generating a
+ *      conflicting root android/app/google-services.json)
+ *   Android (single-file override / legacy fallback):
+ *     options.android, GOOGLE_SERVICES_JSON env var, or ./google-services.json
  *
- * Paths can be overridden: ["./plugins/withOptionalFirebase", { "android": "./firebase/google-services.json" }],
- * or with the GOOGLE_SERVICES_JSON / GOOGLE_SERVICES_PLIST environment variables (EAS file variables).
+ *   iOS (independently configurable):
+ *     options.ios, GOOGLE_SERVICES_PLIST env var, ./firebase/ios/GoogleService-Info-production.plist,
+ *     ./firebase/ios/GoogleService-Info.plist, or ./GoogleService-Info.plist
  */
 const fs = require('fs');
 const path = require('path');
-const { withProjectBuildGradle } = require('expo/config-plugins');
+const { withDangerousMod, withPlugins, withProjectBuildGradle } = require('expo/config-plugins');
 
 // The RNFB plugin modules are compiled ES modules (exports.default).
 const interop = (mod) => mod.default || mod;
-const withFirebaseApp = interop(require('@react-native-firebase/app/app.plugin.js'));
+const {
+  withBuildscriptDependency: withAndroidFirebaseBuildscript,
+  withApplyGoogleServicesPlugin,
+  withCopyAndroidGoogleServices,
+} = require('@react-native-firebase/app/plugin/build/android');
+const {
+  withFirebaseAppDelegate,
+  withIosGoogleServicesFile,
+} = require('@react-native-firebase/app/plugin/build/ios');
 const withFirebaseMessaging = interop(require('@react-native-firebase/messaging/app.plugin.js'));
 const withFirebaseCrashlytics = interop(require('@react-native-firebase/crashlytics/app.plugin.js'));
 
 const FIREBASE_BOM_VERSION = '33.16.0';
+
+const DEFAULT_ANDROID_FLAVOR_FILES = {
+  staging: './firebase/android/google-services-testing.json',
+  production: './firebase/android/google-services-production.json',
+};
+
+const DEFAULT_IOS_CANDIDATES = [
+  './firebase/ios/GoogleService-Info-production.plist',
+  './firebase/ios/GoogleService-Info.plist',
+  './GoogleService-Info.plist',
+];
+
+const resolveExistingPath = (projectRoot, candidate) => {
+  if (!candidate) return null;
+  return fs.existsSync(path.resolve(projectRoot, candidate)) ? candidate : null;
+};
+
+const firstExistingPath = (projectRoot, candidates) => {
+  for (const candidate of candidates) {
+    const found = resolveExistingPath(projectRoot, candidate);
+    if (found) return found;
+  }
+  return null;
+};
 
 const withFirebaseBom16Kb = (config) =>
   withProjectBuildGradle(config, (modConfig) => {
@@ -54,17 +93,57 @@ const withFirebaseBom16Kb = (config) =>
     return modConfig;
   });
 
+const withFlavorGoogleServicesCopy = (config, flavorFiles) =>
+  withDangerousMod(config, [
+    'android',
+    async (modConfig) => {
+      const projectRoot = modConfig.modRequest.projectRoot;
+      const androidRoot = modConfig.modRequest.platformProjectRoot;
+
+      for (const [flavorName, relativeSource] of Object.entries(flavorFiles)) {
+        if (!relativeSource) continue;
+        const srcPath = path.resolve(projectRoot, relativeSource);
+        if (!fs.existsSync(srcPath)) continue;
+
+        const destPath = path.join(androidRoot, 'app', 'src', flavorName, 'google-services.json');
+        await fs.promises.mkdir(path.dirname(destPath), { recursive: true });
+        await fs.promises.copyFile(srcPath, destPath);
+      }
+
+      return modConfig;
+    },
+  ]);
+
 module.exports = withOptionalFirebase;
 
 function withOptionalFirebase(config, options = {}) {
   const projectRoot = config._internal?.projectRoot || process.cwd();
-  // EAS builds: upload the files as EAS "file" environment variables named GOOGLE_SERVICES_JSON /
-  // GOOGLE_SERVICES_PLIST instead of committing them.
-  const androidFile = options.android || process.env.GOOGLE_SERVICES_JSON || './google-services.json';
-  const iosFile = options.ios || process.env.GOOGLE_SERVICES_PLIST || './GoogleService-Info.plist';
 
-  const hasAndroid = fs.existsSync(path.resolve(projectRoot, androidFile));
-  const hasIos = fs.existsSync(path.resolve(projectRoot, iosFile));
+  const explicitAndroidSingle = options.android || process.env.GOOGLE_SERVICES_JSON;
+  const testingAndroidFile = resolveExistingPath(
+    projectRoot,
+    options.androidTesting ||
+      process.env.GOOGLE_SERVICES_TESTING_JSON ||
+      DEFAULT_ANDROID_FLAVOR_FILES.staging,
+  );
+  const productionAndroidFile = resolveExistingPath(
+    projectRoot,
+    options.androidProduction ||
+      process.env.GOOGLE_SERVICES_PRODUCTION_JSON ||
+      DEFAULT_ANDROID_FLAVOR_FILES.production,
+  );
+  const hasFlavorAndroid = Boolean(!explicitAndroidSingle && (testingAndroidFile || productionAndroidFile));
+  const singleAndroidFile = hasFlavorAndroid
+    ? null
+    : resolveExistingPath(projectRoot, explicitAndroidSingle || './google-services.json');
+  const hasAndroid = hasFlavorAndroid || Boolean(singleAndroidFile);
+
+  const iosFile = firstExistingPath(projectRoot, [
+    options.ios,
+    process.env.GOOGLE_SERVICES_PLIST,
+    ...DEFAULT_IOS_CANDIDATES,
+  ]);
+  const hasIos = Boolean(iosFile);
 
   if (!hasAndroid && !hasIos) {
     // Expo evaluates the config several times per command: warn once.
@@ -73,20 +152,38 @@ function withOptionalFirebase(config, options = {}) {
     }
     withOptionalFirebase.warned = true;
     console.warn(
-      '[withOptionalFirebase] No google-services.json / GoogleService-Info.plist found: ' +
+      '[withOptionalFirebase] No Android or iOS Firebase config files found: ' +
         'Firebase push is disabled for this build (call requests arrive only while the app is open).',
     );
     return config;
   }
 
+  const plugins = [];
+
   if (hasAndroid) {
-    config.android = { ...config.android, googleServicesFile: androidFile };
-  }
-  if (hasIos) {
-    config.ios = { ...config.ios, googleServicesFile: iosFile };
+    plugins.push(withAndroidFirebaseBuildscript, withApplyGoogleServicesPlugin);
+
+    if (hasFlavorAndroid) {
+      // Flavor-specific files live in android/app/src/{staging,production}/google-services.json.
+      // Leave expo.android.googleServicesFile unset so no conflicting single-env file is copied.
+      plugins.push((cfg) =>
+        withFlavorGoogleServicesCopy(cfg, {
+          staging: testingAndroidFile,
+          production: productionAndroidFile,
+        }),
+      );
+    } else {
+      config.android = { ...config.android, googleServicesFile: singleAndroidFile };
+      plugins.push(withCopyAndroidGoogleServices);
+    }
+
+    plugins.push(withFirebaseMessaging, withFirebaseCrashlytics, withFirebaseBom16Kb);
   }
 
-  return withFirebaseBom16Kb(
-    withFirebaseCrashlytics(withFirebaseMessaging(withFirebaseApp(config))),
-  );
+  if (hasIos) {
+    config.ios = { ...config.ios, googleServicesFile: iosFile };
+    plugins.push(withFirebaseAppDelegate, withIosGoogleServicesFile);
+  }
+
+  return withPlugins(config, plugins);
 }
