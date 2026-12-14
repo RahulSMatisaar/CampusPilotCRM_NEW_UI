@@ -3,7 +3,7 @@
     "name": "LeadNest",
     "slug": "CampusPilotCRM",
     "scheme": "leadnest",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/appicon.png",
     "userInterfaceStyle": "light",
