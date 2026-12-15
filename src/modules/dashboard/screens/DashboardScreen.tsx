@@ -16,9 +16,7 @@ import DashboardHeader from '../components/DashboardHeader';
 import StatCard from '../components/StatCard';
 import DashboardFollowUpItem from '../components/DashboardFollowUpItem';
 import AddLeadFabMenu from '../components/AddLeadFabMenu';
-import TeamTodayCard from '../components/TeamTodayCard';
 import { getDashboardData, type DashboardData, type DashboardRole } from '../services/dashboardService';
-import { getTeamOverview, type TeamMember } from '../../../roles/shared/teamApi';
 import { showToast } from '../../../components/Toast';
 import { useRole } from '../../../roles/useRole';
 import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
@@ -45,7 +43,6 @@ export default function DashboardScreen({ navigation }: any) {
   const isSuperAdmin = role === 'super-admin';
 
   const [data, setData] = useState<DashboardData>(EMPTY_DATA);
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -53,30 +50,18 @@ export default function DashboardScreen({ navigation }: any) {
     async (showLoader = true) => {
       if (showLoader) setLoading(true);
       try {
-        const [result, teamResult] = await Promise.allSettled([
-          getDashboardData(role),
-          isCounselor
-            ? Promise.resolve(null)
-            : getTeamOverview(role === 'admin' || role === 'super-admin'),
-        ]);
-
-        if (result.status === 'fulfilled') {
-          setData(result.value);
-        } else {
-          showToast(
-            (result.reason as any)?.response?.data?.message ?? 'Could not load dashboard data',
-          );
-        }
-
-        if (teamResult.status === 'fulfilled' && teamResult.value) {
-          setTeamMembers(teamResult.value.counselors);
-        }
+        const result = await getDashboardData(role);
+        setData(result);
+      } catch (error) {
+        showToast(
+          (error as any)?.response?.data?.message ?? 'Could not load dashboard data',
+        );
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [isCounselor, role],
+    [role],
   );
 
   useFocusEffect(
@@ -120,16 +105,6 @@ export default function DashboardScreen({ navigation }: any) {
   const openLeadDetails = (item: any) => {
     void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'lead_details' });
     navigation.navigate('LeadDetails', { leadId: String(item.leadId) });
-  };
-
-  const openTeam = () => {
-    void trackGoogleAnalyticsEvent('dashboard_shortcut_tap', { target: 'team' });
-    const state = navigation.getState?.();
-    if (state?.routeNames?.includes?.('Team')) {
-      navigation.navigate('Team');
-    } else {
-      navigation.navigate('Leads');
-    }
   };
 
   const cardItems = data.todayFollowUps;
@@ -392,7 +367,10 @@ export default function DashboardScreen({ navigation }: any) {
           ) : null}
         </View>
 
-        {!isCounselor ? (
+        {/*
+         * Temporarily hidden for production readiness. Keep this card commented out
+         * until the client-verified artifact is available.
+         {!isCounselor ? (
           <TeamTodayCard
             members={teamMembers}
             onSeeTeam={openTeam}
@@ -405,6 +383,7 @@ export default function DashboardScreen({ navigation }: any) {
             }}
           />
         ) : null}
+        */}
       </ScrollView>
 
       {!isSuperAdmin ? (

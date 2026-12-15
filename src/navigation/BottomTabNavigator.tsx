@@ -194,13 +194,13 @@ export default function BottomTabNavigator() {
       <Tab.Screen
         name="Team"
         component={TeamComponent}
-        options={isCounselor ? HIDDEN_TAB_OPTIONS : { tabBarLabel: 'Team' }}
+        options={HIDDEN_TAB_OPTIONS}
       />
 
       <Tab.Screen
         name="Reports"
         component={ReportsScreen}
-        options={{ tabBarLabel: 'Reports' }}
+        options={HIDDEN_TAB_OPTIONS}
       />
 
       <Tab.Screen
