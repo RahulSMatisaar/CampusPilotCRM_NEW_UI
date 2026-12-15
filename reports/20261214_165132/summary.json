@@ -1,0 +1,1128 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "login 200": {
+                "name": "login 200",
+                "path": "::login 200",
+                "id": "48b06dc5cde7f6ebb606ad7da726a2a5",
+                "passes": 998,
+                "fails": 232
+            }
+        }
+    },
+    "metrics": {
+        "vus": {
+            "value": 1,
+            "min": 1,
+            "max": 1000
+        },
+        "http_reqs{name:AssignedCount}": {
+            "count": 24882,
+            "rate": 26.522756157352976,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:LeadTimeline}": {
+            "passes": 10,
+            "fails": 4125,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.0024183796856106408
+        },
+        "http_req_failed{name:LeadListUnassigned}": {
+            "passes": 1,
+            "fails": 219,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.004545454545454545
+        },
+        "http_req_duration{name:UpdateLeadStatus}": {
+            "min": 4.3942,
+            "med": 2139.0879,
+            "max": 10017.0008,
+            "p(90)": 6866.5489,
+            "p(95)": 7662.158375,
+            "avg": 2690.3546674438685,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed{name:CreateLead}": {
+            "passes": 2787,
+            "fails": 5876,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.32171303243680016
+        },
+        "http_req_duration{name:CreateFollowUp}": {
+            "max": 10001.9411,
+            "p(90)": 6644.30476,
+            "p(95)": 7477.855449999998,
+            "avg": 2612.2260126716183,
+            "min": 13.4923,
+            "med": 2050.4297,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:LeadProfile}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:StatusCounts}": {
+            "passes": 146,
+            "fails": 24736,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.0058676955228679365
+        },
+        "http_reqs{role:rm}": {
+            "count": 50788,
+            "rate": 54.137036400596536,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{lvl:L6_1000}": {
+            "passes": 541,
+            "fails": 9546,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.05363338951125211
+        },
+        "http_req_failed{lvl:L4_600}": {
+            "passes": 203,
+            "fails": 10863,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.01834447858304717
+        },
+        "http_reqs{name:Login}": {
+            "count": 1230,
+            "rate": 1.3111080328568507,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{lvl:L3_400}": {
+            "passes": 225,
+            "fails": 12900,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.017142857142857144
+        },
+        "http_reqs{name:LeadList}": {
+            "count": 21098,
+            "rate": 22.48923355871044,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:NotificationList}": {
+            "fails": 4188,
+            "passes": 13,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.0030945013092120925
+        },
+        "http_req_failed{name:Login}": {
+            "passes": 0,
+            "fails": 1230,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0
+        },
+        "http_req_duration{role:rm}": {
+            "avg": 2516.998211967399,
+            "min": 0,
+            "med": 1882.5315500000002,
+            "max": 10044.3781,
+            "p(90)": 6586.846140000001,
+            "p(95)": 7365.000984999997,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_duration{name:UpdateLead}": {
+            "max": 10000.6196,
+            "p(90)": 6854.045490000001,
+            "p(95)": 7529.519925,
+            "avg": 2825.544743062498,
+            "min": 21.9244,
+            "med": 2308.4725,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_reqs{name:MatchingCounsellors}": {
+            "count": 99,
+            "rate": 0.10552820752262457,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{lvl:L2_200}": {
+            "count": 9918,
+            "rate": 10.572007699084752,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{name:LeadList}": {
+            "min": 1.9516,
+            "med": 2081.2682999999997,
+            "max": 10044.3781,
+            "p(90)": 6741.898349999998,
+            "p(95)": 7511.255784999991,
+            "avg": 2639.36879968244,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:LeadList}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:UpdateLead}": {
+            "fails": 1595,
+            "passes": 5,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.003125
+        },
+        "lt_rejected_4xx{name:CreateFollowUp}": {
+            "rate": 0.007461590430892647,
+            "count": 7,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "data_sent": {
+            "count": 148476831,
+            "rate": 158267.6144855521
+        },
+        "http_reqs{lvl:L5_800}": {
+            "count": 11486,
+            "rate": 12.243403955604705,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs": {
+            "rate": 172.03336303317073,
+            "count": 161391
+        },
+        "http_reqs{name:LeadHistory}": {
+            "count": 4135,
+            "rate": 4.407668061677299,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{lvl:L6_1000}": {
+            "avg": 7057.274626935655,
+            "min": 17.5328,
+            "med": 6754.1376,
+            "max": 10041.2195,
+            "p(90)": 9167.32212,
+            "p(95)": 9903.32476,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_reqs{name:KpiSummary}": {
+            "count": 415,
+            "rate": 0.44236571840292116,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:Refresh}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{name:Refresh}": {
+            "avg": 130.34704177215193,
+            "min": 30.2243,
+            "med": 119.5684,
+            "max": 365.7223,
+            "p(90)": 191.7994200000001,
+            "p(95)": 238.4959799999999,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_duration{role:admin}": {
+            "min": 8.2214,
+            "med": 3120.2111,
+            "max": 10046.5165,
+            "p(90)": 9999.99216,
+            "p(95)": 10000.524835,
+            "avg": 3902.1138314335417,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "iterations": {
+            "count": 85842,
+            "rate": 91.50254939552666
+        },
+        "http_req_failed{name:LeadList}": {
+            "passes": 107,
+            "fails": 20991,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.005071570765001422
+        },
+        "lt_rejected_4xx{name:Login}": {
+            "count": 232,
+            "rate": 0.24729842570958485,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(95)": 7326.688545,
+            "avg": 2550.992329546329,
+            "min": 0,
+            "med": 1993.62005,
+            "max": 10017.1907,
+            "p(90)": 6567.84734
+        },
+        "http_req_duration{lvl:L3_400}": {
+            "med": 686.6462,
+            "max": 10003.6253,
+            "p(90)": 2401.2626800000003,
+            "p(95)": 2995.5745399999987,
+            "avg": 996.739502872382,
+            "min": 16.8587,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed{name:RescheduleFollowUp}": {
+            "passes": 7,
+            "fails": 1370,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.005083514887436456
+        },
+        "http_req_failed{role:counsellor}": {
+            "fails": 104336,
+            "passes": 2239,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.021008679333802488
+        },
+        "http_reqs{role:counsellor}": {
+            "count": 106575,
+            "rate": 113.60271431034055,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:CreateLead}": {
+            "count": 4,
+            "rate": 0.004263765960510084,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{name:ReferLead}": {
+            "max": 9342.2576,
+            "p(90)": 6167.09112,
+            "p(95)": 7170.798519999999,
+            "avg": 2234.134741414142,
+            "min": 16.6157,
+            "med": 870.3838,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed{name:UnreadCount}": {
+            "passes": 7,
+            "fails": 4194,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.0016662699357295882
+        },
+        "lt_leads_created": {
+            "count": 5872,
+            "rate": 6.259208430028803
+        },
+        "http_req_failed": {
+            "passes": 3791,
+            "fails": 157600,
+            "thresholds": {
+                "rate<0.5": false
+            },
+            "value": 0.02348953783048621
+        },
+        "lt_rejected_4xx{name:MarkFollowUpDone}": {
+            "rate": 0,
+            "count": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:ReferLead}": {
+            "passes": 0,
+            "fails": 99,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0
+        },
+        "http_req_duration{name:UnreadCount}": {
+            "med": 1959.0874,
+            "max": 10000.8148,
+            "p(90)": 6426.0959,
+            "p(95)": 7232.5651,
+            "avg": 2457.1554688169476,
+            "min": 0,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "vus_max": {
+            "value": 1000,
+            "min": 1000,
+            "max": 1000
+        },
+        "http_reqs{name:UpdateLeadStatus}": {
+            "count": 2316,
+            "rate": 2.4687204911353384,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{role:admin}": {
+            "passes": 558,
+            "fails": 3460,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.13887506222000995
+        },
+        "http_req_failed{role:rm}": {
+            "passes": 994,
+            "fails": 49794,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.01957155233519729
+        },
+        "http_reqs{lvl:L1_80}": {
+            "count": 3934,
+            "rate": 4.193413822161667,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:AssignedCount}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{name:UnreadCount}": {
+            "count": 4201,
+            "rate": 4.478020200025715,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:LeadHistory}": {
+            "passes": 36,
+            "fails": 4099,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.008706166868198308
+        },
+        "http_req_duration{name:LeadTimeline}": {
+            "avg": 2536.158494099147,
+            "min": 2.6708,
+            "med": 1987.0643,
+            "max": 10004.2457,
+            "p(90)": 6460.8504,
+            "p(95)": 7293.06295,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:FollowUpList}": {
+            "rate": 0,
+            "count": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_rejected_4xx": {
+            "count": 243,
+            "rate": 0.2590237821009876
+        },
+        "http_req_duration{lvl:L5_800}": {
+            "avg": 4467.3961767717055,
+            "min": 14.774,
+            "med": 4110.2413,
+            "max": 10007.8179,
+            "p(90)": 6212.3174,
+            "p(95)": 6713.7554,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_duration{name:CreateLead}": {
+            "avg": 2792.1525836892556,
+            "min": 12.011,
+            "med": 2216.561,
+            "max": 10009.4561,
+            "p(90)": 7011.32206,
+            "p(95)": 7694.9710700000005,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:LeadListUnassigned}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{name:AssignedCount}": {
+            "min": 0.5084,
+            "med": 2077.7446,
+            "max": 10046.5165,
+            "p(90)": 6823.201280000001,
+            "p(95)": 7775.405954999998,
+            "avg": 2698.7629304798716,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed{name:MatchingCounsellors}": {
+            "passes": 3,
+            "fails": 96,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.030303030303030304
+        },
+        "http_reqs{name:ReferLead}": {
+            "count": 99,
+            "rate": 0.10552820752262457,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{name:LeadHistory}": {
+            "med": 1940.9352,
+            "max": 10000.7336,
+            "p(90)": 6243.69748,
+            "p(95)": 7139.670109999997,
+            "avg": 2438.7969410882674,
+            "min": 1.6841,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_reqs{name:FollowUpList}": {
+            "count": 33095,
+            "rate": 35.2773336157703,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{lvl:L3_400}": {
+            "count": 13125,
+            "rate": 13.990482057923712,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{name:CreateFollowUp}": {
+            "count": 4443,
+            "rate": 4.735978040636575,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{name:CreateLead}": {
+            "count": 8663,
+            "rate": 9.234251128974714,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:StatusCounts}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_5xx": {
+            "count": 2771,
+            "rate": 2.9537238691433605
+        },
+        "http_req_failed{lvl:L5_800}": {
+            "passes": 181,
+            "fails": 11305,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.015758314469789307
+        },
+        "http_reqs{role:admin}": {
+            "count": 4018,
+            "rate": 4.282952907332379,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{lvl:L4_600}": {
+            "count": 11066,
+            "rate": 11.795708529751147,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{name:Refresh}": {
+            "count": 79,
+            "rate": 0.08420937772007416,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:LeadTimeline}": {
+            "rate": 0,
+            "count": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_timeout": {
+            "count": 1020,
+            "rate": 1.0872603199300714
+        },
+        "http_req_duration{name:NotificationList}": {
+            "max": 10024.546,
+            "p(90)": 6508.564,
+            "p(95)": 7279.532,
+            "avg": 2525.1522019757226,
+            "min": 2.4435,
+            "med": 1961.3288,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed{name:CreateFollowUp}": {
+            "fails": 4426,
+            "passes": 17,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.0038262435291469728
+        },
+        "http_reqs{name:MarkFollowUpDone}": {
+            "rate": 1.4145043573992202,
+            "count": 1327,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:LeadProfile}": {
+            "fails": 9797,
+            "passes": 34,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.003458447767266809
+        },
+        "lt_rejected_4xx{name:RescheduleFollowUp}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_waiting": {
+            "max": 10046.5165,
+            "p(90)": 6659.0834,
+            "p(95)": 7468.643050000001,
+            "avg": 2597.499879495164,
+            "min": 0,
+            "med": 2025.1399
+        },
+        "lt_rejected_4xx{name:MatchingCounsellors}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:KpiSummary}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:Refresh}": {
+            "passes": 0,
+            "fails": 79,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0
+        },
+        "http_req_duration{name:MatchingCounsellors}": {
+            "min": 69.5418,
+            "med": 868.4311,
+            "max": 10001.2608,
+            "p(90)": 5861.5833,
+            "p(95)": 7722.086879999997,
+            "avg": 2344.7573404040404,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed{name:UpdateLeadStatus}": {
+            "fails": 2303,
+            "passes": 13,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.005613126079447323
+        },
+        "data_received": {
+            "count": 875098104,
+            "rate": 932803.3769855283
+        },
+        "iteration_duration": {
+            "p(95)": 11607.18183,
+            "avg": 5422.984517986574,
+            "min": 1001.8041,
+            "med": 4190.47155,
+            "max": 92179.9807,
+            "p(90)": 9622.687150000002
+        },
+        "http_req_failed{name:FollowUpList}": {
+            "fails": 32924,
+            "passes": 171,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.005166943647076597
+        },
+        "http_req_duration{name:FollowUpList}": {
+            "med": 2220.6607,
+            "max": 10044.5701,
+            "p(90)": 6777.947160000001,
+            "p(95)": 7487.50896,
+            "avg": 2743.536164879889,
+            "min": 24.1445,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed{lvl:L2_200}": {
+            "passes": 14,
+            "fails": 9904,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.0014115749142972374
+        },
+        "http_req_duration{name:StatusCounts}": {
+            "p(95)": 7518.385749999998,
+            "avg": 2639.6472530785263,
+            "min": 0.6209,
+            "med": 2067.89075,
+            "max": 10041.2195,
+            "p(90)": 6705.183210000002,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_reqs{name:NotificationList}": {
+            "count": 4201,
+            "rate": 4.478020200025715,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{lvl:L6_1000}": {
+            "count": 10087,
+            "rate": 10.752151810916304,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:MarkFollowUpDone}": {
+            "passes": 1,
+            "fails": 1326,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.0007535795026375283
+        },
+        "http_reqs{name:LeadTimeline}": {
+            "count": 4135,
+            "rate": 4.407668061677299,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:NotificationList}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{name:LeadListUnassigned}": {
+            "count": 220,
+            "rate": 0.2345071278280546,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{role:counsellor}": {
+            "avg": 2613.7095903316854,
+            "min": 0.5091,
+            "med": 2066.9208,
+            "max": 10044.5701,
+            "p(90)": 6641.7521400000005,
+            "p(95)": 7416.025129999999,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed{name:AssignedCount}": {
+            "passes": 429,
+            "fails": 24453,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.017241379310344827
+        },
+        "http_req_duration{lvl:L4_600}": {
+            "avg": 3146.014089101748,
+            "min": 15.2196,
+            "med": 2554.5436499999996,
+            "max": 10002.2931,
+            "p(90)": 5799.9159,
+            "p(95)": 6421.80225,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_duration{name:RescheduleFollowUp}": {
+            "med": 2216.9268,
+            "max": 10000.9988,
+            "p(90)": 6921.0987000000005,
+            "p(95)": 7709.366220000001,
+            "avg": 2786.3490340595513,
+            "min": 34.5006,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_reqs{name:UpdateLead}": {
+            "count": 1600,
+            "rate": 1.7055063842040334,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_reqs{name:StatusCounts}": {
+            "count": 24882,
+            "rate": 26.522756157352976,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_tls_handshaking": {
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0
+        },
+        "lt_rejected_4xx{name:UnreadCount}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_sending": {
+            "avg": 0.035080083152096556,
+            "min": 0,
+            "med": 0,
+            "max": 32.688,
+            "p(90)": 0,
+            "p(95)": 0.3281
+        },
+        "lt_rejected_4xx{name:UpdateLeadStatus}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{name:KpiSummary}": {
+            "min": 12.3014,
+            "med": 2515.576,
+            "max": 10000.3083,
+            "p(90)": 6551.362420000002,
+            "p(95)": 7216.3816,
+            "avg": 2982.103782168675,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "lt_rejected_4xx{name:ReferLead}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{lvl:L1_80}": {
+            "passes": 2,
+            "fails": 3932,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.0005083884087442806
+        },
+        "http_req_receiving": {
+            "med": 0.6738,
+            "max": 2349.586,
+            "p(90)": 59.3404,
+            "p(95)": 118.2053,
+            "avg": 17.657045260268553,
+            "min": 0
+        },
+        "lt_rejected_4xx{name:LeadHistory}": {
+            "rate": 0,
+            "count": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_failed{name:KpiSummary}": {
+            "passes": 3,
+            "fails": 412,
+            "thresholds": {
+                "rate>=0": false
+            },
+            "value": 0.007228915662650603
+        },
+        "http_req_duration{name:MarkFollowUpDone}": {
+            "avg": 2529.344581085157,
+            "min": 1.6502,
+            "med": 1966.6722,
+            "max": 10000.3751,
+            "p(90)": 6564.05542,
+            "p(95)": 7245.56384,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_duration": {
+            "avg": 2615.192004838589,
+            "min": 0,
+            "med": 2043.6367,
+            "max": 10046.5165,
+            "p(90)": 6685.933,
+            "p(95)": 7490.73775,
+            "thresholds": {
+                "p(95)<10000": false
+            }
+        },
+        "checks": {
+            "passes": 998,
+            "fails": 232,
+            "value": 0.8113821138211382
+        },
+        "http_req_duration{name:LeadProfile}": {
+            "min": 9.3589,
+            "med": 2086.0946,
+            "max": 10016.9692,
+            "p(90)": 6698.844,
+            "p(95)": 7455.994699999999,
+            "avg": 2637.6088830536023,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_reqs{name:LeadProfile}": {
+            "count": 9831,
+            "rate": 10.479270789443659,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{lvl:L2_200}": {
+            "avg": 74.65105757209137,
+            "min": 0,
+            "med": 20.6849,
+            "max": 10000.7142,
+            "p(90)": 129.15063,
+            "p(95)": 150.05525499999993,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_connecting": {
+            "avg": 0.5241484289706372,
+            "min": 0,
+            "med": 0,
+            "max": 1074.6602,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "lt_rejected_4xx{name:UpdateLead}": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{lvl:L1_80}": {
+            "min": 0.5084,
+            "med": 20.23045,
+            "max": 8212.5215,
+            "p(90)": 83.41267,
+            "p(95)": 105.35052999999998,
+            "avg": 59.66134123030003,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_duration{name:Login}": {
+            "p(90)": 395.81500000000017,
+            "p(95)": 444.031485,
+            "avg": 237.45198463414624,
+            "min": 8.9813,
+            "med": 237.5768,
+            "max": 763.266,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_reqs{name:RescheduleFollowUp}": {
+            "count": 1377,
+            "rate": 1.4678014319055963,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_blocked": {
+            "min": 0,
+            "med": 0,
+            "max": 1074.6602,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.5470589475249553
+        },
+        "http_req_duration{name:LeadListUnassigned}": {
+            "min": 21.1424,
+            "med": 2619.1429500000004,
+            "max": 10000.708,
+            "p(90)": 6970.34872,
+            "p(95)": 7397.024254999996,
+            "avg": 3111.5305949999993,
+            "thresholds": {
+                "max>=0": false
+            }
+        }
+    },
+    "setup_data": {
+        "runId": "12141651",
+        "master": {
+            "admissionTypeId": 232,
+            "channelSources": [
+                [
+                    62,
+                    269
+                ],
+                [
+                    59,
+                    255
+                ],
+                [
+                    58,
+                    253
+                ],
+                [
+                    61,
+                    265
+                ]
+            ],
+            "enquiredFor": 223,
+            "gender": 26,
+            "geo": [
+                {
+                    "stateId": 236,
+                    "talukaId": 46610,
+                    "cityId": 32451,
+                    "districtId": 5120
+                },
+                {
+                    "cityId": 31065,
+                    "districtId": 4922,
+                    "stateId": 227,
+                    "talukaId": 44817
+                }
+            ],
+            "subs": {
+                "72": 251,
+                "73": 255,
+                "74": 257,
+                "75": 260
+            },
+            "uniqueSource": 450,
+            "admissionCategoryIds": [
+                221,
+                222,
+                223
+            ]
+        }
+    }
+}
