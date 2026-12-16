@@ -1,0 +1,9 @@
+Run id:        12141651
+Started:       2026-12-14 16:51:32
+Ended:         2026-12-14 17:07:13
+Mode:          load   Levels: 80,200,400,600,800,1000   Writes: True
+Test leads:    student name starts with "LoadTest by Developer", remarks/notes contain the same text
+Phone numbers: 10 digits starting with 6
+Follow-ups:    remark "LoadTest by Developer", created for those leads
+Admin reassigned test leads to login ids: 1405,1406
+Auth: http://114.143.208.204:9097   Lead: http://114.143.208.204:9098

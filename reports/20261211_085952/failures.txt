@@ -1,0 +1,10 @@
+Real failures (these count as failed requests):
+  5xx server errors ................ 1
+  no answer in 10 seconds .......... 0
+  connection errors / resets ....... 0
+  401 after token refresh .......... 0
+Rejections (validation / permission, NOT failures):
+  HTTP 4xx ......................... 32
+  success=false in a 200 answer .... 0
+Test data:
+  leads created .................... 12
