@@ -39,6 +39,20 @@ export default function IntroScreen({ navigation }: any) {
     viewAreaCoveragePercentThreshold: 50,
   }).current;
 
+  const persistOnboardingCompleted = async () => {
+    try {
+      await SecureStore.setItemAsync(
+        'onboardingCompleted',
+        'true',
+      );
+    } catch (error) {
+      console.warn(
+        '[IntroScreen] Failed to persist onboarding state to SecureStore:',
+        error,
+      );
+    }
+  };
+
   const nextSlide = async () => {
     if (
       currentIndex <
@@ -52,20 +66,14 @@ export default function IntroScreen({ navigation }: any) {
       return;
     }
 
-    await SecureStore.setItemAsync(
-      'onboardingCompleted',
-      'true',
-    );
+    await persistOnboardingCompleted();
     void trackGoogleAnalyticsEvent('intro_completed', { skipped: false });
 
     navigation.replace('Login');
   };
 
   const skip = async () => {
-    await SecureStore.setItemAsync(
-      'onboardingCompleted',
-      'true',
-    );
+    await persistOnboardingCompleted();
     void trackGoogleAnalyticsEvent('intro_completed', { skipped: true });
 
     navigation.replace('Login');

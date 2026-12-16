@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 
 export type StatCardTone = 'primary' | 'danger' | 'neutral' | 'warning' | 'success' | 'default';
 
@@ -21,6 +21,9 @@ const VALUE_COLORS: Record<StatCardTone, string> = {
   default: '#111827',
 };
 
+const iosValueStyle: TextStyle | undefined =
+  Platform.OS === 'ios' ? { fontVariant: ['tabular-nums'] } : undefined;
+
 export default function StatCard({
   title,
   value,
@@ -34,18 +37,31 @@ export default function StatCard({
   const content = (
     <>
       <View style={styles.headerRow}>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text
+          style={styles.title}
+          numberOfLines={1}
+          adjustsFontSizeToFit={Platform.OS === 'ios'}
+          minimumFontScale={Platform.OS === 'ios' ? 0.85 : undefined}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           {title}
         </Text>
         {icon ? <View style={styles.iconWrap}>{icon}</View> : null}
       </View>
-      <Text style={[styles.value, { color: valueColor }]} numberOfLines={1}>
+      <Text
+        style={[styles.value, { color: valueColor }, iosValueStyle]}
+        numberOfLines={1}
+        adjustsFontSizeToFit={Platform.OS === 'ios'}
+        minimumFontScale={Platform.OS === 'ios' ? 0.7 : undefined}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+      >
         {value}
       </Text>
       {subtitle ? (
         <Text
           style={[styles.subtitle, tone === 'danger' && styles.dangerSubtitle]}
           numberOfLines={1}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         >
           {subtitle}
         </Text>

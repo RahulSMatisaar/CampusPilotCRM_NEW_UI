@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, Text, TextInput } from 'react-native';
+import { Platform, View, StyleSheet, Text, TextInput } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { DropdownResponse } from '../../../api/leadApi';
@@ -106,14 +106,20 @@ export default function AcademicDetailsTab({
       {!programName && !hasProgramSelected ? (
         <View style={styles.amberBanner}>
           <MaterialIcons name="info-outline" size={16} color="#B45309" />
-          <Text style={styles.amberBannerText}>
+          <Text
+            style={styles.amberBannerText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             Please select a <Text style={styles.boldText}>Program</Text> in Step 1 (Student Details) to display only the relevant academic score fields.
           </Text>
         </View>
       ) : programName ? (
         <View style={styles.blueBanner}>
           <View style={styles.blueDot} />
-          <Text style={styles.blueBannerText}>
+          <Text
+            style={styles.blueBannerText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             Showing academic fields applicable for: <Text style={styles.boldText}>{programName}</Text>
           </Text>
         </View>
@@ -122,9 +128,19 @@ export default function AcademicDetailsTab({
       {hasPerformanceFields && (
         <>
           <View style={styles.sectionTitleBar}>
-            <Text style={styles.sectionTitleText}>Academic Performance</Text>
+            <Text
+              style={styles.sectionTitleText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Academic Performance
+            </Text>
           </View>
-          <Text style={styles.sectionSubtitle}>Enter the student's academic scores</Text>
+          <Text
+            style={styles.sectionSubtitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Enter the student's academic scores
+          </Text>
 
           <View
             style={styles.sectionCard}
@@ -262,9 +278,19 @@ export default function AcademicDetailsTab({
       {hasEntranceFields && (
         <>
           <View style={styles.sectionTitleBar}>
-            <Text style={styles.sectionTitleText}>Entrance Details</Text>
+            <Text
+              style={styles.sectionTitleText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Entrance Details
+            </Text>
           </View>
-          <Text style={styles.sectionSubtitle}>Entrance examination information</Text>
+          <Text
+            style={styles.sectionSubtitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Entrance examination information
+          </Text>
 
           <View
             style={styles.sectionCard}
@@ -291,9 +317,19 @@ export default function AcademicDetailsTab({
       {hasPrevEduFields && (
         <>
           <View style={styles.sectionTitleBar}>
-            <Text style={styles.sectionTitleText}>Previous Education</Text>
+            <Text
+              style={styles.sectionTitleText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Previous Education
+            </Text>
           </View>
-          <Text style={styles.sectionSubtitle}>Previous institute and stream details</Text>
+          <Text
+            style={styles.sectionSubtitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Previous institute and stream details
+          </Text>
 
           <View style={styles.sectionCard}>
             {visible('diplomaStreamId') && (
@@ -512,7 +548,12 @@ function TextField({
       style={styles.field}
       onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}
     >
-      <Text style={styles.label}>{label}</Text>
+      <Text
+        style={styles.label}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
+        {label}
+      </Text>
 
       <View
         style={[
@@ -529,6 +570,9 @@ function TextField({
           placeholder={label}
           placeholderTextColor="#A5AAB7"
           keyboardType={keyboardType}
+          autoCorrect={Platform.OS === 'ios' && keyboardType !== 'default' ? false : undefined}
+          spellCheck={Platform.OS === 'ios' && keyboardType !== 'default' ? false : undefined}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           multiline={multiline}
           maxLength={maxLength}
           editable={!locked}
@@ -537,7 +581,12 @@ function TextField({
 
         {!multiline && suffix ? (
           <View style={styles.inputAccent}>
-            <Text style={styles.suffixText}>{suffix}</Text>
+            <Text
+              style={styles.suffixText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
+              {suffix}
+            </Text>
           </View>
         ) : !multiline && !hasError ? (
           <View style={styles.inputAccent}>
@@ -546,7 +595,14 @@ function TextField({
         ) : null}
       </View>
 
-      {hasError && <Text style={styles.errorText}>{error}</Text>}
+      {hasError && (
+        <Text
+          style={styles.errorText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          {error}
+        </Text>
+      )}
     </View>
   );
 }

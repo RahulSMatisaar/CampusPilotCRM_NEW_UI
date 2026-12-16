@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -90,8 +91,16 @@ export default function DocumentDetailsTab({
           <Text style={{ fontSize: 20 }}>📄</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Document Details</Text>
-          <Text style={styles.headerSubtitle}>
+          <Text
+            style={styles.headerTitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Document Details
+          </Text>
+          <Text
+            style={styles.headerSubtitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             Admission categories, documents submitted and unique source tracking
           </Text>
         </View>
@@ -128,7 +137,12 @@ export default function DocumentDetailsTab({
       </View>
 
       <View style={styles.fieldContainer}>
-        <Text style={styles.label}>Remark</Text>
+        <Text
+          style={styles.label}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          Remark
+        </Text>
         <TextInput
           value={form.remarks}
           onChangeText={(v) => updateForm({ remarks: v })}
@@ -137,9 +151,17 @@ export default function DocumentDetailsTab({
           placeholderTextColor="#A0A9AE"
           maxLength={500}
           multiline
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           style={[styles.input, showRemarkErr && styles.inputError]}
         />
-        {Boolean(showRemarkErr) && <Text style={styles.errorText}>{showRemarkErr}</Text>}
+        {Boolean(showRemarkErr) && (
+          <Text
+            style={styles.errorText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            {showRemarkErr}
+          </Text>
+        )}
       </View>
 
       <SelectionModal

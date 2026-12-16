@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -67,14 +68,29 @@ const CalendarScreen = ({ navigation }: any) => {
     });
   }, [events, selectedRange]);
 
+  const isIos = Platform.OS === 'ios';
+  const showDrawerButton = Boolean(navigation?.openDrawer);
+  const showIosBackButton =
+    isIos && !showDrawerButton && Boolean(navigation?.canGoBack?.());
+  const iosIconHitSlop = isIos
+    ? { top: 5, bottom: 5, left: 5, right: 5 }
+    : undefined;
+  const iosMaxFont = isIos ? 1.25 : undefined;
+
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={styles.container}
+      edges={isIos ? ['bottom'] : ['top', 'bottom']}
+    >
       <View style={styles.header}>
         <View style={styles.leftSection}>
-          {navigation?.openDrawer && (
+          {showDrawerButton ? (
             <TouchableOpacity
               style={styles.menuButton}
               activeOpacity={0.8}
+              hitSlop={iosIconHitSlop}
+              accessibilityRole={isIos ? 'button' : undefined}
+              accessibilityLabel={isIos ? 'Open navigation menu' : undefined}
               onPress={() => navigation.openDrawer()}
             >
               <MaterialIcons
@@ -83,11 +99,43 @@ const CalendarScreen = ({ navigation }: any) => {
                 color="#252A3A"
               />
             </TouchableOpacity>
-          )}
+          ) : showIosBackButton ? (
+            <TouchableOpacity
+              style={styles.menuButton}
+              activeOpacity={0.8}
+              hitSlop={iosIconHitSlop}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() => navigation.goBack()}
+            >
+              <MaterialIcons
+                name="arrow-back"
+                size={21}
+                color="#252A3A"
+              />
+            </TouchableOpacity>
+          ) : null}
 
-          <View style={styles.titleContainer}>
-            <Text style={styles.title}>Calendar</Text>
-            <Text style={styles.subtitle}>Schedules & agenda</Text>
+          <View
+            style={[
+              styles.titleContainer,
+              isIos && !showDrawerButton && !showIosBackButton && styles.iosTitleNoButton,
+            ]}
+          >
+            <Text
+              style={styles.title}
+              numberOfLines={1}
+              maxFontSizeMultiplier={iosMaxFont}
+            >
+              Calendar
+            </Text>
+            <Text
+              style={styles.subtitle}
+              numberOfLines={1}
+              maxFontSizeMultiplier={iosMaxFont}
+            >
+              Schedules & agenda
+            </Text>
           </View>
         </View>
       </View>
@@ -95,6 +143,9 @@ const CalendarScreen = ({ navigation }: any) => {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+        keyboardDismissMode={isIos ? 'on-drag' : undefined}
+        keyboardShouldPersistTaps={isIos ? 'handled' : undefined}
       >
         <CalendarHeader
           currentMonth={currentMonth}
@@ -121,6 +172,7 @@ const CalendarScreen = ({ navigation }: any) => {
 
         <AgendaList
           events={filteredEvents}
+          scrollEnabled={isIos ? false : undefined}
           onEventPress={event => {
             console.log(
               'Selected Event:',
@@ -165,6 +217,9 @@ const styles = StyleSheet.create({
   },
   titleContainer: {
     marginLeft: 10,
+  },
+  iosTitleNoButton: {
+    marginLeft: 0,
   },
   title: {
     fontSize: 17,

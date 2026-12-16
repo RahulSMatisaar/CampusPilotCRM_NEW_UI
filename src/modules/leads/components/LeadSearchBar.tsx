@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   StyleProp,
   ViewStyle,
+  Platform,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -106,7 +107,13 @@ export default function LeadSearchBar({
       <TouchableOpacity
         activeOpacity={0.7}
         onPress={handleManualSearch}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        hitSlop={
+          Platform.OS === 'ios'
+            ? { top: 12, bottom: 12, left: 12, right: 8 }
+            : { top: 8, bottom: 8, left: 8, right: 8 }
+        }
+        accessibilityRole="button"
+        accessibilityLabel="Search leads"
       >
         <MaterialIcons
           name="search"
@@ -128,6 +135,10 @@ export default function LeadSearchBar({
         onSubmitEditing={handleManualSearch}
         autoCapitalize="none"
         autoCorrect={false}
+        spellCheck={Platform.OS === 'ios' ? false : undefined}
+        clearButtonMode={Platform.OS === 'ios' ? 'never' : undefined}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        accessibilityLabel={placeholder}
       />
 
       {value.length > 0 && (
@@ -136,7 +147,13 @@ export default function LeadSearchBar({
             activeOpacity={0.6}
             onPress={handleClear}
             style={styles.clearButton}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={
+              Platform.OS === 'ios'
+                ? { top: 10, bottom: 10, left: 10, right: 6 }
+                : { top: 8, bottom: 8, left: 8, right: 8 }
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
           >
             <MaterialIcons
               name="close"
@@ -149,7 +166,13 @@ export default function LeadSearchBar({
             activeOpacity={0.7}
             onPress={handleManualSearch}
             style={styles.searchButton}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            hitSlop={
+              Platform.OS === 'ios'
+                ? { top: 8, bottom: 8, left: 6, right: 8 }
+                : { top: 6, bottom: 6, left: 6, right: 6 }
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Submit search"
           >
             {loading ? (
               <ActivityIndicator size="small" color="#FFFFFF" />
@@ -181,7 +204,7 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 6,
 
-    height: 43,
+    height: Platform.OS === 'ios' ? 44 : 43,
 
     borderRadius: 10,
 

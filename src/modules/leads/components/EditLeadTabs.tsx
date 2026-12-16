@@ -4,6 +4,7 @@ import {
   TouchableOpacity,
   Text,
   StyleSheet,
+  Platform,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -63,6 +64,11 @@ export default function EditLeadTabs({
         }
         activeOpacity={0.8}
         disabled={activeTab === 'student'}
+        accessibilityRole="tab"
+        accessibilityState={{
+          selected: activeTab === 'student',
+          disabled: isLocked('student'),
+        }}
       >
         <MaterialIcons
           name="person-outline"
@@ -76,6 +82,7 @@ export default function EditLeadTabs({
 
         <Text
           numberOfLines={1}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
           style={[
             styles.text,
             activeTab === 'student' &&
@@ -101,6 +108,11 @@ export default function EditLeadTabs({
         }
         activeOpacity={0.8}
         disabled={activeTab === 'academic'}
+        accessibilityRole="tab"
+        accessibilityState={{
+          selected: activeTab === 'academic',
+          disabled: isLocked('academic'),
+        }}
       >
         <MaterialIcons
           name="school"
@@ -114,6 +126,7 @@ export default function EditLeadTabs({
 
         <Text
           numberOfLines={1}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
           style={[
             styles.text,
             activeTab === 'academic' &&
@@ -139,6 +152,11 @@ export default function EditLeadTabs({
         }
         activeOpacity={0.8}
         disabled={activeTab === 'documents'}
+        accessibilityRole="tab"
+        accessibilityState={{
+          selected: activeTab === 'documents',
+          disabled: isLocked('documents'),
+        }}
       >
         <MaterialIcons
           name="description"
@@ -152,6 +170,7 @@ export default function EditLeadTabs({
 
         <Text
           numberOfLines={1}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
           style={[
             styles.text,
             activeTab === 'documents' &&
@@ -177,6 +196,11 @@ export default function EditLeadTabs({
         }
         activeOpacity={0.8}
         disabled={activeTab === 'option'}
+        accessibilityRole="tab"
+        accessibilityState={{
+          selected: activeTab === 'option',
+          disabled: isLocked('option'),
+        }}
       >
         <MaterialIcons
           name="upload-file"
@@ -190,6 +214,7 @@ export default function EditLeadTabs({
 
         <Text
           numberOfLines={1}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
           style={[
             styles.text,
             activeTab === 'option' &&
@@ -218,7 +243,7 @@ const styles = StyleSheet.create({
 
   tab: {
     flex: 1,
-    minHeight: 42,
+    minHeight: Platform.OS === 'ios' ? 44 : 42,
     paddingHorizontal: 4,
     borderRadius: 12,
     alignItems: 'center',

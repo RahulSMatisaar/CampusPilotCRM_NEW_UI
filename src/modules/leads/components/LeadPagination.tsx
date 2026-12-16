@@ -5,6 +5,7 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
+  Platform,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -32,6 +33,13 @@ export default function LeadPagination({
         disabled={!hasPreviousPage}
         onPress={onPrevious}
         activeOpacity={0.7}
+        hitSlop={
+          Platform.OS === 'ios'
+            ? { top: 8, bottom: 8, left: 10, right: 10 }
+            : undefined
+        }
+        accessibilityRole="button"
+        accessibilityLabel="Previous page"
         style={[
           styles.iconButton,
           !hasPreviousPage &&
@@ -50,11 +58,17 @@ export default function LeadPagination({
       </TouchableOpacity>
 
       <View style={styles.pageInfo}>
-        <Text style={styles.pageText}>
+        <Text
+          style={styles.pageText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           Page {page}
         </Text>
 
-        <Text style={styles.totalText}>
+        <Text
+          style={styles.totalText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           of {totalPages || 1}
         </Text>
       </View>
@@ -63,6 +77,13 @@ export default function LeadPagination({
         disabled={!hasNextPage}
         onPress={onNext}
         activeOpacity={0.7}
+        hitSlop={
+          Platform.OS === 'ios'
+            ? { top: 8, bottom: 8, left: 10, right: 10 }
+            : undefined
+        }
+        accessibilityRole="button"
+        accessibilityLabel="Next page"
         style={[
           styles.iconButton,
           !hasNextPage &&

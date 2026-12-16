@@ -14,6 +14,7 @@
 //  - updateLead / createLead: log resolved URL + body size + full error shape
 
 import axios, { AxiosError, AxiosResponse } from 'axios';
+import { Platform } from 'react-native';
 import { store } from '../store';
 import { API_ENDPOINTS } from '../../config/endpoints';
 import { ENV } from '../../config/env';
@@ -21,6 +22,7 @@ import { CacheManager, CACHE_KEYS, CACHE_TTL } from '../services/cache';
 import { trackAction } from '../monitoring/pulse';
 import { resolveUserRole } from '../roles/resolveRole';
 import { getTokenRoles } from '../roles/tokenRoles';
+import { normalizeIosUploadFile } from '../utils/iosDocumentPicker';
 
 /* =========================================================
    AUTH HEADERS
@@ -1531,12 +1533,16 @@ export const uploadOptionFormFile = async (
   file: { uri: string; name: string; mimeType?: string; size?: number | null },
   leadId?: string | number | null,
 ): Promise<LeadDocumentPayload[]> => {
+  const uploadFile = Platform.OS === 'ios'
+    ? normalizeIosUploadFile(file, 'option_form')
+    : file;
+
   const buildFormData = (includeLeadId: boolean) => {
     const fd = new FormData();
     const filePart: any = {
-      uri: file.uri,
-      name: file.name || 'option_form',
-      type: file.mimeType || 'application/octet-stream',
+      uri: uploadFile.uri,
+      name: uploadFile.name || 'option_form',
+      type: uploadFile.mimeType || 'application/octet-stream',
     };
     fd.append('File', filePart);
     fd.append('file', filePart);
@@ -1549,10 +1555,15 @@ export const uploadOptionFormFile = async (
     return fd;
   };
 
-  const token = store.getState().auth.accessToken;
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    'Content-Type': 'multipart/form-data',
+  const getMultipartConfig = () => {
+    const token = store.getState().auth.accessToken;
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'multipart/form-data',
+    };
+    return Platform.OS === 'ios'
+      ? { headers, timeout: 90000 }
+      : { headers };
   };
 
   const normalizeUploadResult = (raw: any): LeadDocumentPayload[] => {
@@ -1562,21 +1573,29 @@ export const uploadOptionFormFile = async (
       documentId: doc.documentId ?? null,
       documentTypeId: doc.documentTypeId ? Number(doc.documentTypeId) : null,
       documentPurpose: doc.documentPurpose || 'OptionForm',
-      originalFileName: doc.originalFileName || file.name,
+      originalFileName: doc.originalFileName || uploadFile.name,
       storedFileName: doc.storedFileName || '',
       fileUrl: doc.fileUrl || '',
-      contentType: doc.contentType || file.mimeType || 'application/pdf',
-      fileSize: doc.fileSize ?? file.size ?? null,
+      contentType: doc.contentType || uploadFile.mimeType || 'application/pdf',
+      fileSize: doc.fileSize ?? uploadFile.size ?? null,
       uploadedAt: doc.uploadedAt || new Date().toISOString(),
     }));
   };
 
   try {
-    const res = await axios.post(`${ENV.LEAD_API_URL}/LeadDocuments/pre-upload`, buildFormData(false), { headers });
+    const res = await axios.post(
+      `${ENV.LEAD_API_URL}/LeadDocuments/pre-upload`,
+      buildFormData(false),
+      getMultipartConfig(),
+    );
     return normalizeUploadResult(res.data);
   } catch (err) {
     if (leadId) {
-      const directRes = await axios.post(`${ENV.LEAD_API_URL}/LeadDocuments/upload`, buildFormData(true), { headers });
+      const directRes = await axios.post(
+        `${ENV.LEAD_API_URL}/LeadDocuments/upload`,
+        buildFormData(true),
+        getMultipartConfig(),
+      );
       return normalizeUploadResult(directRes.data);
     }
     throw err;

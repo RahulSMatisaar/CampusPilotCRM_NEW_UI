@@ -15,10 +15,17 @@ export default function SplashScreen({
       setTimeout(resolve, 2000),
     );
 
-    const onboardingCompleted =
-      await SecureStore.getItemAsync(
+    let onboardingCompleted: string | null = null;
+    try {
+      onboardingCompleted = await SecureStore.getItemAsync(
         'onboardingCompleted',
       );
+    } catch (error) {
+      console.warn(
+        '[SplashScreen] Failed to read onboarding state from SecureStore:',
+        error,
+      );
+    }
 
     if (onboardingCompleted === 'true') {
       navigation.replace('Login');

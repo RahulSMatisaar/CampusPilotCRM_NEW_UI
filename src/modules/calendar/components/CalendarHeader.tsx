@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -17,10 +18,18 @@ const CalendarHeader = ({
   onNextMonth,
   onToday,
 }: CalendarHeaderProps) => {
+  const isIos = Platform.OS === 'ios';
+  const iosButtonHitSlop = isIos
+    ? { top: 4, bottom: 4, left: 4, right: 4 }
+    : undefined;
+
   return (
     <View style={styles.container}>
       <Pressable
         style={styles.iconButton}
+        hitSlop={iosButtonHitSlop}
+        accessibilityRole={isIos ? 'button' : undefined}
+        accessibilityLabel={isIos ? 'Previous month' : undefined}
         onPress={onPreviousMonth}
       >
         <MaterialIcons
@@ -30,7 +39,13 @@ const CalendarHeader = ({
         />
       </Pressable>
 
-      <Text style={styles.title}>
+      <Text
+        style={[styles.title, isIos && styles.iosTitle]}
+        numberOfLines={1}
+        adjustsFontSizeToFit={isIos}
+        minimumFontScale={isIos ? 0.85 : undefined}
+        maxFontSizeMultiplier={isIos ? 1.2 : undefined}
+      >
         {formatMonthYear(currentMonth)}
       </Text>
 
@@ -38,9 +53,15 @@ const CalendarHeader = ({
         {onToday && (
           <Pressable
             style={styles.todayButton}
+            hitSlop={iosButtonHitSlop}
+            accessibilityRole={isIos ? 'button' : undefined}
+            accessibilityLabel={isIos ? 'Jump to today' : undefined}
             onPress={onToday}
           >
-            <Text style={styles.todayText}>
+            <Text
+              style={styles.todayText}
+              maxFontSizeMultiplier={isIos ? 1.2 : undefined}
+            >
               Today
             </Text>
           </Pressable>
@@ -48,6 +69,9 @@ const CalendarHeader = ({
 
         <Pressable
           style={styles.iconButton}
+          hitSlop={iosButtonHitSlop}
+          accessibilityRole={isIos ? 'button' : undefined}
+          accessibilityLabel={isIos ? 'Next month' : undefined}
           onPress={onNextMonth}
         >
           <MaterialIcons
@@ -78,6 +102,9 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     color: '#111827',
+  },
+  iosTitle: {
+    marginHorizontal: 4,
   },
 
   actions: {

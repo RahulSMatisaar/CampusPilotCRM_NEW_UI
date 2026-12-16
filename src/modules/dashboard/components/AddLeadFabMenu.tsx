@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
@@ -27,6 +27,7 @@ export default function AddLeadFabMenu({
         <Pressable
           style={styles.backdrop}
           onPress={() => setOpen(false)}
+          accessibilityRole="button"
           accessibilityLabel="Close add lead menu"
         />
       ) : null}
@@ -42,8 +43,18 @@ export default function AddLeadFabMenu({
               accessibilityLabel="Add lead Full enquiry form"
             >
               <View style={styles.labelCard}>
-                <Text style={styles.optionTitle}>Add lead</Text>
-                <Text style={styles.optionSubtitle}>Full enquiry form</Text>
+                <Text
+                  style={styles.optionTitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Add lead
+                </Text>
+                <Text
+                  style={styles.optionSubtitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Full enquiry form
+                </Text>
               </View>
               <View style={styles.iconTile}>
                 <MaterialCommunityIcons
@@ -62,8 +73,18 @@ export default function AddLeadFabMenu({
               accessibilityLabel="Quick add Name, mobile, course"
             >
               <View style={styles.labelCard}>
-                <Text style={styles.optionTitle}>Quick add</Text>
-                <Text style={styles.optionSubtitle}>Name, mobile, course</Text>
+                <Text
+                  style={styles.optionTitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Quick add
+                </Text>
+                <Text
+                  style={styles.optionSubtitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Name, mobile, course
+                </Text>
               </View>
               <View style={styles.iconTile}>
                 <Ionicons name="flash-outline" size={22} color="#2F4AA6" />

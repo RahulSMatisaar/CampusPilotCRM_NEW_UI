@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import {
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -13,10 +14,17 @@ const QuickDateRanges = ({
   selectedRangeId,
   onSelectRange,
 }: QuickDateRangesProps) => {
+  const isIos = Platform.OS === 'ios';
+  const iosPillHitSlop = isIos
+    ? { top: 4, bottom: 4, left: 2, right: 2 }
+    : undefined;
+
   return (
     <FlatList
       horizontal
       showsHorizontalScrollIndicator={false}
+      contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+      keyboardShouldPersistTaps={isIos ? 'handled' : undefined}
       data={QUICK_DATE_RANGES}
       keyExtractor={item => item.id}
       contentContainerStyle={styles.list}
@@ -26,6 +34,9 @@ const QuickDateRanges = ({
 
         return (
           <Pressable
+            hitSlop={iosPillHitSlop}
+            accessibilityRole={isIos ? 'button' : undefined}
+            accessibilityState={isIos ? { selected } : undefined}
             style={[
               styles.button,
               selected &&
@@ -44,6 +55,7 @@ const QuickDateRanges = ({
                 selected &&
                   styles.selectedLabel,
               ]}
+              maxFontSizeMultiplier={isIos ? 1.2 : undefined}
             >
               {item.label}
             </Text>

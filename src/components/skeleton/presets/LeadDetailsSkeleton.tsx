@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, Platform } from 'react-native';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
 
 /**
@@ -11,6 +11,7 @@ export function LeadDetailsSkeleton() {
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contentContainer}
+        contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
         showsVerticalScrollIndicator={false}
       >
         {/* HEADER */}

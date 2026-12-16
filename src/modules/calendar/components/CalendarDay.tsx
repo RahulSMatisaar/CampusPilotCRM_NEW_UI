@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -22,10 +23,15 @@ const CalendarDay = ({
   } = day;
   const isSelected =
     isRangeStart || isRangeEnd;
+  const isIos = Platform.OS === 'ios';
   return (
     <Pressable
       disabled={isDisabled}
       onPress={() => onPress(day.date)}
+      accessibilityRole={isIos ? 'button' : undefined}
+      accessibilityState={
+        isIos ? { selected: isSelected, disabled: isDisabled } : undefined
+      }
       style={({ pressed }) => [
         styles.container,
         pressed &&
@@ -59,6 +65,7 @@ const CalendarDay = ({
       <Text
         style={[
           styles.dayText,
+          isIos && styles.iosDayText,
           !isCurrentMonth &&
             styles.otherMonth,
           isSelected &&
@@ -69,6 +76,7 @@ const CalendarDay = ({
             !isSelected &&
             styles.todayText,
         ]}
+        maxFontSizeMultiplier={isIos ? 1.2 : undefined}
       >
         {day.day}
       </Text>
@@ -129,6 +137,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
     color: '#111827',
+  },
+  iosDayText: {
+    fontVariant: ['tabular-nums'],
   },
   selectedText: {
     color: '#FFFFFF',

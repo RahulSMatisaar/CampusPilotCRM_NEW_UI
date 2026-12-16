@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Text, TextInput } from 'react-native';
+import { Platform, View, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native';
 
 import LeadDropdown from './LeadDropdown';
 import SelectionModal, { SelectionOption } from './SelectionModal';
@@ -499,7 +499,12 @@ export default function StudentDetailsTab({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.sectionTitle}>Student Basic Details</Text>
+      <Text
+        style={styles.sectionTitle}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
+        Student Basic Details
+      </Text>
 
       <Field
         label="Lead ID"
@@ -529,6 +534,7 @@ export default function StudentDetailsTab({
         onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)}
         placeholder="Enter 10-digit mobile number"
         keyboardType="phone-pad"
+        textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
         maxLength={10}
         error={studentMobileError}
       />
@@ -541,6 +547,7 @@ export default function StudentDetailsTab({
         onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)}
         placeholder="Enter 10-digit parent's mobile number"
         keyboardType="phone-pad"
+        textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
         maxLength={10}
         error={parentMobileError}
       />
@@ -559,6 +566,7 @@ export default function StudentDetailsTab({
         onLayoutY={(y) => onStudentFieldLayout?.('email', y)}
         placeholder="example@domain.com"
         keyboardType="email-address"
+        textContentType={Platform.OS === 'ios' ? 'emailAddress' : undefined}
         autoCapitalize="none"
         error={emailError}
       />
@@ -569,7 +577,12 @@ export default function StudentDetailsTab({
         onPress={() => setModal('caste')}
       />
 
-      <Text style={styles.sectionTitle}>Location</Text>
+      <Text
+        style={styles.sectionTitle}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
+        Location
+      </Text>
       <LeadDropdown
         label="State"
         disabled={Boolean(locks.stateId)}
@@ -615,7 +628,12 @@ export default function StudentDetailsTab({
       />
 
       <View onLayout={(event) => onPreferredCourseLayout?.(event.nativeEvent.layout.y)}>
-        <Text style={styles.sectionTitle}>Program & Course Details</Text>
+        <Text
+          style={styles.sectionTitle}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          Program & Course Details
+        </Text>
         <LeadDropdown
           label="Program"
           required
@@ -638,7 +656,12 @@ export default function StudentDetailsTab({
         />
       </View>
 
-      <Text style={styles.sectionTitle}>Lead Journey Details</Text>
+      <Text
+        style={styles.sectionTitle}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
+        Lead Journey Details
+      </Text>
       <LeadDropdown
         label="Channel"
         disabled={Boolean(locks.channelId)}
@@ -739,6 +762,7 @@ interface FieldProps {
   onBlur?: () => void;
   placeholder?: string;
   keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'numeric' | 'decimal-pad';
+  textContentType?: TextInputProps['textContentType'];
   multiline?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   maxLength?: number;
@@ -755,6 +779,7 @@ function Field({
   onBlur,
   placeholder,
   keyboardType = 'default',
+  textContentType,
   multiline = false,
   autoCapitalize = 'sentences',
   maxLength,
@@ -766,7 +791,10 @@ function Field({
 
   return (
     <View style={styles.fieldContainer} onLayout={(event) => onLayoutY?.(event.nativeEvent.layout.y)}>
-      <Text style={styles.label}>
+      <Text
+        style={styles.label}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         {label}
         {required && <Text style={styles.required}> *</Text>}
       </Text>
@@ -777,14 +805,27 @@ function Field({
         placeholder={placeholder}
         placeholderTextColor="#A0A9AE"
         keyboardType={keyboardType}
+        textContentType={textContentType}
         multiline={multiline}
         autoCapitalize={autoCapitalize}
         maxLength={maxLength}
         autoCorrect={false}
+        spellCheck={Platform.OS === 'ios' ? false : undefined}
+        clearButtonMode={
+          Platform.OS === 'ios' && !multiline && !disabled ? 'while-editing' : undefined
+        }
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         editable={!disabled}
         style={[styles.input, hasError && styles.inputError, multiline && styles.multiline, disabled && styles.inputDisabled]}
       />
-      {hasError && <Text style={styles.errorText}>{error}</Text>}
+      {hasError && (
+        <Text
+          style={styles.errorText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          {error}
+        </Text>
+      )}
     </View>
   );
 }

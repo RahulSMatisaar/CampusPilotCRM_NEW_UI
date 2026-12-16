@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -82,11 +83,14 @@ const EventCard = ({
   onPress,
 }: EventCardProps) => {
   const color = getEventColor(event);
+  const isIos = Platform.OS === 'ios';
+  const iosMaxFont = isIos ? 1.25 : undefined;
 
   return (
     <Pressable
       onPress={() => onPress?.(event)}
-      style={styles.container}
+      accessibilityRole={isIos ? 'button' : undefined}
+      style={[styles.container, isIos && styles.iosContainer]}
     >
       <View
         style={[
@@ -109,6 +113,7 @@ const EventCard = ({
         <Text
           style={styles.title}
           numberOfLines={1}
+          maxFontSizeMultiplier={iosMaxFont}
         >
           {event.title}
         </Text>
@@ -117,13 +122,17 @@ const EventCard = ({
           <Text
             style={styles.description}
             numberOfLines={2}
+            maxFontSizeMultiplier={iosMaxFont}
           >
             {event.description}
           </Text>
         )}
 
         <View style={styles.footer}>
-          <Text style={styles.time}>
+          <Text
+            style={[styles.time, isIos && styles.iosTime]}
+            maxFontSizeMultiplier={iosMaxFont}
+          >
             {formatTime(event.startDate)}
           </Text>
 
@@ -131,6 +140,7 @@ const EventCard = ({
             <Text
               style={styles.location}
               numberOfLines={1}
+              maxFontSizeMultiplier={iosMaxFont}
             >
               {event.location}
             </Text>
@@ -151,6 +161,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     overflow: 'hidden',
     elevation: 2,
+  },
+  iosContainer: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E5E7EB',
   },
 
   leftIndicator: {
@@ -192,6 +206,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#2563EB',
     fontWeight: '600',
+  },
+  iosTime: {
+    fontVariant: ['tabular-nums'],
   },
 
   location: {

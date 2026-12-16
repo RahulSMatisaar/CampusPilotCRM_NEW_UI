@@ -8,6 +8,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -136,7 +137,10 @@ export default function LeadCard({
       {/* TOP DETAILS */}
       <View style={styles.topRow}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
+          <Text
+            style={styles.avatarText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             {initials}
           </Text>
         </View>
@@ -146,15 +150,22 @@ export default function LeadCard({
             <Text
               style={styles.name}
               numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               {lead.studentName ||
                 'Unknown'}
             </Text>
 
-            <View style={styles.statusBadge}>
+            <View
+              style={[
+                styles.statusBadge,
+                Platform.OS === 'ios' && styles.iosStatusBadge,
+              ]}
+            >
               <Text
                 style={styles.statusText}
                 numberOfLines={1}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
               >
                 {lead.status || '-'}
               </Text>
@@ -171,6 +182,7 @@ export default function LeadCard({
             <Text
               style={styles.detailText}
               numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               {lead.email || '-'}
             </Text>
@@ -186,6 +198,7 @@ export default function LeadCard({
             <Text
               style={styles.detailText}
               numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               {lead.studentMobile || '-'}
             </Text>
@@ -206,6 +219,7 @@ export default function LeadCard({
         <Text
           style={styles.program}
           numberOfLines={2}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         >
           {programDetails || 'No Program'}
         </Text>
@@ -223,6 +237,7 @@ export default function LeadCard({
           <Text
             style={styles.detailText}
             numberOfLines={1}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             Owner: {lead.leadOwner}
           </Text>
@@ -234,6 +249,7 @@ export default function LeadCard({
         <View style={styles.syncStatus}>
           <Text
             style={styles.syncStatusText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
           >
             {syncStatusText}
           </Text>
@@ -263,7 +279,10 @@ export default function LeadCard({
             />
           </View>
 
-          <Text style={styles.actionText}>
+          <Text
+            style={styles.actionText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             Call
           </Text>
         </TouchableOpacity>
@@ -296,7 +315,10 @@ export default function LeadCard({
             />
           </View>
 
-          <Text style={styles.actionText}>
+          <Text
+            style={styles.actionText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             WhatsApp
           </Text>
         </TouchableOpacity>
@@ -328,7 +350,10 @@ export default function LeadCard({
             />
           </View>
 
-          <Text style={styles.actionText}>
+          <Text
+            style={styles.actionText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             SMS
           </Text>
         </TouchableOpacity>
@@ -360,7 +385,10 @@ export default function LeadCard({
             />
           </View>
 
-          <Text style={styles.actionText}>
+          <Text
+            style={styles.actionText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             Email
           </Text>
         </TouchableOpacity>
@@ -452,6 +480,10 @@ const styles = StyleSheet.create({
 
     paddingHorizontal: 8,
     paddingVertical: 4,
+  },
+
+  iosStatusBadge: {
+    flexShrink: 0,
   },
 
   statusText: {

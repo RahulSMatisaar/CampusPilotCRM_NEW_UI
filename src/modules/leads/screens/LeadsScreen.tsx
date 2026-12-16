@@ -13,6 +13,8 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  Platform,
+  RefreshControl,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -727,6 +729,8 @@ export default function LeadsScreen({
             ]}
             activeOpacity={0.8}
             onPress={handleOpenFilters}
+            accessibilityRole="button"
+            accessibilityLabel="Open lead filters"
           >
             <MaterialIcons
               name="filter-list"
@@ -746,6 +750,13 @@ export default function LeadsScreen({
               style={styles.activeFilterChip}
               onPress={handleClearFilters}
               activeOpacity={0.75}
+              hitSlop={
+                Platform.OS === 'ios'
+                  ? { top: 8, bottom: 8, left: 4, right: 4 }
+                  : undefined
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Clear applied filters"
             >
               <MaterialIcons
                 name="filter-alt"
@@ -753,7 +764,10 @@ export default function LeadsScreen({
                 color="#596AF0"
               />
 
-              <Text style={styles.activeFilterText}>
+              <Text
+                style={styles.activeFilterText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 Filters applied
               </Text>
 
@@ -782,6 +796,13 @@ export default function LeadsScreen({
                   key={item}
                   style={[styles.assignmentTab, active && styles.assignmentTabActive]}
                   activeOpacity={0.8}
+                  hitSlop={
+                    Platform.OS === 'ios'
+                      ? { top: 8, bottom: 8, left: 4, right: 4 }
+                      : undefined
+                  }
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
                   onPress={() => {
                     void trackGoogleAnalyticsEvent('lead_assignment_filter_selected', { filter: item });
                     setAssignmentFilter(item);
@@ -789,7 +810,12 @@ export default function LeadsScreen({
                     listRef.current?.scrollToOffset({ offset: 0, animated: false });
                   }}
                 >
-                  <Text style={[styles.assignmentTabText, active && styles.assignmentTabTextActive]}>{item}</Text>
+                  <Text
+                    style={[styles.assignmentTabText, active && styles.assignmentTabTextActive]}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                  >
+                    {item}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
@@ -800,9 +826,21 @@ export default function LeadsScreen({
       <FlatList
         ref={listRef}
         data={leads}
-        refreshing={refreshing}
-        onRefresh={handlePullToRefresh}
-        keyExtractor={item => item.id}
+        refreshing={Platform.OS === 'ios' ? undefined : refreshing}
+        onRefresh={Platform.OS === 'ios' ? undefined : handlePullToRefresh}
+        refreshControl={
+          Platform.OS === 'ios' ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handlePullToRefresh}
+              tintColor="#596AF0"
+            />
+          ) : undefined
+        }
+        contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+        keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+        keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
+        keyExtractor={item => String(item.id)}
         renderItem={({ item }) => (
           <LeadCard
             lead={item}
@@ -817,7 +855,7 @@ export default function LeadsScreen({
         contentContainerStyle={[
           styles.listContent,
           {
-            paddingBottom: 100 + insets.bottom,
+            paddingBottom: Platform.OS === 'ios' ? 92 : 100 + insets.bottom,
             flexGrow: leads.length === 0 ? 1 : 0,
           },
         ]}
@@ -826,7 +864,10 @@ export default function LeadsScreen({
             <LeadListSkeleton count={5} />
           ) : (
             <View style={styles.simpleEmpty}>
-              <Text style={styles.simpleEmptyText}>
+              <Text
+                style={styles.simpleEmptyText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 No leads found
               </Text>
             </View>
@@ -849,7 +890,7 @@ export default function LeadsScreen({
       <AddLeadFabMenu
         onQuickAdd={() => navigation.navigate('QuickLead')}
         onFullEnquiry={() => navigation.navigate('AddLead')}
-        bottomOffset={6 + insets.bottom}
+        bottomOffset={Platform.OS === 'ios' ? 16 : 6 + insets.bottom}
       />
     </View>
   );

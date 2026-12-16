@@ -4,6 +4,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Platform,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { TimelineItem } from '../../types/timeline.types';
@@ -236,6 +237,7 @@ export default function TimelineCallCard({
             <Text
               style={styles.recordingFileName}
               numberOfLines={2}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               {displayTitle}
             </Text>
@@ -252,6 +254,7 @@ export default function TimelineCallCard({
                   styles.directionBadgeText,
                   { color: directionInfo.color },
                 ]}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
               >
                 {directionInfo.badgeText}
               </Text>
@@ -270,6 +273,7 @@ export default function TimelineCallCard({
                     styles.statusBadgeText,
                     { color: statusInfo.color },
                   ]}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
                 >
                   {statusInfo.badgeText}
                 </Text>
@@ -278,20 +282,26 @@ export default function TimelineCallCard({
           </View>
 
           {/* DATE & TIME */}
-          <Text style={styles.recordingDate}>
+          <Text
+            style={[styles.recordingDate, Platform.OS === 'ios' && styles.tabularNums]}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             {formattedDate}
           </Text>
         </View>
 
         {/* DURATION BADGE */}
         {!isMissedUnansweredOrRejected && durationSeconds > 0 && (
-          <View style={styles.durationBadge}>
+          <View style={[styles.durationBadge, Platform.OS === 'ios' && { flexShrink: 0 }]}>
             <MaterialIcons
               name="schedule"
               size={12}
               color="#697080"
             />
-            <Text style={styles.recordingDuration}>
+            <Text
+              style={[styles.recordingDuration, Platform.OS === 'ios' && styles.tabularNums]}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               {formatRecordingDuration(durationSeconds)}
             </Text>
           </View>
@@ -303,17 +313,22 @@ export default function TimelineCallCard({
       {hasFile ? (
         <View style={styles.recordingFooter}>
           <TouchableOpacity
-            style={styles.playButton}
+            style={[styles.playButton, Platform.OS === 'ios' && styles.iosPlayButton]}
             activeOpacity={0.8}
             onPress={handlePlayPress}
             disabled={isPlayingThis}
+            accessibilityRole="button"
+            accessibilityLabel={isPlayingThis ? 'Loading recording' : 'Play recording'}
           >
             <MaterialIcons
               name={isPlayingThis ? 'hourglass-empty' : 'play-arrow'}
               size={18}
               color="#FFFFFF"
             />
-            <Text style={styles.playText}>
+            <Text
+              style={styles.playText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               {isPlayingThis ? 'Loading...' : 'Play Recording'}
             </Text>
           </TouchableOpacity>
@@ -324,7 +339,10 @@ export default function TimelineCallCard({
               size={13}
               color="#9298A7"
             />
-            <Text style={styles.audioHintText}>
+            <Text
+              style={styles.audioHintText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               Recording available
             </Text>
           </View>
@@ -338,7 +356,10 @@ export default function TimelineCallCard({
               color="#D97706"
               style={styles.callLogNoticeIcon}
             />
-            <Text style={styles.callLogNoticeText}>
+            <Text
+              style={styles.callLogNoticeText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               Maybe you used Google Dialer or the recording option was not enabled
             </Text>
           </View>
@@ -518,5 +539,13 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     color: '#92400E',
     fontWeight: '500',
+  },
+
+  iosPlayButton: {
+    minHeight: 44,
+  },
+
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
 });

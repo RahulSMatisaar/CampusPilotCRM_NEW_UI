@@ -332,6 +332,7 @@ export default function SelectionModal({
       visible={visible}
       transparent
       animationType="slide"
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={onClose}
     >
       <View
@@ -363,7 +364,10 @@ export default function SelectionModal({
 
           {/* Header */}
           <View style={[styles.header, isKeyboardVisible && styles.headerCompact]}>
-            <Text style={styles.title}>
+            <Text
+              style={styles.title}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               {title}
             </Text>
 
@@ -380,14 +384,33 @@ export default function SelectionModal({
                       onClose();
                     }}
                     style={styles.clearButton}
+                    hitSlop={
+                      Platform.OS === 'ios'
+                        ? { top: 8, bottom: 8, left: 8, right: 8 }
+                        : undefined
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear selection"
                   >
-                    <Text style={styles.clearText}>Clear</Text>
+                    <Text
+                      style={styles.clearText}
+                      maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                    >
+                      Clear
+                    </Text>
                   </TouchableOpacity>
                 )}
 
               <TouchableOpacity
                 onPress={onClose}
                 style={styles.closeButton}
+                hitSlop={
+                  Platform.OS === 'ios'
+                    ? { top: 8, bottom: 8, left: 8, right: 8 }
+                    : undefined
+                }
+                accessibilityRole="button"
+                accessibilityLabel="Close"
               >
                 <Text style={styles.close}>
                   ✕
@@ -402,8 +425,12 @@ export default function SelectionModal({
               onChangeText={setSearchQuery}
               placeholder={searchPlaceholder}
               placeholderTextColor="#94A3B8"
+              autoCapitalize="none"
               autoCorrect={false}
+              spellCheck={Platform.OS === 'ios' ? false : undefined}
+              clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
               returnKeyType="search"
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               style={styles.searchInput}
               accessibilityLabel="Search options"
             />
@@ -417,7 +444,10 @@ export default function SelectionModal({
                 activeOpacity={0.7}
                 onPress={handleSelectAll}
               >
-                <Text style={styles.selectAllText}>
+                <Text
+                  style={styles.selectAllText}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   {allSelected
                     ? 'Clear All'
                     : 'Select All'}
@@ -435,6 +465,8 @@ export default function SelectionModal({
             }
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+            contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
             renderItem={({ item }) => {
               /**
                * Existing single-select selection check.
@@ -475,6 +507,7 @@ export default function SelectionModal({
                       selected &&
                         styles.selectedText,
                     ]}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                   >
                     {item.label}
                   </Text>
@@ -484,7 +517,10 @@ export default function SelectionModal({
             }}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Text style={styles.empty}>
+                <Text
+                  style={styles.empty}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   No options available
                 </Text>
               </View>
@@ -498,7 +534,10 @@ export default function SelectionModal({
               activeOpacity={0.8}
               onPress={handleApplyMultiple}
             >
-              <Text style={styles.applyButtonText}>
+              <Text
+                style={styles.applyButtonText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 Apply
               </Text>
             </TouchableOpacity>

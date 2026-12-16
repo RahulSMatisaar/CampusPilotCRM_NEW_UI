@@ -1,9 +1,11 @@
+import { Platform } from 'react-native';
 import {
   deleteLeadDocument,
   getOptionFormDocument,
   getSubStatusesForStatus,
   uploadOptionFormFile,
 } from '../../../api/leadApi';
+import { resolveIosMimeType } from '../../../utils/iosDocumentPicker';
 import type {
   AcademicPayload,
   DropdownResponse,
@@ -223,6 +225,13 @@ export async function prepareOptionFormDocuments(
   }
 
   if (optionFile && optionFile.isExisting) {
+    const resolvedIosType = Platform.OS === 'ios'
+      ? resolveIosMimeType(optionFile.name, optionFile.fileUrl || optionFile.storedFileName)
+      : '';
+    const fallbackContentType =
+      resolvedIosType && resolvedIosType !== 'application/octet-stream'
+        ? resolvedIosType
+        : 'application/pdf';
     return [
       {
         documentId: optionFile.documentId ?? null,
@@ -231,7 +240,7 @@ export async function prepareOptionFormDocuments(
         originalFileName: optionFile.name,
         storedFileName: optionFile.storedFileName || '',
         fileUrl: optionFile.fileUrl || '',
-        contentType: optionFile.contentType || 'application/pdf',
+        contentType: optionFile.contentType || fallbackContentType,
         fileSize: optionFile.fileSize ?? null,
         uploadedAt: optionFile.uploadedAt ?? null,
       },
@@ -350,18 +359,26 @@ export function mapApiLeadToForm(lead: any, fallbackOwnerId: number): LeadFormSt
 
   if (foundOptionDoc) {
     initialOptionDocId = foundOptionDoc.documentId ?? foundOptionDoc.id ?? null;
+    const optionDocName =
+      foundOptionDoc.originalFileName ||
+      foundOptionDoc.fileName ||
+      foundOptionDoc.name ||
+      'Option Form Attachment';
+    const resolvedIosType = Platform.OS === 'ios'
+      ? resolveIosMimeType(optionDocName, foundOptionDoc.fileUrl || foundOptionDoc.storedFileName)
+      : '';
+    const fallbackContentType =
+      resolvedIosType && resolvedIosType !== 'application/octet-stream'
+        ? resolvedIosType
+        : 'application/pdf';
     optionFile = {
-      name:
-        foundOptionDoc.originalFileName ||
-        foundOptionDoc.fileName ||
-        foundOptionDoc.name ||
-        'Option Form Attachment',
+      name: optionDocName,
       fileUrl: foundOptionDoc.fileUrl || '',
       storedFileName: foundOptionDoc.storedFileName || '',
       documentId: initialOptionDocId,
       documentTypeId: foundOptionDoc.documentTypeId ? Number(foundOptionDoc.documentTypeId) : null,
       documentPurpose: foundOptionDoc.documentPurpose || 'OptionForm',
-      contentType: foundOptionDoc.contentType || 'application/pdf',
+      contentType: foundOptionDoc.contentType || fallbackContentType,
       fileSize: foundOptionDoc.fileSize ?? null,
       uploadedAt: foundOptionDoc.uploadedAt ?? null,
       isExisting: true,

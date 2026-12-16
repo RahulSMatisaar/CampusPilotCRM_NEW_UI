@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Text, ActivityIndicator } from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showToast } from '../../../components/Toast';
@@ -88,6 +98,8 @@ export default function AddLeadScreen() {
   const preferredCourseOffset = useRef<number | null>(null);
   const studentFieldOffsets = useRef<Record<string, number>>({});
   const academicFieldOffsets = useRef<Record<string, number>>({});
+  const pendingErrorScrollRef = useRef<{ tab: string; field: string } | null>(null);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   const [form, setForm] = useState<LeadFormState>(() => {
     const routeProgramId = route.params?.programId ? Number(route.params.programId) : 0;
@@ -116,6 +128,32 @@ export default function AddLeadScreen() {
   useEffect(() => {
     loadDropdowns();
   }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const showSub = Keyboard.addListener('keyboardWillShow', () => setIsKeyboardVisible(true));
+    const hideSub = Keyboard.addListener('keyboardWillHide', () => setIsKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const pending = pendingErrorScrollRef.current;
+    if (!pending || pending.tab !== activeTab) return;
+    pendingErrorScrollRef.current = null;
+    const timer = setTimeout(() => {
+      if (pending.tab === 'student') {
+        if (pending.field === 'preferredCourse') scrollToPreferredCourse();
+        else scrollToStudentField(pending.field);
+      } else if (pending.tab === 'academic') {
+        scrollToAcademicField(pending.field);
+      }
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [activeTab]);
 
   const loadDropdowns = async () => {
     try {
@@ -181,20 +219,32 @@ export default function AddLeadScreen() {
   };
 
   const handleInvalidStudentStep = () => {
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     setShowValidationErrors(true);
+    const switchingTab = activeTab !== 'student';
     setActiveTab('student');
     const message = getStudentStepError(form);
     if (message) showToast(message);
 
-    if (message?.startsWith('Program')) scrollToPreferredCourse();
-    else if (message?.startsWith('Student Name')) scrollToStudentField('studentName');
-    else if (message?.startsWith('Student Mobile')) scrollToStudentField('studentMobile');
-    else if (message?.toLowerCase().includes('parent')) scrollToStudentField('parentMobile');
-    else if (getLeadEmailError(form.email.trim())) scrollToStudentField('email');
+    let targetField: string | null = null;
+    if (message?.startsWith('Program')) targetField = 'preferredCourse';
+    else if (message?.startsWith('Student Name')) targetField = 'studentName';
+    else if (message?.startsWith('Student Mobile')) targetField = 'studentMobile';
+    else if (message?.toLowerCase().includes('parent')) targetField = 'parentMobile';
+    else if (getLeadEmailError(form.email.trim())) targetField = 'email';
+
+    if (!targetField) return;
+    if (Platform.OS === 'ios' && switchingTab) {
+      pendingErrorScrollRef.current = { tab: 'student', field: targetField };
+      return;
+    }
+    if (targetField === 'preferredCourse') scrollToPreferredCourse();
+    else scrollToStudentField(targetField);
   };
 
   const handleContinue = () => {
     if (!currentStepValid) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
       if (activeTab === 'student') handleInvalidStudentStep();
       else if (activeTab === 'academic') {
         setShowValidationErrors(true);
@@ -210,6 +260,7 @@ export default function AddLeadScreen() {
       }
       return;
     }
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     const idx = LEAD_FORM_TAB_ORDER.indexOf(activeTab as any);
     if (idx < LEAD_FORM_TAB_ORDER.length - 1) setActiveTab(LEAD_FORM_TAB_ORDER[idx + 1]);
   };
@@ -221,15 +272,22 @@ export default function AddLeadScreen() {
       return;
     }
     if (!academicStepValid) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
+      const switchingTab = activeTab !== 'academic';
       setActiveTab('academic');
       const issue = getAcademicStepIssue(form, dropdowns);
       if (issue) {
         showToast(issue.message);
-        scrollToAcademicField(issue.field);
+        if (Platform.OS === 'ios' && switchingTab) {
+          pendingErrorScrollRef.current = { tab: 'academic', field: issue.field };
+        } else {
+          scrollToAcademicField(issue.field);
+        }
       }
       return;
     }
     if (!documentsStepValid) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
       setActiveTab('documents');
       const docErr = getDocumentsStepError(form);
       if (docErr) showToast(docErr);
@@ -324,19 +382,31 @@ export default function AddLeadScreen() {
       return;
     }
     if (!academicStepValid) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
+      const switchingTab = activeTab !== 'academic';
       setShowValidationErrors(true);
       setActiveTab('academic');
       const issue = getAcademicStepIssue(form, dropdowns);
       if (issue) {
         showToast(issue.message);
-        scrollToAcademicField(issue.field);
+        if (Platform.OS === 'ios' && switchingTab) {
+          pendingErrorScrollRef.current = { tab: 'academic', field: issue.field };
+        } else {
+          scrollToAcademicField(issue.field);
+        }
       }
       return;
     }
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     setShowValidationErrors(true);
     setActiveTab('documents');
     const docErr = getDocumentsStepError(form);
     if (docErr) showToast(docErr);
+  };
+
+  const handleTabChange = (nextTab: string) => {
+    if (Platform.OS === 'ios') Keyboard.dismiss();
+    setActiveTab(nextTab);
   };
 
   const handlePrimaryAction = () => {
@@ -348,26 +418,37 @@ export default function AddLeadScreen() {
     <View style={styles.container}>
       <EditLeadHeader title="Add Lead" showSaveIcon={false} />
 
-      <View style={styles.tabWrapper}>
-        <EditLeadTabs
-          activeTab={activeTab}
-          onChange={setActiveTab}
-          lockedTabs={lockedTabs}
-          onLockedPress={handleLockedTabPress}
-        />
-      </View>
+      <KeyboardAvoidingView
+        style={styles.keyboardContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        enabled={Platform.OS === 'ios'}
+      >
+        <View style={styles.tabWrapper}>
+          <EditLeadTabs
+            activeTab={activeTab}
+            onChange={handleTabChange}
+            lockedTabs={lockedTabs}
+            onLockedPress={handleLockedTabPress}
+          />
+        </View>
 
-      {loadingDropdowns ? (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-          <LeadFormCardSkeleton />
-        </ScrollView>
-      ) : (
-        <ScrollView
-          ref={scrollViewRef}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.scrollContent}
-        >
+        {loadingDropdowns ? (
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            contentContainerStyle={styles.scrollContent}
+          >
+            <LeadFormCardSkeleton />
+          </ScrollView>
+        ) : (
+          <ScrollView
+            ref={scrollViewRef}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+            contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            contentContainerStyle={styles.scrollContent}
+          >
           {activeTab === 'student' && (
             <StudentDetailsTab
               form={form}
@@ -412,40 +493,69 @@ export default function AddLeadScreen() {
               setOptionFile={(file) => updateForm({ optionFile: file })}
             />
           )}
-        </ScrollView>
-      )}
+          </ScrollView>
+        )}
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
-        <TouchableOpacity
-          style={[styles.saveButton, (!canPress || saving) && styles.disabledButton]}
-          onPress={handlePrimaryAction}
-          disabled={saving || loadingDropdowns}
-          activeOpacity={0.85}
+        <View
+          style={[
+            styles.footer,
+            {
+              paddingBottom:
+                Platform.OS === 'ios' && isKeyboardVisible
+                  ? 12
+                  : Math.max(insets.bottom, 16) + 12,
+            },
+          ]}
         >
-          {saving ? (
-            <>
-              <ActivityIndicator color="#FFFFFF" />
-              <Text style={styles.savingText}>Creating Lead...</Text>
-            </>
-          ) : (
-            <>
-              <View style={styles.plusCircle}>
-                <Text style={styles.plusText}>{isLastStep ? '+' : '→'}</Text>
-              </View>
-              <View style={styles.saveTextContainer}>
-                <Text style={styles.saveButtonText}>{isLastStep ? 'Create Lead' : 'Continue'}</Text>
-                <Text style={styles.saveButtonSubtext}>{isLastStep ? 'Submit new enquiry' : 'Next step'}</Text>
-              </View>
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            style={[styles.saveButton, (!canPress || saving) && styles.disabledButton]}
+            onPress={handlePrimaryAction}
+            disabled={saving || loadingDropdowns}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={isLastStep ? 'Create Lead' : 'Continue'}
+          >
+            {saving ? (
+              <>
+                <ActivityIndicator color="#FFFFFF" />
+                <Text
+                  style={styles.savingText}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Creating Lead...
+                </Text>
+              </>
+            ) : (
+              <>
+                <View style={styles.plusCircle}>
+                  <Text style={styles.plusText}>{isLastStep ? '+' : '→'}</Text>
+                </View>
+                <View style={styles.saveTextContainer}>
+                  <Text
+                    style={styles.saveButtonText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    {isLastStep ? 'Create Lead' : 'Continue'}
+                  </Text>
+                  <Text
+                    style={styles.saveButtonSubtext}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    {isLastStep ? 'Submit new enquiry' : 'Next step'}
+                  </Text>
+                </View>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F7F9FA' },
+  keyboardContainer: { flex: 1 },
   tabWrapper: { backgroundColor: '#FFFFFF', paddingHorizontal: 8, paddingTop: 4, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: '#EEF1F2' },
   scrollContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 25 },
   footer: { backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E9ECEE' },

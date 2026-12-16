@@ -1,6 +1,7 @@
 import React, { memo, useMemo } from 'react';
 import {
   FlatList,
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -27,6 +28,7 @@ const AgendaList = ({
   events,
   onEventPress,
   emptyMessage = 'No events found.',
+  scrollEnabled,
 }: AgendaListProps) => {
   const groupedEvents = useMemo(() => {
     const today = new Date();
@@ -82,10 +84,15 @@ const AgendaList = ({
     return Array.from(map.values());
   }, [events]);
 
+  const isIos = Platform.OS === 'ios';
+
   if (!groupedEvents.length) {
     return (
       <View style={styles.emptyContainer}>
-        <Text style={styles.emptyText}>
+        <Text
+          style={styles.emptyText}
+          maxFontSizeMultiplier={isIos ? 1.25 : undefined}
+        >
           {emptyMessage}
         </Text>
       </View>
@@ -96,12 +103,18 @@ const AgendaList = ({
     <FlatList
       data={groupedEvents}
       keyExtractor={item => item.title}
+      scrollEnabled={scrollEnabled}
+      contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+      keyboardShouldPersistTaps={isIos ? 'handled' : undefined}
       contentContainerStyle={
         styles.listContent
       }
       renderItem={({ item }) => (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
+          <Text
+            style={styles.sectionTitle}
+            maxFontSizeMultiplier={isIos ? 1.25 : undefined}
+          >
             {item.title}
           </Text>
 

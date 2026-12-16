@@ -5,6 +5,7 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
+  Platform,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -31,7 +32,10 @@ export default function LeadDropdown({
   return (
     <View style={styles.container}>
 
-      <Text style={styles.label}>
+      <Text
+        style={styles.label}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         {label}
 
         {required && (
@@ -52,6 +56,9 @@ export default function LeadDropdown({
         onPress={onPress}
         activeOpacity={0.75}
         disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
       >
 
         <Text
@@ -61,6 +68,7 @@ export default function LeadDropdown({
               styles.value,
           ]}
           numberOfLines={1}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         >
           {value || placeholder}
         </Text>
@@ -80,7 +88,14 @@ export default function LeadDropdown({
         </View>
 
       </TouchableOpacity>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {error ? (
+        <Text
+          style={styles.errorText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          {error}
+        </Text>
+      ) : null}
 
     </View>
   );

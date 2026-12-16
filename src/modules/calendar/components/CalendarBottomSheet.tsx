@@ -1,6 +1,8 @@
 import React, { memo } from 'react';
 import {
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -10,7 +12,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import CalendarGrid from './CalendarGrid';
 import CalendarHeader from './CalendarHeader';
 import QuickDateRanges from './QuickDateRanges';
-import { ScrollView } from 'react-native';
 import { CalendarBottomSheetProps } from '../types/calendar.types';
 
 const CalendarBottomSheet = ({
@@ -29,11 +30,14 @@ const CalendarBottomSheet = ({
   onToday,
 }: CalendarBottomSheetProps) => {
   const insets = useSafeAreaInsets();
+  const isIos = Platform.OS === 'ios';
+  const iosMaxFont = isIos ? 1.25 : undefined;
   return (
     <Modal
       visible={visible}
       animationType="slide"
       transparent
+      presentationStyle={isIos ? 'overFullScreen' : undefined}
       onRequestClose={onClose}
     >
       <Pressable
@@ -43,13 +47,20 @@ const CalendarBottomSheet = ({
 
       <SafeAreaView
         edges={['bottom']}
-        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}
+        style={[
+          styles.sheet,
+          isIos
+            ? styles.iosSheet
+            : { paddingBottom: Math.max(insets.bottom, 16) + 16 },
+        ]}
       >
 <View style={styles.handle} />
 
 <ScrollView
   bounces={false}
   showsVerticalScrollIndicator={false}
+  contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+  keyboardShouldPersistTaps={isIos ? 'handled' : undefined}
   contentContainerStyle={styles.content}
 >
   <CalendarHeader
@@ -75,18 +86,26 @@ const CalendarBottomSheet = ({
   <View style={styles.footer}>
     <Pressable
       style={styles.cancelButton}
+      accessibilityRole={isIos ? 'button' : undefined}
       onPress={onClose}
     >
-      <Text style={styles.cancelText}>
+      <Text
+        style={styles.cancelText}
+        maxFontSizeMultiplier={iosMaxFont}
+      >
         Cancel
       </Text>
     </Pressable>
 
     <Pressable
       style={styles.applyButton}
+      accessibilityRole={isIos ? 'button' : undefined}
       onPress={onApply}
     >
-      <Text style={styles.applyText}>
+      <Text
+        style={styles.applyText}
+        maxFontSizeMultiplier={iosMaxFont}
+      >
         Apply
       </Text>
     </Pressable>
@@ -111,6 +130,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     paddingTop: 12,
     paddingBottom: 24,
+  },
+  iosSheet: {
+    paddingBottom: 16,
+    maxHeight: '88%',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
   },
   content: {
   paddingBottom: 8,

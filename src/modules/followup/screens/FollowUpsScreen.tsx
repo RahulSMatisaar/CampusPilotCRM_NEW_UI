@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ActivityIndicator, FlatList, Keyboard, Platform, Pressable, RefreshControl,
-  ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
+  ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, type TextStyle,
 } from 'react-native';
 import Modal from '../../../components/TrackedModal';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -35,6 +35,8 @@ const LIST_TABS: Array<{ key: ListTab; label: string }> = [
   { key: 'upcoming', label: 'Upcoming' },
 ];
 const BLUE = '#344DB5';
+const iosTabularStyle: TextStyle | undefined =
+  Platform.OS === 'ios' ? { fontVariant: ['tabular-nums'] } : undefined;
 
 const todayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const dateFromKey = (key: string) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -180,6 +182,7 @@ export default function FollowUpsScreen() {
   }, [sheetVisible, rescheduleTarget, doneTarget]);
 
   const openCustomTimePicker = (target: 'schedule' | 'reschedule') => {
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     const selected = target === 'schedule' ? scheduledTime : rescheduleTime;
     const hour24 = selected.getHours();
     setPickerHour(hour24 % 12 || 12);
@@ -195,6 +198,7 @@ export default function FollowUpsScreen() {
     setTimePickerTarget(null);
   };
   const openRescheduleDatePicker = () => {
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     const draft = new Date(rescheduleDate);
     setDatePickerValue(draft);
     setDatePickerMonth(new Date(draft.getFullYear(), draft.getMonth(), 1));
@@ -516,7 +520,14 @@ export default function FollowUpsScreen() {
     return visibleItems.map(item => {
       const key = normalizeDateKey(item.scheduledDate);
       const heading = key !== lastKey
-        ? <Text style={styles.groupTitle}>{formatDate(dateFromKey(key), { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</Text>
+        ? (
+          <Text
+            style={[styles.groupTitle, iosTabularStyle]}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            {formatDate(dateFromKey(key), { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
+          </Text>
+        )
         : null;
       lastKey = key;
       return <React.Fragment key={String(item.id)}>{heading}{renderCard(item)}</React.Fragment>;
@@ -539,30 +550,343 @@ export default function FollowUpsScreen() {
     ? (Platform.OS === 'android' ? keyboardHeight + bottomInset : keyboardHeight)
     : 0;
   const sheetBottomPadding = keyboardHeight > 0 ? 14 : Math.max(bottomInset, 16) + 16;
+  const iosSheetOverlayPadding = Platform.OS === 'ios'
+    ? { paddingTop: Math.max(insets.top, 12) }
+    : undefined;
+  const iosPickerOverlayPadding = Platform.OS === 'ios'
+    ? { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 16) }
+    : undefined;
+  const iosIconHitSlop = Platform.OS === 'ios' ? { top: 10, bottom: 10, left: 10, right: 10 } : undefined;
+
+  const leadPickerOverlay = (
+    <KeyboardAvoidingView
+      style={Platform.OS === 'ios' ? styles.inlineModalLayer : styles.flexFill}
+      behavior="padding"
+      enabled={Platform.OS === 'ios'}
+    >
+      <View style={[styles.pickerBackdrop, iosPickerOverlayPadding]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setLeadPickerVisible(false)} />
+        <View style={styles.leadPicker}>
+          <View style={styles.sheetHeader}>
+            <Text
+              style={styles.sheetTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Select lead
+            </Text>
+            <TouchableOpacity
+              onPress={() => setLeadPickerVisible(false)}
+              hitSlop={iosIconHitSlop}
+              accessibilityRole="button"
+              accessibilityLabel="Close lead picker"
+            >
+              <MaterialIcons name="close" size={22} color="#667085" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.leadSearchWrapper}>
+            <MaterialIcons name="search" size={18} color="#98A2B3" />
+            <TextInput
+              value={leadSearch}
+              onChangeText={setLeadSearch}
+              placeholder="Search by name or mobile"
+              placeholderTextColor="#98A2B3"
+              style={styles.leadSearchInput}
+              autoCorrect={false}
+              autoCapitalize="none"
+              spellCheck={Platform.OS === 'ios' ? false : undefined}
+              returnKeyType="search"
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            />
+            {remoteSearching ? (
+              <ActivityIndicator size="small" color={BLUE} />
+            ) : leadSearch.length > 0 ? (
+              <TouchableOpacity
+                onPress={() => setLeadSearch('')}
+                hitSlop={Platform.OS === 'ios' ? { top: 10, bottom: 10, left: 10, right: 10 } : 6}
+                accessibilityRole="button"
+                accessibilityLabel="Clear lead search"
+              >
+                <MaterialIcons name="close" size={16} color="#98A2B3" />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {leads.length === 0 ? (
+            <Text
+              style={styles.emptyText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              No leads available
+            </Text>
+          ) : filteredLeads.length === 0 ? (
+            <View style={styles.leadEmpty}>
+              <MaterialIcons
+                name={remoteSearching ? 'hourglass-empty' : 'search-off'}
+                size={26}
+                color="#C7CEDB"
+              />
+              <Text
+                style={styles.leadEmptyText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                {remoteSearching
+                  ? 'Searching all leads…'
+                  : remoteSearched
+                  ? `No lead found for "${leadSearch.trim()}"`
+                  : `No leads match "${leadSearch.trim()}"`}
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={filteredLeads}
+              keyExtractor={(item) => String(item.id)}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.leadOption}
+                  onPress={() => {
+                    setSelectedLead(item);
+                    setLeadPickerVisible(false);
+                    setLeadSearch('');
+                    setRemoteLeads([]);
+                    setRemoteSearched(false);
+                  }}
+                >
+                  <Text
+                    style={styles.leadOptionName}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    {item.studentName}
+                  </Text>
+                  <Text
+                    style={[styles.leadMeta, iosTabularStyle]}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    {item.studentMobile ?? ''}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            />
+          )}
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+
+  const timePickerOverlay = (
+    <View style={[styles.pickerBackdrop, iosPickerOverlayPadding, Platform.OS === 'ios' && styles.inlineModalLayer]}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => setTimePickerTarget(null)} />
+      <View style={styles.themePickerCard}>
+        <View style={styles.sheetHeader}>
+          <View style={Platform.OS === 'ios' ? styles.sheetHeaderTextWrap : undefined}>
+            <Text style={styles.sheetTitle} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Select time</Text>
+            <Text style={styles.sheetSubtitle} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Choose hour, minute and period</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setTimePickerTarget(null)}
+            hitSlop={iosIconHitSlop}
+            accessibilityRole="button"
+            accessibilityLabel="Close time picker"
+          >
+            <MaterialIcons name="close" size={22} color="#667085" />
+          </TouchableOpacity>
+        </View>
+        <View style={styles.clockColumns}>
+          <View style={styles.clockColumnWrap}>
+            <Text style={styles.clockColumnLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>HOUR</Text>
+            <ScrollView
+              style={styles.clockColumn}
+              showsVerticalScrollIndicator={false}
+              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            >
+              {Array.from({ length: 12 }, (_, index) => index + 1).map(hour => (
+                <TouchableOpacity key={hour} style={[styles.clockOption, pickerHour === hour && styles.clockOptionActive]} onPress={() => setPickerHour(hour)}>
+                  <Text style={[styles.clockOptionText, iosTabularStyle, pickerHour === hour && styles.clockOptionTextActive]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{String(hour).padStart(2, '0')}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+          <View style={styles.clockColumnWrap}>
+            <Text style={styles.clockColumnLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>MIN</Text>
+            <ScrollView
+              style={styles.clockColumn}
+              showsVerticalScrollIndicator={false}
+              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            >
+              {Array.from({ length: 60 }, (_, minute) => minute).map(minute => (
+                <TouchableOpacity key={minute} style={[styles.clockOption, pickerMinute === minute && styles.clockOptionActive]} onPress={() => setPickerMinute(minute)}>
+                  <Text style={[styles.clockOptionText, iosTabularStyle, pickerMinute === minute && styles.clockOptionTextActive]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{String(minute).padStart(2, '0')}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+          <View style={styles.clockColumnWrap}>
+            <Text style={styles.clockColumnLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>PERIOD</Text>
+            <View style={styles.periodOptions}>
+              {(['AM', 'PM'] as const).map(period => (
+                <TouchableOpacity key={period} style={[styles.clockOption, styles.periodOption, pickerPeriod === period && styles.clockOptionActive]} onPress={() => setPickerPeriod(period)}>
+                  <Text style={[styles.clockOptionText, pickerPeriod === period && styles.clockOptionTextActive]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{period}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </View>
+        <View style={styles.pickerActions}>
+          <TouchableOpacity style={styles.pickerCancelButton} onPress={() => setTimePickerTarget(null)} accessibilityRole="button">
+            <Text style={styles.pickerCancelText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.pickerConfirmButton} onPress={saveCustomTime} accessibilityRole="button">
+            <Text style={styles.pickerConfirmText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Done</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
+
+  const datePickerOverlay = (
+    <View style={[styles.pickerBackdrop, iosPickerOverlayPadding, Platform.OS === 'ios' && styles.inlineModalLayer]}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => setDatePickerVisible(false)} />
+      <View style={styles.themePickerCard}>
+        <View style={styles.sheetHeader}>
+          <View style={Platform.OS === 'ios' ? styles.sheetHeaderTextWrap : undefined}>
+            <Text style={styles.sheetTitle} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Select date</Text>
+            <Text style={[styles.sheetSubtitle, iosTabularStyle]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{formatDate(datePickerValue, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setDatePickerVisible(false)}
+            hitSlop={iosIconHitSlop}
+            accessibilityRole="button"
+            accessibilityLabel="Close date picker"
+          >
+            <MaterialIcons name="close" size={22} color="#667085" />
+          </TouchableOpacity>
+        </View>
+        <View style={styles.datePickerMonthHeader}>
+          <TouchableOpacity
+            onPress={() => setDatePickerMonth(new Date(datePickerMonth.getFullYear(), datePickerMonth.getMonth() - 1, 1))}
+            hitSlop={iosIconHitSlop}
+            accessibilityRole="button"
+            accessibilityLabel="Previous month"
+          >
+            <MaterialIcons name="chevron-left" size={24} color={BLUE} />
+          </TouchableOpacity>
+          <Text style={styles.datePickerMonthText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{formatDate(datePickerMonth, { month: 'long', year: 'numeric' })}</Text>
+          <TouchableOpacity
+            onPress={() => setDatePickerMonth(new Date(datePickerMonth.getFullYear(), datePickerMonth.getMonth() + 1, 1))}
+            hitSlop={iosIconHitSlop}
+            accessibilityRole="button"
+            accessibilityLabel="Next month"
+          >
+            <MaterialIcons name="chevron-right" size={24} color={BLUE} />
+          </TouchableOpacity>
+        </View>
+        <View style={styles.datePickerGrid}>
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => (
+            <Text key={`${day}-${index}`} style={styles.datePickerWeekday} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}>{day}</Text>
+          ))}
+          {datePickerDays.map((day, index) => {
+            const selected = todayKey(day) === todayKey(datePickerValue);
+            const inMonth = day.getMonth() === datePickerMonth.getMonth();
+            return (
+              <TouchableOpacity
+                key={`${todayKey(day)}-${index}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={[styles.datePickerDay, selected && styles.datePickerDaySelected]}
+                onPress={() => setDatePickerValue(day)}
+              >
+                <Text style={[styles.datePickerDayText, iosTabularStyle, !inMonth && styles.datePickerOutsideDay, selected && styles.datePickerDaySelectedText]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{day.getDate()}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <View style={styles.pickerActions}>
+          <TouchableOpacity style={styles.pickerCancelButton} onPress={() => setDatePickerVisible(false)} accessibilityRole="button">
+            <Text style={styles.pickerCancelText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.pickerConfirmButton} onPress={saveRescheduleDate} accessibilityRole="button">
+            <Text style={styles.pickerConfirmText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Done</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
 
   return <View style={styles.screen}>
     <FollowUpHeader navigation={navigation} viewMode={viewMode} onChangeView={setViewMode} />
-    <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />} contentContainerStyle={[styles.content, { paddingBottom: 24 + bottomInset }]}>
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+      keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+      keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => { setRefreshing(true); load(true); }}
+          tintColor={Platform.OS === 'ios' ? BLUE : undefined}
+        />
+      }
+      contentContainerStyle={[styles.content, { paddingBottom: Platform.OS === 'ios' ? 24 : 24 + bottomInset }]}
+    >
       {viewMode === 'calendar' && (
         <View style={styles.calendarCard}>
           <View style={styles.monthHeader}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1))}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Previous month"
+              hitSlop={iosIconHitSlop}
+              onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1))}
+            >
               <MaterialIcons name="chevron-left" size={24} color="#475569" />
             </TouchableOpacity>
-            <Text style={styles.monthTitle}>{formatDate(monthDate, { month: 'long', year: 'numeric' })}</Text>
+            <Text
+              style={styles.monthTitle}
+              numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
+              {formatDate(monthDate, { month: 'long', year: 'numeric' })}
+            </Text>
             <View style={styles.monthActions}>
               {!isViewingToday && (
-                <TouchableOpacity accessibilityRole="button" onPress={goToToday} style={styles.todayButton}>
-                  <Text style={styles.todayButtonText}>Today</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Jump to today"
+                  hitSlop={Platform.OS === 'ios' ? { top: 8, bottom: 8, left: 6, right: 6 } : undefined}
+                  onPress={goToToday}
+                  style={styles.todayButton}
+                >
+                  <Text
+                    style={styles.todayButtonText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                  >
+                    Today
+                  </Text>
                 </TouchableOpacity>
               )}
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next month" onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1))}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Next month"
+                hitSlop={iosIconHitSlop}
+                onPress={() => setMonthDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1))}
+              >
                 <MaterialIcons name="chevron-right" size={24} color="#475569" />
               </TouchableOpacity>
             </View>
           </View>
           <View style={styles.weekLabels}>
-            {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map(day => <Text key={day} style={styles.weekLabel}>{day}</Text>)}
+            {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map(day => (
+              <Text
+                key={day}
+                style={styles.weekLabel}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
+              >
+                {day}
+              </Text>
+            ))}
           </View>
           <View style={styles.monthGrid}>
             {monthDays.map((day, i) => {
@@ -584,6 +908,8 @@ export default function FollowUpsScreen() {
               return (
                 <TouchableOpacity
                   key={`${key}-${i}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
                   onPress={() => { setSelectedDate(key); setMonthDate(day); }}
                   style={[
                     styles.monthCell,
@@ -592,12 +918,16 @@ export default function FollowUpsScreen() {
                     !inMonth && styles.monthCellOutside
                   ]}
                 >
-                  <Text style={[
-                    styles.monthCellText,
-                    active && styles.monthCellTextActive,
-                    isToday && !active && styles.monthCellTextToday,
-                    !inMonth && styles.outsideText
-                  ]}>
+                  <Text
+                    style={[
+                      styles.monthCellText,
+                      iosTabularStyle,
+                      active && styles.monthCellTextActive,
+                      isToday && !active && styles.monthCellTextToday,
+                      !inMonth && styles.outsideText
+                    ]}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                  >
                     {day.getDate()}
                   </Text>
 
@@ -608,11 +938,11 @@ export default function FollowUpsScreen() {
           </View>
 
           <View style={styles.legendContainer}>
-             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#FF3B30' }]} /><Text style={styles.legendText}>Missed / Escalated</Text></View>
-             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#8E8E93' }]} /><Text style={styles.legendText}>Overdue</Text></View>
-             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#34C759' }]} /><Text style={styles.legendText}>Done</Text></View>
-             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#007AFF' }]} /><Text style={styles.legendText}>Due today</Text></View>
-             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#FF9500' }]} /><Text style={styles.legendText}>Planned / Upcoming</Text></View>
+             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#FF3B30' }]} /><Text style={styles.legendText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>Missed / Escalated</Text></View>
+             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#8E8E93' }]} /><Text style={styles.legendText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>Overdue</Text></View>
+             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#34C759' }]} /><Text style={styles.legendText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>Done</Text></View>
+             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#007AFF' }]} /><Text style={styles.legendText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>Due today</Text></View>
+             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#FF9500' }]} /><Text style={styles.legendText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>Planned / Upcoming</Text></View>
           </View>
         </View>
       )}
@@ -624,11 +954,18 @@ export default function FollowUpsScreen() {
             return (
               <TouchableOpacity
                 key={tab.key}
-                accessibilityRole="button"
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
                 onPress={() => setListTab(tab.key)}
                 style={[styles.listTab, active && styles.toggleActive]}
               >
-                <Text style={[styles.listTabText, active && styles.toggleTextActive]}>{`${tab.label} ${tabGroups[tab.key].length}`}</Text>
+                <Text
+                  style={[styles.listTabText, iosTabularStyle, active && styles.toggleTextActive]}
+                  numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                >
+                  {`${tab.label} ${tabGroups[tab.key].length}`}
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -636,82 +973,143 @@ export default function FollowUpsScreen() {
       )}
 
       <View style={styles.dayHeader}>
-        <View>
-          <Text style={styles.dayTitle}>{viewMode === 'list' ? LIST_TABS.find(tab => tab.key === listTab)?.label : `${selectedDate === todayKey(new Date()) ? 'Today' : formatDate(dateFromKey(selectedDate), { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(dateFromKey(selectedDate), { day: '2-digit', month: 'short', year: 'numeric' })}`}</Text>
-          <Text style={styles.daySubtitle}>{visibleItems.length} follow-up{visibleItems.length === 1 ? '' : 's'} · {visibleItems.filter(isFollowUpDone).length} done</Text>
+        <View style={Platform.OS === 'ios' ? styles.dayHeaderTextWrap : undefined}>
+          <Text
+            style={[styles.dayTitle, iosTabularStyle]}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            {viewMode === 'list' ? LIST_TABS.find(tab => tab.key === listTab)?.label : `${selectedDate === todayKey(new Date()) ? 'Today' : formatDate(dateFromKey(selectedDate), { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(dateFromKey(selectedDate), { day: '2-digit', month: 'short', year: 'numeric' })}`}
+          </Text>
+          <Text
+            style={[styles.daySubtitle, iosTabularStyle]}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            {visibleItems.length} follow-up{visibleItems.length === 1 ? '' : 's'} · {visibleItems.filter(isFollowUpDone).length} done
+          </Text>
         </View>
-        <TouchableOpacity style={styles.addButton} onPress={openSchedule}>
-          <MaterialIcons name="add" size={17} color="#fff" /><Text style={styles.addButtonText}>Add</Text>
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={openSchedule}
+          accessibilityRole="button"
+          accessibilityLabel="Add follow-up"
+          hitSlop={Platform.OS === 'ios' ? { top: 4, bottom: 4, left: 4, right: 4 } : undefined}
+        >
+          <MaterialIcons name="add" size={17} color="#fff" />
+          <Text style={styles.addButtonText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>Add</Text>
         </TouchableOpacity>
       </View>
 
       {loading && items.length === 0 ? <ActivityIndicator color={BLUE} style={{ marginTop: 36 }} /> : visibleItems.length ? renderList() : (
         <View style={styles.empty}>
           <MaterialIcons name="event-available" size={32} color="#9AA8D5" />
-          <Text style={styles.emptyTitle}>{emptyTitle}</Text>
-          <Text style={styles.emptyText}>{emptyBody}</Text>
-          <TouchableOpacity onPress={openSchedule} style={styles.emptyAdd}><Text style={styles.emptyAddText}>+ Add follow-up</Text></TouchableOpacity>
+          <Text style={styles.emptyTitle} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{emptyTitle}</Text>
+          <Text style={styles.emptyText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{emptyBody}</Text>
+          <TouchableOpacity onPress={openSchedule} style={styles.emptyAdd} accessibilityRole="button">
+            <Text style={styles.emptyAddText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>+ Add follow-up</Text>
+          </TouchableOpacity>
         </View>
       )}
     </ScrollView>
 
-    <Modal visible={sheetVisible} transparent animationType="slide" onRequestClose={() => setSheetVisible(false)}>
-      <View style={[styles.sheetBackdrop, { paddingBottom: sheetKeyboardOffset }]}>
+    <Modal
+      visible={sheetVisible}
+      transparent
+      animationType="slide"
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+      onRequestClose={() => setSheetVisible(false)}
+    >
+      <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: sheetKeyboardOffset }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setSheetVisible(false)} />
         <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
-            <View>
-              <Text style={styles.sheetTitle}>Schedule follow-up</Text>
-              <Text style={styles.selectedScheduleDate}>{formatDate(scheduledDate, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
+            <View style={Platform.OS === 'ios' ? styles.sheetHeaderTextWrap : undefined}>
+              <Text style={styles.sheetTitle} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Schedule follow-up</Text>
+              <Text style={[styles.selectedScheduleDate, iosTabularStyle]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{formatDate(scheduledDate, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
             </View>
-            <TouchableOpacity onPress={() => { setSheetVisible(false); setCustomSlotsVisible(false); setTimePickerTarget(null); }} style={styles.closeButton}>
+            <TouchableOpacity
+              onPress={() => { setSheetVisible(false); setCustomSlotsVisible(false); setTimePickerTarget(null); }}
+              style={styles.closeButton}
+              hitSlop={Platform.OS === 'ios' ? { top: 8, bottom: 8, left: 8, right: 8 } : undefined}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
               <MaterialIcons name="close" size={20} color="#667085" />
             </TouchableOpacity>
           </View>
-          <ScrollView ref={scheduleScrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={styles.fieldLabel}>Lead</Text>
-            <TouchableOpacity style={styles.selectField} onPress={() => setLeadPickerVisible(true)}>
-              <Text style={[styles.selectText, !selectedLead && styles.placeholder]} numberOfLines={1}>{selectedLead?.studentName ?? 'Select a lead'}</Text>
+          <ScrollView
+            ref={scheduleScrollRef}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+            contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Lead</Text>
+            <TouchableOpacity
+              style={styles.selectField}
+              onPress={() => {
+                if (Platform.OS === 'ios') Keyboard.dismiss();
+                setLeadPickerVisible(true);
+              }}
+            >
+              <Text style={[styles.selectText, !selectedLead && styles.placeholder]} numberOfLines={1} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{selectedLead?.studentName ?? 'Select a lead'}</Text>
               <MaterialIcons name="keyboard-arrow-down" size={22} color="#475569" />
             </TouchableOpacity>
-            <Text style={styles.fieldLabel}>Type</Text>
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Type</Text>
             <View style={styles.chipsRow}>
               {COMMUNICATIONS.map(type => (
-                <TouchableOpacity key={type.id} onPress={() => setCommunicationType(type)} style={[styles.choiceChip, communicationType.id === type.id && styles.choiceChipActive]}>
-                  <Text style={[styles.choiceText, communicationType.id === type.id && styles.choiceTextActive]}>{type.label}</Text>
+                <TouchableOpacity
+                  key={type.id}
+                  onPress={() => setCommunicationType(type)}
+                  hitSlop={Platform.OS === 'ios' ? { top: 4, bottom: 4, left: 2, right: 2 } : undefined}
+                  style={[styles.choiceChip, communicationType.id === type.id && styles.choiceChipActive]}
+                >
+                  <Text style={[styles.choiceText, communicationType.id === type.id && styles.choiceTextActive]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{type.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
             <View style={styles.timeLabelRow}>
-              <Text style={styles.fieldLabel}>Time *</Text>
+              <Text style={styles.fieldLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Time *</Text>
               <View style={styles.timeModeSwitch}>
                 {(['slots', 'custom'] as const).map(mode => (
-                  <TouchableOpacity key={mode} accessibilityRole="button" accessibilityState={{ selected: timeMode === mode }} onPress={() => { setTimeMode(mode); setTimePickerTarget(null); setCustomSlotsVisible(false); }} style={[styles.timeModeButton, timeMode === mode && styles.timeModeButtonActive]}>
-                    <Text style={[styles.timeModeText, timeMode === mode && styles.timeModeTextActive]}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text>
+                  <TouchableOpacity
+                    key={mode}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: timeMode === mode }}
+                    hitSlop={Platform.OS === 'ios' ? { top: 8, bottom: 8, left: 6, right: 6 } : undefined}
+                    onPress={() => { setTimeMode(mode); setTimePickerTarget(null); setCustomSlotsVisible(false); }}
+                    style={[styles.timeModeButton, timeMode === mode && styles.timeModeButtonActive]}
+                  >
+                    <Text style={[styles.timeModeText, timeMode === mode && styles.timeModeTextActive]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
             <TouchableOpacity style={styles.selectField} onPress={() => timeMode === 'slots' ? setCustomSlotsVisible(value => !value) : openCustomTimePicker('schedule')}>
               <MaterialIcons name="schedule" size={17} color={BLUE} />
-              <Text style={styles.selectText}>{formatTime(`${String(scheduledTime.getHours()).padStart(2, '0')}:${String(scheduledTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text>
+              <Text style={[styles.selectText, iosTabularStyle]} numberOfLines={1} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{formatTime(`${String(scheduledTime.getHours()).padStart(2, '0')}:${String(scheduledTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text>
               <MaterialIcons name="keyboard-arrow-down" size={22} color="#475569" />
             </TouchableOpacity>
 
             {timeMode === 'slots' && customSlotsVisible && (
-              <ScrollView style={styles.customTimeList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+              <ScrollView
+                style={styles.customTimeList}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+                contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+              >
                 {CUSTOM_TIME_SLOTS.map(slot => {
                   const active = scheduledTime.getHours() === slot.hour && scheduledTime.getMinutes() === slot.minute;
                   return (
                     <TouchableOpacity key={slot.label} style={[styles.customTimeOption, active && styles.customTimeOptionActive]} onPress={() => { const next = new Date(scheduledTime); next.setHours(slot.hour, slot.minute, 0, 0); setScheduledTime(next); setCustomSlotsVisible(false); }}>
-                      <Text style={[styles.customTimeOptionText, active && styles.customTimeOptionTextActive]}>{slot.label}</Text>
+                      <Text style={[styles.customTimeOptionText, iosTabularStyle, active && styles.customTimeOptionTextActive]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{slot.label}</Text>
                     </TouchableOpacity>
                   );
                 })}
               </ScrollView>
             )}
-            <Text style={styles.fieldLabel}>Remark</Text>
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Remark</Text>
             <TextInput
               value={note}
               onChangeText={setNote}
@@ -727,107 +1125,59 @@ export default function FollowUpsScreen() {
               style={styles.noteInput}
               multiline
               maxLength={500}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             />
-            <TouchableOpacity style={styles.saveButton} onPress={saveFollowUp}>
-              <Text style={styles.saveButtonText}>Save follow-up</Text>
+            <TouchableOpacity style={styles.saveButton} onPress={saveFollowUp} accessibilityRole="button">
+              <Text style={styles.saveButtonText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Save follow-up</Text>
             </TouchableOpacity>
             <View style={{ height: 20 }} />
           </ScrollView>
         </View>
       </View>
+      {Platform.OS === 'ios' && leadPickerVisible ? leadPickerOverlay : null}
+      {Platform.OS === 'ios' && timePickerTarget === 'schedule' ? timePickerOverlay : null}
     </Modal>
 
     {/* ---- Searchable lead picker (modal with name + phone search) ---- */}
-    <Modal visible={leadPickerVisible} transparent animationType="fade" onRequestClose={() => setLeadPickerVisible(false)}>
-      <View style={styles.pickerBackdrop}>
-        <View style={styles.leadPicker}>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Select lead</Text>
-            <TouchableOpacity onPress={() => setLeadPickerVisible(false)}>
-              <MaterialIcons name="close" size={22} color="#667085" />
-            </TouchableOpacity>
-          </View>
+    {Platform.OS !== 'ios' && (
+      <Modal visible={leadPickerVisible} transparent animationType="fade" onRequestClose={() => setLeadPickerVisible(false)}>
+        {leadPickerOverlay}
+      </Modal>
+    )}
 
-          <View style={styles.leadSearchWrapper}>
-            <MaterialIcons name="search" size={18} color="#98A2B3" />
-            <TextInput
-              value={leadSearch}
-              onChangeText={setLeadSearch}
-              placeholder="Search by name or mobile"
-              placeholderTextColor="#98A2B3"
-              style={styles.leadSearchInput}
-              autoCorrect={false}
-              autoCapitalize="none"
-            />
-            {remoteSearching ? (
-              <ActivityIndicator size="small" color={BLUE} />
-            ) : leadSearch.length > 0 ? (
-              <TouchableOpacity onPress={() => setLeadSearch('')} hitSlop={6}>
-                <MaterialIcons name="close" size={16} color="#98A2B3" />
-              </TouchableOpacity>
-            ) : null}
-          </View>
-
-          {leads.length === 0 ? (
-            <Text style={styles.emptyText}>No leads available</Text>
-          ) : filteredLeads.length === 0 ? (
-            <View style={styles.leadEmpty}>
-              <MaterialIcons
-                name={remoteSearching ? 'hourglass-empty' : 'search-off'}
-                size={26}
-                color="#C7CEDB"
-              />
-              <Text style={styles.leadEmptyText}>
-                {remoteSearching
-                  ? 'Searching all leads…'
-                  : remoteSearched
-                  ? `No lead found for "${leadSearch.trim()}"`
-                  : `No leads match "${leadSearch.trim()}"`}
-              </Text>
-            </View>
-          ) : (
-            <FlatList
-              data={filteredLeads}
-              keyExtractor={(item) => String(item.id)}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.leadOption}
-                  onPress={() => {
-                    setSelectedLead(item);
-                    setLeadPickerVisible(false);
-                    setLeadSearch('');
-                    setRemoteLeads([]);
-                    setRemoteSearched(false);
-                  }}
-                >
-                  <Text style={styles.leadOptionName}>{item.studentName}</Text>
-                  <Text style={styles.leadMeta}>{item.studentMobile ?? ''}</Text>
-                </TouchableOpacity>
-              )}
-            />
-          )}
-        </View>
-      </View>
-    </Modal>
-
-    <Modal visible={!!doneTarget} transparent animationType="slide" onRequestClose={() => setDoneTarget(null)}>
-      <View style={[styles.sheetBackdrop, { paddingBottom: sheetKeyboardOffset }]}>
+    <Modal
+      visible={!!doneTarget}
+      transparent
+      animationType="slide"
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+      onRequestClose={() => setDoneTarget(null)}
+    >
+      <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: sheetKeyboardOffset }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setDoneTarget(null)} />
         <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
-            <View>
-              <Text style={styles.sheetTitle}>Mark follow-up as done</Text>
-              <Text style={styles.sheetSubtitle}>{doneTarget?.lead?.studentName ?? 'Selected lead'}</Text>
+            <View style={Platform.OS === 'ios' ? styles.sheetHeaderTextWrap : undefined}>
+              <Text style={styles.sheetTitle} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Mark follow-up as done</Text>
+              <Text style={styles.sheetSubtitle} numberOfLines={Platform.OS === 'ios' ? 1 : undefined} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{doneTarget?.lead?.studentName ?? 'Selected lead'}</Text>
             </View>
-            <TouchableOpacity onPress={() => setDoneTarget(null)}>
+            <TouchableOpacity
+              onPress={() => setDoneTarget(null)}
+              hitSlop={iosIconHitSlop}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
               <MaterialIcons name="close" size={22} color="#667085" />
             </TouchableOpacity>
           </View>
-          <ScrollView ref={doneScrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={styles.fieldLabel}>Completion remark *</Text>
+          <ScrollView
+            ref={doneScrollRef}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+            contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Completion remark *</Text>
             <TextInput
               value={doneRemark}
               onChangeText={setDoneRemark}
@@ -843,9 +1193,10 @@ export default function FollowUpsScreen() {
               style={styles.noteInput}
               multiline
               maxLength={500}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             />
-            <TouchableOpacity style={styles.saveButton} onPress={doDone}>
-              <Text style={styles.saveButtonText}>Save and mark done</Text>
+            <TouchableOpacity style={styles.saveButton} onPress={doDone} accessibilityRole="button">
+              <Text style={styles.saveButtonText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Save and mark done</Text>
             </TouchableOpacity>
             <View style={{ height: 12 }} />
           </ScrollView>
@@ -853,53 +1204,82 @@ export default function FollowUpsScreen() {
       </View>
     </Modal>
 
-    <Modal visible={!!rescheduleTarget} transparent animationType="slide" onRequestClose={() => setRescheduleTarget(null)}>
-      <View style={[styles.sheetBackdrop, { paddingBottom: sheetKeyboardOffset }]}>
+    <Modal
+      visible={!!rescheduleTarget}
+      transparent
+      animationType="slide"
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+      onRequestClose={() => setRescheduleTarget(null)}
+    >
+      <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: sheetKeyboardOffset }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} />
         <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
-            <View>
-              <Text style={styles.sheetTitle}>Reschedule follow-up</Text>
-              <Text style={styles.sheetSubtitle}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text>
+            <View style={Platform.OS === 'ios' ? styles.sheetHeaderTextWrap : undefined}>
+              <Text style={styles.sheetTitle} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Reschedule follow-up</Text>
+              <Text style={styles.sheetSubtitle} numberOfLines={Platform.OS === 'ios' ? 1 : undefined} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{rescheduleTarget?.lead?.studentName ?? 'Selected lead'}</Text>
             </View>
-            <TouchableOpacity onPress={() => setRescheduleTarget(null)}>
+            <TouchableOpacity
+              onPress={() => setRescheduleTarget(null)}
+              hitSlop={iosIconHitSlop}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
               <MaterialIcons name="close" size={22} color="#667085" />
             </TouchableOpacity>
           </View>
-          <ScrollView ref={rescheduleScrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={styles.fieldLabel}>New date</Text>
+          <ScrollView
+            ref={rescheduleScrollRef}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+            contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>New date</Text>
             <TouchableOpacity style={styles.selectField} onPress={openRescheduleDatePicker}>
-              <Text style={styles.selectText}>{formatDate(rescheduleDate, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+              <Text style={[styles.selectText, iosTabularStyle]} numberOfLines={1} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{formatDate(rescheduleDate, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}</Text>
               <MaterialIcons name="calendar-today" size={18} color={BLUE} />
             </TouchableOpacity>
             <View style={styles.timeLabelRow}>
-              <Text style={styles.fieldLabel}>New time</Text>
+              <Text style={styles.fieldLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>New time</Text>
               <View style={styles.timeModeSwitch}>
                 {(['slots', 'custom'] as const).map(mode => (
-                  <TouchableOpacity key={mode} accessibilityRole="button" accessibilityState={{ selected: rescheduleTimeMode === mode }} onPress={() => { setRescheduleTimeMode(mode); setTimePickerTarget(null); setRescheduleSlotsVisible(false); }} style={[styles.timeModeButton, rescheduleTimeMode === mode && styles.timeModeButtonActive]}>
-                    <Text style={[styles.timeModeText, rescheduleTimeMode === mode && styles.timeModeTextActive]}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text>
+                  <TouchableOpacity
+                    key={mode}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: rescheduleTimeMode === mode }}
+                    hitSlop={Platform.OS === 'ios' ? { top: 8, bottom: 8, left: 6, right: 6 } : undefined}
+                    onPress={() => { setRescheduleTimeMode(mode); setTimePickerTarget(null); setRescheduleSlotsVisible(false); }}
+                    style={[styles.timeModeButton, rescheduleTimeMode === mode && styles.timeModeButtonActive]}
+                  >
+                    <Text style={[styles.timeModeText, rescheduleTimeMode === mode && styles.timeModeTextActive]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{mode === 'slots' ? 'Slots' : 'Custom'}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
             <TouchableOpacity style={styles.selectField} onPress={() => rescheduleTimeMode === 'slots' ? setRescheduleSlotsVisible(value => !value) : openCustomTimePicker('reschedule')}>
-              <Text style={styles.selectText}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text>
+              <Text style={[styles.selectText, iosTabularStyle]} numberOfLines={1} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>{formatTime(`${String(rescheduleTime.getHours()).padStart(2, '0')}:${String(rescheduleTime.getMinutes()).padStart(2, '0')}:00`).toUpperCase()}</Text>
               <MaterialIcons name="schedule" size={18} color={BLUE} />
             </TouchableOpacity>
             {rescheduleTimeMode === 'slots' && rescheduleSlotsVisible && (
-              <ScrollView style={styles.customTimeList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+              <ScrollView
+                style={styles.customTimeList}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+                contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+              >
                 {CUSTOM_TIME_SLOTS.map(slot => {
                   const active = rescheduleTime.getHours() === slot.hour && rescheduleTime.getMinutes() === slot.minute;
                   return (
                     <TouchableOpacity key={slot.label} style={[styles.customTimeOption, active && styles.customTimeOptionActive]} onPress={() => { const next = new Date(rescheduleTime); next.setHours(slot.hour, slot.minute, 0, 0); setRescheduleTime(next); setRescheduleSlotsVisible(false); }}>
-                      <Text style={[styles.customTimeOptionText, active && styles.customTimeOptionTextActive]}>{slot.label}</Text>
+                      <Text style={[styles.customTimeOptionText, iosTabularStyle, active && styles.customTimeOptionTextActive]} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}>{slot.label}</Text>
                     </TouchableOpacity>
                   );
                 })}
               </ScrollView>
             )}
-            <Text style={styles.fieldLabel}>Reason</Text>
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Reason</Text>
             <TextInput
               value={rescheduleReason}
               onChangeText={setRescheduleReason}
@@ -914,36 +1294,30 @@ export default function FollowUpsScreen() {
               placeholderTextColor="#98A2B3"
               style={styles.noteInput}
               multiline
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             />
-            <TouchableOpacity style={styles.saveButton} onPress={saveReschedule}>
-              <Text style={styles.saveButtonText}>Save new schedule</Text>
+            <TouchableOpacity style={styles.saveButton} onPress={saveReschedule} accessibilityRole="button">
+              <Text style={styles.saveButtonText} maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}>Save new schedule</Text>
             </TouchableOpacity>
             <View style={{ height: 12 }} />
           </ScrollView>
         </View>
       </View>
+      {Platform.OS === 'ios' && timePickerTarget === 'reschedule' ? timePickerOverlay : null}
+      {Platform.OS === 'ios' && datePickerVisible ? datePickerOverlay : null}
     </Modal>
 
-    <Modal visible={timePickerTarget !== null} transparent animationType="fade" onRequestClose={() => setTimePickerTarget(null)}>
-      <View style={styles.pickerBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setTimePickerTarget(null)} /><View style={styles.themePickerCard}>
-        <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Select time</Text><Text style={styles.sheetSubtitle}>Choose hour, minute and period</Text></View><TouchableOpacity onPress={() => setTimePickerTarget(null)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View>
-        <View style={styles.clockColumns}>
-          <View style={styles.clockColumnWrap}><Text style={styles.clockColumnLabel}>HOUR</Text><ScrollView style={styles.clockColumn} showsVerticalScrollIndicator={false}>{Array.from({ length: 12 }, (_, index) => index + 1).map(hour => <TouchableOpacity key={hour} style={[styles.clockOption, pickerHour === hour && styles.clockOptionActive]} onPress={() => setPickerHour(hour)}><Text style={[styles.clockOptionText, pickerHour === hour && styles.clockOptionTextActive]}>{String(hour).padStart(2, '0')}</Text></TouchableOpacity>)}</ScrollView></View>
-          <View style={styles.clockColumnWrap}><Text style={styles.clockColumnLabel}>MIN</Text><ScrollView style={styles.clockColumn} showsVerticalScrollIndicator={false}>{Array.from({ length: 60 }, (_, minute) => minute).map(minute => <TouchableOpacity key={minute} style={[styles.clockOption, pickerMinute === minute && styles.clockOptionActive]} onPress={() => setPickerMinute(minute)}><Text style={[styles.clockOptionText, pickerMinute === minute && styles.clockOptionTextActive]}>{String(minute).padStart(2, '0')}</Text></TouchableOpacity>)}</ScrollView></View>
-          <View style={styles.clockColumnWrap}><Text style={styles.clockColumnLabel}>PERIOD</Text><View style={styles.periodOptions}>{(['AM', 'PM'] as const).map(period => <TouchableOpacity key={period} style={[styles.clockOption, styles.periodOption, pickerPeriod === period && styles.clockOptionActive]} onPress={() => setPickerPeriod(period)}><Text style={[styles.clockOptionText, pickerPeriod === period && styles.clockOptionTextActive]}>{period}</Text></TouchableOpacity>)}</View></View>
-        </View>
-        <View style={styles.pickerActions}><TouchableOpacity style={styles.pickerCancelButton} onPress={() => setTimePickerTarget(null)}><Text style={styles.pickerCancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity style={styles.pickerConfirmButton} onPress={saveCustomTime}><Text style={styles.pickerConfirmText}>Done</Text></TouchableOpacity></View>
-      </View></View>
-    </Modal>
+    {Platform.OS !== 'ios' && (
+      <Modal visible={timePickerTarget !== null} transparent animationType="fade" onRequestClose={() => setTimePickerTarget(null)}>
+        {timePickerOverlay}
+      </Modal>
+    )}
 
-    <Modal visible={datePickerVisible} transparent animationType="fade" onRequestClose={() => setDatePickerVisible(false)}>
-      <View style={styles.pickerBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setDatePickerVisible(false)} /><View style={styles.themePickerCard}>
-        <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Select date</Text><Text style={styles.sheetSubtitle}>{formatDate(datePickerValue, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</Text></View><TouchableOpacity onPress={() => setDatePickerVisible(false)}><MaterialIcons name="close" size={22} color="#667085" /></TouchableOpacity></View>
-        <View style={styles.datePickerMonthHeader}><TouchableOpacity onPress={() => setDatePickerMonth(new Date(datePickerMonth.getFullYear(), datePickerMonth.getMonth() - 1, 1))}><MaterialIcons name="chevron-left" size={24} color={BLUE} /></TouchableOpacity><Text style={styles.datePickerMonthText}>{formatDate(datePickerMonth, { month: 'long', year: 'numeric' })}</Text><TouchableOpacity onPress={() => setDatePickerMonth(new Date(datePickerMonth.getFullYear(), datePickerMonth.getMonth() + 1, 1))}><MaterialIcons name="chevron-right" size={24} color={BLUE} /></TouchableOpacity></View>
-        <View style={styles.datePickerGrid}>{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => <Text key={`${day}-${index}`} style={styles.datePickerWeekday}>{day}</Text>)}{datePickerDays.map((day, index) => { const selected = todayKey(day) === todayKey(datePickerValue); const inMonth = day.getMonth() === datePickerMonth.getMonth(); return <TouchableOpacity key={`${todayKey(day)}-${index}`} style={[styles.datePickerDay, selected && styles.datePickerDaySelected]} onPress={() => setDatePickerValue(day)}><Text style={[styles.datePickerDayText, !inMonth && styles.datePickerOutsideDay, selected && styles.datePickerDaySelectedText]}>{day.getDate()}</Text></TouchableOpacity>; })}</View>
-        <View style={styles.pickerActions}><TouchableOpacity style={styles.pickerCancelButton} onPress={() => setDatePickerVisible(false)}><Text style={styles.pickerCancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity style={styles.pickerConfirmButton} onPress={saveRescheduleDate}><Text style={styles.pickerConfirmText}>Done</Text></TouchableOpacity></View>
-      </View></View>
-    </Modal>
+    {Platform.OS !== 'ios' && (
+      <Modal visible={datePickerVisible} transparent animationType="fade" onRequestClose={() => setDatePickerVisible(false)}>
+        {datePickerOverlay}
+      </Modal>
+    )}
 
   </View>;
 }
@@ -955,7 +1329,18 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 11, color: '#7B8498', marginTop: 2 },
   toggle: { flexDirection: 'row', backgroundColor: '#E9EDF6', padding: 3, borderRadius: 10 },
   toggleButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 7 },
-  toggleActive: { backgroundColor: '#fff', elevation: 1 },
+  toggleActive: {
+    backgroundColor: '#fff',
+    elevation: 1,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: 0.08,
+          shadowRadius: 2,
+        }
+      : null),
+  },
   toggleText: { color: '#7B8498', fontSize: 11, fontWeight: '600' },
   toggleTextActive: { color: BLUE },
   content: { paddingHorizontal: 12, paddingBottom: 24 },
@@ -970,7 +1355,16 @@ const styles = StyleSheet.create({
   weekLabel: { width: '13.8%', textAlign: 'center', fontSize: 9, color: '#8992A5', fontWeight: '700' },
   monthGrid: { flexDirection: 'row', flexWrap: 'wrap' },
 
-  monthCell: { width: '14.285%', height: 42, borderWidth: 1, borderColor: '#EDF0F6', borderRadius: 7, marginBottom: 3, alignItems: 'center', justifyContent: 'center' },
+  monthCell: {
+    width: '14.285%',
+    height: Platform.OS === 'ios' ? 44 : 42,
+    borderWidth: 1,
+    borderColor: '#EDF0F6',
+    borderRadius: 7,
+    marginBottom: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   monthCellActive: { backgroundColor: '#EAF0FF', borderColor: BLUE },
   monthCellToday: { borderColor: BLUE, borderWidth: 1.5 },
   monthCellOutside: { backgroundColor: '#FAFBFD' },
@@ -997,9 +1391,19 @@ const styles = StyleSheet.create({
   weekDotActive: { backgroundColor: '#fff' },
 
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  dayHeaderTextWrap: { flex: 1, minWidth: 0, marginRight: 8 },
   dayTitle: { fontSize: 13, fontWeight: '800', color: '#253047' },
   daySubtitle: { fontSize: 10, color: '#8992A5', marginTop: 2 },
-  addButton: { backgroundColor: BLUE, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  addButton: {
+    backgroundColor: BLUE,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    ...(Platform.OS === 'ios' ? { minHeight: 40, flexShrink: 0 } : null),
+  },
   addButtonText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 
   followCard: { backgroundColor: '#fff', borderRadius: 12, padding: 11, borderWidth: 1, borderColor: '#E8ECF4', marginBottom: 8, overflow: 'hidden' },
@@ -1028,37 +1432,87 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 22, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E8ECF4' },
   emptyTitle: { fontSize: 13, fontWeight: '800', color: '#344054', marginTop: 10 },
   emptyText: { fontSize: 11, color: '#8992A5', textAlign: 'center', lineHeight: 17, marginTop: 5 },
-  emptyAdd: { marginTop: 13, backgroundColor: '#EEF2FF', paddingHorizontal: 13, paddingVertical: 8, borderRadius: 8 },
+  emptyAdd: {
+    marginTop: 13,
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 8,
+    ...(Platform.OS === 'ios' ? { minHeight: 44, justifyContent: 'center' } : null),
+  },
   emptyAddText: { color: BLUE, fontWeight: '700', fontSize: 11 },
   listHint: { fontSize: 10, color: '#8992A5', textAlign: 'center', marginTop: 10 },
 
   listTabs: { flexDirection: 'row', backgroundColor: '#E9EDF6', padding: 3, borderRadius: 10, marginTop: 10, marginBottom: 13 },
-  listTab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 7 },
+  listTab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    borderRadius: 7,
+    ...(Platform.OS === 'ios' ? { minHeight: 44 } : null),
+  },
   listTabText: { color: '#7B8498', fontSize: 11, fontWeight: '600' },
   groupTitle: { fontSize: 11, fontWeight: '800', color: '#253047', marginTop: 4, marginBottom: 6 },
 
-  themePickerCard: { width: '100%', maxWidth: 390, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, borderWidth: 1, borderColor: '#DCE5FF' },
+  themePickerCard: {
+    width: '100%',
+    maxWidth: 390,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#DCE5FF',
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.16,
+          shadowRadius: 18,
+        }
+      : null),
+  },
   clockColumns: { flexDirection: 'row', gap: 8, marginTop: 6 },
   clockColumnWrap: { flex: 1, minWidth: 0 },
   clockColumnLabel: { color: BLUE, fontSize: 9, fontWeight: '800', textAlign: 'center', marginBottom: 6 },
   clockColumn: { height: 190, borderRadius: 10, backgroundColor: '#F5F7FF', padding: 4 },
-  clockOption: { minHeight: 34, marginBottom: 3, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  clockOption: {
+    minHeight: Platform.OS === 'ios' ? 40 : 34,
+    marginBottom: 3,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   clockOptionActive: { backgroundColor: BLUE },
   clockOptionText: { color: '#344054', fontSize: 13, fontWeight: '600' },
   clockOptionTextActive: { color: '#FFFFFF', fontWeight: '800' },
   periodOptions: { gap: 6 },
   periodOption: { minHeight: 44, backgroundColor: '#F5F7FF' },
   pickerActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 9, marginTop: 14 },
-  pickerCancelButton: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 9, borderWidth: 1, borderColor: '#DCE5FF', backgroundColor: '#FFFFFF' },
+  pickerCancelButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#DCE5FF',
+    backgroundColor: '#FFFFFF',
+    ...(Platform.OS === 'ios' ? { minHeight: 44, justifyContent: 'center' } : null),
+  },
   pickerCancelText: { color: BLUE, fontWeight: '700', fontSize: 12 },
-  pickerConfirmButton: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 9, backgroundColor: BLUE },
+  pickerConfirmButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 9,
+    backgroundColor: BLUE,
+    ...(Platform.OS === 'ios' ? { minHeight: 44, justifyContent: 'center' } : null),
+  },
   pickerConfirmText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
 
   datePickerMonthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 8 },
   datePickerMonthText: { color: BLUE, fontSize: 14, fontWeight: '800' },
   datePickerGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   datePickerWeekday: { width: '14.285%', textAlign: 'center', color: BLUE, fontSize: 10, fontWeight: '800', paddingVertical: 6 },
-  datePickerDay: { width: '14.285%', height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, marginVertical: 1 },
+  datePickerDay: { width: '14.285%', height: Platform.OS === 'ios' ? 42 : 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, marginVertical: 1 },
   datePickerDaySelected: { backgroundColor: BLUE },
   datePickerDayText: { color: '#344054', fontSize: 12 },
   datePickerOutsideDay: { color: '#B8C3DF' },
@@ -1072,33 +1526,113 @@ const styles = StyleSheet.create({
   timeModeText: { color: BLUE, fontSize: 11, fontWeight: '600' },
   timeModeTextActive: { color: BLUE, fontWeight: '800' },
   customTimeList: { maxHeight: 170, borderWidth: 1, borderColor: '#DDE3EF', borderRadius: 9, marginTop: 5 },
-  customTimeOption: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: '#F0F2F7' },
+  customTimeOption: {
+    minHeight: Platform.OS === 'ios' ? 44 : 36,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F2F7',
+  },
   customTimeOptionActive: { backgroundColor: '#EEF2FF' },
   customTimeOptionText: { color: '#344054', fontSize: 12 },
   customTimeOptionTextActive: { color: BLUE, fontWeight: '800' },
 
+  flexFill: { flex: 1 },
+  inlineModalLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 20 },
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(16,24,40,0.48)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 9, paddingBottom: Platform.OS === 'ios' ? 22 : 14, maxHeight: '88%' },
+  sheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 9,
+    paddingBottom: Platform.OS === 'ios' ? 22 : 14,
+    maxHeight: '88%',
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: -4 },
+          shadowOpacity: 0.12,
+          shadowRadius: 12,
+        }
+      : null),
+  },
   sheetHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: '#D0D5DD', alignSelf: 'center', marginBottom: 14 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  sheetHeaderTextWrap: { flex: 1, minWidth: 0, marginRight: 8 },
   sheetTitle: { fontSize: 18, fontWeight: '800', color: '#1D2939' },
   sheetSubtitle: { fontSize: 11, color: '#8992A5', marginTop: 3 },
   closeButton: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F2F4F7', alignItems: 'center', justifyContent: 'center' },
   fieldLabel: { fontSize: 11, fontWeight: '800', color: '#344054', marginTop: 9, marginBottom: 6 },
-  selectField: { minHeight: 43, borderWidth: 1, borderColor: '#DDE3EF', borderRadius: 9, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  selectText: { flex: 1, fontSize: 12, color: '#344054' },
+  selectField: {
+    minHeight: Platform.OS === 'ios' ? 44 : 43,
+    borderWidth: 1,
+    borderColor: '#DDE3EF',
+    borderRadius: 9,
+    paddingHorizontal: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  selectText: { flex: 1, fontSize: 12, color: '#344054', ...(Platform.OS === 'ios' ? { minWidth: 0 } : null) },
   placeholder: { color: '#98A2B3' },
   chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  choiceChip: { borderWidth: 1, borderColor: '#E0E5EF', borderRadius: 18, paddingHorizontal: 11, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  choiceChip: {
+    borderWidth: 1,
+    borderColor: '#E0E5EF',
+    borderRadius: 18,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...(Platform.OS === 'ios' ? { minHeight: 38 } : null),
+  },
   choiceChipActive: { backgroundColor: '#EEF2FF', borderColor: BLUE },
   choiceText: { fontSize: 11, color: '#475569', fontWeight: '600' },
   choiceTextActive: { fontSize: 11, color: BLUE, fontWeight: '700' },
-  noteInput: { minHeight: 42, borderWidth: 1, borderColor: '#DDE3EF', borderRadius: 9, paddingHorizontal: 11, paddingVertical: 10, fontSize: 12, color: '#344054', textAlignVertical: 'top' },
-  saveButton: { backgroundColor: BLUE, borderRadius: 10, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 14 },
+  noteInput: {
+    minHeight: Platform.OS === 'ios' ? 44 : 42,
+    borderWidth: 1,
+    borderColor: '#DDE3EF',
+    borderRadius: 9,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    fontSize: 12,
+    color: '#344054',
+    textAlignVertical: 'top',
+  },
+  saveButton: {
+    backgroundColor: BLUE,
+    borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    ...(Platform.OS === 'ios' ? { minHeight: 46 } : null),
+  },
   saveButtonText: { color: '#fff', fontSize: 13, fontWeight: '800' },
-  pickerBackdrop: { flex: 1, backgroundColor: 'rgba(16,24,40,0.48)', justifyContent: 'center', padding: 22 },
-  leadPicker: { backgroundColor: '#fff', borderRadius: 18, maxHeight: '75%', padding: 16 },
-  leadOption: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F2F7' },
+  pickerBackdrop: { flex: 1, backgroundColor: 'rgba(16,24,40,0.48)', justifyContent: 'center', alignItems: 'center', padding: 22 },
+  leadPicker: {
+    width: '100%',
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    maxHeight: '75%',
+    padding: 16,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.16,
+          shadowRadius: 18,
+        }
+      : null),
+  },
+  leadOption: {
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F2F7',
+    ...(Platform.OS === 'ios' ? { minHeight: 44, justifyContent: 'center' } : null),
+  },
   leadOptionName: { color: '#263248', fontSize: 13, fontWeight: '700' },
 
   leadSearchWrapper: {

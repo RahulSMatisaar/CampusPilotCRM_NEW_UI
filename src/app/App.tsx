@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, AppState, Linking, StyleSheet, type AppStateStatus } from 'react-native';
+import { View, AppState, Linking, Platform, StyleSheet, type AppStateStatus } from 'react-native';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
@@ -158,17 +158,20 @@ function useAuthSessionWatcher() {
     const handleAppStateChange = async (nextState: AppStateStatus) => {
       if (nextState === 'active') {
         checkSession();
-        callSyncService.retryAllPendingOrFailed();
-        void phoneCallService.ensureObserverStarted();
 
-        const isAuth = store.getState().auth.isAuthenticated;
-        if (isAuth) {
-          try {
-            const canDraw = await dialerService.canDrawOverlays();
-            if (canDraw) {
-              void dialerService.startOverlayService();
-            }
-          } catch {}
+        if (Platform.OS === 'android') {
+          callSyncService.retryAllPendingOrFailed();
+          void phoneCallService.ensureObserverStarted();
+
+          const isAuth = store.getState().auth.isAuthenticated;
+          if (isAuth) {
+            try {
+              const canDraw = await dialerService.canDrawOverlays();
+              if (canDraw) {
+                void dialerService.startOverlayService();
+              }
+            } catch {}
+          }
         }
       }
     };
@@ -676,7 +679,7 @@ function AppContent() {
       </NavigationContainer>
 
       {/* Floating UI overlays and modals mounted stably above NavigationContainer */}
-      <PhoneCallMonitor />
+      {Platform.OS === 'android' ? <PhoneCallMonitor /> : null}
       <InAppUpdateMonitor />
     </View>
   );

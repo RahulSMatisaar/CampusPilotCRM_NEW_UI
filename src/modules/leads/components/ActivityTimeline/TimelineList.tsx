@@ -3,6 +3,7 @@ import {
   StyleSheet,
   View,
   Text,
+  Platform,
 } from 'react-native';
 
 import TimelineCard from './TimelineCard';
@@ -75,7 +76,10 @@ const TimelineList = ({
             {showDateHeader && (
               <View style={styles.dateHeader}>
                 <View style={styles.dateBar}>
-                  <Text style={styles.dateText}>
+                  <Text
+                    style={styles.dateText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
                     {formatTimelineDate(item.activityDate)}
                   </Text>
                 </View>
@@ -152,5 +156,6 @@ const styles = StyleSheet.create({
 
   rightSection: {
     flex: 1,
+    minWidth: Platform.OS === 'ios' ? 0 : undefined,
   },
 });

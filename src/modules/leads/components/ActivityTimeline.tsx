@@ -8,6 +8,7 @@ import {
   View,
   Text,
   StyleSheet,
+  Platform,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -523,11 +524,17 @@ export default function ActivityTimeline({
         </View>
 
         <View style={styles.headerText}>
-          <Text style={styles.title}>
+          <Text
+            style={styles.title}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             Activity Timeline
           </Text>
 
-          <Text style={styles.subtitle}>
+          <Text
+            style={styles.subtitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             Track lead activity and call recordings
           </Text>
         </View>
@@ -544,18 +551,27 @@ export default function ActivityTimeline({
         </View>
 
         <View style={styles.recordingsHeaderText}>
-          <Text style={styles.recordingsTitle}>
+          <Text
+            style={styles.recordingsTitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             Call Recordings
           </Text>
 
-          <Text style={styles.recordingsSubtitle}>
+          <Text
+            style={styles.recordingsSubtitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             Recorded conversations with this lead
           </Text>
         </View>
 
         {!loading && (
           <View style={styles.countBadge}>
-            <Text style={styles.countText}>
+            <Text
+              style={[styles.countText, Platform.OS === 'ios' && styles.tabularNums]}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               {totalRecordingsCount}
             </Text>
           </View>
@@ -584,11 +600,17 @@ export default function ActivityTimeline({
               />
             </View>
 
-            <Text style={styles.emptyTitle}>
+            <Text
+              style={styles.emptyTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               No activities found
             </Text>
 
-            <Text style={styles.emptyDescription}>
+            <Text
+              style={styles.emptyDescription}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               There are no activities matching this filter for this lead yet.
             </Text>
           </View>
@@ -651,6 +673,7 @@ const styles = StyleSheet.create({
 
   headerText: {
     flex: 1,
+    minWidth: Platform.OS === 'ios' ? 0 : undefined,
   },
 
   title: {
@@ -689,6 +712,7 @@ const styles = StyleSheet.create({
 
   recordingsHeaderText: {
     flex: 1,
+    minWidth: Platform.OS === 'ios' ? 0 : undefined,
   },
 
   recordingsTitle: {
@@ -761,5 +785,9 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     color: '#9298A7',
     textAlign: 'center',
+  },
+
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
 });

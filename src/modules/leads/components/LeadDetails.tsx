@@ -12,7 +12,11 @@ import {
   FlatList,
   ScrollView,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Modal from '../../../components/TrackedModal';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -125,6 +129,7 @@ export default function LeadDetails({
   children,
 }: Props) {
   const isAdmin = useRole() === 'admin';
+  const insets = useSafeAreaInsets();
   const DetailItem = ({
     icon,
     label,
@@ -144,13 +149,17 @@ export default function LeadDetails({
       </View>
 
       <View style={styles.itemContent}>
-        <Text style={styles.label}>
+        <Text
+          style={styles.label}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+        >
           {label}
         </Text>
 
         <Text
-          style={styles.value}
+          style={[styles.value, Platform.OS === 'ios' && styles.tabularNums]}
           numberOfLines={3}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         >
           {value || '--'}
         </Text>
@@ -599,13 +608,17 @@ export default function LeadDetails({
             />
           </View>
 
-          <View>
-            <Text style={styles.sectionTitle}>
+          <View style={Platform.OS === 'ios' ? { flex: 1, minWidth: 0 } : undefined}>
+            <Text
+              style={styles.sectionTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               Contact Information
             </Text>
 
             <Text
               style={styles.sectionSubtitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               Student and parent details
             </Text>
@@ -664,13 +677,17 @@ export default function LeadDetails({
             />
           </View>
 
-          <View style={{ flex: 1 }}>
-            <Text style={styles.sectionTitle}>
+          <View style={{ flex: 1, minWidth: Platform.OS === 'ios' ? 0 : undefined }}>
+            <Text
+              style={styles.sectionTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               Lead Journey
             </Text>
 
             <Text
               style={styles.sectionSubtitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               Current lead ownership and timeline
             </Text>
@@ -687,6 +704,13 @@ export default function LeadDetails({
               onPress={handleSave}
               disabled={saving}
               activeOpacity={0.8}
+              hitSlop={
+                Platform.OS === 'ios'
+                  ? { top: 6, bottom: 6, left: 6, right: 6 }
+                  : undefined
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Save lead owner"
             >
               {saving ? (
                 <ActivityIndicator
@@ -709,17 +733,30 @@ export default function LeadDetails({
         <View style={styles.grid}>
           {isAdmin ? (
             <TouchableOpacity
-              style={styles.item}
+              style={[styles.item, Platform.OS === 'ios' && styles.iosItemButton]}
               activeOpacity={0.75}
               onPress={openOwnerPicker}
+              accessibilityRole="button"
+              accessibilityLabel="Select lead owner"
             >
               <View style={styles.iconBox}>
                 <MaterialIcons name="person" size={17} color="#596AF0" />
               </View>
               <View style={styles.itemContent}>
-                <Text style={styles.label}>Lead Owner</Text>
+                <Text
+                  style={styles.label}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                >
+                  Lead Owner
+                </Text>
                 <View style={styles.valueRow}>
-                  <Text style={styles.value} numberOfLines={1}>{selectedOwnerName || '--'}</Text>
+                  <Text
+                    style={styles.value}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    {selectedOwnerName || '--'}
+                  </Text>
                   <MaterialIcons name="arrow-drop-down" size={18} color="#596AF0" />
                 </View>
               </View>
@@ -758,14 +795,21 @@ export default function LeadDetails({
         {/* REASSIGN REMARK: shown only after a new owner has been picked */}
         {ownerDirty && (
           <View style={{ marginTop: 12 }}>
-            <Text style={styles.reassignRemarkLabel}>Remark</Text>
+            <Text
+              style={styles.reassignRemarkLabel}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Remark
+            </Text>
             <TextInput
               value={reassignComment}
               onChangeText={setReassignComment}
               placeholder="Enter remark"
+              placeholderTextColor={Platform.OS === 'ios' ? '#9AA0AE' : undefined}
               multiline
               maxLength={1000}
               textAlignVertical="top"
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               style={styles.reassignRemarkInput}
             />
           </View>
@@ -783,12 +827,18 @@ export default function LeadDetails({
             />
           </View>
 
-          <View>
-            <Text style={styles.sectionTitle}>
+          <View style={Platform.OS === 'ios' ? { flex: 1, minWidth: 0 } : undefined}>
+            <Text
+              style={styles.sectionTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               Academic & Admission
             </Text>
 
-            <Text style={styles.sectionSubtitle}>
+            <Text
+              style={styles.sectionSubtitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               Scores, entrance and preferences
             </Text>
           </View>
@@ -869,9 +919,19 @@ export default function LeadDetails({
           <View style={styles.sectionIcon}>
             <MaterialIcons name="notes" size={18} color="#596AF0" />
           </View>
-          <View>
-            <Text style={styles.sectionTitle}>Lead Communication Notes</Text>
-            <Text style={styles.sectionSubtitle}>Notes appear in the activity timeline</Text>
+          <View style={Platform.OS === 'ios' ? { flex: 1, minWidth: 0 } : undefined}>
+            <Text
+              style={styles.sectionTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Lead Communication Notes
+            </Text>
+            <Text
+              style={styles.sectionSubtitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Notes appear in the activity timeline
+            </Text>
           </View>
         </View>
         <View style={styles.divider} />
@@ -879,35 +939,43 @@ export default function LeadDetails({
           value={communicationNote}
           onChangeText={setCommunicationNote}
           placeholder="Enter lead communication note"
+          placeholderTextColor={Platform.OS === 'ios' ? '#9AA0AE' : undefined}
           multiline
           maxLength={2000}
           textAlignVertical="top"
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           style={styles.communicationNoteInput}
         />
         <TouchableOpacity
-          style={[styles.addCommunicationNoteButton, (savingCommunicationNote || !communicationNote.trim()) && { opacity: 0.55 }]}
+          style={[
+            styles.addCommunicationNoteButton,
+            Platform.OS === 'ios' && styles.iosAddCommunicationNoteButton,
+            (savingCommunicationNote || !communicationNote.trim()) && { opacity: 0.55 },
+          ]}
           onPress={handleAddCommunicationNote}
           disabled={savingCommunicationNote || !communicationNote.trim()}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Add communication note"
         >
-          {savingCommunicationNote ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.addCommunicationNoteText}>Add Note</Text>}
+          {savingCommunicationNote ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Text
+              style={styles.addCommunicationNoteText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Add Note
+            </Text>
+          )}
         </TouchableOpacity>
       </View>
 
       {/* ============================================
           OWNERSHIP HISTORY MODAL
       ============================================ */}
-      <Modal
-        visible={showOwnerHistoryModal}
-        transparent
-        animationType="fade"
-        onRequestClose={onCloseOwnerHistoryModal}
-      >
-        <TouchableOpacity
-          style={styles.metricsBackdrop}
-          activeOpacity={1}
-          onPress={onCloseOwnerHistoryModal}
-        >
+      {(() => {
+        const ownerHistorySheet = (
           <View style={styles.metricsSheet}>
             <View style={styles.metricsHeader}>
               <View style={styles.sectionIcon}>
@@ -918,11 +986,17 @@ export default function LeadDetails({
                 />
               </View>
 
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sectionTitle}>
+              <View style={{ flex: 1, minWidth: Platform.OS === 'ios' ? 0 : undefined }}>
+                <Text
+                  style={styles.sectionTitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   Ownership History
                 </Text>
-                <Text style={styles.sectionSubtitle}>
+                <Text
+                  style={styles.sectionSubtitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   Who has handled this lead
                 </Text>
               </View>
@@ -930,6 +1004,13 @@ export default function LeadDetails({
               <TouchableOpacity
                 onPress={onCloseOwnerHistoryModal}
                 style={styles.metricsCloseButton}
+                hitSlop={
+                  Platform.OS === 'ios'
+                    ? { top: 8, bottom: 8, left: 8, right: 8 }
+                    : undefined
+                }
+                accessibilityRole="button"
+                accessibilityLabel="Close ownership history"
               >
                 <MaterialIcons
                   name="close"
@@ -941,24 +1022,45 @@ export default function LeadDetails({
 
             <View style={styles.divider} />
 
-            <ScrollView style={{ maxHeight: 400 }} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              style={{ maxHeight: 400 }}
+              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+              showsVerticalScrollIndicator={false}
+            >
               {currentOwnerName ? (
                 <View style={styles.ownerCurrentBox}>
                   <View style={styles.ownerNameRow}>
-                    <Text style={styles.ownerCurrentName} numberOfLines={1}>
+                    <Text
+                      style={styles.ownerCurrentName}
+                      numberOfLines={1}
+                      maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                    >
                       {currentOwnerName}
                     </Text>
                     <View style={styles.currentBadge}>
-                      <Text style={styles.currentBadgeText}>Current</Text>
+                      <Text
+                        style={styles.currentBadgeText}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
+                      >
+                        Current
+                      </Text>
                     </View>
                   </View>
 
                   {currentOwner?.role ? (
-                    <Text style={styles.ownerRole}>{currentOwner.role}</Text>
+                    <Text
+                      style={styles.ownerRole}
+                      maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                    >
+                      {currentOwner.role}
+                    </Text>
                   ) : null}
 
                   {currentOwner?.from ? (
-                    <Text style={styles.ownerFrom}>
+                    <Text
+                      style={[styles.ownerFrom, Platform.OS === 'ios' && styles.tabularNums]}
+                      maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                    >
                       Assigned {formatDateTime(currentOwner.from)}
                     </Text>
                   ) : null}
@@ -967,7 +1069,10 @@ export default function LeadDetails({
 
               {previousOwners.length > 0 && (
                 <>
-                  <Text style={styles.prevHeading}>
+                  <Text
+                    style={styles.prevHeading}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                  >
                     PREVIOUS OWNERS ({previousOwners.length})
                   </Text>
 
@@ -976,12 +1081,18 @@ export default function LeadDetails({
                       key={`${p.loginId ?? idx}-${p.from ?? ''}`}
                       style={styles.prevRow}
                     >
-                      <Text style={styles.prevName}>
+                      <Text
+                        style={styles.prevName}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                      >
                         {cleanName(p.name) || 'Unknown'}
                         {p.role ? ` · ${p.role}` : ''}
                       </Text>
 
-                      <Text style={styles.prevDates}>
+                      <Text
+                        style={[styles.prevDates, Platform.OS === 'ios' && styles.tabularNums]}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                      >
                         {p.from ? formatDateTime(p.from) : ''}
                         {p.to ? ` → ${formatDateTime(p.to)}` : ''}
                       </Text>
@@ -991,21 +1102,42 @@ export default function LeadDetails({
               )}
             </ScrollView>
           </View>
-        </TouchableOpacity>
-      </Modal>
+        );
+
+        return (
+          <Modal
+            visible={showOwnerHistoryModal}
+            transparent
+            animationType="fade"
+            presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+            onRequestClose={onCloseOwnerHistoryModal}
+          >
+            {Platform.OS === 'ios' ? (
+              <View
+                style={[
+                  styles.metricsBackdrop,
+                  { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 },
+                ]}
+              >
+                <Pressable style={StyleSheet.absoluteFill} onPress={onCloseOwnerHistoryModal} />
+                {ownerHistorySheet}
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={styles.metricsBackdrop}
+                activeOpacity={1}
+                onPress={onCloseOwnerHistoryModal}
+              >
+                {ownerHistorySheet}
+              </TouchableOpacity>
+            )}
+          </Modal>
+        );
+      })()}
 
       {/* AGE & METRICS MODAL */}
-      <Modal
-        visible={showAgeMetricsModal}
-        transparent
-        animationType="fade"
-        onRequestClose={onCloseAgeMetricsModal}
-      >
-        <TouchableOpacity
-          style={styles.metricsBackdrop}
-          activeOpacity={1}
-          onPress={onCloseAgeMetricsModal}
-        >
+      {(() => {
+        const ageMetricsSheet = (
           <View style={styles.metricsSheet}>
             <View style={styles.metricsHeader}>
               <View style={styles.sectionIcon}>
@@ -1016,15 +1148,17 @@ export default function LeadDetails({
                 />
               </View>
 
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: Platform.OS === 'ios' ? 0 : undefined }}>
                 <Text
                   style={styles.sectionTitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                 >
                   Age & Metrics
                 </Text>
 
                 <Text
                   style={styles.sectionSubtitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                 >
                   Calculated response indicators
                 </Text>
@@ -1033,6 +1167,13 @@ export default function LeadDetails({
               <TouchableOpacity
                 onPress={onCloseAgeMetricsModal}
                 style={styles.metricsCloseButton}
+                hitSlop={
+                  Platform.OS === 'ios'
+                    ? { top: 8, bottom: 8, left: 8, right: 8 }
+                    : undefined
+                }
+                accessibilityRole="button"
+                accessibilityLabel="Close age and metrics"
               >
                 <MaterialIcons
                   name="close"
@@ -1058,11 +1199,17 @@ export default function LeadDetails({
                   styles.metricsValueContainer
                 }
               >
-                <Text style={styles.metricsLabel}>
+                <Text
+                  style={styles.metricsLabel}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   Lead Age
                 </Text>
 
-                <Text style={styles.metricsValue}>
+                <Text
+                  style={[styles.metricsValue, Platform.OS === 'ios' && styles.tabularNums]}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   {ageText}
                 </Text>
               </View>
@@ -1082,11 +1229,17 @@ export default function LeadDetails({
                   styles.metricsValueContainer
                 }
               >
-                <Text style={styles.metricsLabel}>
+                <Text
+                  style={styles.metricsLabel}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   Last Activity
                 </Text>
 
-                <Text style={styles.metricsValue}>
+                <Text
+                  style={[styles.metricsValue, Platform.OS === 'ios' && styles.tabularNums]}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   {lastActivityText}
                 </Text>
               </View>
@@ -1106,39 +1259,77 @@ export default function LeadDetails({
                   styles.metricsValueContainer
                 }
               >
-                <Text style={styles.metricsLabel}>
+                <Text
+                  style={styles.metricsLabel}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   Next Follow-up
                 </Text>
 
-                <Text style={styles.metricsValue}>
+                <Text
+                  style={[styles.metricsValue, Platform.OS === 'ios' && styles.tabularNums]}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
                   {nextFollowUpText}
                 </Text>
               </View>
             </View>
           </View>
-        </TouchableOpacity>
-      </Modal>
+        );
+
+        return (
+          <Modal
+            visible={showAgeMetricsModal}
+            transparent
+            animationType="fade"
+            presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+            onRequestClose={onCloseAgeMetricsModal}
+          >
+            {Platform.OS === 'ios' ? (
+              <View
+                style={[
+                  styles.metricsBackdrop,
+                  { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 },
+                ]}
+              >
+                <Pressable style={StyleSheet.absoluteFill} onPress={onCloseAgeMetricsModal} />
+                {ageMetricsSheet}
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={styles.metricsBackdrop}
+                activeOpacity={1}
+                onPress={onCloseAgeMetricsModal}
+              >
+                {ageMetricsSheet}
+              </TouchableOpacity>
+            )}
+          </Modal>
+        );
+      })()}
 
       {/* OWNER PICKER MODAL */}
-      <Modal
-        visible={isAdmin && openPicker === 'owner'}
-        transparent
-        animationType="fade"
-        onRequestClose={() =>
-          setOpenPicker(null)
-        }
-      >
-        <TouchableOpacity
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={() =>
-            setOpenPicker(null)
-          }
-        >
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>
-              Select Lead Owner
-            </Text>
+      {(() => {
+        const ownerPickerSheet = (
+          <View style={[styles.modalSheet, Platform.OS === 'ios' && styles.iosModalSheet]}>
+            <View style={Platform.OS === 'ios' ? styles.iosModalHeader : undefined}>
+              <Text
+                style={styles.modalTitle}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                Select Lead Owner
+              </Text>
+              {Platform.OS === 'ios' && (
+                <TouchableOpacity
+                  onPress={() => setOpenPicker(null)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close owner picker"
+                >
+                  <MaterialIcons name="close" size={20} color="#646B7B" />
+                </TouchableOpacity>
+              )}
+            </View>
 
             <View style={styles.ownerSearchContainer}>
               <MaterialIcons name="search" size={18} color="#8A91A2" />
@@ -1149,6 +1340,10 @@ export default function LeadDetails({
                 placeholder="Search owners"
                 placeholderTextColor="#9298A7"
                 autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={Platform.OS === 'ios' ? false : undefined}
+                clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                 returnKeyType="search"
               />
             </View>
@@ -1159,11 +1354,19 @@ export default function LeadDetails({
                 color="#596AF0"
               />
             ) : counsellors.length === 0 ? (
-              <Text style={styles.modalEmpty}>
+              <Text
+                style={styles.modalEmpty}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 No counselors available
               </Text>
             ) : filteredCounsellors.length === 0 ? (
-              <Text style={styles.modalEmpty}>No owners match your search.</Text>
+              <Text
+                style={styles.modalEmpty}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                No owners match your search.
+              </Text>
             ) : (
               <FlatList
                 data={filteredCounsellors}
@@ -1171,6 +1374,10 @@ export default function LeadDetails({
                   String(c.loginId)
                 }
                 style={{ maxHeight: 340 }}
+                contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+                keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
+                keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+                showsVerticalScrollIndicator={false}
                 renderItem={({ item }) => {
                   const active =
                     Number(item.loginId) ===
@@ -1186,6 +1393,7 @@ export default function LeadDetails({
                     <TouchableOpacity
                       style={[
                         styles.modalRow,
+                        Platform.OS === 'ios' && styles.iosModalRow,
                         active &&
                           styles.modalRowActive,
                       ]}
@@ -1202,7 +1410,7 @@ export default function LeadDetails({
                       }}
                       activeOpacity={0.75}
                     >
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: Platform.OS === 'ios' ? 0 : undefined }}>
                         <View
                           style={
                             styles.ownerNameRow
@@ -1211,10 +1419,12 @@ export default function LeadDetails({
                           <Text
                             style={[
                               styles.modalRowText,
+                              Platform.OS === 'ios' && { flexShrink: 1 },
                               active &&
                                 styles.modalRowTextActive,
                             ]}
                             numberOfLines={1}
+                            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                           >
                             {item.name
                               ?.replace(
@@ -1234,6 +1444,7 @@ export default function LeadDetails({
                                 style={
                                   styles.matchBadgeText
                                 }
+                                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
                               >
                                 Matching
                               </Text>
@@ -1244,9 +1455,11 @@ export default function LeadDetails({
                         <Text
                           style={[
                             styles.ownerSub,
+                            Platform.OS === 'ios' && styles.tabularNums,
                             full &&
                               styles.ownerSubFull,
                           ]}
+                          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
                         >
                           {item.assignedLeads}
                           {item.capacity != null
@@ -1272,8 +1485,46 @@ export default function LeadDetails({
               />
             )}
           </View>
-        </TouchableOpacity>
-      </Modal>
+        );
+
+        return (
+          <Modal
+            visible={isAdmin && openPicker === 'owner'}
+            transparent
+            animationType="fade"
+            presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+            onRequestClose={() =>
+              setOpenPicker(null)
+            }
+          >
+            {Platform.OS === 'ios' ? (
+              <KeyboardAvoidingView
+                style={[
+                  styles.modalBackdrop,
+                  { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 },
+                ]}
+                behavior="padding"
+              >
+                <Pressable
+                  style={StyleSheet.absoluteFill}
+                  onPress={() => setOpenPicker(null)}
+                />
+                {ownerPickerSheet}
+              </KeyboardAvoidingView>
+            ) : (
+              <TouchableOpacity
+                style={styles.modalBackdrop}
+                activeOpacity={1}
+                onPress={() =>
+                  setOpenPicker(null)
+                }
+              >
+                {ownerPickerSheet}
+              </TouchableOpacity>
+            )}
+          </Modal>
+        );
+      })()}
     </View>
   );
 }
@@ -1678,5 +1929,36 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: 10.5,
     color: '#7A8194',
+  },
+
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
+  },
+
+  iosItemButton: {
+    minHeight: 44,
+  },
+
+  iosAddCommunicationNoteButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+
+  iosModalSheet: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+  },
+
+  iosModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+
+  iosModalRow: {
+    minHeight: 44,
   },
 });

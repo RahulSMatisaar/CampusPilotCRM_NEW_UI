@@ -1,12 +1,17 @@
 import React, {
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 
 import {
   ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
   Linking,
+  Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -64,6 +69,71 @@ type Props = NativeStackScreenProps<
   'WhatsAppSend'
 >;
 
+const isIos = Platform.OS === 'ios';
+const iosMaxFont = isIos ? 1.25 : undefined;
+const iosSmallMaxFont = isIos ? 1.2 : undefined;
+const iosBackHitSlop = isIos ? { top: 6, bottom: 6, left: 6, right: 6 } : undefined;
+const iosToggleHitSlop = isIos ? { top: 7, bottom: 7, left: 4, right: 4 } : undefined;
+
+const canOpenUrlSafely = async (url: string): Promise<boolean> => {
+  try {
+    return await Linking.canOpenURL(url);
+  } catch {
+    return false;
+  }
+};
+
+const openWhatsAppOnIos = async (
+  cleanPhone: string,
+  message: string,
+  targetUrl: string,
+): Promise<'app' | 'web'> => {
+  const encodedPhone = encodeURIComponent(cleanPhone);
+  const query = message
+    ? `phone=${encodedPhone}&text=${encodeURIComponent(message)}`
+    : `phone=${encodedPhone}`;
+  const nativeUrl = `whatsapp://send?${query}`;
+  const businessUrl = `whatsapp-smb://send?${query}`;
+  const webFallbackUrl = targetUrl.startsWith('http')
+    ? targetUrl
+    : message
+      ? `https://wa.me/${encodedPhone}?text=${encodeURIComponent(message)}`
+      : `https://wa.me/${encodedPhone}`;
+
+  const candidates =
+    targetUrl.startsWith('whatsapp://') || targetUrl.startsWith('whatsapp-smb://')
+      ? [targetUrl, nativeUrl, businessUrl]
+      : [nativeUrl, businessUrl];
+
+  for (const appUrl of candidates) {
+    if (await canOpenUrlSafely(appUrl)) {
+      try {
+        await Linking.openURL(appUrl);
+        return 'app';
+      } catch (err) {
+        console.warn('[WhatsAppSendScreen] iOS native WhatsApp openURL failed:', err);
+      }
+    }
+  }
+
+  if (await canOpenUrlSafely(webFallbackUrl)) {
+    try {
+      await Linking.openURL(webFallbackUrl);
+      return 'web';
+    } catch (openErr) {
+      console.error('[WhatsAppSendScreen] iOS wa.me fallback failed:', openErr, 'URL:', webFallbackUrl);
+    }
+  }
+
+  Alert.alert(
+    'Unable to Open WhatsApp',
+    'WhatsApp is not installed on this device and the web link could not be opened.',
+  );
+  throw new Error(
+    'Could not open WhatsApp. Please install WhatsApp or make sure Safari can open wa.me links.',
+  );
+};
+
 export default function WhatsAppSendScreen({
   navigation,
   route,
@@ -90,6 +160,9 @@ export default function WhatsAppSendScreen({
   const [loadingTemplates, setLoadingTemplates] =
     useState(true);
 
+  const [refreshing, setRefreshing] =
+    useState(false);
+
   const [loadingPreview, setLoadingPreview] =
     useState(false);
 
@@ -102,6 +175,22 @@ export default function WhatsAppSendScreen({
 
   const [error, setError] =
     useState<string | null>(null);
+  const [iosSuccessMessage, setIosSuccessMessage] =
+    useState<string | null>(null);
+
+  const actionInFlightRef = useRef(false);
+  const goBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+  const previewRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+      if (goBackTimerRef.current) {
+        clearTimeout(goBackTimerRef.current);
+      }
+    };
+  }, []);
 
   // This screen is always a single lead, so the toggle is always relevant.
   const isSingleLead = true;
@@ -114,13 +203,19 @@ export default function WhatsAppSendScreen({
     }
   }, [dispatchMode, preview]);
 
-  const loadTemplates = useCallback(async () => {
+  const loadTemplates = useCallback(async (isRefresh = false) => {
     try {
-      setLoadingTemplates(true);
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoadingTemplates(true);
+      }
       setError(null);
 
       const response =
         await getWhatsAppTemplates();
+
+      if (!isMountedRef.current) return;
 
       const approvedTemplates =
         (response.data ?? []).filter(
@@ -131,6 +226,7 @@ export default function WhatsAppSendScreen({
 
       setTemplates(approvedTemplates);
     } catch (err: any) {
+      if (!isMountedRef.current) return;
       console.error(
         '[WhatsAppSendScreen] Failed to load templates:',
         err,
@@ -138,10 +234,14 @@ export default function WhatsAppSendScreen({
 
       setError(
         err?.response?.data?.message ||
+          err?.message ||
           'Unable to load WhatsApp templates.',
       );
     } finally {
-      setLoadingTemplates(false);
+      if (isMountedRef.current) {
+        setLoadingTemplates(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -152,12 +252,16 @@ export default function WhatsAppSendScreen({
   const handleSelectTemplate = async (
     template: WhatsAppTemplate,
   ) => {
+    if (loadingPreview || sending || scheduleBusy) return;
+    const requestId = ++previewRequestIdRef.current;
+
     try {
       setSelectedTemplate(template);
       setPreview(null);
       setEditedMessage('');
       setLoadingPreview(true);
       setError(null);
+      if (isIos) setIosSuccessMessage(null);
 
       const response =
         await previewWhatsAppTemplate({
@@ -165,6 +269,10 @@ export default function WhatsAppSendScreen({
           templateId: String(template.id),
           communicationType: 3,
         });
+
+      if (!isMountedRef.current || requestId !== previewRequestIdRef.current) {
+        return;
+      }
 
       if (!response.success) {
         throw new Error(
@@ -176,6 +284,9 @@ export default function WhatsAppSendScreen({
       setPreview(response.data);
       setEditedMessage(response.data.message || '');
     } catch (err: any) {
+      if (!isMountedRef.current || requestId !== previewRequestIdRef.current) {
+        return;
+      }
       console.error(
         '[WhatsAppSendScreen] Preview failed:',
         err,
@@ -189,7 +300,9 @@ export default function WhatsAppSendScreen({
           'Unable to generate WhatsApp preview.',
       );
     } finally {
-      setLoadingPreview(false);
+      if (isMountedRef.current && requestId === previewRequestIdRef.current) {
+        setLoadingPreview(false);
+      }
     }
   };
 
@@ -197,17 +310,24 @@ export default function WhatsAppSendScreen({
     mode: WhatsAppDispatchMode,
   ) => {
     setDispatchMode(mode);
+    if (isIos) setIosSuccessMessage(null);
     showToast(getWhatsAppModeToast(mode));
   };
 
   const handleSend = async () => {
+    if (actionInFlightRef.current || sending || scheduleBusy) {
+      return;
+    }
+
     if (!selectedTemplate || !preview) {
       return;
     }
 
     try {
+      actionInFlightRef.current = true;
       setSending(true);
       setError(null);
+      if (isIos) setIosSuccessMessage(null);
 
       // ─── CHOICE 1: WHATSAPP WEB / PERSONAL ───
       if (dispatchMode === 'personal') {
@@ -215,7 +335,7 @@ export default function WhatsAppSendScreen({
           preview.recipient,
         );
 
-        if (!cleanPhone) {
+        if (!cleanPhone || (isIos && cleanPhone.length < 7)) {
           throw new Error(
             'Lead has no valid phone number for WhatsApp.',
           );
@@ -237,29 +357,42 @@ export default function WhatsAppSendScreen({
           res?.whatsAppUrl ||
           `https://wa.me/${cleanPhone}?text=${encodeURIComponent(finalMessage)}`;
 
-        // 3. On Android 11+/Redmi (MIUI), canOpenURL('https://...')
-        //    returns false unless <queries> are declared in the manifest.
-        //    openURL itself works fine and handles fallback (browser),
-        //    so we skip canOpenURL and catch only the rare true failure.
-        try {
-          await Linking.openURL(targetUrl);
-        } catch (openErr) {
-          console.error(
-            '[WhatsAppSendScreen] Linking.openURL failed:',
-            openErr,
-            'URL:',
-            targetUrl,
-          );
-          throw new Error(
-            'Could not open WhatsApp. Please make sure WhatsApp or a browser is installed.',
-          );
+        // 3. On iOS, try whatsapp:// / whatsapp-smb:// when installed, then wa.me web fallback.
+        //    On Android 11+/Redmi (MIUI), canOpenURL('https://...') returns false unless
+        //    <queries> are declared in the manifest, while openURL works directly.
+        if (isIos) {
+          const openedVia = await openWhatsAppOnIos(cleanPhone, finalMessage, targetUrl);
+          if (!isMountedRef.current) return;
+          const iosNotice =
+            openedVia === 'web'
+              ? 'WhatsApp app not found. Opened WhatsApp Web link in Safari.'
+              : 'WhatsApp opened. Send the message to complete the dispatch.';
+          setIosSuccessMessage(iosNotice);
+        } else {
+          try {
+            await Linking.openURL(targetUrl);
+          } catch (openErr) {
+            console.error(
+              '[WhatsAppSendScreen] Linking.openURL failed:',
+              openErr,
+              'URL:',
+              targetUrl,
+            );
+            throw new Error(
+              'Could not open WhatsApp. Please make sure WhatsApp or a browser is installed.',
+            );
+          }
         }
 
         void trackGoogleAnalyticsEvent('whatsapp_sent', { mode: 'app' });
         showToast(
           'WhatsApp opened. Send the message to complete the dispatch.',
         );
-        setTimeout(() => navigation.goBack(), 1500);
+        goBackTimerRef.current = setTimeout(() => {
+          if (isMountedRef.current) {
+            navigation.goBack();
+          }
+        }, 1500);
         return;
       }
 
@@ -278,12 +411,20 @@ export default function WhatsAppSendScreen({
       }
 
       void trackGoogleAnalyticsEvent('whatsapp_sent', { mode: 'official_api' });
-      showToast(
+      if (!isMountedRef.current) return;
+      const successMsg =
         response.message ||
-          'WhatsApp message dispatched successfully.',
-      );
-      setTimeout(() => navigation.goBack(), 2500);
+        'WhatsApp message dispatched successfully.';
+      if (isIos) setIosSuccessMessage(successMsg);
+      showToast(successMsg);
+      goBackTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          navigation.goBack();
+        }
+      }, 2500);
     } catch (err: any) {
+      actionInFlightRef.current = false;
+      if (!isMountedRef.current) return;
       console.error(
         '[WhatsAppSendScreen] Send failed:',
         err,
@@ -297,29 +438,43 @@ export default function WhatsAppSendScreen({
       setError(message);
       showToast(message);
     } finally {
-      setSending(false);
+      if (isMountedRef.current) {
+        setSending(false);
+      }
     }
   };
 
   const handleSchedule = async (selection: { dateKey: string; time: string }) => {
+    if (actionInFlightRef.current || sending || scheduleBusy) {
+      return;
+    }
+
     if (dispatchMode !== 'direct') {
-      showToast('Scheduling is available only through the Official API.');
+      const msg = 'Scheduling is available only through the Official API.';
+      if (isIos) Alert.alert('Scheduling Unavailable', msg);
+      showToast(msg);
       return;
     }
     if (!selectedTemplate || !preview) {
-      showToast('Please select a WhatsApp template and load its preview.');
+      const msg = 'Please select a WhatsApp template and load its preview.';
+      if (isIos) Alert.alert('Select a Template', msg);
+      showToast(msg);
       return;
     }
 
     try {
       const scheduledAt = istSelectionToUtcIso(selection.dateKey, selection.time);
       if (!isUtcScheduleInFuture(scheduledAt)) {
-        showToast('Choose a future date and time (IST).');
+        const msg = 'Choose a future date and time (IST).';
+        if (isIos) Alert.alert('Invalid Time', msg);
+        showToast(msg);
         return;
       }
 
+      actionInFlightRef.current = true;
       setScheduleBusy(true);
       setError(null);
+      if (isIos) setIosSuccessMessage(null);
       const response = await scheduleWhatsAppMessage({
         leadId,
         templateId: String(selectedTemplate.id),
@@ -333,17 +488,29 @@ export default function WhatsAppSendScreen({
       }
 
       void trackGoogleAnalyticsEvent('whatsapp_scheduled');
+      if (!isMountedRef.current) return;
       setScheduleSelection(selection);
       setSchedulePickerVisible(false);
-      showToast(`${response.message || 'WhatsApp message scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);
-      setTimeout(() => navigation.goBack(), 2200);
+      const successMsg = `${response.message || 'WhatsApp message scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`;
+      if (isIos) setIosSuccessMessage(successMsg);
+      showToast(successMsg);
+      goBackTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          navigation.goBack();
+        }
+      }, 2200);
     } catch (err: any) {
+      actionInFlightRef.current = false;
+      if (!isMountedRef.current) return;
       console.error('[WhatsAppSendScreen] Schedule failed:', err);
       const message = err?.response?.data?.message || err?.message || 'Failed to schedule WhatsApp message.';
       setError(message);
+      if (isIos) Alert.alert('Schedule Failed', message);
       showToast(message);
     } finally {
-      setScheduleBusy(false);
+      if (isMountedRef.current) {
+        setScheduleBusy(false);
+      }
     }
   };
 
@@ -356,6 +523,9 @@ export default function WhatsAppSendScreen({
           onPress={() => navigation.goBack()}
           style={styles.backButton}
           activeOpacity={0.7}
+          hitSlop={iosBackHitSlop}
+          accessibilityRole={isIos ? 'button' : undefined}
+          accessibilityLabel={isIos ? 'Go back' : undefined}
         >
           <MaterialIcons
             name="arrow-back"
@@ -364,29 +534,54 @@ export default function WhatsAppSendScreen({
           />
         </TouchableOpacity>
 
-        <View>
-          <Text style={styles.headerTitle}>
+        <View style={isIos ? styles.headerTextWrap : undefined}>
+          <Text
+            style={styles.headerTitle}
+            numberOfLines={isIos ? 1 : undefined}
+            maxFontSizeMultiplier={iosMaxFont}
+          >
             WhatsApp
           </Text>
 
-          <Text style={styles.headerSubtitle}>
+          <Text
+            style={styles.headerSubtitle}
+            numberOfLines={isIos ? 1 : undefined}
+            maxFontSizeMultiplier={iosSmallMaxFont}
+          >
             Communication Center
           </Text>
         </View>
       </View>
 
+      <KeyboardAvoidingView
+        style={styles.keyboardContainer}
+        behavior={isIos ? 'padding' : undefined}
+        enabled={isIos}
+      >
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: 28 + bottomInset },
+          { paddingBottom: isIos ? Math.max(bottomInset, 16) + 28 : 28 + bottomInset },
         ]}
+        contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+        keyboardDismissMode={isIos ? 'on-drag' : undefined}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={isIos ? false : undefined}
+        refreshControl={
+          isIos ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadTemplates(true)}
+              tintColor="#128C7E"
+            />
+          ) : undefined
+        }
       >
 
         {/* ERROR */}
         {error && (
           <View style={styles.errorBox}>
-            <Text style={styles.errorText}>
+            <Text style={styles.errorText} maxFontSizeMultiplier={iosMaxFont}>
               {error}
             </Text>
           </View>
@@ -394,26 +589,29 @@ export default function WhatsAppSendScreen({
 
         {/* DISPATCH TOGGLE — single lead */}
         {isSingleLead && (
-          <View style={styles.dispatchCard}>
-            <View style={styles.dispatchLeft}>
-              <Text style={styles.dispatchLabel}>
+          <View style={[styles.dispatchCard, isIos && styles.iosCardShadow]}>
+            <View style={[styles.dispatchLeft, isIos && styles.minWidthZero]}>
+              <Text style={styles.dispatchLabel} maxFontSizeMultiplier={iosSmallMaxFont}>
                 DISPATCH METHOD
               </Text>
-              <Text style={styles.dispatchHint}>
+              <Text style={styles.dispatchHint} maxFontSizeMultiplier={iosSmallMaxFont}>
                 {dispatchMode === 'direct'
                   ? 'Official Gateway: sends automatically via verified business number.'
                   : 'WhatsApp Web: records log in CRM and opens WhatsApp in a new tab.'}
               </Text>
             </View>
 
-            <View style={styles.dispatchToggle}>
+            <View style={[styles.dispatchToggle, isIos && styles.flexShrinkZero]}>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Use Official API"
+                accessibilityState={isIos ? { selected: dispatchMode === 'direct' } : undefined}
+                hitSlop={iosToggleHitSlop}
                 onPress={() => handleToggleDispatchMode('direct')}
                 style={[
                   styles.dispatchOption,
                   dispatchMode === 'direct' && styles.dispatchOptionActive,
+                  isIos && dispatchMode === 'direct' && styles.iosToggleShadow,
                 ]}
                 activeOpacity={0.8}
               >
@@ -422,6 +620,7 @@ export default function WhatsAppSendScreen({
                     styles.dispatchText,
                     dispatchMode === 'direct' && styles.dispatchTextActive,
                   ]}
+                  maxFontSizeMultiplier={iosSmallMaxFont}
                 >
                   Official API
                 </Text>
@@ -430,10 +629,13 @@ export default function WhatsAppSendScreen({
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Use WhatsApp Web"
+                accessibilityState={isIos ? { selected: dispatchMode === 'personal' } : undefined}
+                hitSlop={iosToggleHitSlop}
                 onPress={() => handleToggleDispatchMode('personal')}
                 style={[
                   styles.dispatchOption,
                   dispatchMode === 'personal' && styles.dispatchOptionActive,
+                  isIos && dispatchMode === 'personal' && styles.iosToggleShadow,
                 ]}
                 activeOpacity={0.8}
               >
@@ -442,6 +644,7 @@ export default function WhatsAppSendScreen({
                     styles.dispatchText,
                     dispatchMode === 'personal' && styles.dispatchTextActive,
                   ]}
+                  maxFontSizeMultiplier={iosSmallMaxFont}
                 >
                   WhatsApp Web
                 </Text>
@@ -451,22 +654,34 @@ export default function WhatsAppSendScreen({
         )}
 
         {/* TEMPLATE SECTION */}
-        <Text style={styles.sectionTitle}>
+        <Text style={styles.sectionTitle} maxFontSizeMultiplier={iosMaxFont}>
           Select Template
         </Text>
 
         {loadingTemplates ? (
           <EmailTemplateListSkeleton count={3} />
         ) : templates.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>
+          <View style={[styles.emptyBox, isIos && styles.iosCardShadow]}>
+            <Text style={styles.emptyTitle} maxFontSizeMultiplier={iosMaxFont}>
               No templates available
             </Text>
 
-            <Text style={styles.emptyText}>
+            <Text style={styles.emptyText} maxFontSizeMultiplier={iosSmallMaxFont}>
               There are currently no active and published
               WhatsApp templates available.
             </Text>
+
+            {isIos && (
+              <TouchableOpacity
+                style={[styles.retryButton, styles.retryButtonIos]}
+                onPress={() => loadTemplates(false)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.retryText} maxFontSizeMultiplier={iosMaxFont}>
+                  Retry
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           <View style={styles.templateList}>
@@ -479,10 +694,20 @@ export default function WhatsAppSendScreen({
                   key={String(template.id)}
                   style={[
                     styles.templateCard,
+                    isIos && styles.iosCardShadow,
                     selected &&
                       styles.selectedTemplateCard,
                   ]}
                   activeOpacity={0.8}
+                  accessibilityRole={isIos ? 'button' : undefined}
+                  accessibilityState={
+                    isIos
+                      ? {
+                          selected,
+                          disabled: loadingPreview || sending || scheduleBusy,
+                        }
+                      : undefined
+                  }
                   onPress={() =>
                     handleSelectTemplate(template)
                   }
@@ -494,16 +719,19 @@ export default function WhatsAppSendScreen({
                     <Text
                       style={[
                         styles.templateName,
+                        isIos && styles.minWidthZero,
                         selected &&
                           styles.selectedTemplateName,
                       ]}
+                      maxFontSizeMultiplier={iosMaxFont}
                     >
                       {template.templateName}
                     </Text>
 
-                    <View style={styles.publishedBadge}>
+                    <View style={[styles.publishedBadge, isIos && styles.flexShrinkZero]}>
                       <Text
                         style={styles.publishedText}
+                        maxFontSizeMultiplier={iosSmallMaxFont}
                       >
                         PUBLISHED
                       </Text>
@@ -513,6 +741,7 @@ export default function WhatsAppSendScreen({
                   <Text
                     style={styles.templateBody}
                     numberOfLines={3}
+                    maxFontSizeMultiplier={iosMaxFont}
                   >
                     {template.templateBody}
                   </Text>
@@ -526,7 +755,7 @@ export default function WhatsAppSendScreen({
         {selectedTemplate && (
           <View style={styles.previewSection}>
 
-            <Text style={styles.sectionTitle}>
+            <Text style={styles.sectionTitle} maxFontSizeMultiplier={iosMaxFont}>
               Preview
             </Text>
 
@@ -534,18 +763,21 @@ export default function WhatsAppSendScreen({
               <EmailPreviewSkeleton />
             ) : preview ? (
               <>
-                <View style={styles.recipientCard}>
-                  <Text style={styles.label}>
+                <View style={[styles.recipientCard, isIos && styles.iosCardShadow]}>
+                  <Text style={styles.label} maxFontSizeMultiplier={iosSmallMaxFont}>
                     Recipient
                   </Text>
 
-                  <Text style={styles.recipient}>
+                  <Text
+                    style={[styles.recipient, isIos && styles.tabularNums]}
+                    maxFontSizeMultiplier={iosMaxFont}
+                  >
                     {preview.recipient || '-'}
                   </Text>
                 </View>
 
-                <View style={styles.messageCard}>
-                  <Text style={styles.label}>
+                <View style={[styles.messageCard, isIos && styles.iosCardShadow]}>
+                  <Text style={styles.label} maxFontSizeMultiplier={iosSmallMaxFont}>
                     Message
                   </Text>
 
@@ -554,16 +786,33 @@ export default function WhatsAppSendScreen({
                       multiline
                       value={editedMessage}
                       onChangeText={setEditedMessage}
-                      style={styles.messageInput}
+                      style={[styles.messageInput, isIos && styles.messageInputIos]}
                       placeholder="Edit before opening WhatsApp..."
                       placeholderTextColor="#9CA3AF"
+                      maxFontSizeMultiplier={iosMaxFont}
                     />
                   ) : (
-                    <Text style={styles.message}>
+                    <Text style={styles.message} maxFontSizeMultiplier={iosMaxFont}>
                       {preview.message || '-'}
                     </Text>
                   )}
                 </View>
+
+                {isIos && !!error && (
+                  <View style={styles.inlineErrorBox}>
+                    <Text style={styles.errorText} maxFontSizeMultiplier={iosMaxFont}>
+                      {error}
+                    </Text>
+                  </View>
+                )}
+
+                {isIos && !!iosSuccessMessage && (
+                  <View style={styles.inlineSuccessBox}>
+                    <Text style={styles.successText} maxFontSizeMultiplier={iosMaxFont}>
+                      {iosSuccessMessage}
+                    </Text>
+                  </View>
+                )}
 
                 <TouchableOpacity
                   style={[
@@ -574,13 +823,15 @@ export default function WhatsAppSendScreen({
                   onPress={handleSend}
                   disabled={sending || scheduleBusy}
                   activeOpacity={0.8}
+                  accessibilityRole={isIos ? 'button' : undefined}
+                  accessibilityState={isIos ? { disabled: sending || scheduleBusy } : undefined}
                 >
                   {sending ? (
                     <ActivityIndicator
                       color="#FFFFFF"
                     />
                   ) : (
-                    <Text style={styles.sendButtonText}>
+                    <Text style={styles.sendButtonText} maxFontSizeMultiplier={iosMaxFont}>
                       {dispatchMode === 'personal'
                         ? 'Open WhatsApp'
                         : 'Send WhatsApp'}
@@ -596,8 +847,10 @@ export default function WhatsAppSendScreen({
                     }}
                     disabled={sending || scheduleBusy}
                     activeOpacity={0.8}
+                    accessibilityRole={isIos ? 'button' : undefined}
+                    accessibilityState={isIos ? { disabled: sending || scheduleBusy } : undefined}
                   >
-                    <Text style={styles.scheduleButtonText}>Schedule WhatsApp</Text>
+                    <Text style={styles.scheduleButtonText} maxFontSizeMultiplier={iosMaxFont}>Schedule WhatsApp</Text>
                   </TouchableOpacity>
                 )}
               </>
@@ -606,6 +859,7 @@ export default function WhatsAppSendScreen({
         )}
 
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <IstSchedulePicker
         visible={schedulePickerVisible}
@@ -926,5 +1180,89 @@ const styles = StyleSheet.create({
     color: '#B91C1C',
     fontSize: 11.5,
     lineHeight: 17,
+  },
+
+  keyboardContainer: {
+    flex: 1,
+  },
+
+  headerTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+
+  minWidthZero: {
+    minWidth: 0,
+  },
+
+  flexShrinkZero: {
+    flexShrink: 0,
+  },
+
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
+  },
+
+  messageInputIos: {
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+
+  inlineErrorBox: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 9,
+    padding: 10,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+
+  inlineSuccessBox: {
+    backgroundColor: '#ECFDF3',
+    borderRadius: 9,
+    padding: 10,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+
+  successText: {
+    color: '#065F46',
+    fontSize: 11.5,
+    lineHeight: 17,
+    fontWeight: '600',
+  },
+
+  retryButton: {
+    marginTop: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#DCFCE7',
+  },
+
+  retryButtonIos: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+
+  retryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#128C7E',
+  },
+
+  iosToggleShadow: {
+    shadowColor: '#111827',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+  },
+
+  iosCardShadow: {
+    shadowColor: '#111827',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
   },
 });

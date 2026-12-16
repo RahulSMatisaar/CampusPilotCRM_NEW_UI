@@ -5,6 +5,7 @@ import React, {
 } from 'react';
 
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -79,10 +80,13 @@ const CalendarPicker = ({
     setVisible(false);
   };
 
+  const isIos = Platform.OS === 'ios';
+
   return (
     <>
       <Pressable
         style={styles.input}
+        accessibilityRole={isIos ? 'button' : undefined}
         onPress={() => {
           setDraftDate(value ?? null);
 
@@ -98,8 +102,12 @@ const CalendarPicker = ({
           setVisible(true);
         }}
       >
-        <View>
-          <Text style={styles.label}>
+        <View style={isIos ? styles.iosLabelWrapper : undefined}>
+          <Text
+            style={[styles.label, isIos && styles.iosLabel]}
+            numberOfLines={isIos ? 1 : undefined}
+            maxFontSizeMultiplier={isIos ? 1.25 : undefined}
+          >
             {value
               ? formatDate(value)
               : placeholder}
@@ -163,9 +171,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
 
+  iosLabelWrapper: {
+    flex: 1,
+    marginRight: 8,
+  },
   label: {
     fontSize: 15,
     color: '#111827',
     fontWeight: '500',
+  },
+  iosLabel: {
+    fontVariant: ['tabular-nums'],
   },
 });

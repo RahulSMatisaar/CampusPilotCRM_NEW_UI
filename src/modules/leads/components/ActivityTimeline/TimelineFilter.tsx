@@ -9,6 +9,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Platform,
 } from 'react-native';
 
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -95,6 +96,9 @@ const TimelineFilter = ({
           setOpen(prev => !prev)
         }
         activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Filter and sort timeline"
+        accessibilityState={{ expanded: open }}
       >
         <MaterialCommunityIcons
           name="filter-variant"
@@ -105,6 +109,7 @@ const TimelineFilter = ({
         <Text
           style={styles.buttonText}
           numberOfLines={1}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         >
           {`Filter: ${categoryLabel}  ·  ${sortLabel}`}
         </Text>
@@ -124,7 +129,10 @@ const TimelineFilter = ({
       {open && (
         <View style={styles.panel}>
           {/* CATEGORY */}
-          <Text style={styles.sectionLabel}>
+          <Text
+            style={styles.sectionLabel}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             CATEGORY
           </Text>
 
@@ -140,6 +148,7 @@ const TimelineFilter = ({
                     key={option}
                     style={[
                       styles.chip,
+                      Platform.OS === 'ios' && styles.iosChip,
                       selected &&
                         styles.chipSelected,
                     ]}
@@ -149,6 +158,13 @@ const TimelineFilter = ({
                       )
                     }
                     activeOpacity={0.85}
+                    hitSlop={
+                      Platform.OS === 'ios'
+                        ? { top: 4, bottom: 4, left: 2, right: 2 }
+                        : undefined
+                    }
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
                   >
                     <Text
                       style={[
@@ -157,6 +173,7 @@ const TimelineFilter = ({
                           styles.chipTextSelected,
                       ]}
                       numberOfLines={1}
+                      maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                     >
                       {option}
                     </Text>
@@ -170,7 +187,10 @@ const TimelineFilter = ({
           <View style={styles.divider} />
 
           {/* SORT */}
-          <Text style={styles.sectionLabel}>
+          <Text
+            style={styles.sectionLabel}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             SORT BY
           </Text>
 
@@ -190,6 +210,7 @@ const TimelineFilter = ({
                     key={option}
                     style={[
                       styles.chip,
+                      Platform.OS === 'ios' && styles.iosChip,
                       selected &&
                         styles.chipSelected,
                     ]}
@@ -197,6 +218,13 @@ const TimelineFilter = ({
                       handleSort(option)
                     }
                     activeOpacity={0.85}
+                    hitSlop={
+                      Platform.OS === 'ios'
+                        ? { top: 4, bottom: 4, left: 2, right: 2 }
+                        : undefined
+                    }
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
                   >
                     <Text
                       style={[
@@ -205,6 +233,7 @@ const TimelineFilter = ({
                           styles.chipTextSelected,
                       ]}
                       numberOfLines={1}
+                      maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                     >
                       {label}
                     </Text>
@@ -228,7 +257,7 @@ const styles = StyleSheet.create({
 
   button: {
     width: '100%',
-    height: 38,
+    height: Platform.OS === 'ios' ? 44 : 38,
 
     flexDirection: 'row',
     alignItems: 'center',
@@ -329,5 +358,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#ECEEF2',
 
     marginVertical: 10,
+  },
+
+  iosChip: {
+    minHeight: 38,
+    justifyContent: 'center',
   },
 });

@@ -4,7 +4,7 @@ import React, {
   useState,
 } from 'react';
 import {
-  ActivityIndicator,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -23,6 +23,11 @@ import type { AppStackParamList } from '../../../navigation/AppStackNavigator';
 import { EmailTemplateListSkeleton } from '../../../components/skeleton';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Email'>;
+
+const isIos = Platform.OS === 'ios';
+const iosMaxFont = isIos ? 1.25 : undefined;
+const iosSmallMaxFont = isIos ? 1.2 : undefined;
+const iosBackHitSlop = isIos ? { top: 6, bottom: 6, left: 6, right: 6 } : undefined;
 
 const stripHtml = (value?: string | null) =>
   (value ?? '')
@@ -86,6 +91,9 @@ export default function EmailScreen({
           onPress={() => navigation.goBack()}
           style={styles.backButton}
           activeOpacity={0.7}
+          hitSlop={iosBackHitSlop}
+          accessibilityRole={isIos ? 'button' : undefined}
+          accessibilityLabel={isIos ? 'Go back' : undefined}
         >
           <MaterialIcons
             name="arrow-back"
@@ -93,9 +101,17 @@ export default function EmailScreen({
             color="#111827"
           />
         </TouchableOpacity>
-        <View style={styles.headerTextWrap}>
-          <Text style={styles.headerTitle}>Email</Text>
-          <Text style={styles.headerSubtitle}>
+        <View style={[styles.headerTextWrap, isIos && styles.flexChild]}>
+          <Text
+            style={styles.headerTitle}
+            maxFontSizeMultiplier={iosMaxFont}
+          >
+            Email
+          </Text>
+          <Text
+            style={styles.headerSubtitle}
+            maxFontSizeMultiplier={iosSmallMaxFont}
+          >
             Communication Center
           </Text>
         </View>
@@ -106,15 +122,19 @@ export default function EmailScreen({
           styles.content,
           { paddingBottom: 30 + insets.bottom },
         ]}
+        contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+        keyboardDismissMode={isIos ? 'on-drag' : undefined}
+        keyboardShouldPersistTaps={isIos ? 'handled' : undefined}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => loadData(true)}
+            tintColor={isIos ? '#596AF0' : undefined}
           />
         }
       >
         {!!leadName && (
-          <View style={styles.leadCard}>
+          <View style={[styles.leadCard, isIos && styles.iosCardShadow]}>
             <View style={styles.avatar}>
               <MaterialIcons
                 name="person"
@@ -122,9 +142,17 @@ export default function EmailScreen({
                 color="#596AF0"
               />
             </View>
-            <View style={styles.leadInfo}>
-              <Text style={styles.leadName}>{leadName}</Text>
-              <Text style={styles.leadEmail}>
+            <View style={[styles.leadInfo, isIos && styles.minWidthZero]}>
+              <Text
+                style={styles.leadName}
+                maxFontSizeMultiplier={iosMaxFont}
+              >
+                {leadName}
+              </Text>
+              <Text
+                style={styles.leadEmail}
+                maxFontSizeMultiplier={iosMaxFont}
+              >
                 {leadEmail || 'No email address'}
               </Text>
             </View>
@@ -138,7 +166,12 @@ export default function EmailScreen({
               size={20}
               color="#B42318"
             />
-            <Text style={styles.errorText}>{error}</Text>
+            <Text
+              style={styles.errorText}
+              maxFontSizeMultiplier={iosMaxFont}
+            >
+              {error}
+            </Text>
           </View>
         )}
 
@@ -147,20 +180,32 @@ export default function EmailScreen({
         ) : (
           <>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>
+              <Text
+                style={styles.sectionTitle}
+                maxFontSizeMultiplier={iosMaxFont}
+              >
                 Select Template
               </Text>
-              <Text style={styles.sectionCount}>
+              <Text
+                style={[styles.sectionCount, isIos && styles.tabularNums]}
+                maxFontSizeMultiplier={iosSmallMaxFont}
+              >
                 {templates.length}
               </Text>
             </View>
 
             {templates.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyTitle}>
+              <View style={[styles.emptyBox, isIos && styles.iosCardShadow]}>
+                <Text
+                  style={styles.emptyTitle}
+                  maxFontSizeMultiplier={iosMaxFont}
+                >
                   No templates available
                 </Text>
-                <Text style={styles.emptyText}>
+                <Text
+                  style={styles.emptyText}
+                  maxFontSizeMultiplier={iosSmallMaxFont}
+                >
                   There are currently no active and
                   published email templates.
                 </Text>
@@ -170,8 +215,10 @@ export default function EmailScreen({
                 {templates.map(template => (
                   <TouchableOpacity
                     key={template.id}
-                    style={styles.templateCard}
+                    style={[styles.templateCard, isIos && styles.iosCardShadow]}
                     activeOpacity={0.8}
+                    accessibilityRole={isIos ? 'button' : undefined}
+                    accessibilityLabel={isIos ? template.templateName : undefined}
                     onPress={() => {
                       void trackGoogleAnalyticsEvent('email_template_selected');
                       navigation.navigate(
@@ -193,10 +240,11 @@ export default function EmailScreen({
                         color="#596AF0"
                       />
                     </View>
-                    <View style={styles.templateMain}>
+                    <View style={[styles.templateMain, isIos && styles.minWidthZero]}>
                       <Text
                         style={styles.templateName}
                         numberOfLines={1}
+                        maxFontSizeMultiplier={iosMaxFont}
                       >
                         {template.templateName}
                       </Text>
@@ -204,6 +252,7 @@ export default function EmailScreen({
                         <Text
                           style={styles.templateSubject}
                           numberOfLines={1}
+                          maxFontSizeMultiplier={iosSmallMaxFont}
                         >
                           {template.subject}
                         </Text>
@@ -211,6 +260,7 @@ export default function EmailScreen({
                       <Text
                         style={styles.templateBody}
                         numberOfLines={2}
+                        maxFontSizeMultiplier={iosMaxFont}
                       >
                         {stripHtml(template.templateBody) ||
                           'Email template'}
@@ -393,5 +443,21 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     color: '#697080',
+  },
+  flexChild: {
+    flex: 1,
+    minWidth: 0,
+  },
+  minWidthZero: {
+    minWidth: 0,
+  },
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
+  },
+  iosCardShadow: {
+    shadowColor: '#111827',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
   },
 });

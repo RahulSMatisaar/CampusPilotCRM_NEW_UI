@@ -131,6 +131,7 @@ export interface AgendaListProps {
     event: CalendarEvent,
   ) => void;
   emptyMessage?: string;
+  scrollEnabled?: boolean;
 }
 // ======================================================
 // Quick Date Ranges

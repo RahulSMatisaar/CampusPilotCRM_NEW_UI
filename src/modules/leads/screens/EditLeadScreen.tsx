@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Text, ActivityIndicator } from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -98,6 +108,8 @@ export default function EditLeadScreen() {
   const preferredCourseOffset = useRef<number | null>(null);
   const studentFieldOffsets = useRef<Record<string, number>>({});
   const academicFieldOffsets = useRef<Record<string, number>>({});
+  const pendingErrorScrollRef = useRef<{ tab: string; field: string } | null>(null);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   const [form, setForm] = useState<LeadFormState>(emptyForm);
   const [dropdowns, setDropdowns] = useState<DropdownResponse>({});
@@ -110,6 +122,32 @@ export default function EditLeadScreen() {
   useEffect(() => {
     if (leadId) loadScreen();
   }, [leadId]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const showSub = Keyboard.addListener('keyboardWillShow', () => setIsKeyboardVisible(true));
+    const hideSub = Keyboard.addListener('keyboardWillHide', () => setIsKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const pending = pendingErrorScrollRef.current;
+    if (!pending || pending.tab !== activeTab) return;
+    pendingErrorScrollRef.current = null;
+    const timer = setTimeout(() => {
+      if (pending.tab === 'student') {
+        if (pending.field === 'preferredCourse') scrollToPreferredCourse();
+        else scrollToStudentField(pending.field);
+      } else if (pending.tab === 'academic') {
+        scrollToAcademicField(pending.field);
+      }
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [activeTab]);
 
   const loadScreen = async () => {
     try {
@@ -183,20 +221,32 @@ export default function EditLeadScreen() {
   };
 
   const handleInvalidStudentStep = () => {
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     setShowValidationErrors(true);
+    const switchingTab = activeTab !== 'student';
     setActiveTab('student');
     const message = getStudentStepError(form, locks);
     if (message) showToast(message);
 
-    if (message?.startsWith('Program')) scrollToPreferredCourse();
-    else if (message?.startsWith('Student Name')) scrollToStudentField('studentName');
-    else if (message?.startsWith('Student Mobile')) scrollToStudentField('studentMobile');
-    else if (message?.toLowerCase().includes('parent')) scrollToStudentField('parentMobile');
-    else if (getLeadEmailError(form.email.trim())) scrollToStudentField('email');
+    let targetField: string | null = null;
+    if (message?.startsWith('Program')) targetField = 'preferredCourse';
+    else if (message?.startsWith('Student Name')) targetField = 'studentName';
+    else if (message?.startsWith('Student Mobile')) targetField = 'studentMobile';
+    else if (message?.toLowerCase().includes('parent')) targetField = 'parentMobile';
+    else if (getLeadEmailError(form.email.trim())) targetField = 'email';
+
+    if (!targetField) return;
+    if (Platform.OS === 'ios' && switchingTab) {
+      pendingErrorScrollRef.current = { tab: 'student', field: targetField };
+      return;
+    }
+    if (targetField === 'preferredCourse') scrollToPreferredCourse();
+    else scrollToStudentField(targetField);
   };
 
   const handleContinue = () => {
     if (!currentStepValid) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
       if (activeTab === 'student') handleInvalidStudentStep();
       else if (activeTab === 'academic') {
         setShowValidationErrors(true);
@@ -212,6 +262,7 @@ export default function EditLeadScreen() {
       }
       return;
     }
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     const idx = LEAD_FORM_TAB_ORDER.indexOf(activeTab as any);
     if (idx < LEAD_FORM_TAB_ORDER.length - 1) setActiveTab(LEAD_FORM_TAB_ORDER[idx + 1]);
   };
@@ -227,15 +278,22 @@ export default function EditLeadScreen() {
       return;
     }
     if (!academicStepValid) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
+      const switchingTab = activeTab !== 'academic';
       setActiveTab('academic');
       const issue = getAcademicStepIssue(form, dropdowns);
       if (issue) {
         showToast(issue.message);
-        scrollToAcademicField(issue.field);
+        if (Platform.OS === 'ios' && switchingTab) {
+          pendingErrorScrollRef.current = { tab: 'academic', field: issue.field };
+        } else {
+          scrollToAcademicField(issue.field);
+        }
       }
       return;
     }
     if (!documentsStepValid) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
       setActiveTab('documents');
       const docErr = getDocumentsStepError(form);
       if (docErr) showToast(docErr);
@@ -333,19 +391,31 @@ export default function EditLeadScreen() {
       return;
     }
     if (!academicStepValid) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
+      const switchingTab = activeTab !== 'academic';
       setShowValidationErrors(true);
       setActiveTab('academic');
       const issue = getAcademicStepIssue(form, dropdowns);
       if (issue) {
         showToast(issue.message);
-        scrollToAcademicField(issue.field);
+        if (Platform.OS === 'ios' && switchingTab) {
+          pendingErrorScrollRef.current = { tab: 'academic', field: issue.field };
+        } else {
+          scrollToAcademicField(issue.field);
+        }
       }
       return;
     }
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     setShowValidationErrors(true);
     setActiveTab('documents');
     const docErr = getDocumentsStepError(form);
     if (docErr) showToast(docErr);
+  };
+
+  const handleTabChange = (nextTab: string) => {
+    if (Platform.OS === 'ios') Keyboard.dismiss();
+    setActiveTab(nextTab);
   };
 
   const handlePrimaryAction = () => {
@@ -358,102 +428,131 @@ export default function EditLeadScreen() {
   return (
     <View style={styles.container}>
       <EditLeadHeader title="Edit Lead" showSaveIcon={false} />
-      <View style={styles.tabsWrapper}>
-        <EditLeadTabs
-          activeTab={activeTab}
-          onChange={setActiveTab}
-          lockedTabs={lockedTabs}
-          onLockedPress={handleLockedTabPress}
-        />
-      </View>
-
-      <ScrollView
-        ref={scrollViewRef}
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        style={styles.keyboardContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        enabled={Platform.OS === 'ios'}
       >
-        {activeTab === 'student' && (
-          <StudentDetailsTab
-            form={form}
-            locks={locks}
-            dropdowns={dropdowns}
-            updateForm={updateForm}
-            updateJourney={updateJourney}
-            updatePreference={updatePreference}
-            updateAcademic={updateAcademic}
-            allowAdmittedStatus
-            showValidationErrors={showValidationErrors}
-            onPreferredCourseLayout={(y) => {
-              preferredCourseOffset.current = y;
-            }}
-            onStudentFieldLayout={(field, y) => {
-              studentFieldOffsets.current[field] = y;
-            }}
+        <View style={styles.tabsWrapper}>
+          <EditLeadTabs
+            activeTab={activeTab}
+            onChange={handleTabChange}
+            lockedTabs={lockedTabs}
+            onLockedPress={handleLockedTabPress}
           />
-        )}
-        {activeTab === 'academic' && (
-          <AcademicDetailsTab
-            form={form}
-            locks={locks}
-            dropdowns={dropdowns}
-            updateAcademic={updateAcademic}
-            showValidationErrors={showValidationErrors}
-            onAcademicFieldLayout={(field, y) => {
-              academicFieldOffsets.current[field] = y;
-            }}
-          />
-        )}
-        {activeTab === 'documents' && (
-          <DocumentDetailsTab
-            form={form}
-            dropdowns={dropdowns}
-            updateDocuments={updateDocuments}
-            updateForm={updateForm}
-            showValidationErrors={showValidationErrors}
-          />
-        )}
-        {activeTab === 'option' && (
-          <OptionFormTab
-            optionFile={form.optionFile}
-            setOptionFile={(file) => updateForm({ optionFile: file })}
-          />
-        )}
-      </ScrollView>
+        </View>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
-        <TouchableOpacity
-          style={[styles.saveButton, (!canPress || saving) && styles.disabledButton]}
-          onPress={handlePrimaryAction}
-          disabled={saving}
-          activeOpacity={0.85}
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+          contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
         >
-          {saving ? (
-            <>
-              <ActivityIndicator color="#FFFFFF" size="small" />
-              <Text style={styles.savingText}>Updating...</Text>
-            </>
-          ) : (
-            <>
-              <MaterialIcons
-                name={isLastStep ? 'check-circle-outline' : 'arrow-forward'}
-                size={20}
-                color="#FFFFFF"
-              />
-              <Text style={styles.saveButtonText}>
-                {isLastStep ? 'Update Lead' : 'Continue'}
-              </Text>
-            </>
+          {activeTab === 'student' && (
+            <StudentDetailsTab
+              form={form}
+              locks={locks}
+              dropdowns={dropdowns}
+              updateForm={updateForm}
+              updateJourney={updateJourney}
+              updatePreference={updatePreference}
+              updateAcademic={updateAcademic}
+              allowAdmittedStatus
+              showValidationErrors={showValidationErrors}
+              onPreferredCourseLayout={(y) => {
+                preferredCourseOffset.current = y;
+              }}
+              onStudentFieldLayout={(field, y) => {
+                studentFieldOffsets.current[field] = y;
+              }}
+            />
           )}
-        </TouchableOpacity>
-      </View>
+          {activeTab === 'academic' && (
+            <AcademicDetailsTab
+              form={form}
+              locks={locks}
+              dropdowns={dropdowns}
+              updateAcademic={updateAcademic}
+              showValidationErrors={showValidationErrors}
+              onAcademicFieldLayout={(field, y) => {
+                academicFieldOffsets.current[field] = y;
+              }}
+            />
+          )}
+          {activeTab === 'documents' && (
+            <DocumentDetailsTab
+              form={form}
+              dropdowns={dropdowns}
+              updateDocuments={updateDocuments}
+              updateForm={updateForm}
+              showValidationErrors={showValidationErrors}
+            />
+          )}
+          {activeTab === 'option' && (
+            <OptionFormTab
+              optionFile={form.optionFile}
+              setOptionFile={(file) => updateForm({ optionFile: file })}
+            />
+          )}
+        </ScrollView>
+
+        <View
+          style={[
+            styles.footer,
+            {
+              paddingBottom:
+                Platform.OS === 'ios' && isKeyboardVisible
+                  ? 12
+                  : Math.max(insets.bottom, 16) + 12,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={[styles.saveButton, (!canPress || saving) && styles.disabledButton]}
+            onPress={handlePrimaryAction}
+            disabled={saving}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={isLastStep ? 'Update Lead' : 'Continue'}
+          >
+            {saving ? (
+              <>
+                <ActivityIndicator color="#FFFFFF" size="small" />
+                <Text
+                  style={styles.savingText}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Updating...
+                </Text>
+              </>
+            ) : (
+              <>
+                <MaterialIcons
+                  name={isLastStep ? 'check-circle-outline' : 'arrow-forward'}
+                  size={20}
+                  color="#FFFFFF"
+                />
+                <Text
+                  style={styles.saveButtonText}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  {isLastStep ? 'Update Lead' : 'Continue'}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F7F6' },
+  keyboardContainer: { flex: 1 },
   scrollView: { flex: 1 },
   scrollContent: { paddingTop: 8, paddingBottom: 24 },
   tabsWrapper: {

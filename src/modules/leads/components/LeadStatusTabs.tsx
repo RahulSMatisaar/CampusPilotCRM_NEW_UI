@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   Text,
   StyleSheet,
+  Platform,
 } from 'react-native';
 
 import {
@@ -152,6 +153,7 @@ export default function LeadStatusTabs({
       showsHorizontalScrollIndicator={
         false
       }
+      keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
       contentContainerStyle={
         styles.container
       }
@@ -164,6 +166,13 @@ export default function LeadStatusTabs({
           <TouchableOpacity
             key={item.status}
             activeOpacity={0.8}
+            hitSlop={
+              Platform.OS === 'ios'
+                ? { top: 6, bottom: 6, left: 2, right: 2 }
+                : undefined
+            }
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
             style={[
               styles.tab,
               active &&
@@ -174,6 +183,8 @@ export default function LeadStatusTabs({
             }
           >
             <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               style={[
                 styles.tabText,
                 active &&
@@ -184,6 +195,8 @@ export default function LeadStatusTabs({
             </Text>
 
             <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               style={[
                 styles.countText,
                 active &&

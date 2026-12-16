@@ -3,6 +3,7 @@ import {
   StyleSheet,
   Text,
   View,
+  Platform,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { TimelineItem } from '../../types/timeline.types';
@@ -18,11 +19,17 @@ const TimelineCard = ({
  return (
   <View style={styles.container}>
     <View style={styles.header}>
-      <Text style={styles.title}>
+      <Text
+        style={styles.title}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         {item.title}
       </Text>
 
-      <Text style={styles.time}>
+      <Text
+        style={[styles.time, Platform.OS === 'ios' && styles.tabularNums]}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+      >
         {formatTimelineTime(
           item.activityDate,
         )}
@@ -36,15 +43,26 @@ const TimelineCard = ({
         color="#9CA3AF"
       />
 
-      <Text style={styles.description}>
+      <Text
+        style={styles.description}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         {item.description}
       </Text>
     </View>
 
     {(item.activityType !== 'Communication' && (item.remark || item.comment)) ? (
       <View style={styles.remarkRow}>
-        <Text style={styles.remarkLabel}>{/lead created remark/i.test(item.title) ? 'Lead created remark' : /lead update remark/i.test(item.title) ? 'Lead update remark' : /communication|note/i.test(`${item.activityType} ${item.title}`) ? 'Communication note' : /follow-up marked done/i.test(item.title) ? 'Completion remark' : /follow-up rescheduled/i.test(item.title) ? 'Reschedule remark' : 'Remark'}</Text>
-        <Text style={styles.remark}>
+        <Text
+          style={styles.remarkLabel}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+        >
+          {/lead created remark/i.test(item.title) ? 'Lead created remark' : /lead update remark/i.test(item.title) ? 'Lead update remark' : /communication|note/i.test(`${item.activityType} ${item.title}`) ? 'Communication note' : /follow-up marked done/i.test(item.title) ? 'Completion remark' : /follow-up rescheduled/i.test(item.title) ? 'Reschedule remark' : 'Remark'}
+        </Text>
+        <Text
+          style={styles.remark}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           {item.remark || item.comment}
         </Text>
       </View>
@@ -57,7 +75,10 @@ const TimelineCard = ({
         color="#9CA3AF"
       />
 
-      <Text style={styles.user}>
+      <Text
+        style={[styles.user, Platform.OS === 'ios' && { flex: 1 }]}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         {item.userName}
       </Text>
     </View>
@@ -127,5 +148,9 @@ user: {
   marginLeft: 6,
   fontSize: 10.5,
   color: '#737B8C',
+},
+
+tabularNums: {
+  fontVariant: ['tabular-nums'],
 },
 });

@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -857,22 +860,41 @@ export default function LeadFilterScreen({
         )
       : options;
 
+    const iosModalOverlayPadding =
+      Platform.OS === 'ios'
+        ? {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 20),
+          }
+        : undefined;
+
     return (
     <Modal
       transparent
       visible={openDropdown === key}
       animationType="fade"
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={() => setOpenDropdown(null)}
     >
+      <KeyboardAvoidingView
+        style={styles.modalKeyboardAvoid}
+        behavior="padding"
+        enabled={Platform.OS === 'ios'}
+      >
       <Pressable
-        style={styles.modalOverlay}
+        style={[styles.modalOverlay, iosModalOverlayPadding]}
         onPress={() => setOpenDropdown(null)}
       >
         <Pressable
-          style={styles.modalCard}
+          style={[styles.modalCard, Platform.OS === 'ios' && styles.iosModalShadow]}
           onPress={event => event.stopPropagation()}
         >
-          <Text style={styles.modalTitle}>{title}</Text>
+          <Text
+            style={styles.modalTitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            {title}
+          </Text>
 
           {key === 'leadOwner' && (
             <View style={styles.ownerSearchContainer}>
@@ -884,6 +906,10 @@ export default function LeadFilterScreen({
                 placeholder="Search owners"
                 placeholderTextColor="#9298A7"
                 autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={Platform.OS === 'ios' ? false : undefined}
+                clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                 returnKeyType="search"
               />
             </View>
@@ -899,6 +925,9 @@ export default function LeadFilterScreen({
               data={visibleOptions}
               keyExtractor={item => String(item.id)}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
               renderItem={({ item }) => {
                 const selected =
                   String(item.id) === String(value);
@@ -919,6 +948,7 @@ export default function LeadFilterScreen({
                         styles.modalOptionText,
                         selected && styles.modalOptionTextSelected,
                       ]}
+                      maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                     >
                       {item.name}
                     </Text>
@@ -941,10 +971,16 @@ export default function LeadFilterScreen({
             style={styles.modalCancel}
             onPress={() => setOpenDropdown(null)}
           >
-            <Text style={styles.modalCancelText}>Cancel</Text>
+            <Text
+              style={styles.modalCancelText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Cancel
+            </Text>
           </TouchableOpacity>
         </Pressable>
       </Pressable>
+      </KeyboardAvoidingView>
     </Modal>
     );
   };
@@ -956,22 +992,36 @@ export default function LeadFilterScreen({
   ) => {
     const selected = multi[key];
 
+    const iosModalOverlayPadding =
+      Platform.OS === 'ios'
+        ? {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 20),
+          }
+        : undefined;
+
     return (
       <Modal
         transparent
         visible={multiModal === key}
         animationType="fade"
+        presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
         onRequestClose={() => setMultiModal(null)}
       >
         <Pressable
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, iosModalOverlayPadding]}
           onPress={() => setMultiModal(null)}
         >
           <Pressable
-            style={styles.modalCard}
+            style={[styles.modalCard, Platform.OS === 'ios' && styles.iosModalShadow]}
             onPress={event => event.stopPropagation()}
           >
-            <Text style={styles.modalTitle}>{title}</Text>
+            <Text
+              style={styles.modalTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              {title}
+            </Text>
 
             {options.length === 0 ? (
               <Text style={styles.emptyText}>No options available.</Text>
@@ -980,6 +1030,7 @@ export default function LeadFilterScreen({
                 data={options}
                 keyExtractor={item => String(item.id)}
                 showsVerticalScrollIndicator={false}
+                contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
                 renderItem={({ item }) => {
                   const id = Number(item.id);
                   const checked = selected.includes(id);
@@ -1012,7 +1063,10 @@ export default function LeadFilterScreen({
                         )}
                       </View>
 
-                      <Text style={styles.multiOptionText}>
+                      <Text
+                        style={styles.multiOptionText}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                      >
                         {item.name}
                       </Text>
                     </TouchableOpacity>
@@ -1025,7 +1079,10 @@ export default function LeadFilterScreen({
               style={styles.modalPrimaryButton}
               onPress={() => setMultiModal(null)}
             >
-              <Text style={styles.modalPrimaryButtonText}>
+              <Text
+                style={styles.modalPrimaryButtonText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 Done
               </Text>
             </TouchableOpacity>
@@ -1054,117 +1111,160 @@ export default function LeadFilterScreen({
     if (dateModal === 'nextActionFrom') title = 'Next Action Date (From)';
     if (dateModal === 'nextActionTo') title = 'Next Action Date (To)';
 
+    const iosModalOverlayPadding =
+      Platform.OS === 'ios'
+        ? {
+            paddingTop: Math.max(insets.top, 20),
+            paddingBottom: Math.max(insets.bottom, 20),
+          }
+        : undefined;
+
     return (
       <Modal
         transparent
         visible={Boolean(dateModal)}
         animationType="fade"
+        presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
         onRequestClose={() => setDateModal(null)}
       >
         <Pressable
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, iosModalOverlayPadding]}
           onPress={() => setDateModal(null)}
         >
           <Pressable
-            style={styles.calendarModalCard}
+            style={[
+              styles.calendarModalCard,
+              Platform.OS === 'ios' && styles.iosCalendarModalCard,
+              Platform.OS === 'ios' && styles.iosModalShadow,
+            ]}
             onPress={event => event.stopPropagation()}
           >
-            <Text style={styles.modalTitle}>{title}</Text>
-
-            <View style={styles.monthRow}>
-              <Pressable
-                hitSlop={8}
-                onPress={() =>
-                  setCalendarMonth(
-                    current =>
-                      new Date(
-                        current.getFullYear(),
-                        current.getMonth() - 1,
-                        1,
-                      ),
-                  )
-                }
-                style={styles.navButton}
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            >
+              <Text
+                style={styles.modalTitle}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               >
-                <MaterialIcons
-                  name="chevron-left"
-                  size={24}
-                  color="#374151"
-                />
-              </Pressable>
+                {title}
+              </Text>
 
-              <Text style={styles.monthTitle}>{monthLabel}</Text>
+              <View style={styles.monthRow}>
+                <Pressable
+                  hitSlop={8}
+                  onPress={() =>
+                    setCalendarMonth(
+                      current =>
+                        new Date(
+                          current.getFullYear(),
+                          current.getMonth() - 1,
+                          1,
+                        ),
+                    )
+                  }
+                  style={styles.navButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous month"
+                >
+                  <MaterialIcons
+                    name="chevron-left"
+                    size={24}
+                    color="#374151"
+                  />
+                </Pressable>
 
-              <Pressable
-                hitSlop={8}
-                onPress={() =>
-                  setCalendarMonth(
-                    current =>
-                      new Date(
-                        current.getFullYear(),
-                        current.getMonth() + 1,
-                        1,
-                      ),
-                  )
-                }
-                style={styles.navButton}
-              >
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color="#374151"
-                />
-              </Pressable>
-            </View>
-
-            <View style={styles.weekRow}>
-              {WEEK_DAYS.map(day => (
-                <Text key={day} style={styles.weekDay}>
-                  {day}
+                <Text
+                  style={styles.monthTitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                >
+                  {monthLabel}
                 </Text>
-              ))}
-            </View>
 
-            <View style={styles.calendarGrid}>
-              {days.map(({ date, day, current }) => {
-                const selected = sameDate(
-                  date,
-                  calendarSelectedDate,
-                );
+                <Pressable
+                  hitSlop={8}
+                  onPress={() =>
+                    setCalendarMonth(
+                      current =>
+                        new Date(
+                          current.getFullYear(),
+                          current.getMonth() + 1,
+                          1,
+                        ),
+                    )
+                  }
+                  style={styles.navButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next month"
+                >
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={24}
+                    color="#374151"
+                  />
+                </Pressable>
+              </View>
 
-                return (
-                  <Pressable
-                    key={date.toISOString()}
-                    onPress={() => setDateValue(date)}
-                    style={styles.dayCell}
+              <View style={styles.weekRow}>
+                {WEEK_DAYS.map(day => (
+                  <Text
+                    key={day}
+                    style={styles.weekDay}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
                   >
-                    <View
-                      style={[
-                        styles.dayCircle,
-                        selected && styles.selectedCircle,
-                      ]}
+                    {day}
+                  </Text>
+                ))}
+              </View>
+
+              <View style={styles.calendarGrid}>
+                {days.map(({ date, day, current }) => {
+                  const selected = sameDate(
+                    date,
+                    calendarSelectedDate,
+                  );
+
+                  return (
+                    <Pressable
+                      key={date.toISOString()}
+                      onPress={() => setDateValue(date)}
+                      style={styles.dayCell}
                     >
-                      <Text
+                      <View
                         style={[
-                          styles.dayText,
-                          !current && styles.otherMonth,
-                          selected && styles.selectedText,
+                          styles.dayCircle,
+                          selected && styles.selectedCircle,
                         ]}
                       >
-                        {day}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
+                        <Text
+                          style={[
+                            styles.dayText,
+                            !current && styles.otherMonth,
+                            selected && styles.selectedText,
+                          ]}
+                          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                        >
+                          {day}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
 
-            <TouchableOpacity
-              style={styles.modalCancel}
-              onPress={() => setDateModal(null)}
-            >
-              <Text style={styles.modalCancelText}>Cancel</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalCancel}
+                onPress={() => setDateModal(null)}
+              >
+                <Text
+                  style={styles.modalCancelText}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -1182,6 +1282,13 @@ export default function LeadFilterScreen({
           style={styles.backButton}
           onPress={onBack}
           activeOpacity={0.7}
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 6, bottom: 6, left: 6, right: 6 }
+              : undefined
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <MaterialIcons
             name="arrow-back"
@@ -1190,7 +1297,12 @@ export default function LeadFilterScreen({
           />
         </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>Lead Filters</Text>
+        <Text
+          style={styles.headerTitle}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          Lead Filters
+        </Text>
 
         <View style={styles.headerSpacer} />
       </View>
@@ -1198,6 +1310,9 @@ export default function LeadFilterScreen({
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+        keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+        keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
       >
         {/* SAVE / LOAD */}
         <View style={styles.topActions}>
@@ -1210,7 +1325,11 @@ export default function LeadFilterScreen({
               size={18}
               color="#343B45"
             />
-            <Text style={styles.secondaryButtonText}>
+            <Text
+              style={styles.secondaryButtonText}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               Load Saved Filter
             </Text>
           </TouchableOpacity>
@@ -1221,7 +1340,11 @@ export default function LeadFilterScreen({
             disabled={saving}
           >
             <MaterialIcons name="save" size={18} color="#343B45" />
-            <Text style={styles.secondaryButtonText}>
+            <Text
+              style={styles.secondaryButtonText}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               {saving ? 'Saving...' : 'Save Filter'}
             </Text>
           </TouchableOpacity>
@@ -1405,14 +1528,22 @@ export default function LeadFilterScreen({
           style={styles.resetButton}
           onPress={resetFilters}
         >
-          <Text style={styles.resetText}>Reset</Text>
+          <Text
+            style={styles.resetText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Reset
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.applyButton}
           onPress={handleApply}
         >
-          <Text style={styles.applyText}>
+          <Text
+            style={styles.applyText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             Apply Filters
           </Text>
         </TouchableOpacity>
@@ -1602,17 +1733,34 @@ export default function LeadFilterScreen({
         transparent
         visible={saveModalVisible}
         animationType="fade"
+        presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
         onRequestClose={() => setSaveModalVisible(false)}
       >
+        <KeyboardAvoidingView
+          style={styles.modalKeyboardAvoid}
+          behavior="padding"
+          enabled={Platform.OS === 'ios'}
+        >
         <Pressable
-          style={styles.modalOverlay}
+          style={[
+            styles.modalOverlay,
+            Platform.OS === 'ios' && {
+              paddingTop: Math.max(insets.top, 20),
+              paddingBottom: Math.max(insets.bottom, 20),
+            },
+          ]}
           onPress={() => setSaveModalVisible(false)}
         >
           <Pressable
-            style={styles.modalCard}
+            style={[styles.modalCard, Platform.OS === 'ios' && styles.iosModalShadow]}
             onPress={event => event.stopPropagation()}
           >
-            <Text style={styles.modalTitle}>Save Filter</Text>
+            <Text
+              style={styles.modalTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Save Filter
+            </Text>
 
             <TextInput
               style={styles.saveFilterInput}
@@ -1621,6 +1769,10 @@ export default function LeadFilterScreen({
               placeholder="Enter filter name"
               placeholderTextColor="#A0A9AE"
               autoFocus
+              returnKeyType="done"
+              onSubmitEditing={() => Keyboard.dismiss()}
+              clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             />
 
             <TouchableOpacity
@@ -1628,7 +1780,10 @@ export default function LeadFilterScreen({
               onPress={handleConfirmSaveFilter}
               disabled={saving || !saveFilterName.trim()}
             >
-              <Text style={styles.modalPrimaryButtonText}>
+              <Text
+                style={styles.modalPrimaryButtonText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 {saving ? 'Saving...' : 'Save'}
               </Text>
             </TouchableOpacity>
@@ -1637,10 +1792,16 @@ export default function LeadFilterScreen({
               style={styles.modalCancel}
               onPress={() => setSaveModalVisible(false)}
             >
-              <Text style={styles.modalCancelText}>Cancel</Text>
+              <Text
+                style={styles.modalCancelText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                Cancel
+              </Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* SAVED FILTERS */}
@@ -1649,17 +1810,29 @@ export default function LeadFilterScreen({
         transparent
         visible={savedModalVisible}
         animationType="fade"
+        presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
         onRequestClose={() => setSavedModalVisible(false)}
       >
         <Pressable
-          style={styles.modalOverlay}
+          style={[
+            styles.modalOverlay,
+            Platform.OS === 'ios' && {
+              paddingTop: Math.max(insets.top, 20),
+              paddingBottom: Math.max(insets.bottom, 20),
+            },
+          ]}
           onPress={() => setSavedModalVisible(false)}
         >
           <Pressable
-            style={styles.modalCard}
+            style={[styles.modalCard, Platform.OS === 'ios' && styles.iosModalShadow]}
             onPress={event => event.stopPropagation()}
           >
-            <Text style={styles.modalTitle}>Load Saved Filter</Text>
+            <Text
+              style={styles.modalTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Load Saved Filter
+            </Text>
 
             {savedFilters.length === 0 ? (
               <Text style={styles.emptyText}>
@@ -1669,6 +1842,8 @@ export default function LeadFilterScreen({
               <FlatList
                 data={savedFilters}
                 keyExtractor={item => String(item.id)}
+                showsVerticalScrollIndicator={false}
+                contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={styles.savedFilterItem}
@@ -1685,11 +1860,17 @@ export default function LeadFilterScreen({
                     </View>
 
                     <View style={styles.savedFilterInfo}>
-                      <Text style={styles.savedFilterName}>
+                      <Text
+                        style={styles.savedFilterName}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                      >
                         {item.filterName}
                       </Text>
 
-                      <Text style={styles.savedFilterMeta}>
+                      <Text
+                        style={styles.savedFilterMeta}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                      >
                         {item.createdAt
                           ? new Date(item.createdAt).toLocaleDateString()
                           : ''}
@@ -1704,7 +1885,12 @@ export default function LeadFilterScreen({
               style={styles.modalCancel}
               onPress={() => setSavedModalVisible(false)}
             >
-              <Text style={styles.modalCancelText}>Close</Text>
+              <Text
+                style={styles.modalCancelText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                Close
+              </Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -1741,7 +1927,10 @@ function FilterDropdown({
 
   return (
     <View style={styles.field}>
-      <Text style={styles.fieldLabel}>
+      <Text
+        style={styles.fieldLabel}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         {label}
         {required && <Text style={styles.required}> *</Text>}
       </Text>
@@ -1766,6 +1955,7 @@ function FilterDropdown({
               disabled && styles.dropdownTextDisabled,
             ]}
             numberOfLines={1}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             {hasValue ? value : placeholder ?? value}
           </Text>
@@ -1957,7 +2147,7 @@ const styles = StyleSheet.create({
   required: { color: '#E05252' },
 
   dropdown: {
-    minHeight: 42,
+    minHeight: Platform.OS === 'ios' ? 44 : 42,
     backgroundColor: '#F8FAFB',
     borderWidth: 1,
     borderColor: '#E3E8EA',
@@ -2123,6 +2313,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
+  modalKeyboardAvoid: {
+    flex: 1,
+  },
+
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.35)',
@@ -2160,6 +2354,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 16,
+  },
+
+  iosCalendarModalCard: {
+    maxHeight: '88%',
+  },
+
+  iosModalShadow: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
   },
 
   modalTitle: {
@@ -2333,7 +2538,7 @@ const styles = StyleSheet.create({
 
   dayCell: {
     width: `${100 / 7}%`,
-    height: 36,
+    height: Platform.OS === 'ios' ? 40 : 36,
     alignItems: 'center',
     justifyContent: 'center',
   },

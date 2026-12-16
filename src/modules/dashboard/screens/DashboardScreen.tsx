@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -145,6 +146,7 @@ export default function DashboardScreen({ navigation }: any) {
           styles.content,
           !isSuperAdmin && styles.contentWithFab,
         ]}
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -351,14 +353,28 @@ export default function DashboardScreen({ navigation }: any) {
 
         <View style={styles.followUpsCard}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                Platform.OS === 'ios' && styles.iosSectionTitle,
+              ]}
+              numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               {isCounselor ? "Today's follow-ups" : 'Team follow-ups today'}
             </Text>
             <TouchableOpacity
               onPress={openFollowUpsToday}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="View all follow-ups"
             >
-              <Text style={styles.seeAll}>View all</Text>
+              <Text
+                style={styles.seeAll}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                View all
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -383,8 +399,15 @@ export default function DashboardScreen({ navigation }: any) {
           )}
 
           {!loading && cardItems.length > visibleFollowUps.length ? (
-            <TouchableOpacity style={styles.moreRow} onPress={openFollowUpsToday}>
-              <Text style={styles.moreText}>
+            <TouchableOpacity
+              style={styles.moreRow}
+              onPress={openFollowUpsToday}
+              accessibilityRole="button"
+            >
+              <Text
+                style={styles.moreText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 View {cardItems.length - visibleFollowUps.length} more follow-ups
               </Text>
               <MaterialIcons name="chevron-right" size={17} color="#2F4AA6" />
@@ -459,6 +482,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0F172A',
   },
+  iosSectionTitle: {
+    flex: 1,
+    marginRight: 8,
+  },
   seeAll: {
     color: '#2F4AA6',
     fontSize: 12.5,
@@ -479,7 +506,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   moreRow: {
-    minHeight: 38,
+    minHeight: Platform.OS === 'ios' ? 44 : 38,
     borderTopWidth: 1,
     borderTopColor: '#EEF1F6',
     flexDirection: 'row',

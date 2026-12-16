@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 
 import {
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -60,7 +61,14 @@ const CalendarLegend = ({
             ]}
           />
 
-          <Text style={styles.label}>
+          <Text
+            style={[
+              styles.label,
+              Platform.OS === 'ios' && styles.iosLabel,
+            ]}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             {item.label}
           </Text>
         </View>
@@ -98,5 +106,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#374151',
     fontWeight: '500',
+  },
+  iosLabel: {
+    flexShrink: 1,
+    paddingRight: 6,
   },
 });

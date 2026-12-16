@@ -1,4 +1,6 @@
+import { Platform } from 'react-native';
 import baseApi from './baseApi';
+import { normalizeIosUploadFile } from '../utils/iosDocumentPicker';
 import {
   EmailCommunicationLogsResponse,
   EmailPreviewRequest,
@@ -67,10 +69,13 @@ export const sendEmail = async (
   );
 
   (request.attachments ?? []).forEach(file => {
+    const uploadFile = Platform.OS === 'ios'
+      ? normalizeIosUploadFile(file, 'attachment')
+      : file;
     formData.append('Attachments', {
-      uri: file.uri,
-      name: file.name,
-      type: file.mimeType || 'application/octet-stream',
+      uri: uploadFile.uri,
+      name: uploadFile.name,
+      type: uploadFile.mimeType || 'application/octet-stream',
     } as any);
   });
 

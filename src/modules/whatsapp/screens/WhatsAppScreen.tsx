@@ -10,6 +10,8 @@ import axios from 'axios';
 import {
   View,
   FlatList,
+  Platform,
+  RefreshControl,
   StyleSheet,
   ActivityIndicator,
   Text,
@@ -39,6 +41,9 @@ import {
 import {
   Lead,
 } from '../../leads/types/lead.types';
+
+const isIos = Platform.OS === 'ios';
+const iosMaxFont = isIos ? 1.25 : undefined;
 
 export default function WhatsAppScreen({
   navigation,
@@ -272,8 +277,23 @@ export default function WhatsAppScreen({
           <FlatList
             ref={listRef}
             data={leads}
-            refreshing={refreshing}
-            onRefresh={handlePullToRefresh}
+            {...(isIos
+              ? {
+                  refreshControl: (
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={handlePullToRefresh}
+                      tintColor="#128C7E"
+                    />
+                  ),
+                }
+              : {
+                  refreshing,
+                  onRefresh: handlePullToRefresh,
+                })}
+            contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+            keyboardDismissMode={isIos ? 'on-drag' : undefined}
+            keyboardShouldPersistTaps={isIos ? 'handled' : undefined}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => (
               <ConversationCard
@@ -285,11 +305,11 @@ export default function WhatsAppScreen({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
                 styles.listContent,
-                { paddingBottom: 40 + insets.bottom },
+                { paddingBottom: isIos ? Math.max(insets.bottom, 16) + 28 : 40 + insets.bottom },
               ]}
             ListEmptyComponent={
               <View style={styles.center}>
-                <Text style={styles.emptyText}>
+                <Text style={styles.emptyText} maxFontSizeMultiplier={iosMaxFont}>
                   No leads found.
                 </Text>
               </View>

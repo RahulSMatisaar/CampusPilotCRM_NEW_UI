@@ -11,7 +11,10 @@ import {
   ActivityIndicator,
   FlatList,
   TextInput,
+  Platform,
+  Pressable,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Modal from '../../../components/TrackedModal';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -57,6 +60,7 @@ export default function LeadSummaryCard({
   onAgePress,
   onOwnerPress, // 👈 ADDED
 }: Props) {
+  const insets = useSafeAreaInsets();
   /* =======================================================
      STATE
   ======================================================= */
@@ -319,77 +323,128 @@ export default function LeadSummaryCard({
     selectedId: number | null;
     onPick: (option: DropdownOption) => void;
     onClose: () => void;
-  }) => (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <TouchableOpacity
-        style={styles.modalBackdrop}
-        activeOpacity={1}
-        onPress={onClose}
+  }) => {
+    const sheetContent = (
+      <View
+        style={[
+          styles.modalSheet,
+          Platform.OS === 'ios' && styles.iosModalSheet,
+        ]}
       >
-        <View style={styles.modalSheet}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>{title}</Text>
-            <TouchableOpacity onPress={onClose}>
-              <MaterialIcons
-                name="close"
-                size={20}
-                color="#646B7B"
-              />
-            </TouchableOpacity>
-          </View>
-
-          {data.length === 0 ? (
-            <Text style={styles.modalEmpty}>No options available</Text>
-          ) : (
-            <FlatList
-              data={data}
-              keyExtractor={(item) => String(item.id)}
-              renderItem={({ item }) => {
-                const active =
-                  Number(item.id) === Number(selectedId);
-
-                return (
-                  <TouchableOpacity
-                    style={[
-                      styles.modalRow,
-                      active && styles.modalRowActive,
-                    ]}
-                    onPress={() => {
-                      onPick(item);
-                      onClose();
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.modalRowText,
-                        active && styles.modalRowTextActive,
-                      ]}
-                    >
-                      {item.name}
-                    </Text>
-
-                    {active && (
-                      <MaterialIcons
-                        name="check"
-                        size={18}
-                        color="#596AF0"
-                      />
-                    )}
-                  </TouchableOpacity>
-                );
-              }}
+        <View style={styles.modalHeader}>
+          <Text
+            style={styles.modalTitle}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            {title}
+          </Text>
+          <TouchableOpacity
+            onPress={onClose}
+            hitSlop={
+              Platform.OS === 'ios'
+                ? { top: 10, bottom: 10, left: 10, right: 10 }
+                : undefined
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Close picker"
+          >
+            <MaterialIcons
+              name="close"
+              size={20}
+              color="#646B7B"
             />
-          )}
+          </TouchableOpacity>
         </View>
-      </TouchableOpacity>
-    </Modal>
-  );
+
+        {data.length === 0 ? (
+          <Text
+            style={styles.modalEmpty}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            No options available
+          </Text>
+        ) : (
+          <FlatList
+            data={data}
+            keyExtractor={(item) => String(item.id)}
+            contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
+            keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+            showsVerticalScrollIndicator={false}
+            renderItem={({ item }) => {
+              const active =
+                Number(item.id) === Number(selectedId);
+
+              return (
+                <TouchableOpacity
+                  style={[
+                    styles.modalRow,
+                    Platform.OS === 'ios' && styles.iosModalRow,
+                    active && styles.modalRowActive,
+                  ]}
+                  onPress={() => {
+                    onPick(item);
+                    onClose();
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      styles.modalRowText,
+                      Platform.OS === 'ios' && { flexShrink: 1 },
+                      active && styles.modalRowTextActive,
+                    ]}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    {item.name}
+                  </Text>
+
+                  {active && (
+                    <MaterialIcons
+                      name="check"
+                      size={18}
+                      color="#596AF0"
+                    />
+                  )}
+                </TouchableOpacity>
+              );
+            }}
+          />
+        )}
+      </View>
+    );
+
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+        onRequestClose={onClose}
+      >
+        {Platform.OS === 'ios' ? (
+          <View
+            style={[
+              styles.modalBackdrop,
+              { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 },
+            ]}
+          >
+            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+            {sheetContent}
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={styles.modalBackdrop}
+            activeOpacity={1}
+            onPress={onClose}
+          >
+            {sheetContent}
+          </TouchableOpacity>
+        )}
+      </Modal>
+    );
+  };
 
   return (
     <View style={styles.card}>
@@ -403,23 +458,41 @@ export default function LeadSummaryCard({
           {!!lead?.leadCode && (
             <View style={styles.codeChip}>
               <MaterialIcons name="tag" size={12} color="#596AF0" />
-              <Text style={styles.codeText} numberOfLines={1} selectable>
+              <Text
+                style={[styles.codeText, Platform.OS === 'ios' && styles.tabularNums]}
+                numberOfLines={1}
+                selectable
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+              >
                 {lead.leadCode}
               </Text>
             </View>
           )}
-          <Text style={styles.name} numberOfLines={1}>
+          <Text
+            style={styles.name}
+            numberOfLines={1}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             {lead?.studentName || '--'}
           </Text>
 
           <View style={styles.contactRow}>
             <MaterialIcons name="phone" size={14} color="#7C8496" />
-            <Text style={styles.mobile}>{lead?.studentMobile || '--'}</Text>
+            <Text
+              style={[styles.mobile, Platform.OS === 'ios' && styles.tabularNums]}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              {lead?.studentMobile || '--'}
+            </Text>
           </View>
 
           <View style={styles.contactRow}>
             <MaterialIcons name="email" size={14} color="#7C8496" />
-            <Text style={styles.email} numberOfLines={1}>
+            <Text
+              style={styles.email}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               {lead?.email || '--'}
             </Text>
           </View>
@@ -427,14 +500,28 @@ export default function LeadSummaryCard({
 
         {/* LEAD AGE — opens Age & Metrics */}
         <TouchableOpacity
-          style={styles.ageBadge}
+          style={[styles.ageBadge, Platform.OS === 'ios' && styles.iosAgeBadge]}
           onPress={onAgePress}
           activeOpacity={0.7}
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 4, bottom: 4, left: 4, right: 4 }
+              : undefined
+          }
           accessibilityRole="button"
           accessibilityLabel={`Lead age ${formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays)}. Open age and metrics`}
         >
-          <Text style={styles.ageLabel}>AGE</Text>
-          <Text style={styles.ageText} numberOfLines={2}>
+          <Text
+            style={styles.ageLabel}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
+            AGE
+          </Text>
+          <Text
+            style={[styles.ageText, Platform.OS === 'ios' && styles.tabularNums]}
+            numberOfLines={2}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             {formatLeadAge(leadCreatedAt(lead), lead?.leadAgeInDays)}
           </Text>
         </TouchableOpacity>
@@ -444,12 +531,23 @@ export default function LeadSummaryCard({
       <View style={styles.statusRow}>
         {/* STATUS CHIP */}
         <TouchableOpacity
-          style={styles.statusChip}
+          style={[styles.statusChip, Platform.OS === 'ios' && { maxWidth: '100%' }]}
           activeOpacity={0.75}
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 6, bottom: 6, left: 4, right: 4 }
+              : undefined
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Select lead status"
           onPress={() => setOpenPicker('status')}
         >
           <View style={styles.statusDot} />
-          <Text style={styles.statusText}>
+          <Text
+            style={[styles.statusText, Platform.OS === 'ios' && { flexShrink: 1 }]}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             {selectedStatusName || lead?.leadJourney?.leadStatusName || 'Select Status'}
           </Text>
 
@@ -465,6 +563,13 @@ export default function LeadSummaryCard({
         <TouchableOpacity
           style={styles.subStatusChip}
           activeOpacity={0.75}
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 6, bottom: 6, left: 4, right: 4 }
+              : undefined
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Select lead sub-status"
           onPress={() => {
             if (!selectedStatusId) {
               showToast('Please select a status first');
@@ -473,7 +578,11 @@ export default function LeadSummaryCard({
             setOpenPicker('substatus');
           }}
         >
-          <Text style={styles.subStatusText}>
+          <Text
+            style={[styles.subStatusText, Platform.OS === 'ios' && { flexShrink: 1 }]}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             {selectedSubStatusName || lead?.leadJourney?.subStatusName || 'Select Sub-status'}
           </Text>
 
@@ -496,6 +605,13 @@ export default function LeadSummaryCard({
               onPress={handleSave}
               disabled={saving}
               activeOpacity={0.8}
+              hitSlop={
+                Platform.OS === 'ios'
+                  ? { top: 6, bottom: 6, left: 6, right: 6 }
+                  : undefined
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Save status"
             >
               {saving ? (
                 <ActivityIndicator
@@ -516,6 +632,13 @@ export default function LeadSummaryCard({
               onPress={handleCancel}
               disabled={saving}
               activeOpacity={0.8}
+              hitSlop={
+                Platform.OS === 'ios'
+                  ? { top: 6, bottom: 6, left: 6, right: 6 }
+                  : undefined
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Cancel status change"
             >
               <MaterialIcons
                 name="close"
@@ -529,18 +652,30 @@ export default function LeadSummaryCard({
 
       {isAdmittedSelected && (
         <View style={styles.admissionPanel}>
-          <Text style={styles.admissionTitle}>Admission details</Text>
+          <Text
+            style={styles.admissionTitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Admission details
+          </Text>
           {admissionLoading && <ActivityIndicator size="small" color="#596AF0" />}
           {ADMISSION_FIELDS.map(f => {
             const disabled = f.key === 'course' && !admission.program;
             const value = admission[f.key]?.name;
             return (
               <View key={f.key} style={styles.admissionField}>
-                <Text style={styles.remarkLabel}>
+                <Text
+                  style={styles.remarkLabel}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                >
                   {f.label.toUpperCase()} <Text style={styles.requiredStar}>*</Text>
                 </Text>
                 <TouchableOpacity
-                  style={[styles.admissionSelect, disabled && styles.admissionSelectDisabled]}
+                  style={[
+                    styles.admissionSelect,
+                    Platform.OS === 'ios' && styles.iosAdmissionSelect,
+                    disabled && styles.admissionSelectDisabled,
+                  ]}
                   activeOpacity={0.75}
                   disabled={disabled}
                   onPress={() => setOpenPicker(f.key)}
@@ -550,6 +685,7 @@ export default function LeadSummaryCard({
                   <Text
                     style={[styles.admissionSelectText, !value && styles.admissionPlaceholder]}
                     numberOfLines={1}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                   >
                     {value || (disabled ? 'Select Program first' : f.placeholder)}
                   </Text>
@@ -563,7 +699,12 @@ export default function LeadSummaryCard({
 
       {isDirty && (
         <View style={styles.remarkField}>
-          <Text style={styles.remarkLabel}>Status change remark</Text>
+          <Text
+            style={styles.remarkLabel}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Status change remark
+          </Text>
           <TextInput
             value={statusRemark}
             onChangeText={setStatusRemark}
@@ -572,6 +713,7 @@ export default function LeadSummaryCard({
             multiline
             maxLength={500}
             textAlignVertical="top"
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             style={styles.remarkInput}
             accessibilityLabel="Status change remark"
           />
@@ -583,17 +725,28 @@ export default function LeadSummaryCard({
       {/* FOOTER INFO */}
       <View style={styles.footer}>
         {/* 👇 CLICKABLE LEAD OWNER 👇 */}
-        <TouchableOpacity 
-          style={styles.footerItem} 
-          activeOpacity={0.7} 
+        <TouchableOpacity
+          style={[styles.footerItem, Platform.OS === 'ios' && styles.iosFooterItem]}
+          activeOpacity={0.7}
           onPress={onOwnerPress}
+          accessibilityRole="button"
+          accessibilityLabel="View ownership history"
         >
           <View style={styles.footerIcon}>
             <MaterialIcons name="person-outline" size={15} color="#596AF0" />
           </View>
-          <View>
-            <Text style={styles.footerLabel}>LEAD OWNER</Text>
-            <Text style={styles.footerValue} numberOfLines={1}>
+          <View style={Platform.OS === 'ios' ? styles.sourceContainer : undefined}>
+            <Text
+              style={styles.footerLabel}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
+              LEAD OWNER
+            </Text>
+            <Text
+              style={styles.footerValue}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               {lead?.leadJourney?.leadOwnerName || '--'}
             </Text>
           </View>
@@ -604,8 +757,17 @@ export default function LeadSummaryCard({
             <MaterialIcons name="language" size={15} color="#596AF0" />
           </View>
           <View style={styles.sourceContainer}>
-            <Text style={styles.footerLabel}>SOURCE</Text>
-            <Text style={styles.footerValue} numberOfLines={1}>
+            <Text
+              style={styles.footerLabel}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
+              SOURCE
+            </Text>
+            <Text
+              style={styles.footerValue}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               {lead?.leadJourney?.sourceNames?.join(', ') || '--'}
             </Text>
           </View>
@@ -950,5 +1112,26 @@ const styles = StyleSheet.create({
   modalRowTextActive: {
     color: '#596AF0',
     fontWeight: '700',
+  },
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
+  },
+  iosAgeBadge: {
+    minHeight: 44,
+  },
+  iosAdmissionSelect: {
+    minHeight: 44,
+  },
+  iosFooterItem: {
+    minHeight: 44,
+  },
+  iosModalSheet: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+  },
+  iosModalRow: {
+    minHeight: 44,
   },
 });

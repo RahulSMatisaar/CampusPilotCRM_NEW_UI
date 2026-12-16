@@ -3,9 +3,11 @@ import {
   ActivityIndicator,
   BackHandler,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { usePreventRemove } from '@react-navigation/native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -104,7 +107,14 @@ export default function QuickLeadScreen({ navigation }: any) {
   const [duplicateWarning, setDuplicateWarning] = useState('');
   const [checkingDuplicate, setCheckingDuplicate] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [allowLeave, setAllowLeave] = useState(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const emailInputRef = useRef<TextInput | null>(null);
+  const mobileInputRef = useRef<TextInput | null>(null);
+  const cardOffsetsRef = useRef<{ student?: number; attribution?: number }>({});
+  const fieldOffsetsRef = useRef<Record<string, number>>({});
+  const pendingLeaveActionRef = useRef<any>(null);
 
   const [pickerConfig, setPickerConfig] = useState<{
     visible: boolean;
@@ -274,12 +284,37 @@ export default function QuickLeadScreen({ navigation }: any) {
 
   const handleRequestClose = useCallback(() => {
     if (isQuickAddFormDirty(formData)) {
+      if (Platform.OS === 'ios') Keyboard.dismiss();
+      pendingLeaveActionRef.current = null;
       setShowDiscardConfirm(true);
     } else {
       resetForm();
       navigation.goBack();
     }
   }, [formData, navigation, resetForm]);
+
+  const shouldPreventIosRemove =
+    Platform.OS === 'ios' &&
+    !loadingDropdowns &&
+    isQuickAddFormDirty(formData) &&
+    !allowLeave;
+
+  usePreventRemove(shouldPreventIosRemove, ({ data }) => {
+    Keyboard.dismiss();
+    pendingLeaveActionRef.current = data.action;
+    setShowDiscardConfirm(true);
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !allowLeave) return;
+    const pendingAction = pendingLeaveActionRef.current;
+    pendingLeaveActionRef.current = null;
+    if (pendingAction) {
+      navigation.dispatch(pendingAction);
+    } else {
+      navigation.goBack();
+    }
+  }, [allowLeave, navigation]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -337,6 +372,7 @@ export default function QuickLeadScreen({ navigation }: any) {
       showToast('No options available for this field.');
       return;
     }
+    if (Platform.OS === 'ios') Keyboard.dismiss();
     setPickerConfig({ visible: true, title, data, selectedId, onSelect, onClear });
   };
 
@@ -344,6 +380,25 @@ export default function QuickLeadScreen({ navigation }: any) {
     const { isValid, errors: nextErrors } = validateQuickAddForm(formData);
     setErrors(nextErrors);
     if (!isValid) {
+      if (Platform.OS === 'ios') {
+        Keyboard.dismiss();
+        const firstErrorField = ['studentName', 'email', 'studentMobile', 'programId'].find(
+          (key) => Boolean(nextErrors[key]),
+        );
+        const cardBase =
+          firstErrorField === 'programId'
+            ? (cardOffsetsRef.current.attribution ?? 0)
+            : (cardOffsetsRef.current.student ?? 0);
+        const relOffset = firstErrorField ? fieldOffsetsRef.current[firstErrorField] : undefined;
+        if (typeof relOffset === 'number') {
+          requestAnimationFrame(() => {
+            scrollViewRef.current?.scrollTo({
+              y: Math.max(0, cardBase + relOffset - 12),
+              animated: true,
+            });
+          });
+        }
+      }
       showToast('Please complete all mandatory fields correctly.');
       return;
     }
@@ -440,7 +495,12 @@ export default function QuickLeadScreen({ navigation }: any) {
       await createLead(payload);
       void trackAnalyticsEvent('Lead Created', { entry_point: 'quick_add' });
       showToast('Quick lead added successfully');
-      navigation.goBack();
+      if (Platform.OS === 'ios') {
+        pendingLeaveActionRef.current = null;
+        setAllowLeave(true);
+      } else {
+        navigation.goBack();
+      }
     } catch (error: any) {
       showToast(formatLeadApiError(error, 'Failed to create lead.'));
     } finally {
@@ -468,19 +528,39 @@ export default function QuickLeadScreen({ navigation }: any) {
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleRequestClose}
+            hitSlop={
+              Platform.OS === 'ios'
+                ? { top: 8, bottom: 8, left: 8, right: 8 }
+                : undefined
+            }
+            accessibilityRole="button"
             accessibilityLabel="Go back"
           >
             <MaterialIcons name="arrow-back" size={22} color="#242A3A" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Quick Add Lead</Text>
-            <Text style={styles.subtitle}>
+            <Text
+              style={styles.title}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Quick Add Lead
+            </Text>
+            <Text
+              style={styles.subtitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               Mandatory fields marked with <Text style={styles.required}>*</Text>.
             </Text>
           </View>
         </View>
 
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scrollViewRef}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+          contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+        >
           {Boolean(duplicateWarning) && (
             <View style={styles.duplicateBanner}>
               <MaterialIcons name="warning-amber" size={18} color="#B45309" />
@@ -495,60 +575,138 @@ export default function QuickLeadScreen({ navigation }: any) {
           )}
 
           {/* SECTION 1: STUDENT / PROSPECT DETAILS */}
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>STUDENT / PROSPECT DETAILS</Text>
+          <View
+            style={styles.card}
+            onLayout={(e) => {
+              cardOffsetsRef.current.student = e.nativeEvent.layout.y;
+            }}
+          >
+            <Text
+              style={styles.sectionTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              STUDENT / PROSPECT DETAILS
+            </Text>
 
-            <Text style={styles.label}>
+            <Text
+              style={styles.label}
+              onLayout={(e) => {
+                fieldOffsetsRef.current.studentName = e.nativeEvent.layout.y;
+              }}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               Student Name <Text style={styles.required}>*</Text>
             </Text>
             <TextInput
               value={formData.studentName}
               onChangeText={(v) => handleInputChange('studentName', v)}
               placeholder="Student Name"
+              placeholderTextColor={Platform.OS === 'ios' ? '#9298A7' : undefined}
               autoCapitalize="words"
+              autoCorrect={false}
+              spellCheck={Platform.OS === 'ios' ? false : undefined}
+              clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               maxLength={50}
               style={[styles.input, Boolean(errors.studentName) && styles.inputError]}
               returnKeyType="next"
+              onSubmitEditing={
+                Platform.OS === 'ios' ? () => emailInputRef.current?.focus() : undefined
+              }
             />
             {Boolean(errors.studentName) && (
-              <Text style={styles.errorText}>{errors.studentName}</Text>
+              <Text
+                style={styles.errorText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                {errors.studentName}
+              </Text>
             )}
 
-            <Text style={styles.label}>Email</Text>
+            <Text
+              style={styles.label}
+              onLayout={(e) => {
+                fieldOffsetsRef.current.email = e.nativeEvent.layout.y;
+              }}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              Email
+            </Text>
             <TextInput
+              ref={emailInputRef}
               value={formData.email}
               onChangeText={(v) => handleInputChange('email', v)}
               placeholder="Email"
+              placeholderTextColor={Platform.OS === 'ios' ? '#9298A7' : undefined}
               keyboardType="email-address"
+              textContentType={Platform.OS === 'ios' ? 'emailAddress' : undefined}
               autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={Platform.OS === 'ios' ? false : undefined}
+              clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               maxLength={50}
               style={[styles.input, Boolean(errors.email) && styles.inputError]}
               returnKeyType="next"
+              onSubmitEditing={
+                Platform.OS === 'ios' ? () => mobileInputRef.current?.focus() : undefined
+              }
             />
             {Boolean(errors.email) && (
-              <Text style={styles.errorText}>{errors.email}</Text>
+              <Text
+                style={styles.errorText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                {errors.email}
+              </Text>
             )}
 
-            <Text style={styles.label}>
+            <Text
+              style={styles.label}
+              onLayout={(e) => {
+                fieldOffsetsRef.current.studentMobile = e.nativeEvent.layout.y;
+              }}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               Student Mobile <Text style={styles.required}>*</Text>
             </Text>
             <TextInput
+              ref={mobileInputRef}
               value={formData.studentMobile}
               onChangeText={(v) => handleInputChange('studentMobile', v)}
               placeholder="10-digit mobile number"
+              placeholderTextColor={Platform.OS === 'ios' ? '#9298A7' : undefined}
               keyboardType="phone-pad"
+              textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
+              clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               maxLength={10}
               style={[styles.input, Boolean(errors.studentMobile) && styles.inputError]}
               returnKeyType="done"
             />
             {Boolean(errors.studentMobile) && (
-              <Text style={styles.errorText}>{errors.studentMobile}</Text>
+              <Text
+                style={styles.errorText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                {errors.studentMobile}
+              </Text>
             )}
           </View>
 
           {/* SECTION 2: ATTRIBUTION & ACADEMIC PREFERENCES */}
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>ATTRIBUTION & ACADEMIC PREFERENCES</Text>
+          <View
+            style={styles.card}
+            onLayout={(e) => {
+              cardOffsetsRef.current.attribution = e.nativeEvent.layout.y;
+            }}
+          >
+            <Text
+              style={styles.sectionTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              ATTRIBUTION & ACADEMIC PREFERENCES
+            </Text>
 
             <View style={styles.row}>
               <View style={{ flex: 1, marginRight: 8 }}>
@@ -642,7 +800,12 @@ export default function QuickLeadScreen({ navigation }: any) {
               </View>
             </View>
 
-            <View style={styles.row}>
+            <View
+              style={styles.row}
+              onLayout={(e) => {
+                fieldOffsetsRef.current.programId = e.nativeEvent.layout.y;
+              }}
+            >
               <View style={{ flex: 1, marginRight: 8 }}>
                 <Text style={styles.label}>
                   Program <Text style={styles.required}>*</Text>
@@ -729,7 +892,12 @@ export default function QuickLeadScreen({ navigation }: any) {
 
           {/* SECTION 3: LEAD STAGE & STATUS */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>LEAD STAGE & STATUS</Text>
+            <Text
+              style={styles.sectionTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              LEAD STAGE & STATUS
+            </Text>
 
             <View style={styles.row}>
               <View style={{ flex: 1, marginRight: 8 }}>
@@ -826,12 +994,19 @@ export default function QuickLeadScreen({ navigation }: any) {
 
           {/* SECTION 4: AUTOMATED WELCOME COMMUNICATIONS */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>AUTOMATED WELCOME COMMUNICATIONS</Text>
+            <Text
+              style={styles.sectionTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              AUTOMATED WELCOME COMMUNICATIONS
+            </Text>
 
             <TouchableOpacity
               style={styles.checkboxRow}
               activeOpacity={0.7}
               onPress={() => handleInputChange('sendWelcomeEmail', !formData.sendWelcomeEmail)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: formData.sendWelcomeEmail }}
             >
               <MaterialIcons
                 name={formData.sendWelcomeEmail ? 'check-box' : 'check-box-outline-blank'}
@@ -839,8 +1014,18 @@ export default function QuickLeadScreen({ navigation }: any) {
                 color={formData.sendWelcomeEmail ? '#596AF0' : '#8A91A2'}
               />
               <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.checkboxTitle}>Send Welcome Email</Text>
-                <Text style={styles.checkboxSub}>Triggers welcome email template via API</Text>
+                <Text
+                  style={styles.checkboxTitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Send Welcome Email
+                </Text>
+                <Text
+                  style={styles.checkboxSub}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Triggers welcome email template via API
+                </Text>
               </View>
             </TouchableOpacity>
 
@@ -848,6 +1033,8 @@ export default function QuickLeadScreen({ navigation }: any) {
               style={[styles.checkboxRow, { marginTop: 10 }]}
               activeOpacity={0.7}
               onPress={() => handleInputChange('sendWelcomeSms', !formData.sendWelcomeSms)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: formData.sendWelcomeSms }}
             >
               <MaterialIcons
                 name={formData.sendWelcomeSms ? 'check-box' : 'check-box-outline-blank'}
@@ -855,8 +1042,18 @@ export default function QuickLeadScreen({ navigation }: any) {
                 color={formData.sendWelcomeSms ? '#596AF0' : '#8A91A2'}
               />
               <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.checkboxTitle}>Send Welcome SMS</Text>
-                <Text style={styles.checkboxSub}>Triggers welcome SMS template via API</Text>
+                <Text
+                  style={styles.checkboxTitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Send Welcome SMS
+                </Text>
+                <Text
+                  style={styles.checkboxSub}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  Triggers welcome SMS template via API
+                </Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -868,13 +1065,20 @@ export default function QuickLeadScreen({ navigation }: any) {
               onPress={() => handleSubmit('addMore')}
               disabled={saving}
               activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Save and Add More"
             >
               {saving && saveActionType === 'addMore' ? (
                 <ActivityIndicator color="#596AF0" size="small" />
               ) : (
                 <>
                   <MaterialIcons name="add" size={18} color="#596AF0" />
-                  <Text style={styles.secondaryBtnText}>Save & Add More</Text>
+                  <Text
+                    style={styles.secondaryBtnText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    Save & Add More
+                  </Text>
                 </>
               )}
             </TouchableOpacity>
@@ -884,13 +1088,20 @@ export default function QuickLeadScreen({ navigation }: any) {
               onPress={() => handleSubmit('close')}
               disabled={saving}
               activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Save and Close"
             >
               {saving && saveActionType === 'close' ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <>
                   <MaterialIcons name="check-circle-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.submitText}>Save & Close</Text>
+                  <Text
+                    style={styles.submitText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    Save & Close
+                  </Text>
                 </>
               )}
             </TouchableOpacity>
@@ -902,29 +1113,54 @@ export default function QuickLeadScreen({ navigation }: any) {
           visible={pickerConfig.visible}
           transparent
           animationType="fade"
+          presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
           onRequestClose={() => setPickerConfig((prev) => ({ ...prev, visible: false }))}
         >
-          <TouchableOpacity
-            style={styles.modalBackdrop}
-            activeOpacity={1}
-            onPress={() => setPickerConfig((prev) => ({ ...prev, visible: false }))}
-          >
+          <View style={styles.modalBackdrop}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setPickerConfig((prev) => ({ ...prev, visible: false }))}
+            />
             <View style={styles.modalSheet}>
               <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>{pickerConfig.title}</Text>
+                <Text
+                  style={styles.modalTitle}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  {pickerConfig.title}
+                </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   {pickerConfig.onClear && pickerConfig.selectedId > 0 && (
                     <TouchableOpacity
                       style={styles.clearBtn}
+                      hitSlop={
+                        Platform.OS === 'ios'
+                          ? { top: 8, bottom: 8, left: 8, right: 8 }
+                          : undefined
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear selection"
                       onPress={() => {
                         pickerConfig.onClear?.();
                         setPickerConfig((prev) => ({ ...prev, visible: false }));
                       }}
                     >
-                      <Text style={styles.clearBtnText}>Clear</Text>
+                      <Text
+                        style={styles.clearBtnText}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                      >
+                        Clear
+                      </Text>
                     </TouchableOpacity>
                   )}
                   <TouchableOpacity
+                    hitSlop={
+                      Platform.OS === 'ios'
+                        ? { top: 10, bottom: 10, left: 10, right: 10 }
+                        : undefined
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel="Close picker"
                     onPress={() => setPickerConfig((prev) => ({ ...prev, visible: false }))}
                   >
                     <MaterialIcons name="close" size={20} color="#646B7B" />
@@ -935,6 +1171,9 @@ export default function QuickLeadScreen({ navigation }: any) {
                 data={pickerConfig.data}
                 keyExtractor={(item) => String(item.id)}
                 style={{ maxHeight: 320 }}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
                 renderItem={({ item }) => {
                   const isSelected = Number(item.id) === pickerConfig.selectedId;
                   return (
@@ -945,7 +1184,10 @@ export default function QuickLeadScreen({ navigation }: any) {
                         setPickerConfig((prev) => ({ ...prev, visible: false }));
                       }}
                     >
-                      <Text style={[styles.modalRowText, isSelected && styles.modalRowTextActive]}>
+                      <Text
+                        style={[styles.modalRowText, isSelected && styles.modalRowTextActive]}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                      >
                         {item.name}
                       </Text>
                       {isSelected && <MaterialIcons name="check" size={18} color="#596AF0" />}
@@ -954,7 +1196,7 @@ export default function QuickLeadScreen({ navigation }: any) {
                 }}
               />
             </View>
-          </TouchableOpacity>
+          </View>
         </Modal>
 
         {/* DISCARD UNSAVED CHANGES CONFIRMATION */}
@@ -962,32 +1204,63 @@ export default function QuickLeadScreen({ navigation }: any) {
           visible={showDiscardConfirm}
           transparent
           animationType="fade"
-          onRequestClose={() => setShowDiscardConfirm(false)}
+          presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+          onRequestClose={() => {
+            pendingLeaveActionRef.current = null;
+            setShowDiscardConfirm(false);
+          }}
         >
           <View style={styles.modalBackdrop}>
             <View style={styles.confirmSheet}>
               <View style={styles.confirmIconCircle}>
                 <MaterialIcons name="warning-amber" size={26} color="#D97706" />
               </View>
-              <Text style={styles.confirmTitle}>Unsaved Changes</Text>
-              <Text style={styles.confirmDesc}>
+              <Text
+                style={styles.confirmTitle}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                Unsaved Changes
+              </Text>
+              <Text
+                style={styles.confirmDesc}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 You have unsaved changes. Are you sure you want to close and discard this lead?
               </Text>
               <View style={styles.confirmActions}>
                 <TouchableOpacity
                   style={styles.confirmContinueBtn}
-                  onPress={() => setShowDiscardConfirm(false)}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    pendingLeaveActionRef.current = null;
+                    setShowDiscardConfirm(false);
+                  }}
                 >
-                  <Text style={styles.confirmContinueText}>Continue Editing</Text>
+                  <Text
+                    style={styles.confirmContinueText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    Continue Editing
+                  </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.confirmDiscardBtn}
+                  accessibilityRole="button"
                   onPress={() => {
                     resetForm();
-                    navigation.goBack();
+                    if (Platform.OS === 'ios') {
+                      setAllowLeave(true);
+                    } else {
+                      navigation.goBack();
+                    }
                   }}
                 >
-                  <Text style={styles.confirmDiscardText}>Discard</Text>
+                  <Text
+                    style={styles.confirmDiscardText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                  >
+                    Discard
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1071,14 +1344,48 @@ const styles = StyleSheet.create({
   },
   submitText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(20, 22, 30, 0.45)', justifyContent: 'center', paddingHorizontal: 24 },
-  modalSheet: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, maxHeight: '75%' },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    maxHeight: '75%',
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#000000',
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.14,
+          shadowRadius: 16,
+        }
+      : {}),
+  },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   modalTitle: { fontSize: 15, fontWeight: '700', color: '#252A3A' },
-  modalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 10, borderRadius: 9 },
+  modalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: Platform.OS === 'ios' ? 44 : undefined,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 9,
+  },
   modalRowActive: { backgroundColor: '#EEF0FF' },
   modalRowText: { fontSize: 14, color: '#414858', fontWeight: '500' },
   modalRowTextActive: { color: '#596AF0', fontWeight: '700' },
-  confirmSheet: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20, alignItems: 'center' },
+  confirmSheet: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+    alignItems: 'center',
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#000000',
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.14,
+          shadowRadius: 16,
+        }
+      : {}),
+  },
   confirmIconCircle: {
     width: 48,
     height: 48,
@@ -1093,7 +1400,7 @@ const styles = StyleSheet.create({
   confirmActions: { flexDirection: 'row', gap: 10, width: '100%' },
   confirmContinueBtn: {
     flex: 1,
-    minHeight: 42,
+    minHeight: Platform.OS === 'ios' ? 44 : 42,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#D1D5DB',
@@ -1103,7 +1410,7 @@ const styles = StyleSheet.create({
   confirmContinueText: { fontSize: 13, fontWeight: '600', color: '#374151' },
   confirmDiscardBtn: {
     flex: 1,
-    minHeight: 42,
+    minHeight: Platform.OS === 'ios' ? 44 : 42,
     borderRadius: 10,
     backgroundColor: '#E11D48',
     alignItems: 'center',

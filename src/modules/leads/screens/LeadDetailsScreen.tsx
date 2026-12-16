@@ -10,6 +10,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 
 import {
@@ -160,6 +162,7 @@ export default function LeadDetailsScreen() {
             style={
               styles.errorTitle
             }
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             Unable to load lead
           </Text>
@@ -168,6 +171,7 @@ export default function LeadDetailsScreen() {
             style={
               styles.errorDescription
             }
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             Something went wrong while
             loading the lead details.
@@ -179,6 +183,8 @@ export default function LeadDetailsScreen() {
               styles.errorBackButton
             }
             activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Go Back"
           >
             <MaterialIcons
               name="arrow-back"
@@ -190,6 +196,7 @@ export default function LeadDetailsScreen() {
               style={
                 styles.errorBackText
               }
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               Go Back
             </Text>
@@ -200,102 +207,131 @@ export default function LeadDetailsScreen() {
   }
 
   return (
-    <ScrollView
+    <KeyboardAvoidingView
       style={styles.container}
-      contentContainerStyle={[
-        styles.contentContainer,
-        { paddingBottom: 40 + insets.bottom },
-      ]}
-      showsVerticalScrollIndicator={false}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      enabled={Platform.OS === 'ios'}
     >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[
+          styles.contentContainer,
+          { paddingBottom: 40 + insets.bottom },
+        ]}
+        contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+        keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+        keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
+        showsVerticalScrollIndicator={false}
+      >
 
-      {/* HEADER */}
-      <View style={styles.header}>
+        {/* HEADER */}
+        <View style={styles.header}>
 
-        <TouchableOpacity
-          onPress={handleBack}
-          style={
-            styles.backButton
-          }
-          activeOpacity={0.7}
-        >
-          <MaterialIcons
-            name="arrow-back"
-            size={21}
-            color="#252A3A"
-          />
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={
+              styles.backButton
+            }
+            activeOpacity={0.7}
+            hitSlop={
+              Platform.OS === 'ios'
+                ? { top: 8, bottom: 8, left: 8, right: 8 }
+                : undefined
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <MaterialIcons
+              name="arrow-back"
+              size={21}
+              color="#252A3A"
+            />
+          </TouchableOpacity>
 
-        <View
-          style={
-            styles.headerTitleContainer
-          }
-        >
           <View
             style={
-              styles.headerTitleRow
+              styles.headerTitleContainer
             }
           >
-            <Text
-              style={
-                styles.headerTitle
-              }
-            >
-              Lead Profile
-            </Text>
-
             <View
               style={
-                styles.headerBadge
+                styles.headerTitleRow
               }
             >
-              <MaterialIcons
-                name="verified-user"
-                size={11}
-                color="#596AF0"
-              />
-
               <Text
-                style={
-                  styles.headerBadgeText
-                }
+                style={[
+                  styles.headerTitle,
+                  Platform.OS === 'ios' && styles.iosHeaderTitle,
+                ]}
+                numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               >
-                LEAD
+                Lead Profile
               </Text>
+
+              <View
+                style={[
+                  styles.headerBadge,
+                  Platform.OS === 'ios' && styles.iosHeaderBadge,
+                ]}
+              >
+                <MaterialIcons
+                  name="verified-user"
+                  size={11}
+                  color="#596AF0"
+                />
+
+                <Text
+                  style={
+                    styles.headerBadgeText
+                  }
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
+                >
+                  LEAD
+                </Text>
+              </View>
             </View>
+
+            <Text
+              style={
+                styles.headerSubtitle
+              }
+              numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
+              View lead information
+            </Text>
           </View>
 
-          <Text
-            style={
-              styles.headerSubtitle
+          {/* EDIT */}
+          <TouchableOpacity
+            onPress={() =>
+              navigation.navigate(
+                'EditLead',
+                {
+                  leadId: lead.id,
+                },
+              )
             }
+            style={
+              styles.editButton
+            }
+            activeOpacity={0.7}
+            hitSlop={
+              Platform.OS === 'ios'
+                ? { top: 8, bottom: 8, left: 8, right: 8 }
+                : undefined
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Edit lead"
           >
-            View lead information
-          </Text>
+            <MaterialIcons
+              name="edit"
+              size={18}
+              color="#596AF0"
+            />
+          </TouchableOpacity>
         </View>
-
-        {/* EDIT */}
-        <TouchableOpacity
-          onPress={() =>
-            navigation.navigate(
-              'EditLead',
-              {
-                leadId: lead.id,
-              },
-            )
-          }
-          style={
-            styles.editButton
-          }
-          activeOpacity={0.7}
-        >
-          <MaterialIcons
-            name="edit"
-            size={18}
-            color="#596AF0"
-          />
-        </TouchableOpacity>
-      </View>
 
       {/* LEAD SUMMARY */}
       <View
@@ -344,11 +380,12 @@ export default function LeadDetailsScreen() {
           />
         </View>
 
-        <View>
+        <View style={Platform.OS === 'ios' ? { flex: 1, minWidth: 0 } : undefined}>
           <Text
             style={
               styles.sectionHeadingTitle
             }
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             Lead Information
           </Text>
@@ -357,6 +394,7 @@ export default function LeadDetailsScreen() {
             style={
               styles.sectionHeadingSubtitle
             }
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             Details, activity & recordings
           </Text>
@@ -383,6 +421,8 @@ export default function LeadDetailsScreen() {
             setActiveTab('details');
           }}
           activeOpacity={0.7}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'details' }}
         >
           <View
             style={[
@@ -411,6 +451,8 @@ export default function LeadDetailsScreen() {
                 'details' &&
                 styles.activeTabText,
             ]}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
           >
             Details
           </Text>
@@ -429,6 +471,8 @@ export default function LeadDetailsScreen() {
             setActiveTab('timeline');
           }}
           activeOpacity={0.7}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'timeline' }}
         >
           <View
             style={[
@@ -457,6 +501,8 @@ export default function LeadDetailsScreen() {
                 'timeline' &&
                 styles.activeTabText,
             ]}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
           >
             Timeline
           </Text>
@@ -495,7 +541,8 @@ export default function LeadDetailsScreen() {
         )}
       </View>
 
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -604,7 +651,7 @@ const styles = StyleSheet.create({
 
   errorBackButton: {
     marginTop: 20,
-    minHeight: 42,
+    minHeight: Platform.OS === 'ios' ? 44 : 42,
     paddingHorizontal: 22,
     borderRadius: 12,
     backgroundColor: '#596AF0',
@@ -655,6 +702,10 @@ const styles = StyleSheet.create({
     color: '#252A3A',
   },
 
+  iosHeaderTitle: {
+    flexShrink: 1,
+  },
+
   headerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -663,6 +714,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 7,
     backgroundColor: '#EEF0FF',
+  },
+
+  iosHeaderBadge: {
+    flexShrink: 0,
   },
 
   headerBadgeText: {
@@ -744,7 +799,7 @@ const styles = StyleSheet.create({
 
   tab: {
     flex: 1,
-    minHeight: 43,
+    minHeight: Platform.OS === 'ios' ? 44 : 43,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

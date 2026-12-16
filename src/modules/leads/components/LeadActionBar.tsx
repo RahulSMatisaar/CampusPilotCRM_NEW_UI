@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Text,
+  Platform,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -26,8 +27,10 @@ export default function LeadActionBar({
 
         {/* SMS */}
         <TouchableOpacity
-          style={styles.action}
+          style={[styles.action, Platform.OS === 'ios' && styles.iosAction]}
           activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Send SMS"
           onPress={() =>
             navigation.navigate('SmsSend', {
               leadId: lead.id,
@@ -44,7 +47,11 @@ export default function LeadActionBar({
             />
           </View>
 
-          <Text style={styles.actionLabel}>
+          <Text
+            style={styles.actionLabel}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             SMS
           </Text>
         </TouchableOpacity>
@@ -53,8 +60,10 @@ export default function LeadActionBar({
 
         {/* EMAIL */}
         <TouchableOpacity
-          style={styles.action}
+          style={[styles.action, Platform.OS === 'ios' && styles.iosAction]}
           activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Send Email"
           onPress={() =>
             navigation.navigate('Email', {
               leadId: lead.id,
@@ -71,7 +80,11 @@ export default function LeadActionBar({
             />
           </View>
 
-          <Text style={styles.actionLabel}>
+          <Text
+            style={styles.actionLabel}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             Email
           </Text>
         </TouchableOpacity>
@@ -80,8 +93,10 @@ export default function LeadActionBar({
 
         {/* CALL */}
         <TouchableOpacity
-          style={styles.action}
+          style={[styles.action, Platform.OS === 'ios' && styles.iosAction]}
           activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Call lead"
           onPress={() => {
             if (lead?.studentMobile) {
               void startCallWithSimCheck(lead);
@@ -96,7 +111,11 @@ export default function LeadActionBar({
             />
           </View>
 
-          <Text style={styles.actionLabel}>
+          <Text
+            style={styles.actionLabel}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             Call
           </Text>
         </TouchableOpacity>
@@ -105,8 +124,10 @@ export default function LeadActionBar({
 
         {/* WHATSAPP */}
         <TouchableOpacity
-          style={styles.action}
+          style={[styles.action, Platform.OS === 'ios' && styles.iosAction]}
           activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Send WhatsApp message"
           onPress={() =>
             navigation.navigate(
               'WhatsAppSend',
@@ -124,7 +145,11 @@ export default function LeadActionBar({
             />
           </View>
 
-          <Text style={styles.actionLabel}>
+          <Text
+            style={styles.actionLabel}
+            numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+          >
             WhatsApp
           </Text>
         </TouchableOpacity>
@@ -168,6 +193,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 3,
+  },
+
+  iosAction: {
+    minHeight: 44,
   },
 
   iconCircle: {

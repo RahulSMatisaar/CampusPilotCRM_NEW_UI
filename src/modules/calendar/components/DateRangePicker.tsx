@@ -5,6 +5,7 @@ import React, {
 } from 'react';
 
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -88,10 +89,18 @@ const DateRangePicker = ({
         )}`
       : placeholder;
 
+  const isIos = Platform.OS === 'ios';
+
   return (
     <>
       <Pressable
         disabled={disabled}
+        hitSlop={
+          isIos && compact
+            ? { top: 4, bottom: 4, left: 0, right: 0 }
+            : undefined
+        }
+        accessibilityRole={isIos ? 'button' : undefined}
         style={[
           styles.input,
           compact &&
@@ -114,12 +123,14 @@ const DateRangePicker = ({
         <Text
           style={[
             styles.text,
+            isIos && styles.iosText,
             compact &&
               styles.compactText,
             disabled &&
               styles.disabledText,
           ]}
           numberOfLines={1}
+          maxFontSizeMultiplier={isIos ? 1.25 : undefined}
         >
           {displayValue}
         </Text>
@@ -217,6 +228,9 @@ const styles = StyleSheet.create({
     color: '#111827',
     fontWeight: '500',
     marginRight: 8,
+  },
+  iosText: {
+    fontVariant: ['tabular-nums'],
   },
 
   compactText: {

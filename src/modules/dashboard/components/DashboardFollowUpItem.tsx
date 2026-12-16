@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { FollowUp } from '../../followup/types/followUp.types';
 import { useSimCall } from '../../calling/hooks/useSimCall';
@@ -32,6 +32,9 @@ const getSubtitle = (item: FollowUp): string => {
   return status || item.remark?.trim() || 'Follow-up';
 };
 
+const iosTimeStyle: TextStyle | undefined =
+  Platform.OS === 'ios' ? { width: 72, fontVariant: ['tabular-nums'] } : undefined;
+
 export default function DashboardFollowUpItem({
   item,
   overdue = false,
@@ -50,14 +53,28 @@ export default function DashboardFollowUpItem({
         accessibilityRole="button"
         accessibilityLabel={`Open lead details for ${name}`}
       >
-        <Text style={[styles.time, overdue && styles.overdueTime]} numberOfLines={1}>
+        <Text
+          style={[styles.time, iosTimeStyle, overdue && styles.overdueTime]}
+          numberOfLines={1}
+          adjustsFontSizeToFit={Platform.OS === 'ios'}
+          minimumFontScale={Platform.OS === 'ios' ? 0.85 : undefined}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+        >
           {overdue ? 'Overdue' : formatTime(item.scheduledTime)}
         </Text>
         <View style={styles.details}>
-          <Text numberOfLines={1} style={styles.name}>
+          <Text
+            numberOfLines={1}
+            style={styles.name}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             {name}
           </Text>
-          <Text numberOfLines={1} style={styles.subtitle}>
+          <Text
+            numberOfLines={1}
+            style={styles.subtitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             {getSubtitle(item)}
           </Text>
         </View>
@@ -66,6 +83,7 @@ export default function DashboardFollowUpItem({
         accessibilityRole="button"
         accessibilityLabel={`Call ${name}`}
         disabled={!hasPhone}
+        hitSlop={Platform.OS === 'ios' ? { top: 6, bottom: 6, left: 6, right: 6 } : undefined}
         onPress={() =>
           item.lead?.studentMobile &&
           void startCallWithSimCheck({

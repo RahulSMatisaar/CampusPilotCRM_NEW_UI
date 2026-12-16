@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { TeamMember } from '../../../roles/shared/teamApi';
 import { getInitials } from '../../../utils/getInitials';
@@ -9,6 +9,9 @@ interface Props {
   onSeeTeam: () => void;
   onMemberPress?: (member: TeamMember) => void;
 }
+
+const iosMetaStyle: TextStyle | undefined =
+  Platform.OS === 'ios' ? { fontVariant: ['tabular-nums'] } : undefined;
 
 export default function TeamTodayCard({
   members,
@@ -20,13 +23,24 @@ export default function TeamTodayCard({
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <Text style={styles.title}>Team today</Text>
+        <Text
+          style={[styles.title, Platform.OS === 'ios' && styles.iosTitle]}
+          numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          Team today
+        </Text>
         <TouchableOpacity
           onPress={onSeeTeam}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
         >
-          <Text style={styles.link}>See team</Text>
+          <Text
+            style={styles.link}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            See team
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -40,13 +54,28 @@ export default function TeamTodayCard({
             onPress={() => onMemberPress?.(member)}
           >
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{getInitials(member.name, '?')}</Text>
+              <Text
+                style={styles.avatarText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
+              >
+                {getInitials(member.name, '?')}
+              </Text>
             </View>
             <View style={styles.info}>
-              <Text style={styles.name} numberOfLines={1}>
+              <Text
+                style={styles.name}
+                numberOfLines={1}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 {member.name}
               </Text>
-              <Text style={styles.meta} numberOfLines={1}>
+              <Text
+                style={[styles.meta, iosMetaStyle]}
+                numberOfLines={1}
+                adjustsFontSizeToFit={Platform.OS === 'ios'}
+                minimumFontScale={Platform.OS === 'ios' ? 0.85 : undefined}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
                 {member.totalLeads} leads · {member.today} due · {member.overdue} overdue
               </Text>
             </View>
@@ -79,6 +108,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: '#0F172A',
+  },
+  iosTitle: {
+    flex: 1,
+    marginRight: 8,
   },
   link: {
     color: '#2F4AA6',

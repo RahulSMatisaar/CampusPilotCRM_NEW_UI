@@ -1,6 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -39,6 +42,11 @@ import type { AppStackParamList } from '../../../navigation/AppStackNavigator';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'SmsSend'>;
 
+const isIos = Platform.OS === 'ios';
+const iosMaxFont = isIos ? 1.25 : undefined;
+const iosSmallMaxFont = isIos ? 1.2 : undefined;
+const iosBackHitSlop = isIos ? { top: 6, bottom: 6, left: 6, right: 6 } : undefined;
+
 export default function SmsSendScreen({ navigation, route }: Props) {
   const bottomInset = useBottomBarInset();
   const { leadId, leadMobile, leadName } = route.params;
@@ -47,24 +55,44 @@ export default function SmsSendScreen({ navigation, route }: Props) {
   const [selectedTemplate, setSelectedTemplate] = useState<SmsTemplate | null>(null);
   const [preview, setPreview] = useState<SmsPreviewData | null>(null);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [schedulePickerVisible, setSchedulePickerVisible] = useState(false);
   const [scheduleSelection, setScheduleSelection] = useState(() => getCurrentIstSelection());
   const [error, setError] = useState<string | null>(null);
+  const [iosSuccessMessage, setIosSuccessMessage] = useState<string | null>(null);
+  const actionInFlightRef = useRef(false);
+  const goBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
 
-  const loadTemplates = useCallback(async () => {
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+      if (goBackTimerRef.current) {
+        clearTimeout(goBackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const loadTemplates = useCallback(async (isRefresh = false) => {
     try {
-      setLoadingTemplates(true);
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoadingTemplates(true);
+      }
       setError(null);
 
       const response = await getSmsTemplates();
+      if (!isMountedRef.current) return;
       const activeTemplates = (response.data ?? []).filter(
         template => template.isActive === true && template.isPublished === true,
       );
       setTemplates(activeTemplates);
     } catch (err: any) {
+      if (!isMountedRef.current) return;
       console.error('[SmsSendScreen] Failed to load SMS templates:', err);
       setError(
         err?.response?.data?.message ||
@@ -72,7 +100,10 @@ export default function SmsSendScreen({ navigation, route }: Props) {
         'Unable to load SMS templates.',
       );
     } finally {
-      setLoadingTemplates(false);
+      if (isMountedRef.current) {
+        setLoadingTemplates(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -81,11 +112,13 @@ export default function SmsSendScreen({ navigation, route }: Props) {
   }, [loadTemplates]);
 
   const handleSelectTemplate = async (template: SmsTemplate) => {
+    if (loadingPreview || sending || scheduleBusy) return;
     try {
       setSelectedTemplate(template);
       setPreview(null);
       setLoadingPreview(true);
       setError(null);
+      if (isIos) setIosSuccessMessage(null);
 
       const response = await previewSmsTemplate({
         leadId,
@@ -93,12 +126,15 @@ export default function SmsSendScreen({ navigation, route }: Props) {
         communicationType: 2,
       });
 
+      if (!isMountedRef.current) return;
+
       if (!response.success || !response.data) {
         throw new Error(response.message || 'Unable to generate SMS preview.');
       }
 
       setPreview(response.data);
     } catch (err: any) {
+      if (!isMountedRef.current) return;
       console.error('[SmsSendScreen] SMS preview failed:', err);
       setPreview(null);
       const message =
@@ -108,11 +144,17 @@ export default function SmsSendScreen({ navigation, route }: Props) {
       setError(message);
       showToast(message);
     } finally {
-      setLoadingPreview(false);
+      if (isMountedRef.current) {
+        setLoadingPreview(false);
+      }
     }
   };
 
   const handleSend = async () => {
+    if (actionInFlightRef.current || sending || scheduleBusy) {
+      return;
+    }
+
     if (!selectedTemplate || !preview) {
       showToast('Please select an SMS template and load its preview.');
       return;
@@ -120,13 +162,17 @@ export default function SmsSendScreen({ navigation, route }: Props) {
 
     const mobileNumber = (preview.recipient || leadMobile || '').trim();
     if (!mobileNumber) {
-      showToast('Lead mobile number is not available.');
+      const message = 'Lead mobile number is not available.';
+      if (isIos) setError(message);
+      showToast(message);
       return;
     }
 
     try {
+      actionInFlightRef.current = true;
       setSending(true);
       setError(null);
+      if (isIos) setIosSuccessMessage(null);
 
       const response = await sendSms({
         leadId,
@@ -140,10 +186,18 @@ export default function SmsSendScreen({ navigation, route }: Props) {
       }
 
       void trackGoogleAnalyticsEvent('sms_sent');
+      if (!isMountedRef.current) return;
       const successMessage = response.message || 'SMS queued successfully.';
+      if (isIos) setIosSuccessMessage(successMessage);
       showToast(successMessage);
-      setTimeout(() => navigation.goBack(), 1800);
+      goBackTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          navigation.goBack();
+        }
+      }, 1800);
     } catch (err: any) {
+      actionInFlightRef.current = false;
+      if (!isMountedRef.current) return;
       console.error('[SmsSendScreen] SMS send failed:', err);
       const message =
         err?.response?.data?.message ||
@@ -152,31 +206,51 @@ export default function SmsSendScreen({ navigation, route }: Props) {
       setError(message);
       showToast(message);
     } finally {
-      setSending(false);
+      if (isMountedRef.current) {
+        setSending(false);
+      }
     }
   };
 
   const handleSchedule = async (selection: { dateKey: string; time: string }) => {
+    if (actionInFlightRef.current || sending || scheduleBusy) {
+      return;
+    }
+
     if (!selectedTemplate || !preview) {
-      showToast('Please select an SMS template and load its preview.');
+      const message = 'Please select an SMS template and load its preview.';
+      if (isIos) Alert.alert('Select a Template', message);
+      showToast(message);
       return;
     }
 
     const mobileNumber = (preview.recipient || leadMobile || '').trim();
     if (!mobileNumber) {
-      showToast('Lead mobile number is not available.');
+      const message = 'Lead mobile number is not available.';
+      if (isIos) {
+        setError(message);
+        Alert.alert('Cannot Schedule SMS', message);
+      }
+      showToast(message);
       return;
     }
 
     try {
       const scheduledAt = istSelectionToUtcIso(selection.dateKey, selection.time);
       if (!isUtcScheduleInFuture(scheduledAt)) {
-        showToast('Choose a future date and time (IST).');
+        const message = 'Choose a future date and time (IST).';
+        if (isIos) {
+          setError(message);
+          Alert.alert('Invalid Time', message);
+        }
+        showToast(message);
         return;
       }
 
+      actionInFlightRef.current = true;
       setScheduleBusy(true);
       setError(null);
+      if (isIos) setIosSuccessMessage(null);
       const response = await scheduleSms({
         leadId,
         recipientMobile: mobileNumber,
@@ -191,17 +265,29 @@ export default function SmsSendScreen({ navigation, route }: Props) {
       }
 
       void trackGoogleAnalyticsEvent('sms_scheduled');
+      if (!isMountedRef.current) return;
       setScheduleSelection(selection);
       setSchedulePickerVisible(false);
-      showToast(`${response.message || 'SMS scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);
-      setTimeout(() => navigation.goBack(), 2200);
+      const successMessage = `${response.message || 'SMS scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`;
+      if (isIos) setIosSuccessMessage(successMessage);
+      showToast(successMessage);
+      goBackTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          navigation.goBack();
+        }
+      }, 2200);
     } catch (err: any) {
+      actionInFlightRef.current = false;
+      if (!isMountedRef.current) return;
       console.error('[SmsSendScreen] SMS schedule failed:', err);
       const message = err?.response?.data?.message || err?.message || 'Failed to schedule SMS.';
       setError(message);
+      if (isIos) Alert.alert('Schedule Failed', message);
       showToast(message);
     } finally {
-      setScheduleBusy(false);
+      if (isMountedRef.current) {
+        setScheduleBusy(false);
+      }
     }
   };
 
@@ -212,46 +298,93 @@ export default function SmsSendScreen({ navigation, route }: Props) {
           onPress={() => navigation.goBack()}
           style={styles.backButton}
           activeOpacity={0.7}
+          hitSlop={iosBackHitSlop}
+          accessibilityRole={isIos ? 'button' : undefined}
+          accessibilityLabel={isIos ? 'Go back' : undefined}
         >
           <MaterialIcons name="arrow-back" size={20} color="#111827" />
         </TouchableOpacity>
-        <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>SMS</Text>
-          <Text style={styles.headerSubtitle}>Communication Center</Text>
+        <View style={[styles.headerText, isIos && styles.minWidthZero]}>
+          <Text
+            style={styles.headerTitle}
+            numberOfLines={isIos ? 1 : undefined}
+            maxFontSizeMultiplier={iosMaxFont}
+          >
+            SMS
+          </Text>
+          <Text
+            style={styles.headerSubtitle}
+            numberOfLines={isIos ? 1 : undefined}
+            maxFontSizeMultiplier={iosSmallMaxFont}
+          >
+            Communication Center
+          </Text>
         </View>
       </View>
 
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottomInset, 16) + 30 }]}
+        contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+        keyboardDismissMode={isIos ? 'on-drag' : undefined}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          isIos ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadTemplates(true)}
+              tintColor="#596AF0"
+            />
+          ) : undefined
+        }
       >
         {!!leadName && (
-          <View style={styles.leadCard}>
-            <Text style={styles.label}>LEAD</Text>
-            <Text style={styles.leadName}>{leadName}</Text>
-            <Text style={styles.leadMobile}>{leadMobile || 'Mobile number will be resolved from the lead'}</Text>
+          <View style={[styles.leadCard, isIos && styles.iosCardShadow]}>
+            <Text style={styles.label} maxFontSizeMultiplier={iosSmallMaxFont}>
+              LEAD
+            </Text>
+            <Text style={styles.leadName} maxFontSizeMultiplier={iosMaxFont}>
+              {leadName}
+            </Text>
+            <Text
+              style={[styles.leadMobile, isIos && styles.tabularNums]}
+              maxFontSizeMultiplier={iosMaxFont}
+            >
+              {leadMobile || 'Mobile number will be resolved from the lead'}
+            </Text>
           </View>
         )}
 
         {!!error && (
           <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{error}</Text>
+            <Text style={styles.errorText} maxFontSizeMultiplier={iosMaxFont}>
+              {error}
+            </Text>
           </View>
         )}
 
-        <Text style={styles.sectionTitle}>Select SMS Template</Text>
+        <Text style={styles.sectionTitle} maxFontSizeMultiplier={iosMaxFont}>
+          Select SMS Template
+        </Text>
 
         {loadingTemplates ? (
           <EmailTemplateListSkeleton count={4} />
         ) : templates.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>No SMS templates available</Text>
-            <Text style={styles.emptyText}>
+          <View style={[styles.emptyBox, isIos && styles.iosCardShadow]}>
+            <Text style={styles.emptyTitle} maxFontSizeMultiplier={iosMaxFont}>
+              No SMS templates available
+            </Text>
+            <Text style={styles.emptyText} maxFontSizeMultiplier={iosSmallMaxFont}>
               There are currently no active and published SMS templates available.
             </Text>
-            <TouchableOpacity style={styles.retryButton} onPress={loadTemplates}>
-              <Text style={styles.retryText}>Retry</Text>
+            <TouchableOpacity
+              style={[styles.retryButton, isIos && styles.retryButtonIos]}
+              onPress={() => loadTemplates(false)}
+              accessibilityRole={isIos ? 'button' : undefined}
+            >
+              <Text style={styles.retryText} maxFontSizeMultiplier={iosMaxFont}>
+                Retry
+              </Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -261,22 +394,46 @@ export default function SmsSendScreen({ navigation, route }: Props) {
               return (
                 <TouchableOpacity
                   key={String(template.id)}
-                  style={[styles.templateCard, selected && styles.selectedTemplateCard]}
+                  style={[
+                    styles.templateCard,
+                    isIos && styles.iosCardShadow,
+                    selected && styles.selectedTemplateCard,
+                  ]}
                   activeOpacity={0.8}
                   disabled={loadingPreview || sending || scheduleBusy}
+                  accessibilityRole={isIos ? 'button' : undefined}
+                  accessibilityState={
+                    isIos
+                      ? {
+                          selected,
+                          disabled: loadingPreview || sending || scheduleBusy,
+                        }
+                      : undefined
+                  }
                   onPress={() => handleSelectTemplate(template)}
                 >
                   <View style={styles.templateHeader}>
-                    <Text style={[styles.templateName, selected && styles.selectedTemplateName]}>
+                    <Text
+                      style={[
+                        styles.templateName,
+                        isIos && styles.minWidthZero,
+                        selected && styles.selectedTemplateName,
+                      ]}
+                      maxFontSizeMultiplier={iosMaxFont}
+                    >
                       {template.templateName}
                     </Text>
-                    <View style={styles.approvedBadge}>
-                      <Text style={styles.approvedText}>
+                    <View style={[styles.approvedBadge, isIos && styles.approvedBadgeIos]}>
+                      <Text style={styles.approvedText} maxFontSizeMultiplier={iosSmallMaxFont}>
                         {template.approvalStatus || 'PUBLISHED'}
                       </Text>
                     </View>
                   </View>
-                  <Text style={styles.templateBody} numberOfLines={3}>
+                  <Text
+                    style={styles.templateBody}
+                    numberOfLines={3}
+                    maxFontSizeMultiplier={iosMaxFont}
+                  >
                     {template.templateBody}
                   </Text>
                 </TouchableOpacity>
@@ -287,31 +444,64 @@ export default function SmsSendScreen({ navigation, route }: Props) {
 
         {selectedTemplate && (
           <View style={styles.previewSection}>
-            <Text style={styles.sectionTitle}>SMS Preview</Text>
+            <Text style={styles.sectionTitle} maxFontSizeMultiplier={iosMaxFont}>
+              SMS Preview
+            </Text>
             {loadingPreview ? (
               <EmailPreviewSkeleton />
             ) : preview ? (
               <>
-                <View style={styles.infoCard}>
-                  <Text style={styles.label}>RECIPIENT</Text>
-                  <Text style={styles.recipient}>{preview.recipient || leadMobile || '-'}</Text>
+                <View style={[styles.infoCard, isIos && styles.iosCardShadow]}>
+                  <Text style={styles.label} maxFontSizeMultiplier={iosSmallMaxFont}>
+                    RECIPIENT
+                  </Text>
+                  <Text
+                    style={[styles.recipient, isIos && styles.tabularNums]}
+                    maxFontSizeMultiplier={iosMaxFont}
+                  >
+                    {preview.recipient || leadMobile || '-'}
+                  </Text>
                 </View>
 
-                <View style={styles.messageCard}>
-                  <Text style={styles.label}>MESSAGE</Text>
-                  <Text style={styles.message}>{preview.message || '-'}</Text>
+                <View style={[styles.messageCard, isIos && styles.iosCardShadow]}>
+                  <Text style={styles.label} maxFontSizeMultiplier={iosSmallMaxFont}>
+                    MESSAGE
+                  </Text>
+                  <Text style={styles.message} maxFontSizeMultiplier={iosMaxFont}>
+                    {preview.message || '-'}
+                  </Text>
                 </View>
+
+                {isIos && !!error && (
+                  <View style={styles.inlineErrorBox}>
+                    <Text style={styles.errorText} maxFontSizeMultiplier={iosMaxFont}>
+                      {error}
+                    </Text>
+                  </View>
+                )}
+
+                {isIos && !!iosSuccessMessage && (
+                  <View style={styles.inlineSuccessBox}>
+                    <Text style={styles.successText} maxFontSizeMultiplier={iosMaxFont}>
+                      {iosSuccessMessage}
+                    </Text>
+                  </View>
+                )}
 
                 <TouchableOpacity
                   style={[styles.sendButton, (sending || scheduleBusy) && styles.disabledButton]}
                   onPress={handleSend}
                   disabled={sending || scheduleBusy}
                   activeOpacity={0.8}
+                  accessibilityRole={isIos ? 'button' : undefined}
+                  accessibilityState={isIos ? { disabled: sending || scheduleBusy } : undefined}
                 >
                   {sending ? (
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.sendButtonText}>Send SMS</Text>
+                    <Text style={styles.sendButtonText} maxFontSizeMultiplier={iosMaxFont}>
+                      Send SMS
+                    </Text>
                   )}
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -322,8 +512,12 @@ export default function SmsSendScreen({ navigation, route }: Props) {
                   }}
                   disabled={sending || scheduleBusy}
                   activeOpacity={0.8}
+                  accessibilityRole={isIos ? 'button' : undefined}
+                  accessibilityState={isIos ? { disabled: sending || scheduleBusy } : undefined}
                 >
-                  <Text style={styles.scheduleButtonText}>Schedule SMS</Text>
+                  <Text style={styles.scheduleButtonText} maxFontSizeMultiplier={iosMaxFont}>
+                    Schedule SMS
+                  </Text>
                 </TouchableOpacity>
               </>
             ) : null}
@@ -411,5 +605,30 @@ const styles = StyleSheet.create({
   retryButton: { marginTop: 12, paddingHorizontal: 18, paddingVertical: 8, borderRadius: 8, backgroundColor: '#EEF0FF' },
   retryText: { fontSize: 12, fontWeight: '700', color: '#4655D8' },
   errorBox: { backgroundColor: '#FEF2F2', borderRadius: 9, padding: 10, marginBottom: 12, borderWidth: 1, borderColor: '#FECACA' },
+  inlineErrorBox: { backgroundColor: '#FEF2F2', borderRadius: 9, padding: 10, marginTop: 12, borderWidth: 1, borderColor: '#FECACA' },
+  inlineSuccessBox: {
+    backgroundColor: '#ECFDF3',
+    borderRadius: 9,
+    padding: 10,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  successText: {
+    color: '#065F46',
+    fontSize: 11.5,
+    lineHeight: 17,
+    fontWeight: '600',
+  },
   errorText: { color: '#B91C1C', fontSize: 11.5, lineHeight: 17 },
+  minWidthZero: { minWidth: 0 },
+  tabularNums: { fontVariant: ['tabular-nums'] },
+  approvedBadgeIos: { flexShrink: 0 },
+  retryButtonIos: { minHeight: 44, justifyContent: 'center' },
+  iosCardShadow: {
+    shadowColor: '#111827',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+  },
 });

@@ -1,5 +1,6 @@
 import React, { memo, useMemo } from 'react';
 import {
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -47,7 +48,11 @@ const CalendarGrid = ({
             key={day}
             style={styles.weekCell}
           >
-            <Text style={styles.weekDay}>
+            <Text
+              style={styles.weekDay}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               {day}
             </Text>
           </View>

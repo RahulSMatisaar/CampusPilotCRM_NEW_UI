@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -29,6 +30,13 @@ export default function EditLeadHeader({
         onPress={() => navigation.goBack()}
         style={styles.backButton}
         activeOpacity={0.7}
+        hitSlop={
+          Platform.OS === 'ios'
+            ? { top: 8, bottom: 8, left: 8, right: 8 }
+            : undefined
+        }
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
       >
         <MaterialIcons
           name="arrow-back"
@@ -41,11 +49,15 @@ export default function EditLeadHeader({
         <Text
           style={styles.title}
           numberOfLines={1}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         >
           {title}
         </Text>
 
-        <Text style={styles.subtitle}>
+        <Text
+          style={styles.subtitle}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           Lead Information
         </Text>
       </View>
@@ -56,6 +68,13 @@ export default function EditLeadHeader({
           onPress={onSavePress}
           style={styles.saveButton}
           activeOpacity={0.75}
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 8, bottom: 8, left: 8, right: 8 }
+              : undefined
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Save lead"
         >
           <MaterialIcons
             name="save"

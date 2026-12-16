@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -53,21 +53,34 @@ export default function FollowUpCalendar() {
     year: 'numeric',
   });
 
+  const isIos = Platform.OS === 'ios';
+  const iosMaxFont = isIos ? 1.2 : undefined;
+
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, isIos && styles.iosCard]}>
       <View style={styles.monthRow}>
         <Pressable
           hitSlop={8}
+          accessibilityRole={isIos ? 'button' : undefined}
+          accessibilityLabel={isIos ? 'Previous month' : undefined}
           onPress={() => changeMonth(-1)}
           style={styles.navButton}
         >
           <MaterialIcons name="chevron-left" size={24} color="#374151" />
         </Pressable>
 
-        <Text style={styles.monthTitle}>{monthLabel}</Text>
+        <Text
+          style={styles.monthTitle}
+          numberOfLines={1}
+          maxFontSizeMultiplier={iosMaxFont}
+        >
+          {monthLabel}
+        </Text>
 
         <Pressable
           hitSlop={8}
+          accessibilityRole={isIos ? 'button' : undefined}
+          accessibilityLabel={isIos ? 'Next month' : undefined}
           onPress={() => changeMonth(1)}
           style={styles.navButton}
         >
@@ -77,7 +90,14 @@ export default function FollowUpCalendar() {
 
       <View style={styles.weekRow}>
         {WEEK_DAYS.map(day => (
-          <Text key={day} style={styles.weekDay}>{day}</Text>
+          <Text
+            key={day}
+            style={styles.weekDay}
+            numberOfLines={1}
+            maxFontSizeMultiplier={iosMaxFont}
+          >
+            {day}
+          </Text>
         ))}
       </View>
 
@@ -88,15 +108,20 @@ export default function FollowUpCalendar() {
             <Pressable
               key={date.toISOString()}
               onPress={() => setSelectedDate(date)}
-              style={styles.dayCell}
+              hitSlop={isIos ? { top: 3, bottom: 3, left: 0, right: 0 } : undefined}
+              accessibilityRole={isIos ? 'button' : undefined}
+              accessibilityState={isIos ? { selected } : undefined}
+              style={[styles.dayCell, isIos && styles.iosDayCell]}
             >
               <View style={[styles.dayCircle, selected && styles.selectedCircle]}>
                 <Text
                   style={[
                     styles.dayText,
+                    isIos && styles.iosDayText,
                     !current && styles.otherMonth,
                     selected && styles.selectedText,
                   ]}
+                  maxFontSizeMultiplier={iosMaxFont}
                 >
                   {day}
                 </Text>
@@ -118,6 +143,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingTop: 8,
     paddingBottom: 10,
+  },
+  iosCard: {
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
   },
   monthRow: {
     height: 38,
@@ -158,6 +189,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iosDayCell: {
+    height: 38,
+  },
   dayCircle: {
     width: 28,
     height: 28,
@@ -171,6 +205,9 @@ const styles = StyleSheet.create({
   dayText: {
     fontSize: 11,
     color: '#3E4350',
+  },
+  iosDayText: {
+    fontVariant: ['tabular-nums'],
   },
   selectedText: {
     color: '#FFFFFF',

@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +11,10 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import {
+  isIosPickingInProgressError,
+  normalizeIosDocumentAsset,
+} from '../../../utils/iosDocumentPicker';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import RenderHtml from 'react-native-render-html';
 import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
@@ -45,6 +51,13 @@ type Attachment = {
   size?: number;
 };
 
+const isIos = Platform.OS === 'ios';
+const iosMaxFont = isIos ? 1.25 : undefined;
+const iosSmallMaxFont = isIos ? 1.2 : undefined;
+const iosBackHitSlop = isIos ? { top: 6, bottom: 6, left: 6, right: 6 } : undefined;
+const iosAddAttachmentHitSlop = isIos ? { top: 7, bottom: 7, left: 6, right: 6 } : undefined;
+const iosRemoveAttachmentHitSlop = isIos ? { top: 14, bottom: 14, left: 10, right: 10 } : undefined;
+
 const EmailPreviewScreen = () => {
   const bottomInset = useBottomBarInset();
   const navigation = useNavigation<any>();
@@ -66,11 +79,58 @@ const EmailPreviewScreen = () => {
   const [schedulePickerVisible, setSchedulePickerVisible] = useState(false);
   const [scheduleSelection, setScheduleSelection] = useState(() => getCurrentIstSelection());
   const [error, setError] = useState<string | null>(null);
+  const [iosSuccessMessage, setIosSuccessMessage] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const isPickingAttachmentRef = useRef(false);
+  const actionInFlightRef = useRef(false);
+  const popTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+      if (popTimerRef.current) {
+        clearTimeout(popTimerRef.current);
+      }
+    };
+  }, []);
 
   const recipient = useMemo(
     () => leadEmail?.trim() || '',
     [leadEmail],
+  );
+
+  const htmlContentWidth = isIos ? Math.max(width - 90, 200) : width - 64;
+
+  const htmlSource = useMemo(
+    () => (preview?.message ? { html: preview.message } : null),
+    [preview?.message],
+  );
+
+  const htmlTagsStyles = useMemo(
+    () => ({
+      body: styles.messageHtml,
+      p: styles.messageParagraph,
+      br: { marginBottom: 8 },
+      a: { color: '#596AF0' },
+      ...(isIos
+        ? {
+            img: { maxWidth: '100%' as const },
+            table: { maxWidth: '100%' as const },
+          }
+        : {}),
+    }),
+    [],
+  );
+
+  const iosDefaultTextProps = useMemo(
+    () => ({ maxFontSizeMultiplier: 1.25 }),
+    [],
+  );
+
+  const iosRenderersProps = useMemo(
+    () => ({ img: { enableExperimentalPercentWidth: true } }),
+    [],
   );
 
   const loadPreview = async () => {
@@ -111,6 +171,13 @@ const EmailPreviewScreen = () => {
   };
 
   const handlePickAttachment = async () => {
+    if (Platform.OS === 'ios' && isPickingAttachmentRef.current) {
+      return;
+    }
+    if (Platform.OS === 'ios') {
+      isPickingAttachmentRef.current = true;
+    }
+
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: '*/*',
@@ -118,28 +185,40 @@ const EmailPreviewScreen = () => {
         multiple: true,
       });
 
-      if (result.canceled) {
+      if (result.canceled || !result.assets || result.assets.length === 0) {
         return;
       }
 
-      const selectedFiles: Attachment[] = result.assets.map((file: any) => ({
-        uri: file.uri,
-        name: file.name,
-        mimeType: file.mimeType,
-        size: file.size,
-      }));
+      const selectedFiles: Attachment[] = result.assets.map((file: any) => {
+        if (Platform.OS === 'ios') {
+          return normalizeIosDocumentAsset(file, 'attachment');
+        }
+        return {
+          uri: file.uri,
+          name: file.name,
+          mimeType: file.mimeType,
+          size: file.size,
+        };
+      });
 
       setAttachments(previous => [
         ...previous,
         ...selectedFiles,
       ]);
     } catch (err: any) {
+      if (isIosPickingInProgressError(err)) {
+        return;
+      }
       console.error(
         '[EmailPreviewScreen] Attachment picker failed:',
         err,
       );
 
       showToast(err?.message || 'Unable to select attachment.');
+    } finally {
+      if (Platform.OS === 'ios') {
+        isPickingAttachmentRef.current = false;
+      }
     }
   };
 
@@ -150,19 +229,36 @@ const EmailPreviewScreen = () => {
   };
 
   const handleSend = async () => {
+    if (actionInFlightRef.current || sending || scheduleBusy) {
+      return;
+    }
+
     if (!recipient) {
-      showToast('Lead email address is not available.');
+      if (isIos) {
+        const message = 'Recipient email not available for this lead.';
+        setError(message);
+        Alert.alert('Cannot Send Email', message);
+      } else {
+        showToast('Lead email address is not available.');
+      }
       return;
     }
 
     if (!preview) {
-      showToast('Please load the email preview before sending.');
+      const message = 'Please load the email preview before sending.';
+      if (isIos) {
+        setError(message);
+        Alert.alert('Cannot Send Email', message);
+      }
+      showToast(message);
       return;
     }
 
     try {
+      actionInFlightRef.current = true;
       setSending(true);
       setError(null);
+      if (isIos) setIosSuccessMessage(null);
 
       const response = await sendEmail({
         leadId,
@@ -180,11 +276,18 @@ const EmailPreviewScreen = () => {
       });
 
       void trackGoogleAnalyticsEvent('email_sent');
-      showToast(
-        response.message || 'Email queued successfully.',
-      );
-      setTimeout(() => navigation.pop(2), 2500);
+      if (!isMountedRef.current) return;
+      const successMessage = response.message || 'Email queued successfully.';
+      if (isIos) setIosSuccessMessage(successMessage);
+      showToast(successMessage);
+      popTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          navigation.pop(2);
+        }
+      }, 2500);
     } catch (err: any) {
+      actionInFlightRef.current = false;
+      if (!isMountedRef.current) return;
       console.error(
         '[EmailPreviewScreen] Send failed:',
         err,
@@ -199,33 +302,62 @@ const EmailPreviewScreen = () => {
 
       showToast(message);
     } finally {
-      setSending(false);
+      if (isMountedRef.current) {
+        setSending(false);
+      }
     }
   };
 
   const handleSchedule = async (selection: { dateKey: string; time: string }) => {
+    if (actionInFlightRef.current || sending || scheduleBusy) {
+      return;
+    }
+
     if (!recipient) {
-      showToast('Lead email address is not available.');
+      if (isIos) {
+        const message = 'Recipient email not available for this lead.';
+        setError(message);
+        Alert.alert('Cannot Schedule Email', message);
+      } else {
+        showToast('Lead email address is not available.');
+      }
       return;
     }
     if (!preview) {
-      showToast('Please load the email preview before scheduling.');
+      const message = 'Please load the email preview before scheduling.';
+      if (isIos) {
+        setError(message);
+        Alert.alert('Cannot Schedule Email', message);
+      }
+      showToast(message);
       return;
     }
     if (attachments.length > 0) {
-      showToast('Scheduled email does not support additional attachments yet. Remove them to schedule.');
+      const message = 'Scheduled email does not support additional attachments yet. Remove them to schedule.';
+      if (isIos) {
+        setError(message);
+        Alert.alert('Cannot Schedule Email', message);
+      }
+      showToast(message);
       return;
     }
 
     try {
       const scheduledAt = istSelectionToUtcIso(selection.dateKey, selection.time);
       if (!isUtcScheduleInFuture(scheduledAt)) {
-        showToast('Choose a future date and time (IST).');
+        const message = 'Choose a future date and time (IST).';
+        if (isIos) {
+          setError(message);
+          Alert.alert('Invalid Time', message);
+        }
+        showToast(message);
         return;
       }
 
+      actionInFlightRef.current = true;
       setScheduleBusy(true);
       setError(null);
+      if (isIos) setIosSuccessMessage(null);
       const response = await scheduleEmail({
         LeadId: leadId,
         RecipientEmail: recipient,
@@ -240,17 +372,29 @@ const EmailPreviewScreen = () => {
       }
 
       void trackGoogleAnalyticsEvent('email_scheduled');
+      if (!isMountedRef.current) return;
       setScheduleSelection(selection);
       setSchedulePickerVisible(false);
-      showToast(`${response.message || 'Email scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`);
-      setTimeout(() => navigation.pop(2), 2500);
+      const successMessage = `${response.message || 'Email scheduled successfully.'} ${formatIstDateKey(selection.dateKey)} at ${formatIstTime(selection.time)} IST.`;
+      if (isIos) setIosSuccessMessage(successMessage);
+      showToast(successMessage);
+      popTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          navigation.pop(2);
+        }
+      }, 2500);
     } catch (err: any) {
+      actionInFlightRef.current = false;
+      if (!isMountedRef.current) return;
       console.error('[EmailPreviewScreen] Schedule failed:', err);
       const message = err?.response?.data?.message || err?.message || 'Failed to schedule email.';
       setError(message);
+      if (isIos) Alert.alert('Schedule Failed', message);
       showToast(message);
     } finally {
-      setScheduleBusy(false);
+      if (isMountedRef.current) {
+        setScheduleBusy(false);
+      }
     }
   };
 
@@ -262,35 +406,65 @@ const EmailPreviewScreen = () => {
     <View style={styles.container}>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottomInset, 16) + 32 }]}
+        contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+        keyboardDismissMode={isIos ? 'on-drag' : undefined}
+        keyboardShouldPersistTaps={isIos ? 'handled' : undefined}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
           <TouchableOpacity
-            style={styles.backButton}
+            style={[styles.backButton, isIos && styles.iosCardShadow]}
             onPress={() => navigation.goBack()}
+            hitSlop={iosBackHitSlop}
+            accessibilityRole={isIos ? 'button' : undefined}
+            accessibilityLabel={isIos ? 'Go back' : undefined}
           >
-            <Text style={styles.backButtonText}>‹</Text>
+            <Text
+              style={styles.backButtonText}
+              allowFontScaling={isIos ? false : undefined}
+            >
+              ‹
+            </Text>
           </TouchableOpacity>
 
-          <View style={styles.headerTextContainer}>
-            <Text style={styles.title}>Email Preview</Text>
+          <View style={[styles.headerTextContainer, isIos && styles.minWidthZero]}>
+            <Text
+              style={styles.title}
+              maxFontSizeMultiplier={iosMaxFont}
+            >
+              Email Preview
+            </Text>
 
             {!!templateName && (
-              <Text style={styles.templateName}>
+              <Text
+                style={styles.templateName}
+                maxFontSizeMultiplier={iosMaxFont}
+              >
                 {templateName}
               </Text>
             )}
           </View>
         </View>
 
-        <View style={styles.recipientCard}>
-          <Text style={styles.label}>To</Text>
-          <Text style={styles.recipient}>
+        <View style={[styles.recipientCard, isIos && styles.iosCardShadow]}>
+          <Text
+            style={styles.label}
+            maxFontSizeMultiplier={iosSmallMaxFont}
+          >
+            To
+          </Text>
+          <Text
+            style={styles.recipient}
+            maxFontSizeMultiplier={iosMaxFont}
+          >
             {recipient || 'No email address'}
           </Text>
 
           {!!leadName && (
-            <Text style={styles.leadName}>
+            <Text
+              style={styles.leadName}
+              maxFontSizeMultiplier={iosMaxFont}
+            >
               {leadName}
             </Text>
           )}
@@ -299,76 +473,110 @@ const EmailPreviewScreen = () => {
         {loading ? (
           <EmailPreviewSkeleton />
         ) : error && !preview ? (
-          <View style={styles.errorContainer}>
-            <Text style={styles.errorTitle}>
+          <View style={[styles.errorContainer, isIos && styles.iosCardShadow]}>
+            <Text
+              style={styles.errorTitle}
+              maxFontSizeMultiplier={iosMaxFont}
+            >
               Unable to load preview
             </Text>
 
-            <Text style={styles.errorText}>
+            <Text
+              style={styles.errorText}
+              maxFontSizeMultiplier={iosMaxFont}
+            >
               {error}
             </Text>
 
             <TouchableOpacity
-              style={styles.retryButton}
+              style={[styles.retryButton, isIos && styles.retryButtonIos]}
               onPress={loadPreview}
+              accessibilityRole={isIos ? 'button' : undefined}
             >
-              <Text style={styles.retryButtonText}>
+              <Text
+                style={styles.retryButtonText}
+                maxFontSizeMultiplier={iosMaxFont}
+              >
                 Retry
               </Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
-            <View style={styles.subjectCard}>
-              <Text style={styles.label}>Subject</Text>
+            <View style={[styles.subjectCard, isIos && styles.iosCardShadow]}>
+              <Text
+                style={styles.label}
+                maxFontSizeMultiplier={iosSmallMaxFont}
+              >
+                Subject
+              </Text>
 
-              <Text style={styles.subject}>
+              <Text
+                style={styles.subject}
+                maxFontSizeMultiplier={iosMaxFont}
+              >
                 {preview?.subject || 'No subject'}
               </Text>
             </View>
 
-            <View style={styles.bodyCard}>
-              <Text style={styles.label}>Message</Text>
+            <View style={[styles.bodyCard, isIos && styles.iosCardShadow]}>
+              <Text
+                style={styles.label}
+                maxFontSizeMultiplier={iosSmallMaxFont}
+              >
+                Message
+              </Text>
 
-              <View style={styles.messageContainer}>
-                {preview?.message ? (
+              <View style={[styles.messageContainer, isIos && styles.messageContainerIos]}>
+                {htmlSource ? (
                   <RenderHtml
-                    contentWidth={width - 64}
-                    source={{ html: preview.message }}
+                    contentWidth={htmlContentWidth}
+                    source={htmlSource}
                     baseStyle={styles.messageHtml}
-                    tagsStyles={{
-                      body: styles.messageHtml,
-                      p: styles.messageParagraph,
-                      br: { marginBottom: 8 },
-                      a: { color: '#596AF0' },
-                    }}
+                    tagsStyles={htmlTagsStyles}
+                    defaultTextProps={isIos ? iosDefaultTextProps : undefined}
+                    renderersProps={isIos ? iosRenderersProps : undefined}
                   />
                 ) : (
-                  <Text style={styles.message}>
+                  <Text
+                    style={styles.message}
+                    maxFontSizeMultiplier={iosMaxFont}
+                  >
                     No message available.
                   </Text>
                 )}
               </View>
             </View>
 
-            <View style={styles.attachmentCard}>
+            <View style={[styles.attachmentCard, isIos && styles.iosCardShadow]}>
               <View style={styles.attachmentHeader}>
-                <Text style={styles.label}>
+                <Text
+                  style={styles.label}
+                  maxFontSizeMultiplier={iosSmallMaxFont}
+                >
                   Attachments
                 </Text>
 
                 <TouchableOpacity
                   style={styles.addAttachmentButton}
                   onPress={handlePickAttachment}
+                  hitSlop={iosAddAttachmentHitSlop}
+                  accessibilityRole={isIos ? 'button' : undefined}
                 >
-                  <Text style={styles.addAttachmentText}>
+                  <Text
+                    style={styles.addAttachmentText}
+                    maxFontSizeMultiplier={iosMaxFont}
+                  >
                     + Add
                   </Text>
                 </TouchableOpacity>
               </View>
 
               {attachments.length === 0 ? (
-                <Text style={styles.noAttachmentText}>
+                <Text
+                  style={styles.noAttachmentText}
+                  maxFontSizeMultiplier={iosMaxFont}
+                >
                   No additional attachments
                 </Text>
               ) : (
@@ -377,16 +585,20 @@ const EmailPreviewScreen = () => {
                     key={`${file.uri}-${index}`}
                     style={styles.attachmentRow}
                   >
-                    <View style={styles.attachmentInfo}>
+                    <View style={[styles.attachmentInfo, isIos && styles.minWidthZero]}>
                       <Text
                         style={styles.attachmentName}
                         numberOfLines={1}
+                        maxFontSizeMultiplier={iosMaxFont}
                       >
                         {file.name}
                       </Text>
 
                       {file.size ? (
-                        <Text style={styles.attachmentSize}>
+                        <Text
+                          style={[styles.attachmentSize, isIos && styles.tabularNums]}
+                          maxFontSizeMultiplier={iosSmallMaxFont}
+                        >
                           {(file.size / 1024).toFixed(1)} KB
                         </Text>
                       ) : null}
@@ -396,8 +608,14 @@ const EmailPreviewScreen = () => {
                       onPress={() =>
                         handleRemoveAttachment(index)
                       }
+                      hitSlop={iosRemoveAttachmentHitSlop}
+                      accessibilityRole={isIos ? 'button' : undefined}
+                      accessibilityLabel={isIos ? `Remove ${file.name}` : undefined}
                     >
-                      <Text style={styles.removeText}>
+                      <Text
+                        style={styles.removeText}
+                        maxFontSizeMultiplier={iosSmallMaxFont}
+                      >
                         Remove
                       </Text>
                     </TouchableOpacity>
@@ -408,8 +626,22 @@ const EmailPreviewScreen = () => {
 
             {!!error && (
               <View style={styles.inlineError}>
-                <Text style={styles.errorText}>
+                <Text
+                  style={styles.errorText}
+                  maxFontSizeMultiplier={iosMaxFont}
+                >
                   {error}
+                </Text>
+              </View>
+            )}
+
+            {isIos && !!iosSuccessMessage && (
+              <View style={styles.inlineSuccessBox}>
+                <Text
+                  style={styles.successText}
+                  maxFontSizeMultiplier={iosMaxFont}
+                >
+                  {iosSuccessMessage}
                 </Text>
               </View>
             )}
@@ -421,6 +653,7 @@ const EmailPreviewScreen = () => {
               ]}
               onPress={handleSend}
               disabled={sending || scheduleBusy}
+              accessibilityRole={isIos ? 'button' : undefined}
             >
               {sending ? (
                 <View style={styles.sendLoading}>
@@ -429,12 +662,18 @@ const EmailPreviewScreen = () => {
                     color="#FFFFFF"
                   />
 
-                  <Text style={styles.sendButtonText}>
+                  <Text
+                    style={styles.sendButtonText}
+                    maxFontSizeMultiplier={iosMaxFont}
+                  >
                     Sending...
                   </Text>
                 </View>
               ) : (
-                <Text style={styles.sendButtonText}>
+                <Text
+                  style={styles.sendButtonText}
+                  maxFontSizeMultiplier={iosMaxFont}
+                >
                   Send Email
                 </Text>
               )}
@@ -446,8 +685,14 @@ const EmailPreviewScreen = () => {
                 setSchedulePickerVisible(true);
               }}
               disabled={sending || scheduleBusy}
+              accessibilityRole={isIos ? 'button' : undefined}
             >
-              <Text style={styles.scheduleButtonText}>Schedule Email</Text>
+              <Text
+                style={styles.scheduleButtonText}
+                maxFontSizeMultiplier={iosMaxFont}
+              >
+                Schedule Email
+              </Text>
             </TouchableOpacity>
           </>
         )}
@@ -704,6 +949,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
   },
 
+  inlineSuccessBox: {
+    backgroundColor: '#ECFDF3',
+    borderRadius: 9,
+    padding: 10,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+
+  successText: {
+    color: '#065F46',
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '600',
+  },
+
   sendButton: {
     height: 50,
     borderRadius: 10,
@@ -743,6 +1004,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+
+  minWidthZero: {
+    minWidth: 0,
+  },
+
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
+  },
+
+  messageContainerIos: {
+    overflow: 'hidden',
+  },
+
+  retryButtonIos: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+
+  iosCardShadow: {
+    shadowColor: '#111827',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
   },
 });
 

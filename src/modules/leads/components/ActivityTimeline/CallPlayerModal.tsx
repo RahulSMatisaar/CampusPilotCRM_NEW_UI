@@ -5,7 +5,9 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
 import {
@@ -28,6 +30,7 @@ export default function CallPlayerModal({
   playerStatus,
   recording,
 }: CallPlayerModalProps) {
+  const insets = useSafeAreaInsets();
   const handleClose = () => {
     try {
       player.pause();
@@ -50,9 +53,18 @@ export default function CallPlayerModal({
       visible={visible}
       transparent
       animationType="fade"
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={handleClose}
     >
-      <View style={styles.modalOverlay}>
+      <View
+        style={[
+          styles.modalOverlay,
+          Platform.OS === 'ios' && {
+            paddingTop: insets.top + 16,
+            paddingBottom: insets.bottom + 16,
+          },
+        ]}
+      >
         <View style={styles.playerModal}>
 
           {/* CLOSE */}
@@ -60,6 +72,13 @@ export default function CallPlayerModal({
             style={styles.closeButton}
             activeOpacity={0.75}
             onPress={handleClose}
+            hitSlop={
+              Platform.OS === 'ios'
+                ? { top: 8, bottom: 8, left: 8, right: 8 }
+                : undefined
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Close player"
           >
             <MaterialIcons
               name="close"
@@ -80,11 +99,15 @@ export default function CallPlayerModal({
           <Text
             style={styles.playerTitle}
             numberOfLines={2}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             {recordingTitle}
           </Text>
 
-          <Text style={styles.playerTime}>
+          <Text
+            style={[styles.playerTime, Platform.OS === 'ios' && styles.tabularNums]}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
             {formatRecordingTime(currentTime)}
             {'  —  '}
             {formatRecordingTime(duration)}
@@ -114,6 +137,8 @@ export default function CallPlayerModal({
             <TouchableOpacity
               style={styles.controlButton}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Replay from start"
               onPress={() => {
                 try {
                   player.seekTo(0);
@@ -134,6 +159,8 @@ export default function CallPlayerModal({
             <TouchableOpacity
               style={styles.controlButton}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Rewind 10 seconds"
               onPress={() => {
                 try {
                   const newTime = Math.max(0, currentTime - 10);
@@ -154,6 +181,8 @@ export default function CallPlayerModal({
             <TouchableOpacity
               style={styles.mainPlayButton}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
               onPress={() => {
                 try {
                   if (isPlaying) {
@@ -177,6 +206,8 @@ export default function CallPlayerModal({
             <TouchableOpacity
               style={styles.controlButton}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Forward 10 seconds"
               onPress={() => {
                 try {
                   const newTime = Math.min(duration, currentTime + 10);
@@ -197,6 +228,8 @@ export default function CallPlayerModal({
             <TouchableOpacity
               style={styles.controlButton}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="More options"
               onPress={() => {
                 console.log('[CallPlayerModal] More options');
               }}
@@ -292,8 +325,8 @@ const styles = StyleSheet.create({
   },
 
   controlButton: {
-    width: 42,
-    height: 42,
+    width: Platform.OS === 'ios' ? 44 : 42,
+    height: Platform.OS === 'ios' ? 44 : 42,
     borderRadius: 12,
     backgroundColor: '#F4F5F8',
     alignItems: 'center',
@@ -315,5 +348,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.22,
     shadowRadius: 7,
     elevation: 5,
+  },
+
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
 });

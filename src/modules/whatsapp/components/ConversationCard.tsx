@@ -1,6 +1,7 @@
 import React from 'react';
 
 import {
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -9,6 +10,11 @@ import {
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { Lead } from '../../leads/types/lead.types';
+
+const isIos = Platform.OS === 'ios';
+const iosMaxFont = isIos ? 1.25 : undefined;
+const iosSmallMaxFont = isIos ? 1.2 : undefined;
+const iosEditHitSlop = isIos ? { top: 6, bottom: 6, left: 6, right: 6 } : undefined;
 
 interface Props {
   lead: Lead;
@@ -25,7 +31,7 @@ export default function ConversationCard({
     lead.studentName?.charAt(0)?.toUpperCase() || '?';
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, isIos && styles.iosCardShadow]}>
       <TouchableOpacity
         style={styles.mainAction}
         activeOpacity={0.85}
@@ -34,7 +40,7 @@ export default function ConversationCard({
         accessibilityLabel={`Send WhatsApp message to ${lead.studentName || 'lead'}`}
       >
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
+          <Text style={styles.avatarText} maxFontSizeMultiplier={iosMaxFont}>
             {initial}
           </Text>
         </View>
@@ -42,17 +48,19 @@ export default function ConversationCard({
         <View style={styles.content}>
           <View style={styles.topRow}>
             <Text
-              style={styles.name}
+              style={[styles.name, isIos && styles.minWidthZero]}
               numberOfLines={1}
+              maxFontSizeMultiplier={iosMaxFont}
             >
               {lead.studentName || 'Unknown'}
             </Text>
 
             {lead.status ? (
-              <View style={styles.statusBadge}>
+              <View style={[styles.statusBadge, isIos && styles.flexShrinkZero]}>
                 <Text
                   style={styles.statusText}
                   numberOfLines={1}
+                  maxFontSizeMultiplier={iosSmallMaxFont}
                 >
                   {lead.status}
                 </Text>
@@ -62,8 +70,9 @@ export default function ConversationCard({
 
           <View style={styles.bottomRow}>
             <Text
-              style={styles.message}
+              style={[styles.message, isIos && styles.tabularNums]}
               numberOfLines={1}
+              maxFontSizeMultiplier={iosMaxFont}
             >
               {lead.studentMobile || '-'}
             </Text>
@@ -75,6 +84,7 @@ export default function ConversationCard({
         <TouchableOpacity
           style={styles.editButton}
           activeOpacity={0.75}
+          hitSlop={iosEditHitSlop}
           onPress={onEdit}
           accessibilityRole="button"
           accessibilityLabel={`Edit ${lead.studentName || 'lead'} details and saved phone number`}
@@ -182,5 +192,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F2F3FF',
+  },
+
+  minWidthZero: {
+    minWidth: 0,
+  },
+
+  flexShrinkZero: {
+    flexShrink: 0,
+  },
+
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
+  },
+
+  iosCardShadow: {
+    shadowColor: '#111827',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
   },
 });

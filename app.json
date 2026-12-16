@@ -10,7 +10,21 @@
     "ios": {
       "bundleIdentifier": "com.matisaar.campuspilotcrm",
       "supportsTablet": true,
-      "bitcode": false
+      "bitcode": false,
+      "entitlements": {
+        "aps-environment": "development"
+      },
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio",
+          "remote-notification"
+        ],
+        "LSApplicationQueriesSchemes": [
+          "tel",
+          "whatsapp",
+          "whatsapp-smb"
+        ]
+      }
     },
     "android": {
       "softwareKeyboardLayoutMode": "pan",
@@ -46,9 +60,19 @@
       "favicon": "./assets/appicon.png"
     },
     "plugins": [
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       "@react-native-community/datetimepicker",
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false
+        }
+      ],
       "expo-font",
       "expo-asset",
       "./plugins/withCampusPilotNative",

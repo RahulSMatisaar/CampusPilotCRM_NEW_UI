@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Platform } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { getLeadDropdowns, DropdownOption } from '../../../api/leadApi';
 
@@ -48,9 +48,19 @@ export default function SubmittedDocumentsCard({ leadDocuments, submittedDocumen
           <MaterialIcons name="folder" size={18} color="#596AF0" />
         </View>
         
-        <View style={{ flex: 1 }}>
-          <Text style={styles.sectionTitle}>Submitted Documents</Text>
-          <Text style={styles.sectionSubtitle}>Files and records</Text>
+        <View style={{ flex: 1, minWidth: Platform.OS === 'ios' ? 0 : undefined }}>
+          <Text
+            style={styles.sectionTitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Submitted Documents
+          </Text>
+          <Text
+            style={styles.sectionSubtitle}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Files and records
+          </Text>
         </View>
       </View>
 
@@ -58,12 +68,26 @@ export default function SubmittedDocumentsCard({ leadDocuments, submittedDocumen
 
       {/* Attachments */}
       <View style={styles.row}>
-        <Text style={styles.label}>Option Form - Attachment</Text>
+        <Text
+          style={styles.label}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          Option Form - Attachment
+        </Text>
         {attachments.length === 0 ? (
-          <Text style={styles.emptyValue}>--</Text>
+          <Text
+            style={styles.emptyValue}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            --
+          </Text>
         ) : (
           attachments.map((doc, index) => (
-            <Text key={index} style={styles.value}>
+            <Text
+              key={index}
+              style={styles.value}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               {doc.originalFileName || doc.documentTypeName || doc.fileName || 'File'}
             </Text>
           ))
@@ -74,14 +98,29 @@ export default function SubmittedDocumentsCard({ leadDocuments, submittedDocumen
 
       {/* Submitted Records */}
       <View style={styles.row}>
-        <Text style={styles.label}>Submitted Records</Text>
+        <Text
+          style={styles.label}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          Submitted Records
+        </Text>
         {submittedRecordNames.length === 0 ? (
-          <Text style={styles.emptyValue}>--</Text>
+          <Text
+            style={styles.emptyValue}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            --
+          </Text>
         ) : (
           <View style={styles.chipsContainer}>
             {submittedRecordNames.map((name, index) => (
               <View key={index} style={styles.chip}>
-                <Text style={styles.chipText}>{name}</Text>
+                <Text
+                  style={styles.chipText}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                >
+                  {name}
+                </Text>
               </View>
             ))}
           </View>
