@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import {
+  Platform,
   View,
   Text,
 } from 'react-native';
@@ -42,13 +43,16 @@ export default function SplashScreen({
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
+        ...(Platform.OS === 'ios' ? { backgroundColor: '#FFFFFF' } : null),
       }}
     >
       <Text
         style={{
           fontSize: 28,
           fontWeight: '700',
+          ...(Platform.OS === 'ios' ? { color: '#111827' } : null),
         }}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
       >
         LeadNest
       </Text>

@@ -1,8 +1,10 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Constants from 'expo-constants';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 
 import appJson from '../../../../app.json';
@@ -59,6 +62,8 @@ const APP_VERSION =
 export default function ProfileScreen() {
   const navigation = useNavigation<any>();
   const dispatch = useDispatch<any>();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView | null>(null);
   const user = useSelector((state: RootState) => state.auth.user);
   const refreshToken = useSelector(
     (state: RootState) => state.auth.refreshToken,
@@ -310,6 +315,7 @@ export default function ProfileScreen() {
       void dialerService.clearAuthCredentials();
       void dialerService.stopOverlayService();
       CacheManager.clearAll();
+      notificationInbox.setUnreadCount(0);
       setLogoutVisible(false);
       dispatch(logout());
     }
@@ -346,18 +352,28 @@ export default function ProfileScreen() {
         hideProfile
       />
 
-      <ScrollView
+      <KeyboardAvoidingView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor="#2F4AA6"
-          />
-        }
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        enabled={Platform.OS === 'ios'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : undefined}
       >
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+          keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
+          keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#2F4AA6"
+            />
+          }
+        >
         {/* Header Card */}
         <View style={styles.profileHeaderCard}>
           <View style={styles.identityRow}>
@@ -458,6 +474,11 @@ export default function ProfileScreen() {
             emailDraft={emailDraft}
             onMobileChange={setMobileDraft}
             onEmailChange={setEmailDraft}
+            onSubmitContact={() => {
+              if (!saving) {
+                void saveContactChanges();
+              }
+            }}
           />
         ) : null}
 
@@ -527,7 +548,9 @@ export default function ProfileScreen() {
             <View style={styles.settingsRowBody}>
               <Text style={styles.settingsRowTitle}>Device & permissions</Text>
               <Text style={styles.settingsRowSub}>
-                Call permissions, over-screen and local cache
+                {Platform.OS === 'ios'
+                  ? 'Notifications and local cache'
+                  : 'Call permissions, over-screen and local cache'}
               </Text>
             </View>
             <MaterialCommunityIcons
@@ -552,9 +575,10 @@ export default function ProfileScreen() {
         </TouchableOpacity>
 
         <Text style={styles.footerVersion}>
-          {APP_NAME} for Android · v{APP_VERSION}
+          {APP_NAME} for {Platform.OS === 'ios' ? 'iOS' : 'Android'} · v{APP_VERSION}
         </Text>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <LogoutSheet
         visible={logoutVisible}

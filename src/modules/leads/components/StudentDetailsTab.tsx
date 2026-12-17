@@ -1,6 +1,6 @@
 
-import React, { useState, useEffect } from 'react';
-import { Platform, View, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { Keyboard, Platform, View, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native';
 
 import LeadDropdown from './LeadDropdown';
 import SelectionModal, { SelectionOption } from './SelectionModal';
@@ -80,6 +80,9 @@ export default function StudentDetailsTab({
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const studentMobileRef = useRef<TextInput | null>(null);
+  const parentMobileRef = useRef<TextInput | null>(null);
+  const emailInputRef = useRef<TextInput | null>(null);
 
   const markTouched = (key: string) =>
     setTouched((prev) => ({ ...prev, [key]: true }));
@@ -522,10 +525,25 @@ export default function StudentDetailsTab({
         onBlur={() => markTouched('studentName')}
         onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)}
         placeholder="Enter student name"
+        textContentType={Platform.OS === 'ios' ? 'name' : undefined}
+        autoCapitalize={Platform.OS === 'ios' ? 'words' : 'sentences'}
+        returnKeyType={
+          !locks.studentMobile || !locks.parentMobile || !locks.email
+            ? 'next'
+            : 'done'
+        }
+        blurOnSubmit={false}
+        onSubmitEditing={() => {
+          if (!locks.studentMobile) studentMobileRef.current?.focus();
+          else if (!locks.parentMobile) parentMobileRef.current?.focus();
+          else if (!locks.email) emailInputRef.current?.focus();
+          else Keyboard.dismiss();
+        }}
         error={studentNameError}
       />
       <Field
         label="Student Mobile"
+        inputRef={studentMobileRef}
         disabled={Boolean(locks.studentMobile)}
         required
         value={form.studentMobile}
@@ -536,10 +554,18 @@ export default function StudentDetailsTab({
         keyboardType="phone-pad"
         textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
         maxLength={10}
+        returnKeyType={!locks.parentMobile || !locks.email ? 'next' : 'done'}
+        blurOnSubmit={false}
+        onSubmitEditing={() => {
+          if (!locks.parentMobile) parentMobileRef.current?.focus();
+          else if (!locks.email) emailInputRef.current?.focus();
+          else Keyboard.dismiss();
+        }}
         error={studentMobileError}
       />
       <Field
         label="Parent's Mobile"
+        inputRef={parentMobileRef}
         disabled={Boolean(locks.parentMobile)}
         value={form.parentMobile}
         onChangeText={(v) => updateForm({ parentMobile: normalizeStudentMobileInput(v) })}
@@ -549,6 +575,12 @@ export default function StudentDetailsTab({
         keyboardType="phone-pad"
         textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
         maxLength={10}
+        returnKeyType={!locks.email ? 'next' : 'done'}
+        blurOnSubmit={false}
+        onSubmitEditing={() => {
+          if (!locks.email) emailInputRef.current?.focus();
+          else Keyboard.dismiss();
+        }}
         error={parentMobileError}
       />
       <LeadDropdown
@@ -559,6 +591,7 @@ export default function StudentDetailsTab({
       />
       <Field
         label="Email Address"
+        inputRef={emailInputRef}
         disabled={Boolean(locks.email)}
         value={form.email}
         onChangeText={(v) => updateForm({ email: v })}
@@ -568,6 +601,8 @@ export default function StudentDetailsTab({
         keyboardType="email-address"
         textContentType={Platform.OS === 'ios' ? 'emailAddress' : undefined}
         autoCapitalize="none"
+        returnKeyType="done"
+        onSubmitEditing={() => Keyboard.dismiss()}
         error={emailError}
       />
       <LeadDropdown
@@ -769,6 +804,10 @@ interface FieldProps {
   error?: string | null;
   onLayoutY?: (y: number) => void;
   disabled?: boolean;
+  inputRef?: React.RefObject<TextInput | null>;
+  returnKeyType?: TextInputProps['returnKeyType'];
+  blurOnSubmit?: boolean;
+  onSubmitEditing?: () => void;
 }
 
 function Field({
@@ -786,6 +825,10 @@ function Field({
   error,
   onLayoutY,
   disabled = false,
+  inputRef,
+  returnKeyType,
+  blurOnSubmit,
+  onSubmitEditing,
 }: FieldProps) {
   const hasError = Boolean(error);
 
@@ -799,6 +842,7 @@ function Field({
         {required && <Text style={styles.required}> *</Text>}
       </Text>
       <TextInput
+        ref={Platform.OS === 'ios' ? inputRef : undefined}
         value={value}
         onChangeText={onChangeText}
         onBlur={onBlur}
@@ -814,6 +858,9 @@ function Field({
         clearButtonMode={
           Platform.OS === 'ios' && !multiline && !disabled ? 'while-editing' : undefined
         }
+        returnKeyType={Platform.OS === 'ios' && !multiline ? returnKeyType : undefined}
+        blurOnSubmit={Platform.OS === 'ios' && !multiline ? blurOnSubmit : undefined}
+        onSubmitEditing={Platform.OS === 'ios' && !multiline ? onSubmitEditing : undefined}
         maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         editable={!disabled}
         style={[styles.input, hasError && styles.inputError, multiline && styles.multiline, disabled && styles.inputDisabled]}

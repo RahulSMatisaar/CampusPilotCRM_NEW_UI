@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { RoleKey } from '../../../roles/types';
 import type { CounselorProfile } from '../types/profile.types';
@@ -15,6 +15,7 @@ interface Props {
   emailDraft?: string;
   onMobileChange?: (value: string) => void;
   onEmailChange?: (value: string) => void;
+  onSubmitContact?: () => void;
 }
 
 const display = (value?: string | number | null) =>
@@ -35,7 +36,9 @@ export default function ProfileDetails({
   emailDraft = '',
   onMobileChange,
   onEmailChange,
+  onSubmitContact,
 }: Props) {
+  const emailInputRef = useRef<TextInput | null>(null);
   const isCounselor = role === 'counselor';
 
   const roleRows: Row[] = isCounselor
@@ -127,6 +130,16 @@ export default function ProfileDetails({
                   value={mobileDraft}
                   onChangeText={onMobileChange}
                   keyboardType="phone-pad"
+                  textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
+                  autoCorrect={Platform.OS === 'ios' ? false : undefined}
+                  clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
+                  returnKeyType={Platform.OS === 'ios' ? 'next' : undefined}
+                  blurOnSubmit={Platform.OS === 'ios' ? false : undefined}
+                  onSubmitEditing={
+                    Platform.OS === 'ios'
+                      ? () => emailInputRef.current?.focus()
+                      : undefined
+                  }
                   maxLength={10}
                   placeholder="10-digit mobile number"
                   placeholderTextColor="#9AA1B1"
@@ -136,12 +149,18 @@ export default function ProfileDetails({
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Email</Text>
                 <TextInput
+                  ref={Platform.OS === 'ios' ? emailInputRef : undefined}
                   style={styles.input}
                   value={emailDraft}
                   onChangeText={onEmailChange}
                   keyboardType="email-address"
+                  textContentType={Platform.OS === 'ios' ? 'emailAddress' : undefined}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  spellCheck={Platform.OS === 'ios' ? false : undefined}
+                  clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
+                  returnKeyType={Platform.OS === 'ios' ? 'done' : undefined}
+                  onSubmitEditing={Platform.OS === 'ios' ? onSubmitContact : undefined}
                   placeholder="email@domain.com"
                   placeholderTextColor="#9AA1B1"
                 />

@@ -144,6 +144,14 @@ export default function ForgotPasswordScreen({
         control={control}
         name="email"
         label="Email"
+        textContentType="emailAddress"
+        autoComplete="email"
+        returnKeyType="send"
+        onSubmitEditing={() => {
+          if (!loading) {
+            void handleSubmit(onSubmit)();
+          }
+        }}
       />
 
 

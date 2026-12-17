@@ -432,6 +432,7 @@ export default function EditLeadScreen() {
         style={styles.keyboardContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         enabled={Platform.OS === 'ios'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : undefined}
       >
         <View style={styles.tabsWrapper}>
           <EditLeadTabs

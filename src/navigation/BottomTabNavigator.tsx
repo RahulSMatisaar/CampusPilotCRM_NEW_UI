@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { AppState, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AppState, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -74,6 +74,9 @@ export default function BottomTabNavigator() {
         tabBarLabel: ({ focused, color, children }) => (
           <Text
             numberOfLines={1}
+            adjustsFontSizeToFit={Platform.OS === 'ios'}
+            minimumFontScale={Platform.OS === 'ios' ? 0.85 : undefined}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
             style={[
               styles.tabLabel,
               { color, fontWeight: focused ? '700' : '500' },
@@ -117,7 +120,10 @@ export default function BottomTabNavigator() {
                   />
                   {overdueCount > 0 ? (
                     <View style={styles.badge}>
-                      <Text style={styles.badgeText}>
+                      <Text
+                        style={styles.badgeText}
+                        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
+                      >
                         {overdueCount > 99 ? '99+' : overdueCount}
                       </Text>
                     </View>
@@ -236,6 +242,7 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 11.5,
     marginTop: 3,
+    ...(Platform.OS === 'ios' ? { paddingHorizontal: 2 } : null),
   },
   iconWithBadge: {
     position: 'relative',

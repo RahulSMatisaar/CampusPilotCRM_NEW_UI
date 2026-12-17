@@ -523,8 +523,15 @@ export default function QuickLeadScreen({ navigation }: any) {
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        enabled={Platform.OS === 'ios'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : undefined}
       >
-        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <View
+          style={[
+            styles.header,
+            { paddingTop: Platform.OS === 'ios' ? 12 : insets.top + 8 },
+          ]}
+        >
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleRequestClose}
@@ -538,7 +545,7 @@ export default function QuickLeadScreen({ navigation }: any) {
           >
             <MaterialIcons name="arrow-back" size={22} color="#242A3A" />
           </TouchableOpacity>
-          <View style={{ flex: 1 }}>
+          <View style={Platform.OS === 'ios' ? styles.headerTitleWrap : { flex: 1 }}>
             <Text
               style={styles.title}
               maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
@@ -602,6 +609,7 @@ export default function QuickLeadScreen({ navigation }: any) {
               onChangeText={(v) => handleInputChange('studentName', v)}
               placeholder="Student Name"
               placeholderTextColor={Platform.OS === 'ios' ? '#9298A7' : undefined}
+              textContentType={Platform.OS === 'ios' ? 'name' : undefined}
               autoCapitalize="words"
               autoCorrect={false}
               spellCheck={Platform.OS === 'ios' ? false : undefined}
@@ -610,6 +618,7 @@ export default function QuickLeadScreen({ navigation }: any) {
               maxLength={50}
               style={[styles.input, Boolean(errors.studentName) && styles.inputError]}
               returnKeyType="next"
+              blurOnSubmit={Platform.OS === 'ios' ? false : undefined}
               onSubmitEditing={
                 Platform.OS === 'ios' ? () => emailInputRef.current?.focus() : undefined
               }
@@ -648,6 +657,7 @@ export default function QuickLeadScreen({ navigation }: any) {
               maxLength={50}
               style={[styles.input, Boolean(errors.email) && styles.inputError]}
               returnKeyType="next"
+              blurOnSubmit={Platform.OS === 'ios' ? false : undefined}
               onSubmitEditing={
                 Platform.OS === 'ios' ? () => mobileInputRef.current?.focus() : undefined
               }
@@ -678,11 +688,15 @@ export default function QuickLeadScreen({ navigation }: any) {
               placeholderTextColor={Platform.OS === 'ios' ? '#9298A7' : undefined}
               keyboardType="phone-pad"
               textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
+              autoCorrect={Platform.OS === 'ios' ? false : undefined}
               clearButtonMode={Platform.OS === 'ios' ? 'while-editing' : undefined}
               maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               maxLength={10}
               style={[styles.input, Boolean(errors.studentMobile) && styles.inputError]}
               returnKeyType="done"
+              onSubmitEditing={
+                Platform.OS === 'ios' ? () => Keyboard.dismiss() : undefined
+              }
             />
             {Boolean(errors.studentMobile) && (
               <Text
@@ -1277,6 +1291,7 @@ const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F4F5FA' },
   loadingText: { marginTop: 10, color: '#858B9B', fontSize: 13 },
   header: { backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: '#E9EAF0' },
+  headerTitleWrap: { flex: 1, minWidth: 0 },
   backButton: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#F4F5FA', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   title: { fontSize: 18, fontWeight: '700', color: '#252A3A' },
   subtitle: { marginTop: 3, fontSize: 11, color: '#858B9B' },

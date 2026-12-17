@@ -1,6 +1,7 @@
 import React, {
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -51,6 +52,7 @@ interface Props {
   onStatusChanged?: () => void;
   onAgePress?: () => void;
   onOwnerPress?: () => void; // 👈 ADDED
+  onInputFocus?: (target: TextInput | null, extraBottom?: number) => void;
 }
 
 export default function LeadSummaryCard({
@@ -59,8 +61,10 @@ export default function LeadSummaryCard({
   onStatusChanged,
   onAgePress,
   onOwnerPress, // 👈 ADDED
+  onInputFocus,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const statusRemarkInputRef = useRef<TextInput | null>(null);
   /* =======================================================
      STATE
   ======================================================= */
@@ -706,8 +710,14 @@ export default function LeadSummaryCard({
             Status change remark
           </Text>
           <TextInput
+            ref={Platform.OS === 'ios' ? statusRemarkInputRef : undefined}
             value={statusRemark}
             onChangeText={setStatusRemark}
+            onFocus={
+              Platform.OS === 'ios'
+                ? () => onInputFocus?.(statusRemarkInputRef.current, 24)
+                : undefined
+            }
             placeholder="Add a reason or context for this status change"
             placeholderTextColor="#9AA0AE"
             multiline

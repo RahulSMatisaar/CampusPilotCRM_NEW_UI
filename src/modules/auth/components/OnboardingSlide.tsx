@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   useWindowDimensions,
+  Platform,
 } from 'react-native';
 import LottieView from 'lottie-react-native';
 
@@ -44,8 +45,18 @@ export default function OnboardingSlide({
         />
       </View>
 
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.description}>{description}</Text>
+      <Text
+        style={styles.title}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
+        {title}
+      </Text>
+      <Text
+        style={styles.description}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
+        {description}
+      </Text>
     </View>
   );
 }
@@ -85,4 +96,4 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     paddingHorizontal: 8,
   },
-});
+});

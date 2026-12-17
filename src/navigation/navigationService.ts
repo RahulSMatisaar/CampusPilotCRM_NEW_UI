@@ -6,6 +6,7 @@ type PendingNavigation = {
   name: string;
   params?: any;
   timestamp: number;
+  retries?: number;
 };
 
 /**
@@ -101,10 +102,13 @@ export function flushPendingNavigation() {
 
   if (!isMainStackMounted()) return;
 
-  const { name, params } = pending;
+  const queued = pending;
   pending = null;
-  console.warn(`[NavigationService] Executing queued navigation to "${name}"`);
-  performNavigate(name, params);
+  console.warn(`[NavigationService] Executing queued navigation to "${queued.name}"`);
+  const success = performNavigate(queued.name, queued.params);
+  if (!success && !pending && (queued.retries ?? 0) < 3) {
+    pending = { ...queued, retries: (queued.retries ?? 0) + 1 };
+  }
 }
 
 /**

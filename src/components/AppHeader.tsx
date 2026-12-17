@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
@@ -55,6 +55,7 @@ export default function AppHeader({
           <TouchableOpacity
             style={styles.roundButton}
             activeOpacity={0.8}
+            hitSlop={Platform.OS === 'ios' ? { top: 5, bottom: 5, left: 5, right: 5 } : undefined}
             accessibilityRole="button"
             accessibilityLabel="Go back"
             onPress={() => navigation.goBack()}
@@ -64,8 +65,22 @@ export default function AppHeader({
         ) : null}
 
         <View style={styles.titleContainer}>
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          {!!subtitle && <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>}
+          <Text
+            style={styles.title}
+            numberOfLines={1}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            {title}
+          </Text>
+          {!!subtitle && (
+            <Text
+              style={styles.subtitle}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
+              {subtitle}
+            </Text>
+          )}
         </View>
 
         <View style={styles.actions}>
@@ -73,6 +88,7 @@ export default function AppHeader({
             <TouchableOpacity
               style={styles.bellButton}
               activeOpacity={0.8}
+              hitSlop={Platform.OS === 'ios' ? { top: 4, bottom: 4, left: 4, right: 4 } : undefined}
               accessibilityRole="button"
               accessibilityLabel={
                 unreadCount > 0
@@ -88,7 +104,10 @@ export default function AppHeader({
               />
               {unreadCount > 0 ? (
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>
+                  <Text
+                    style={styles.badgeText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
+                  >
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </Text>
                 </View>
@@ -99,11 +118,17 @@ export default function AppHeader({
             <TouchableOpacity
               style={styles.avatar}
               activeOpacity={0.8}
+              hitSlop={Platform.OS === 'ios' ? { top: 5, bottom: 5, left: 5, right: 5 } : undefined}
               accessibilityRole="button"
               accessibilityLabel="Open profile"
               onPress={openProfile}
             >
-              <Text style={styles.avatarText}>{initials}</Text>
+              <Text
+                style={styles.avatarText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+              >
+                {initials}
+              </Text>
             </TouchableOpacity>
           )}
         </View>
@@ -122,7 +147,7 @@ const styles = StyleSheet.create({
   titleContainer: { flex: 1, marginLeft: 9, marginRight: 8, minWidth: 0 },
   title: { fontSize: 18, fontWeight: '800', color: '#182238' },
   subtitle: { marginTop: 2, fontSize: 11, color: '#7B8498' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, ...(Platform.OS === 'ios' ? { flexShrink: 0 } : null) },
   avatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#596AF0' },
   avatarText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.4 },
   badge: {

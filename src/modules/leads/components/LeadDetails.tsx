@@ -1,6 +1,7 @@
 import React, {
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -49,6 +50,7 @@ interface Props {
   onCloseAgeMetricsModal?: () => void;
   showOwnerHistoryModal?: boolean;
   onCloseOwnerHistoryModal?: () => void;
+  onInputFocus?: (target: TextInput | null, extraBottom?: number) => void;
   children?: React.ReactNode;
 }
 
@@ -126,10 +128,13 @@ export default function LeadDetails({
   onCloseAgeMetricsModal,
   showOwnerHistoryModal = false,
   onCloseOwnerHistoryModal,
+  onInputFocus,
   children,
 }: Props) {
   const isAdmin = useRole() === 'admin';
   const insets = useSafeAreaInsets();
+  const reassignCommentInputRef = useRef<TextInput | null>(null);
+  const communicationNoteInputRef = useRef<TextInput | null>(null);
   const DetailItem = ({
     icon,
     label,
@@ -802,8 +807,14 @@ export default function LeadDetails({
               Remark
             </Text>
             <TextInput
+              ref={Platform.OS === 'ios' ? reassignCommentInputRef : undefined}
               value={reassignComment}
               onChangeText={setReassignComment}
+              onFocus={
+                Platform.OS === 'ios'
+                  ? () => onInputFocus?.(reassignCommentInputRef.current, 24)
+                  : undefined
+              }
               placeholder="Enter remark"
               placeholderTextColor={Platform.OS === 'ios' ? '#9AA0AE' : undefined}
               multiline
@@ -936,8 +947,14 @@ export default function LeadDetails({
         </View>
         <View style={styles.divider} />
         <TextInput
+          ref={Platform.OS === 'ios' ? communicationNoteInputRef : undefined}
           value={communicationNote}
           onChangeText={setCommunicationNote}
+          onFocus={
+            Platform.OS === 'ios'
+              ? () => onInputFocus?.(communicationNoteInputRef.current, 72)
+              : undefined
+          }
           placeholder="Enter lead communication note"
           placeholderTextColor={Platform.OS === 'ios' ? '#9AA0AE' : undefined}
           multiline

@@ -5,6 +5,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  TextInput as RNTextInput,
 } from 'react-native';
 
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -53,6 +54,8 @@ export default function LoginScreen({
 
   const [rememberMe, setRememberMe] =
     React.useState<boolean>(Boolean(savedEmail));
+
+  const passwordInputRef = React.useRef<RNTextInput | null>(null);
 
   const dispatch =
     useDispatch<AppDispatch>();
@@ -244,6 +247,11 @@ export default function LoginScreen({
         control={control}
         name="email"
         label="Email"
+        textContentType="emailAddress"
+        autoComplete="email"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => passwordInputRef.current?.focus()}
       />
 
 
@@ -254,6 +262,16 @@ export default function LoginScreen({
         name="password"
         label="Password"
         secureTextEntry
+        inputRef={passwordInputRef}
+        textContentType="password"
+        autoComplete="password"
+        returnKeyType="go"
+        blurOnSubmit
+        onSubmitEditing={() => {
+          if (!loading) {
+            void handleSubmit(onLogin)();
+          }
+        }}
       />
 
 

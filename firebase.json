@@ -10,6 +10,12 @@
     "messaging_auto_init_enabled": true,
     "messaging_android_notification_channel_id": "default",
     "messaging_android_notification_icon": "ic_notification",
-    "messaging_android_notification_color": "@color/colorPrimary"
+    "messaging_android_notification_color": "@color/colorPrimary",
+    "messaging_ios_foreground_presentation_options": [
+      "banner",
+      "list",
+      "sound",
+      "badge"
+    ]
   }
 }

@@ -72,7 +72,7 @@ const STORE_KEY = 'pending';
 
 const APP_VERSION: string = (appConfig as any)?.expo?.version ?? '0';
 const APP_NAME: string = (appConfig as any)?.expo?.name ?? 'LeadNest';
-const USER_AGENT = `${APP_NAME}/${APP_VERSION} (${Platform.OS} ${String(Platform.Version)}; mobile)`;
+const USER_AGENT = `${APP_NAME}/${APP_VERSION} (${Platform.OS} ${String(Platform.Version ?? '')}; mobile)`;
 
 const newId = (): string => {
   try {
@@ -266,6 +266,10 @@ const rollActivity = (now: number) => {
   lastCheck = now;
   if (gap > MAX_GAP_MS && callSince == null) {
     // Frozen or asleep, not on a call: that time is neither in use nor away.
+    if (Platform.OS === 'ios' && bucketStart < minuteStart(now)) {
+      // On iOS, JS timers suspend in background; flush pre-suspension active data for the past minute before skipping the gap.
+      closeMinute(bucketStart);
+    }
     resetBucket(now);
     if (foregroundSince != null) foregroundSince = now;
     return;
@@ -312,9 +316,18 @@ const onAppState = (next: AppStateStatus) => {
     bucketForegroundMs += Math.max(0, now - Math.max(foregroundSince, bucketStart));
     foregroundSince = null;
   }
-  if (next === 'background') {
-    void flush();
+  if (Platform.OS === 'ios' && next === 'inactive' && (queue.length > 0 || persisted)) {
     persistQueue();
+  }
+  if (next === 'background') {
+    if (Platform.OS === 'ios') {
+      // Persist before flushing so an in-flight batch is not lost if iOS suspends or terminates the app mid-request.
+      persistQueue();
+      void flush();
+    } else {
+      void flush();
+      persistQueue();
+    }
   }
 };
 
@@ -418,7 +431,9 @@ export const installPulseErrorHandler = () => {
   errorUtils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
     trackPulseError(error, isFatal ? 'Uncaught error (app closed)' : 'Uncaught error');
     if (isFatal) persistQueue();
-    previous?.(error, isFatal);
+    if (typeof previous === 'function') {
+      return previous(error, isFatal);
+    }
   });
 };
 
@@ -545,19 +560,26 @@ export const startPulse = (pulseHost: PulseHost) => {
   if (started) return;
   started = true;
   host = pulseHost;
+  if (Platform.OS === 'ios') {
+    const now = Date.now();
+    lastCheck = now;
+    foregroundSince = AppState.currentState === 'active' ? now : null;
+  }
   // Screens and errors from before start (the first screen usually) belong to whoever is signed in now.
   queueOwner = currentOwner();
   restoreQueue();
   report('starting', `session ${sessionId}, ${USER_AGENT}`);
   try {
     AppState.addEventListener('change', onAppState);
-    pulseHost.subscribePhoneState?.(state => {
-      try {
-        onPhoneState(state);
-      } catch {
-        // ignore
-      }
-    });
+    if (Platform.OS !== 'ios') {
+      pulseHost.subscribePhoneState?.(state => {
+        try {
+          onPhoneState(state);
+        } catch {
+          // ignore
+        }
+      });
+    }
   } catch {
     // ignore
   }

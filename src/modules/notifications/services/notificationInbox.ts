@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
+import notifee from '@notifee/react-native';
 
 import { getUnreadNotificationCountApi, markNotificationReadApi } from '../../../api/notificationsApi';
 
@@ -15,7 +17,10 @@ export const notificationInbox = {
   getUnreadCount: () => unreadCount,
 
   setUnreadCount(count: number) {
-    const next = Math.max(0, count);
+    const next = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+    if (Platform.OS === 'ios') {
+      void notifee.setBadgeCount(next).catch(() => {});
+    }
     if (next === unreadCount) return;
     unreadCount = next;
     emit();

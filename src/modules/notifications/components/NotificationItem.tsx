@@ -1,6 +1,7 @@
 
 import React from 'react';
 import {
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -34,6 +35,10 @@ const ICON_BACKGROUNDS: Record<
 };
 
 export default function NotificationItem({ item }: Props) {
+  const isIos = Platform.OS === 'ios';
+  const iosMaxFont = isIos ? 1.25 : undefined;
+  const iosSmallMaxFont = isIos ? 1.2 : undefined;
+
   return (
     <View
       style={[
@@ -62,11 +67,15 @@ export default function NotificationItem({ item }: Props) {
               !item.isRead && styles.unreadTitle,
             ]}
             numberOfLines={2}
+            maxFontSizeMultiplier={iosMaxFont}
           >
             {item.title}
           </Text>
 
-          <Text style={styles.time}>
+          <Text
+            style={[styles.time, isIos && styles.iosTabular]}
+            maxFontSizeMultiplier={iosSmallMaxFont}
+          >
             {item.timeLabel}
           </Text>
         </View>
@@ -74,6 +83,7 @@ export default function NotificationItem({ item }: Props) {
         <Text
           style={styles.message}
           numberOfLines={2}
+          maxFontSizeMultiplier={iosMaxFont}
         >
           {item.message}
         </Text>
@@ -97,6 +107,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 9,
     marginBottom: 7,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: 0.05,
+          shadowRadius: 3,
+        }
+      : null),
   },
 
   unreadCard: {
@@ -141,6 +159,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#8A93A5',
     marginTop: 3,
+  },
+
+  iosTabular: {
+    fontVariant: ['tabular-nums'],
   },
 
   message: {

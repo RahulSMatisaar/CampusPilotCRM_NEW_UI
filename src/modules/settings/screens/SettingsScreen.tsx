@@ -19,6 +19,7 @@ import type { AppDispatch, RootState } from '../../../store';
 import { logout, userProfileUpdated } from '../../../store/slices/authSlice';
 import { logoutApi, getUserDetailsApi } from '../../../api/authApi';
 import { CacheManager } from '../../../services/cache';
+import { notificationInbox } from '../../notifications/services/notificationInbox';
 import { showToast } from '../../../components/Toast';
 import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import { colors } from '../../../theme/colors';
@@ -152,6 +153,7 @@ export default function SettingsScreen({ navigation }: any) {
       void dialerService.clearAuthCredentials();
       void dialerService.stopOverlayService();
       CacheManager.clearAll();
+      notificationInbox.setUnreadCount(0);
       setLogoutVisible(false);
       dispatch(logout());
     }

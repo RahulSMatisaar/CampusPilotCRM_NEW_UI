@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showToast } from '../../../components/Toast';
 import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 import { useBottomBarInset } from '../../../navigation/useBottomBarInset';
@@ -140,7 +141,9 @@ export default function WhatsAppSendScreen({
 }: Props) {
   const { leadId } = route.params;
 
+  const insets = useSafeAreaInsets();
   const bottomInset = useBottomBarInset();
+  const scrollViewRef = useRef<ScrollView | null>(null);
 
   const [dispatchMode, setDispatchMode] = useWhatsAppDispatchMode();
 
@@ -557,8 +560,10 @@ export default function WhatsAppSendScreen({
         style={styles.keyboardContainer}
         behavior={isIos ? 'padding' : undefined}
         enabled={isIos}
+        keyboardVerticalOffset={isIos ? insets.top : undefined}
       >
       <ScrollView
+        ref={isIos ? scrollViewRef : undefined}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: isIos ? Math.max(bottomInset, 16) + 28 : 28 + bottomInset },
@@ -786,6 +791,15 @@ export default function WhatsAppSendScreen({
                       multiline
                       value={editedMessage}
                       onChangeText={setEditedMessage}
+                      onFocus={
+                        isIos
+                          ? () => {
+                              setTimeout(() => {
+                                scrollViewRef.current?.scrollToEnd({ animated: true });
+                              }, 140);
+                            }
+                          : undefined
+                      }
                       style={[styles.messageInput, isIos && styles.messageInputIos]}
                       placeholder="Edit before opening WhatsApp..."
                       placeholderTextColor="#9CA3AF"

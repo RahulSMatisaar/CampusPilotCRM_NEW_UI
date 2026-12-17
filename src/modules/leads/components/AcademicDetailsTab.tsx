@@ -572,6 +572,10 @@ function TextField({
           keyboardType={keyboardType}
           autoCorrect={Platform.OS === 'ios' && keyboardType !== 'default' ? false : undefined}
           spellCheck={Platform.OS === 'ios' && keyboardType !== 'default' ? false : undefined}
+          clearButtonMode={
+            Platform.OS === 'ios' && !multiline && !locked ? 'while-editing' : undefined
+          }
+          returnKeyType={Platform.OS === 'ios' && !multiline ? 'done' : undefined}
           maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           multiline={multiline}
           maxLength={maxLength}

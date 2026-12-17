@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   StyleSheet,
   Text,
@@ -13,7 +14,10 @@ import Slider from '@react-native-community/slider';
 import {
   formatRecordingTime,
   resolveRecordingFileName,
+  safeDecodeUriComponent,
 } from '../../utils/callRecordingUtils';
+
+const SPEED_OPTIONS = [1, 1.5, 2] as const;
 
 export interface CallPlayerModalProps {
   visible: boolean;
@@ -21,6 +25,9 @@ export interface CallPlayerModalProps {
   player: any;
   playerStatus: any;
   recording: any;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export default function CallPlayerModal({
@@ -29,11 +36,22 @@ export default function CallPlayerModal({
   player,
   playerStatus,
   recording,
+  loading = false,
+  error = null,
+  onRetry,
 }: CallPlayerModalProps) {
   const insets = useSafeAreaInsets();
+  const [speedIndex, setSpeedIndex] = useState(0);
+
+  useEffect(() => {
+    if (!visible) {
+      setSpeedIndex(0);
+    }
+  }, [visible, recording]);
+
   const handleClose = () => {
     try {
-      player.pause();
+      player?.pause();
     } catch {
       // ignore
     }
@@ -41,12 +59,55 @@ export default function CallPlayerModal({
   };
 
   const recordingTitle = recording
-    ? decodeURIComponent(resolveRecordingFileName(recording))
+    ? safeDecodeUriComponent(resolveRecordingFileName(recording))
     : 'Call Recording';
 
   const currentTime = playerStatus?.currentTime || 0;
   const duration = playerStatus?.duration || 0;
   const isPlaying = Boolean(playerStatus?.playing);
+  const controlsDisabled = Boolean(loading || error);
+  const currentRate = SPEED_OPTIONS[speedIndex] ?? 1;
+  const isUnsupportedFormatError = Boolean(
+    error &&
+      (error.toLowerCase().includes('not supported on iphone') ||
+        error.toLowerCase().includes('cannot be played on iphone') ||
+        error.toLowerCase().includes('converted to m4a')),
+  );
+
+  const handlePlayPause = async () => {
+    if (controlsDisabled) return;
+    try {
+      if (isPlaying) {
+        player.pause();
+        return;
+      }
+      const hasFinished =
+        Boolean(playerStatus?.didJustFinish) ||
+        (duration > 0 && currentTime >= duration - 0.1);
+      if (hasFinished) {
+        await player.seekTo(0);
+      }
+      player.play();
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCycleSpeed = () => {
+    if (controlsDisabled) return;
+    const nextIndex = (speedIndex + 1) % SPEED_OPTIONS.length;
+    const nextRate = SPEED_OPTIONS[nextIndex];
+    setSpeedIndex(nextIndex);
+    try {
+      if (typeof player?.setPlaybackRate === 'function') {
+        player.setPlaybackRate(nextRate);
+      } else if (player) {
+        player.playbackRate = nextRate;
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <Modal
@@ -104,6 +165,48 @@ export default function CallPlayerModal({
             {recordingTitle}
           </Text>
 
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="small" color="#596AF0" />
+              <Text
+                style={styles.loadingText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                Preparing recording...
+              </Text>
+            </View>
+          ) : null}
+
+          {!loading && error ? (
+            <View style={styles.errorBanner}>
+              <View style={styles.errorHeaderRow}>
+                <MaterialIcons
+                  name={isUnsupportedFormatError ? 'info-outline' : 'error-outline'}
+                  size={18}
+                  color="#DC2626"
+                />
+                <Text
+                  style={styles.errorText}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  {error}
+                </Text>
+              </View>
+              {onRetry && !isUnsupportedFormatError ? (
+                <TouchableOpacity
+                  style={styles.retryButton}
+                  activeOpacity={0.75}
+                  onPress={onRetry}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry recording download"
+                >
+                  <MaterialIcons name="refresh" size={16} color="#FFFFFF" />
+                  <Text style={styles.retryButtonText}>Retry</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
+
           <Text
             style={[styles.playerTime, Platform.OS === 'ios' && styles.tabularNums]}
             maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
@@ -114,11 +217,13 @@ export default function CallPlayerModal({
           </Text>
 
           <Slider
-            style={styles.slider}
+            style={[styles.slider, controlsDisabled && styles.disabledControl]}
             minimumValue={0}
             maximumValue={duration || 1}
             value={currentTime}
+            disabled={controlsDisabled}
             onSlidingComplete={value => {
+              if (controlsDisabled) return;
               try {
                 player.seekTo(value);
               } catch {
@@ -135,13 +240,15 @@ export default function CallPlayerModal({
 
             {/* REPLAY START */}
             <TouchableOpacity
-              style={styles.controlButton}
+              style={[styles.controlButton, controlsDisabled && styles.disabledControl]}
               activeOpacity={0.7}
+              disabled={controlsDisabled}
               accessibilityRole="button"
               accessibilityLabel="Replay from start"
-              onPress={() => {
+              onPress={async () => {
+                if (controlsDisabled) return;
                 try {
-                  player.seekTo(0);
+                  await player.seekTo(0);
                   player.play();
                 } catch {
                   // ignore
@@ -157,11 +264,13 @@ export default function CallPlayerModal({
 
             {/* -10 SECONDS */}
             <TouchableOpacity
-              style={styles.controlButton}
+              style={[styles.controlButton, controlsDisabled && styles.disabledControl]}
               activeOpacity={0.7}
+              disabled={controlsDisabled}
               accessibilityRole="button"
               accessibilityLabel="Rewind 10 seconds"
               onPress={() => {
+                if (controlsDisabled) return;
                 try {
                   const newTime = Math.max(0, currentTime - 10);
                   player.seekTo(newTime);
@@ -179,21 +288,12 @@ export default function CallPlayerModal({
 
             {/* MAIN PLAY / PAUSE */}
             <TouchableOpacity
-              style={styles.mainPlayButton}
+              style={[styles.mainPlayButton, controlsDisabled && styles.disabledControl]}
               activeOpacity={0.8}
+              disabled={controlsDisabled}
               accessibilityRole="button"
               accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-              onPress={() => {
-                try {
-                  if (isPlaying) {
-                    player.pause();
-                  } else {
-                    player.play();
-                  }
-                } catch {
-                  // ignore
-                }
-              }}
+              onPress={handlePlayPause}
             >
               <MaterialIcons
                 name={isPlaying ? 'pause' : 'play-arrow'}
@@ -204,11 +304,13 @@ export default function CallPlayerModal({
 
             {/* +10 SECONDS */}
             <TouchableOpacity
-              style={styles.controlButton}
+              style={[styles.controlButton, controlsDisabled && styles.disabledControl]}
               activeOpacity={0.7}
+              disabled={controlsDisabled}
               accessibilityRole="button"
               accessibilityLabel="Forward 10 seconds"
               onPress={() => {
+                if (controlsDisabled) return;
                 try {
                   const newTime = Math.min(duration, currentTime + 10);
                   player.seekTo(newTime);
@@ -224,21 +326,21 @@ export default function CallPlayerModal({
               />
             </TouchableOpacity>
 
-            {/* MORE OPTIONS */}
+            {/* PLAYBACK SPEED */}
             <TouchableOpacity
-              style={styles.controlButton}
+              style={[styles.controlButton, controlsDisabled && styles.disabledControl]}
               activeOpacity={0.7}
+              disabled={controlsDisabled}
               accessibilityRole="button"
-              accessibilityLabel="More options"
-              onPress={() => {
-                console.log('[CallPlayerModal] More options');
-              }}
+              accessibilityLabel={`Playback speed ${currentRate}x`}
+              onPress={handleCycleSpeed}
             >
-              <MaterialIcons
-                name="more-vert"
-                size={25}
-                color="#596274"
-              />
+              <Text
+                style={[styles.speedText, Platform.OS === 'ios' && styles.tabularNums]}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
+              >
+                {`${currentRate}x`}
+              </Text>
             </TouchableOpacity>
 
           </View>
@@ -352,5 +454,70 @@ const styles = StyleSheet.create({
 
   tabularNums: {
     fontVariant: ['tabular-nums'],
+  },
+
+  loadingContainer: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+
+  loadingText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#596AF0',
+  },
+
+  errorBanner: {
+    marginTop: 14,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    padding: 12,
+    gap: 10,
+  },
+
+  errorHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#991B1B',
+    fontWeight: '500',
+  },
+
+  retryButton: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+
+  retryButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
+  disabledControl: {
+    opacity: 0.45,
+  },
+
+  speedText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#596274',
   },
 });

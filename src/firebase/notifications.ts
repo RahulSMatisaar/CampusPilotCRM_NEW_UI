@@ -3,6 +3,7 @@ import notifee, {
   AndroidGroupAlertBehavior,
   AndroidImportance,
   AndroidStyle,
+  Event,
   EventType,
 } from '@notifee/react-native';
 import messaging, {
@@ -194,6 +195,7 @@ const getMessagingInstance = (): FirebaseMessagingTypes.Module | null => {
  * as a heads-up banner with sound, vibration, and status bar presence.
  */
 export const createDefaultNotificationChannel = async () => {
+  if (Platform.OS !== 'android') return;
   try {
     const channelId = await notifee.createChannel({
       id: 'default',
@@ -213,9 +215,33 @@ export const createDefaultNotificationChannel = async () => {
   }
 };
 
+const isDisplayableMessage = (message: RemoteMessage): boolean => {
+  if (message.notification) return true;
+
+  const data = message.data || {};
+  const isCrmNotification =
+    data.type === 'notification' ||
+    Boolean(data.notificationId) ||
+    Boolean(data.entityType) ||
+    Boolean(data.leadId);
+
+  return Boolean(
+    data.title ||
+      data.body ||
+      data.message ||
+      data.text ||
+      data.description ||
+      data.content ||
+      data.msg ||
+      data.notification_title ||
+      data.subject ||
+      isCrmNotification,
+  );
+};
+
 /**
  * Displays an incoming Firebase message in the mobile's notification bar
- * (Android status bar / notification drawer / heads-up banner).
+ * (Android status bar / notification drawer / heads-up banner, or iOS Notification Center).
  */
 export const displayNotification = async (message: RemoteMessage) => {
   try {
@@ -254,25 +280,7 @@ export const displayNotification = async (message: RemoteMessage) => {
       (data.type === 'notification' ? 'New notification received' : '');
 
     // Skip silent background data pings that have no title, body, or notification content
-    const isCrmNotification =
-      data.type === 'notification' ||
-      Boolean(data.notificationId) ||
-      Boolean(data.entityType) ||
-      Boolean(data.leadId);
-
-    if (
-      !message.notification &&
-      !data.title &&
-      !data.body &&
-      !data.message &&
-      !data.text &&
-      !data.description &&
-      !data.content &&
-      !data.msg &&
-      !data.notification_title &&
-      !data.subject &&
-      !isCrmNotification
-    ) {
+    if (!isDisplayableMessage(message)) {
       console.warn('[Notifications] Skipping data ping with no displayable text');
       return;
     }
@@ -313,6 +321,17 @@ export const displayNotification = async (message: RemoteMessage) => {
       },
     };
 
+    const iosOptions = {
+      sound: 'default',
+      threadId: NOTIFICATION_GROUP_ID,
+      foregroundPresentationOptions: {
+        banner: true,
+        list: true,
+        sound: true,
+        badge: true,
+      },
+    };
+
     // Primary attempt: with custom smallIcon and styling
     let usedCustomIcon = true;
     try {
@@ -335,17 +354,22 @@ export const displayNotification = async (message: RemoteMessage) => {
               }
             : undefined,
         },
+        ...(Platform.OS === 'ios' ? { ios: iosOptions } : {}),
       });
       console.warn(`[Notifications] Notification successfully displayed in bar (ID: ${notificationId})`);
     } catch (primaryErr) {
-      usedCustomIcon = false;
-      console.warn('[Notifications] Primary display with custom icon failed, retrying with fallback launcher icon:', primaryErr);
-      // Fallback attempt: omit smallIcon (Notifee automatically falls back to app icon ic_launcher)
-      await notifee.displayNotification({
-        ...baseNotification,
-        android: baseAndroidOptions,
-      });
-      console.warn(`[Notifications] Fallback notification successfully displayed in bar (ID: ${notificationId})`);
+      if (Platform.OS === 'android') {
+        usedCustomIcon = false;
+        console.warn('[Notifications] Primary display with custom icon failed, retrying with fallback launcher icon:', primaryErr);
+        // Fallback attempt: omit smallIcon (Notifee automatically falls back to app icon ic_launcher)
+        await notifee.displayNotification({
+          ...baseNotification,
+          android: baseAndroidOptions,
+        });
+        console.warn(`[Notifications] Fallback notification successfully displayed in bar (ID: ${notificationId})`);
+      } else {
+        throw primaryErr;
+      }
     }
 
     await syncGroupSummaryNotification(timestamp, usedCustomIcon);
@@ -434,6 +458,89 @@ export const registerBackgroundMessageHandler = () => {
   }
 };
 
+export type IosNotificationPermissionStatus =
+  | 'authorized'
+  | 'provisional'
+  | 'denied'
+  | 'not_determined';
+
+let iosTokenInFlight: Promise<string | null> | null = null;
+let iosTopicSynced = false;
+let iosTopicSyncInFlight: Promise<boolean> | null = null;
+
+const isMissingApnsOrSimulatorError = (error: unknown): boolean => {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+      ? error
+      : String(error ?? '');
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('apns') ||
+    lower.includes('unregistered') ||
+    lower.includes('aps-environment') ||
+    lower.includes('simulator') ||
+    lower.includes('remote notifications are not supported')
+  );
+};
+
+/**
+ * Subscribes the iOS device to the default broadcast topic once a valid FCM token exists.
+ * Safe to call multiple times; deduplicated and no-ops on Android.
+ */
+export const syncIosTopicSubscription = async (): Promise<boolean> => {
+  if (Platform.OS !== 'ios') return false;
+  if (iosTopicSynced) return true;
+  if (iosTopicSyncInFlight) return iosTopicSyncInFlight;
+
+  iosTopicSyncInFlight = subscribeToTopic('all')
+    .then(ok => {
+      if (ok) {
+        iosTopicSynced = true;
+      }
+      return ok;
+    })
+    .finally(() => {
+      iosTopicSyncInFlight = null;
+    });
+
+  return iosTopicSyncInFlight;
+};
+
+/**
+ * Returns the current iOS notification permission status without triggering a system prompt.
+ */
+export const getIosNotificationPermissionStatus =
+  async (): Promise<IosNotificationPermissionStatus> => {
+    if (Platform.OS !== 'ios') {
+      return 'not_determined';
+    }
+
+    try {
+      const instance = getMessagingInstance();
+      if (!instance) return 'not_determined';
+
+      const status = await instance.hasPermission();
+      if (
+        status === messaging.AuthorizationStatus.AUTHORIZED ||
+        status === messaging.AuthorizationStatus.EPHEMERAL
+      ) {
+        return 'authorized';
+      }
+      if (status === messaging.AuthorizationStatus.PROVISIONAL) {
+        return 'provisional';
+      }
+      if (status === messaging.AuthorizationStatus.DENIED) {
+        return 'denied';
+      }
+      return 'not_determined';
+    } catch (error) {
+      console.warn('[FCM] iOS permission status check failed:', error);
+      return 'not_determined';
+    }
+  };
+
 /**
  * Checks whether the app has notification permissions granted without prompting.
  */
@@ -445,13 +552,8 @@ export const checkNotificationPermission = async (): Promise<boolean> => {
       return settings.authorizationStatus === 1; // 1 = AUTHORIZED
     }
 
-    const instance = getMessagingInstance();
-    if (!instance) return false;
-    const hasPerm = await instance.hasPermission();
-    return (
-      hasPerm === messaging.AuthorizationStatus.AUTHORIZED ||
-      hasPerm === messaging.AuthorizationStatus.PROVISIONAL
-    );
+    const iosStatus = await getIosNotificationPermissionStatus();
+    return iosStatus === 'authorized' || iosStatus === 'provisional';
   } catch (error) {
     console.warn('[FCM] Permission status check failed:', error);
     return false;
@@ -485,10 +587,24 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
     const instance = getMessagingInstance();
     if (!instance) return false;
 
+    const currentStatus = await instance.hasPermission();
+    if (
+      currentStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+      currentStatus === messaging.AuthorizationStatus.PROVISIONAL ||
+      currentStatus === messaging.AuthorizationStatus.EPHEMERAL
+    ) {
+      return true;
+    }
+    if (currentStatus === messaging.AuthorizationStatus.DENIED) {
+      console.warn('[FCM] iOS notification permission previously denied; user must enable in Settings');
+      return false;
+    }
+
     const status = await instance.requestPermission();
     const isGranted =
       status === messaging.AuthorizationStatus.AUTHORIZED ||
-      status === messaging.AuthorizationStatus.PROVISIONAL;
+      status === messaging.AuthorizationStatus.PROVISIONAL ||
+      status === messaging.AuthorizationStatus.EPHEMERAL;
     console.warn(`[FCM] iOS notification permission request status: ${status} (granted: ${isGranted})`);
     return isGranted;
   } catch (error) {
@@ -498,6 +614,47 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
 };
 
 export const getFcmToken = async (): Promise<string | null> => {
+  if (Platform.OS === 'ios') {
+    if (iosTokenInFlight) {
+      return iosTokenInFlight;
+    }
+
+    iosTokenInFlight = (async () => {
+      try {
+        const instance = getMessagingInstance();
+        if (!instance) return null;
+
+        if (!instance.isDeviceRegisteredForRemoteMessages) {
+          await instance.registerDeviceForRemoteMessages();
+        }
+
+        const token = await instance.getToken();
+        if (token) {
+          console.log('================ [FCM TOKEN] ================');
+          console.log('[FCM] Device registration token:', token);
+          console.log('==============================================');
+        } else {
+          console.warn('[FCM] Device registration token returned null');
+        }
+        return token;
+      } catch (error) {
+        if (isMissingApnsOrSimulatorError(error)) {
+          console.warn(
+            '[FCM] iOS APNs/FCM token unavailable yet (simulator or pending APNs delivery); onTokenRefresh will handle delayed delivery:',
+            error instanceof Error ? error.message : error,
+          );
+        } else {
+          console.warn('[FCM] Failed to get token:', error);
+        }
+        return null;
+      } finally {
+        iosTokenInFlight = null;
+      }
+    })();
+
+    return iosTokenInFlight;
+  }
+
   try {
     const instance = getMessagingInstance();
     if (!instance) return null;
@@ -525,6 +682,23 @@ export const getFcmToken = async (): Promise<string | null> => {
 const handledOpenIds = new Set<string>();
 let openedHandler: ((message: RemoteMessage) => void) | null = null;
 let pendingOpened: RemoteMessage | null = null;
+let iosForegroundEventUnsubscribe: (() => void) | null = null;
+
+const isNotifeeTapEvent = (type: EventType): boolean =>
+  type === EventType.PRESS ||
+  (Platform.OS === 'ios' && type === EventType.ACTION_PRESS);
+
+const handleNotifeeForegroundEvent = ({ type, detail }: Event) => {
+  if (isNotifeeTapEvent(type) && detail.notification) {
+    console.warn('[Notifications] Foreground notification banner tapped:', detail.notification.id);
+    dispatchNotificationOpened(fromNotifeeNotification(detail.notification));
+  } else if (
+    type === EventType.DISMISSED &&
+    detail.notification?.id !== NOTIFICATION_GROUP_ID
+  ) {
+    void syncGroupSummaryNotification();
+  }
+};
 
 const dispatchNotificationOpened = (message: RemoteMessage) => {
   const id = message.messageId;
@@ -548,10 +722,12 @@ const fromNotifeeNotification = (notification: { id?: string; data?: { [key: str
 /**
  * Must be called from index.ts before the root component is registered. Handles taps on notifications that
  * Notifee displayed (all data-only CRM pushes) while the app is in the background or killed.
+ * On iOS, also registers an idempotent early onForegroundEvent listener because Notifee on iOS delays
+ * tap delivery and can emit cold-start local notification taps as foreground events before React mounts.
  */
 export const registerNotifeeBackgroundHandler = () => {
   notifee.onBackgroundEvent(async ({ type, detail }) => {
-    if (type === EventType.PRESS && detail.notification) {
+    if (isNotifeeTapEvent(type) && detail.notification) {
       dispatchNotificationOpened(fromNotifeeNotification(detail.notification));
     } else if (
       type === EventType.DISMISSED &&
@@ -560,6 +736,10 @@ export const registerNotifeeBackgroundHandler = () => {
       await syncGroupSummaryNotification();
     }
   });
+
+  if (Platform.OS === 'ios' && !iosForegroundEventUnsubscribe) {
+    iosForegroundEventUnsubscribe = notifee.onForegroundEvent(handleNotifeeForegroundEvent);
+  }
 };
 
 interface NotificationHandlers {
@@ -595,30 +775,64 @@ export const initNotifications = ({
 
   const init = async () => {
     try {
-      // 1. Ensure Android 8+ notification channel exists
-      await createDefaultNotificationChannel();
+      if (Platform.OS === 'ios') {
+        // 1. Check cold-start notification taps immediately before awaiting APNs/FCM network calls.
+        try {
+          const initialMessage = await instance.getInitialNotification();
+          if (initialMessage) dispatchNotificationOpened(initialMessage);
+        } catch (initialMsgErr) {
+          console.warn('[FCM] iOS getInitialNotification failed:', initialMsgErr);
+        }
 
-      // 2. Request permission (Android 13+ / iOS)
-      const granted = await requestNotificationPermission();
-      if (!granted) {
-        console.log('[FCM] Notification permission not granted');
-      }
+        try {
+          const initialNotifee = await notifee.getInitialNotification();
+          if (initialNotifee?.notification) {
+            dispatchNotificationOpened(fromNotifeeNotification(initialNotifee.notification));
+          }
+        } catch (initialNotifeeErr) {
+          console.warn('[Notifications] iOS Notifee getInitialNotification failed:', initialNotifeeErr);
+        }
 
-      // 3. Fetch device FCM registration token
-      const token = await getFcmToken();
-      if (token) onToken(token);
+        // 2. Check current iOS authorization without triggering a pre-login OS prompt.
+        // When NOT_DETERMINED, defer the prompt until authenticated (mobileCallingSession.start()).
+        const iosStatus = await getIosNotificationPermissionStatus();
+        if (iosStatus === 'authorized' || iosStatus === 'provisional') {
+          const token = await getFcmToken();
+          if (token) {
+            onToken(token);
+            void syncIosTopicSubscription();
+          }
+        } else if (iosStatus === 'not_determined') {
+          console.log('[FCM] iOS notification permission not determined yet; deferring prompt until authenticated');
+        } else {
+          console.log('[FCM] iOS notification permission denied');
+        }
+      } else {
+        // 1. Ensure Android 8+ notification channel exists
+        await createDefaultNotificationChannel();
 
-      // 4. Subscribe to default broadcast topic for console campaigns
-      void subscribeToTopic('all');
+        // 2. Request permission (Android 13+ / iOS)
+        const granted = await requestNotificationPermission();
+        if (!granted) {
+          console.log('[FCM] Notification permission not granted');
+        }
 
-      // 5. Check if app was launched by tapping an FCM notification (killed state)
-      const initialMessage = await instance.getInitialNotification();
-      if (initialMessage) dispatchNotificationOpened(initialMessage);
+        // 3. Fetch device FCM registration token
+        const token = await getFcmToken();
+        if (token) onToken(token);
 
-      // 6. Check if app was launched by tapping a Notifee local notification (killed state)
-      const initialNotifee = await notifee.getInitialNotification();
-      if (initialNotifee?.notification) {
-        dispatchNotificationOpened(fromNotifeeNotification(initialNotifee.notification));
+        // 4. Subscribe to default broadcast topic for console campaigns
+        void subscribeToTopic('all');
+
+        // 5. Check if app was launched by tapping an FCM notification (killed state)
+        const initialMessage = await instance.getInitialNotification();
+        if (initialMessage) dispatchNotificationOpened(initialMessage);
+
+        // 6. Check if app was launched by tapping a Notifee local notification (killed state)
+        const initialNotifee = await notifee.getInitialNotification();
+        if (initialNotifee?.notification) {
+          dispatchNotificationOpened(fromNotifeeNotification(initialNotifee.notification));
+        }
       }
     } catch (error) {
       console.warn('[FCM] Failed to initialize notifications:', error);
@@ -633,6 +847,9 @@ export const initNotifications = ({
     console.log('[FCM] Token refreshed:', token);
     console.log('========================================================');
     onToken(token);
+    if (Platform.OS === 'ios' && token) {
+      void syncIosTopicSubscription();
+    }
   });
 
   // Listen for FCM messages while app is in foreground
@@ -655,8 +872,19 @@ export const initNotifications = ({
     }
 
     // 2. Display in the mobile's notification bar
-    console.warn('[FCM] Displaying foreground message in mobile notification bar via Notifee');
-    void displayNotification(message);
+    if (Platform.OS === 'ios') {
+      if (message.notification) {
+        console.warn(
+          '[FCM] iOS foreground message has native notification payload; skipping Notifee display to prevent duplicate banner',
+        );
+      } else if (isDisplayableMessage(message)) {
+        console.warn('[FCM] Displaying iOS foreground data-only message in notification center via Notifee');
+        void displayNotification(message);
+      }
+    } else {
+      console.warn('[FCM] Displaying foreground message in mobile notification bar via Notifee');
+      void displayNotification(message);
+    }
 
     // 3. Forward to app-level handler if provided
     onForegroundMessage?.(message);
@@ -668,18 +896,12 @@ export const initNotifications = ({
     dispatchNotificationOpened(message);
   });
 
-  // Listen for user tapping or dismissing a foreground Notifee notification banner
-  const unsubscribeNotifeeForeground = notifee.onForegroundEvent(({ type, detail }) => {
-    if (type === EventType.PRESS && detail.notification) {
-      console.warn('[Notifications] Foreground notification banner tapped:', detail.notification.id);
-      dispatchNotificationOpened(fromNotifeeNotification(detail.notification));
-    } else if (
-      type === EventType.DISMISSED &&
-      detail.notification?.id !== NOTIFICATION_GROUP_ID
-    ) {
-      void syncGroupSummaryNotification();
-    }
-  });
+  // Listen for user tapping or dismissing a foreground Notifee notification banner.
+  // On iOS, registerNotifeeBackgroundHandler already registers a persistent early listener pre-mount.
+  const unsubscribeNotifeeForeground =
+    Platform.OS === 'ios' && iosForegroundEventUnsubscribe
+      ? () => {}
+      : notifee.onForegroundEvent(handleNotifeeForegroundEvent);
 
   return () => {
     openedHandler = null;

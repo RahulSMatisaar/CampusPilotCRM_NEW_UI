@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   RefreshControl,
   SafeAreaView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import NotificationItem from '../components/NotificationItem';
@@ -59,6 +61,14 @@ const toItemData = (item: NotificationInboxItem): NotificationItemData => ({
 /** Alerts screen: the signed-in user's notifications from the API, newest first, with paging and pull to refresh. */
 export default function NotificationsScreen() {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const isIos = Platform.OS === 'ios';
+  const iosMaxFont = isIos ? 1.25 : undefined;
+  const iosSmallMaxFont = isIos ? 1.2 : undefined;
+  const isTabRoute = navigation.getState?.()?.type === 'tab';
+  const iosBottomInset = isIos && !isTabRoute ? insets.bottom : 0;
+  const canGoBack = navigation.canGoBack();
+
   const [notifications, setNotifications] = useState<NotificationInboxItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -138,88 +148,143 @@ export default function NotificationsScreen() {
     markAllNotificationsReadApi().catch(() => notificationInbox.refresh());
   };
 
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
-        {/* Notifications header bar */}
-        <View style={styles.headerBar}>
-          {navigation.canGoBack() && (
+  const content = (
+    <View style={styles.container}>
+      {/* Notifications header bar */}
+      <View style={styles.headerBar}>
+        {canGoBack && (
+          <TouchableOpacity
+            style={styles.backButton}
+            activeOpacity={0.8}
+            hitSlop={isIos ? { top: 5, bottom: 5, left: 5, right: 5 } : undefined}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => navigation.goBack()}
+          >
+            <MaterialIcons name="arrow-back" size={23} color="#374151" />
+          </TouchableOpacity>
+        )}
+        <View
+          style={[
+            styles.titleContainer,
+            isIos && styles.iosTitleContainer,
+            isIos && canGoBack && styles.iosTitleWithBack,
+          ]}
+        >
+          <Text style={styles.headerTitle} maxFontSizeMultiplier={iosMaxFont}>
+            Notifications
+          </Text>
+          <Text
+            style={[styles.unreadCount, isIos && styles.iosTabular]}
+            maxFontSizeMultiplier={iosSmallMaxFont}
+          >
+            {unreadCount} unread
+          </Text>
+        </View>
+      </View>
+
+      {/* Mark all read - remains visible */}
+      <View style={styles.markAllReadRow}>
+        <TouchableOpacity
+          onPress={handleMarkAllRead}
+          disabled={unreadCount === 0}
+          activeOpacity={0.7}
+          hitSlop={isIos ? { top: 15, bottom: 15, left: 12, right: 12 } : undefined}
+          accessibilityRole="button"
+          accessibilityLabel="Mark all notifications as read"
+          accessibilityState={isIos ? { disabled: unreadCount === 0 } : undefined}
+        >
+          <Text
+            style={[styles.markAllReadText, unreadCount === 0 && styles.disabledText]}
+            maxFontSizeMultiplier={iosSmallMaxFont}
+          >
+            Mark all read
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Notification cards */}
+      {loading ? (
+        <ActivityIndicator style={styles.loader} color={BLUE} />
+      ) : (
+        <FlatList
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.listContent,
+            iosBottomInset > 0 && { paddingBottom: 24 + iosBottomInset },
+          ]}
+          contentInsetAdjustmentBehavior={isIos ? 'never' : undefined}
+          showsVerticalScrollIndicator={false}
+          data={notifications}
+          keyExtractor={item => String(item.id)}
+          renderItem={({ item }) => (
             <TouchableOpacity
-              style={styles.backButton}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel="Go back"
-              onPress={() => navigation.goBack()}
+              accessibilityLabel={`${item.isRead ? '' : 'Unread. '}${item.title}. ${item.message}`}
+              onPress={() => handleOpen(item)}
             >
-              <MaterialIcons name="arrow-back" size={23} color="#374151" />
+              <NotificationItem item={toItemData(item)} />
             </TouchableOpacity>
           )}
-          <View style={styles.titleContainer}>
-            <Text style={styles.headerTitle}>Notifications</Text>
-            <Text style={styles.unreadCount}>
-              {unreadCount} unread
-            </Text>
-          </View>
-        </View>
-
-        {/* Mark all read - remains visible */}
-        <View style={styles.markAllReadRow}>
-          <TouchableOpacity
-            onPress={handleMarkAllRead}
-            disabled={unreadCount === 0}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Mark all notifications as read"
-          >
-            <Text style={[styles.markAllReadText, unreadCount === 0 && styles.disabledText]}>
-              Mark all read
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Notification cards */}
-        {loading ? (
-          <ActivityIndicator style={styles.loader} color={BLUE} />
-        ) : (
-          <FlatList
-            style={styles.scrollView}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-            data={notifications}
-            keyExtractor={item => String(item.id)}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.isRead ? '' : 'Unread. '}${item.title}. ${item.message}`}
-                onPress={() => handleOpen(item)}
+          onEndReached={() => void handleLoadMore()}
+          onEndReachedThreshold={0.4}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              colors={[BLUE]}
+              tintColor={isIos ? BLUE : undefined}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyTitle} maxFontSizeMultiplier={iosMaxFont}>
+                {error ? 'Something went wrong' : 'No notifications'}
+              </Text>
+              <Text
+                style={[styles.emptyMessage, isIos && styles.iosEmptyMessage]}
+                maxFontSizeMultiplier={iosMaxFont}
               >
-                <NotificationItem item={toItemData(item)} />
-              </TouchableOpacity>
-            )}
-            onEndReached={() => void handleLoadMore()}
-            onEndReachedThreshold={0.4}
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[BLUE]} />
-            }
-            ListEmptyComponent={
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyTitle}>
-                  {error ? 'Something went wrong' : 'No notifications'}
-                </Text>
-                <Text style={styles.emptyMessage}>
-                  {error || "You're all caught up."}
-                </Text>
-              </View>
-            }
-          />
-        )}
-      </View>
-    </SafeAreaView>
+                {error || "You're all caught up."}
+              </Text>
+              {isIos && error ? (
+                <TouchableOpacity
+                  style={styles.retryButton}
+                  activeOpacity={0.8}
+                  hitSlop={{ top: 4, bottom: 4, left: 12, right: 12 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Try again"
+                  onPress={() => {
+                    setLoading(true);
+                    void loadFirstPage();
+                  }}
+                >
+                  <Text style={styles.retryButtonText} maxFontSizeMultiplier={iosMaxFont}>
+                    Try again
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          }
+        />
+      )}
+    </View>
   );
+
+  if (isIos) {
+    return <View style={styles.root}>{content}</View>;
+  }
+
+  return <SafeAreaView style={styles.safeArea}>{content}</SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#F4F6FB',
+  },
+
   safeArea: {
     flex: 1,
     backgroundColor: '#F4F6FB',
@@ -253,6 +318,15 @@ const styles = StyleSheet.create({
     marginLeft: 0,
   },
 
+  iosTitleContainer: {
+    flex: 1,
+    minWidth: 0,
+  },
+
+  iosTitleWithBack: {
+    marginLeft: 10,
+  },
+
   headerTitle: {
     fontSize: 18,
     fontWeight: '700',
@@ -263,6 +337,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: 11,
     color: '#7B8498',
+  },
+
+  iosTabular: {
+    fontVariant: ['tabular-nums'],
   },
 
   markAllReadRow: {
@@ -311,5 +389,25 @@ const styles = StyleSheet.create({
     marginTop: 5,
     fontSize: 12,
     color: '#7B8498',
+  },
+
+  iosEmptyMessage: {
+    textAlign: 'center',
+  },
+
+  retryButton: {
+    marginTop: 14,
+    minHeight: 44,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: BLUE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

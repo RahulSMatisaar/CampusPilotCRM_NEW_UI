@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Dimensions,
+  Platform,
 } from 'react-native';
 import {
   createDrawerNavigator,
@@ -26,6 +27,7 @@ import { dialerService } from '../modules/calling/services/dialerService';
 import { CacheManager } from '../services/cache';
 import { logout } from '../store/slices/authSlice';
 import { clearPendingNavigation } from './navigationService';
+import { notificationInbox } from '../modules/notifications/services/notificationInbox';
 import LogoutSheet from '../modules/auth/screens/LogoutSheet';
 import { getRegisteredUserRawPhone, formatDisplayMobile } from '../modules/calling/utils/registeredNumberUtils';
 
@@ -81,6 +83,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
       void dialerService.clearAuthCredentials();
       void dialerService.stopOverlayService();
       CacheManager.clearAll();
+      notificationInbox.setUnreadCount(0);
       clearPendingNavigation();
       setLogoutVisible(false);
       dispatch(logout());
@@ -90,7 +93,13 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
   return (
     <View style={styles.container}>
       {/* 1. TOP USER INFO & BRANDING */}
-      <SafeAreaView edges={['top']} style={styles.headerSafeArea}>
+      <SafeAreaView
+        edges={Platform.OS === 'ios' ? [] : ['top']}
+        style={[
+          styles.headerSafeArea,
+          Platform.OS === 'ios' && styles.iosHeaderSafeArea,
+        ]}
+      >
         {/* Brand Bar */}
         <View style={styles.brandRow}>
           <View style={styles.brandLeft}>
@@ -99,9 +108,20 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
             </View>
             <View style={styles.brandTextContainer}>
               <View style={styles.brandTitleRow}>
-                <Text style={styles.brandTitle}>LeadNest</Text>
+                <Text
+                  style={styles.brandTitle}
+                  numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+                >
+                  LeadNest
+                </Text>
                 <View style={styles.crmBadge}>
-                  <Text style={styles.crmBadgeText}>CRM</Text>
+                  <Text
+                    style={styles.crmBadgeText}
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.15 : undefined}
+                  >
+                    CRM
+                  </Text>
                 </View>
               </View>
               
@@ -113,6 +133,8 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
             onPress={() => props.navigation.closeDrawer()}
             activeOpacity={0.7}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
+            accessibilityLabel={Platform.OS === 'ios' ? 'Close navigation menu' : undefined}
           >
             <MaterialIcons name="close" size={20} color="#6B7280" />
           </TouchableOpacity>
@@ -122,28 +144,49 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
         <View style={styles.profileCard}>
           <View style={styles.avatarContainer}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{userInitials}</Text>
+              <Text
+                style={styles.avatarText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+              >
+                {userInitials}
+              </Text>
             </View>
             <View style={styles.onlineDot} />
           </View>
 
           <View style={styles.profileInfo}>
-            <Text style={styles.userName} numberOfLines={1}>
+            <Text
+              style={styles.userName}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               {userName}
             </Text>
             {userEmail ? (
-              <Text style={styles.userEmail} numberOfLines={1}>
+              <Text
+                style={styles.userEmail}
+                numberOfLines={1}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+              >
                 {userEmail}
               </Text>
             ) : null}
-            <Text style={styles.userMobile} numberOfLines={1}>
+            <Text
+              style={styles.userMobile}
+              numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
               {formattedMobile ? `Mobile: ${formattedMobile}` : 'Mobile: Not available'}
             </Text>
 
             {userRole ? (
               <View style={styles.roleTag}>
                 <MaterialIcons name="verified-user" size={11} color="#4F46E5" />
-                <Text style={styles.roleTagText} numberOfLines={1}>
+                <Text
+                  style={styles.roleTagText}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+                >
                   {userRole}
                 </Text>
               </View>
@@ -156,9 +199,15 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
       <ScrollView
         style={styles.menuScroll}
         contentContainerStyle={styles.menuScrollContent}
+        contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.sectionTitle}>ACCOUNT</Text>
+        <Text
+          style={styles.sectionTitle}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+        >
+          ACCOUNT
+        </Text>
 
         <TouchableOpacity
           style={[
@@ -189,6 +238,8 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
                 styles.itemLabel,
                 isProfileActive && styles.itemLabelActive,
               ]}
+              numberOfLines={Platform.OS === 'ios' ? 1 : undefined}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               Profile
             </Text>
@@ -198,6 +249,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
                 isProfileActive && styles.itemSubtitleActive,
               ]}
               numberOfLines={1}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
             >
               Your details, leads & settings
             </Text>
@@ -224,15 +276,30 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
               <MaterialIcons name="logout" size={18} color="#DC2626" />
             </View>
             <View style={styles.logoutTextContainer}>
-              <Text style={styles.logoutText}>Sign Out</Text>
-              <Text style={styles.logoutSubtext}>End active session</Text>
+              <Text
+                style={styles.logoutText}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+              >
+                Sign Out
+              </Text>
+              <Text
+                style={styles.logoutSubtext}
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+              >
+                End active session
+              </Text>
             </View>
             <MaterialIcons name="chevron-right" size={18} color="#F87171" />
           </TouchableOpacity>
 
           {/* Version & Attribution */}
           <View style={styles.versionRow}>
-            <Text style={styles.versionText}>{`${APP_NAME} v${APP_VERSION}`}</Text>
+            <Text
+              style={styles.versionText}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
+              {`${APP_NAME} v${APP_VERSION}`}
+            </Text>
           </View>
         </View>
       </SafeAreaView>
@@ -288,6 +355,9 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 14,
   },
+  iosHeaderSafeArea: {
+    paddingTop: 14,
+  },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -297,6 +367,7 @@ const styles = StyleSheet.create({
   brandLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    ...(Platform.OS === 'ios' ? { flex: 1, minWidth: 0, marginRight: 8 } : null),
   },
   logoBadge: {
     width: 38,
@@ -313,6 +384,7 @@ const styles = StyleSheet.create({
   },
   brandTextContainer: {
     marginLeft: 10,
+    ...(Platform.OS === 'ios' ? { flex: 1, minWidth: 0 } : null),
   },
   brandTitleRow: {
     flexDirection: 'row',
@@ -402,6 +474,7 @@ const styles = StyleSheet.create({
   profileInfo: {
     flex: 1,
     marginLeft: 12,
+    ...(Platform.OS === 'ios' ? { minWidth: 0 } : null),
   },
   userName: {
     fontSize: 14.5,
@@ -488,6 +561,7 @@ const styles = StyleSheet.create({
   },
   itemTextContainer: {
     flex: 1,
+    ...(Platform.OS === 'ios' ? { minWidth: 0 } : null),
   },
   itemLabel: {
     fontSize: 14.5,
@@ -541,6 +615,7 @@ const styles = StyleSheet.create({
   },
   logoutTextContainer: {
     flex: 1,
+    ...(Platform.OS === 'ios' ? { minWidth: 0 } : null),
   },
   logoutText: {
     fontSize: 13.5,

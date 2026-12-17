@@ -5,6 +5,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  TextInput as RNTextInput,
 } from 'react-native';
 
 import {
@@ -40,6 +41,9 @@ export default function ResetPasswordScreen({
 
   const [loading, setLoading] =
     React.useState(false);
+
+  const confirmPasswordInputRef =
+    React.useRef<RNTextInput | null>(null);
 
 
   const {
@@ -127,6 +131,11 @@ export default function ResetPasswordScreen({
         name="password"
         label="New Password"
         secureTextEntry
+        textContentType="newPassword"
+        autoComplete="password-new"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
       />
 
 
@@ -137,6 +146,16 @@ export default function ResetPasswordScreen({
         name="confirmPassword"
         label="Confirm Password"
         secureTextEntry
+        inputRef={confirmPasswordInputRef}
+        textContentType="newPassword"
+        autoComplete="password-new"
+        returnKeyType="done"
+        blurOnSubmit
+        onSubmitEditing={() => {
+          if (!loading) {
+            void handleSubmit(onSubmit)();
+          }
+        }}
       />
 
 

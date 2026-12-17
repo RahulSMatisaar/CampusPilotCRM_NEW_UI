@@ -104,6 +104,21 @@ export default function TimelineCallCard({
   // Completed call = any call that is not missed, unanswered, rejected, or cancelled
   const isCompletedCall = !isMissedUnansweredOrRejected;
 
+  const callProvider = String(
+    recording?.provider ??
+    recording?.Provider ??
+    metadataObj?.provider ??
+    metadataObj?.Provider ??
+    '',
+  )
+    .trim()
+    .toLowerCase();
+
+  const isIosCallLog =
+    callProvider === 'ios-tel' ||
+    callProvider === 'ios-manual' ||
+    Platform.OS === 'ios';
+
   // 3. Resolve status badge info (only for non-completed: missed, unanswered, rejected, cancelled - NEVER COMPLETED)
   const statusInfo = isMissedUnansweredOrRejected
     ? getCallStatusInfo(normalizedCallStatus)
@@ -347,7 +362,7 @@ export default function TimelineCallCard({
             </Text>
           </View>
         </View>
-      ) : isCompletedCall ? (
+      ) : isCompletedCall && !isIosCallLog ? (
         <View style={styles.callLogFooter}>
           <View style={styles.callLogNotice}>
             <MaterialIcons
@@ -361,6 +376,25 @@ export default function TimelineCallCard({
               maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
             >
               Maybe you used Google Dialer or the recording option was not enabled
+            </Text>
+          </View>
+        </View>
+      ) : isCompletedCall && isIosCallLog ? (
+        <View style={styles.callLogFooter}>
+          <View style={[styles.callLogNotice, styles.iosCallLogNotice]}>
+            <MaterialIcons
+              name="info-outline"
+              size={14}
+              color="#596AF0"
+              style={styles.callLogNoticeIcon}
+            />
+            <Text
+              style={[styles.callLogNoticeText, styles.iosCallLogNoticeText]}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.2 : undefined}
+            >
+              {callProvider === 'ios-manual'
+                ? 'Manually logged call'
+                : 'Call logged from iOS'}
             </Text>
           </View>
         </View>
@@ -539,6 +573,15 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     color: '#92400E',
     fontWeight: '500',
+  },
+
+  iosCallLogNotice: {
+    backgroundColor: '#F4F6FB',
+    borderColor: '#E2E6F2',
+  },
+
+  iosCallLogNoticeText: {
+    color: '#5B6478',
   },
 
   iosPlayButton: {

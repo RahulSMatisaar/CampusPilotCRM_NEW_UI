@@ -31,6 +31,7 @@ const {
   WarningAggregator,
   withAppDelegate,
   withDangerousMod,
+  withPodfile,
   withPlugins,
   withProjectBuildGradle,
   withXcodeProject,
@@ -380,6 +381,55 @@ const modifySwiftAppDelegate = (contents) => {
   return updated;
 };
 
+const IOS_PODFILE_FLAGS = [
+  { name: 'RNFirebaseAsStaticFramework', line: '$RNFirebaseAsStaticFramework = true' },
+  {
+    name: 'RNFirebaseAnalyticsWithoutAdIdSupport',
+    line: '$RNFirebaseAnalyticsWithoutAdIdSupport = true',
+  },
+];
+
+const modifyIosPodfile = (contents) => {
+  let updated = contents;
+  const missingLines = [];
+
+  for (const { name, line } of IOS_PODFILE_FLAGS) {
+    const existingRegex = new RegExp(`^[ \\t]*\\$${name}\\s*=.*$`, 'm');
+    if (existingRegex.test(updated)) {
+      updated = updated.replace(existingRegex, line);
+    } else {
+      missingLines.push(line);
+    }
+  }
+
+  if (missingLines.length === 0) {
+    return updated;
+  }
+
+  const block = missingLines.join('\n');
+  const staticFrameworkRegex = /^([ \t]*\$RNFirebaseAsStaticFramework\s*=.*)$/m;
+  const prepareRegex = /^([ \t]*prepare_react_native_project![ \t]*)$/m;
+  const targetRegex = /^([ \t]*target\s+['"][^'"]+['"]\s+do\b)/m;
+
+  if (staticFrameworkRegex.test(updated) && !missingLines.some((l) => l.includes('$RNFirebaseAsStaticFramework'))) {
+    updated = updated.replace(staticFrameworkRegex, `$1\n${block}`);
+  } else if (prepareRegex.test(updated)) {
+    updated = updated.replace(prepareRegex, `$1\n\n${block}`);
+  } else if (targetRegex.test(updated)) {
+    updated = updated.replace(targetRegex, `${block}\n\n$1`);
+  } else {
+    updated = `${block}\n\n${updated}`;
+  }
+
+  return updated;
+};
+
+const withIosFirebasePodfile = (config) =>
+  withPodfile(config, (modConfig) => {
+    modConfig.modResults.contents = modifyIosPodfile(modConfig.modResults.contents);
+    return modConfig;
+  });
+
 const withSwiftFirebaseAppDelegate = (config) =>
   withAppDelegate(config, (modConfig) => {
     const { language, contents } = modConfig.modResults;
@@ -620,7 +670,11 @@ function withOptionalFirebase(config, options = {}) {
       const { googleServicesFile: _removed, ...restIos } = config.ios;
       config.ios = restIos;
     }
-    plugins.push(withSwiftFirebaseAppDelegate, (cfg) => withIosFirebasePlistSelection(cfg, options));
+    plugins.push(
+      withSwiftFirebaseAppDelegate,
+      withIosFirebasePodfile,
+      (cfg) => withIosFirebasePlistSelection(cfg, options),
+    );
   }
 
   return withPlugins(config, plugins);

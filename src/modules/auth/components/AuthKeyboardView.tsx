@@ -8,7 +8,10 @@ import {
   View,
 } from 'react-native';
 
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 interface AuthKeyboardViewProps {
   children: React.ReactNode;
@@ -17,10 +20,12 @@ interface AuthKeyboardViewProps {
 export default function AuthKeyboardView({
   children,
 }: AuthKeyboardViewProps) {
+  const insets = useSafeAreaInsets();
+
   return (
     <SafeAreaView
       style={styles.safeArea}
-      edges={['top', 'bottom']}
+      edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
     >
       <KeyboardAvoidingView
         style={styles.keyboardView}
@@ -29,10 +34,16 @@ export default function AuthKeyboardView({
             ? 'padding'
             : 'height'
         }
+        keyboardVerticalOffset={
+          Platform.OS === 'ios' ? insets.top : undefined
+        }
       >
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.contentContainer}
+          contentInsetAdjustmentBehavior={
+            Platform.OS === 'ios' ? 'never' : undefined
+          }
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={
             Platform.OS === 'ios'

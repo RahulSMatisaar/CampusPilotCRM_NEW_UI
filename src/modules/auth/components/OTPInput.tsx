@@ -7,6 +7,7 @@ import {
   View,
   TextInput,
   StyleSheet,
+  Platform,
 } from 'react-native';
 
 interface OTPInputProps {
@@ -107,6 +108,9 @@ export default function OTPInput({
           }
           maxLength={index === 0 ? length : 1}
           keyboardType="number-pad"
+          textContentType={Platform.OS === 'ios' ? 'oneTimeCode' : undefined}
+          autoComplete={Platform.OS === 'ios' ? 'one-time-code' : undefined}
+          returnKeyType={Platform.OS === 'ios' ? 'done' : undefined}
           textAlign="center"
           onChangeText={text =>
             handleChange(

@@ -1019,7 +1019,12 @@ export default function FollowUpsScreen() {
       presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={() => setSheetVisible(false)}
     >
-      <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: sheetKeyboardOffset }]}>
+      <KeyboardAvoidingView
+        style={styles.flexFill}
+        behavior="padding"
+        enabled={Platform.OS === 'ios'}
+      >
+        <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: Platform.OS === 'ios' ? 0 : sheetKeyboardOffset }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setSheetVisible(false)} />
         <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
           <View style={styles.sheetHandle} />
@@ -1134,6 +1139,7 @@ export default function FollowUpsScreen() {
           </ScrollView>
         </View>
       </View>
+      </KeyboardAvoidingView>
       {Platform.OS === 'ios' && leadPickerVisible ? leadPickerOverlay : null}
       {Platform.OS === 'ios' && timePickerTarget === 'schedule' ? timePickerOverlay : null}
     </Modal>
@@ -1152,7 +1158,12 @@ export default function FollowUpsScreen() {
       presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={() => setDoneTarget(null)}
     >
-      <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: sheetKeyboardOffset }]}>
+      <KeyboardAvoidingView
+        style={styles.flexFill}
+        behavior="padding"
+        enabled={Platform.OS === 'ios'}
+      >
+        <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: Platform.OS === 'ios' ? 0 : sheetKeyboardOffset }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setDoneTarget(null)} />
         <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
           <View style={styles.sheetHandle} />
@@ -1202,6 +1213,7 @@ export default function FollowUpsScreen() {
           </ScrollView>
         </View>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
 
     <Modal
@@ -1211,7 +1223,12 @@ export default function FollowUpsScreen() {
       presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={() => setRescheduleTarget(null)}
     >
-      <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: sheetKeyboardOffset }]}>
+      <KeyboardAvoidingView
+        style={styles.flexFill}
+        behavior="padding"
+        enabled={Platform.OS === 'ios'}
+      >
+        <View style={[styles.sheetBackdrop, iosSheetOverlayPadding, { paddingBottom: Platform.OS === 'ios' ? 0 : sheetKeyboardOffset }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setRescheduleTarget(null)} />
         <View style={[styles.sheet, { maxHeight: keyboardHeight > 0 ? '94%' : '88%', paddingBottom: sheetBottomPadding }]}>
           <View style={styles.sheetHandle} />
@@ -1303,6 +1320,7 @@ export default function FollowUpsScreen() {
           </ScrollView>
         </View>
       </View>
+      </KeyboardAvoidingView>
       {Platform.OS === 'ios' && timePickerTarget === 'reschedule' ? timePickerOverlay : null}
       {Platform.OS === 'ios' && datePickerVisible ? datePickerOverlay : null}
     </Modal>

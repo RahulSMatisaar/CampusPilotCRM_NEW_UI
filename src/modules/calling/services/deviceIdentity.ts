@@ -50,6 +50,47 @@ export interface DeviceDescription {
 }
 
 export function describeDevice(): DeviceDescription {
+  if (Platform.OS === 'ios') {
+    const constants =
+      (Platform.constants ?? {}) as {
+        systemName?: string;
+        osVersion?: string;
+        interfaceIdiom?: string;
+        isMacCatalyst?: boolean;
+      };
+
+    const idiom = constants.interfaceIdiom?.toLowerCase();
+    const systemName = constants.systemName?.trim();
+    const deviceType =
+      constants.isMacCatalyst || idiom === 'mac'
+        ? 'Mac'
+        : idiom === 'pad' || systemName === 'iPadOS'
+          ? 'iPad'
+          : idiom === 'phone' || !idiom
+            ? 'iPhone'
+            : constants.interfaceIdiom!;
+
+    const model =
+      ['Apple', deviceType]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+
+    return {
+      platform: 'ios',
+      appVersion:
+        appConfig.expo.version,
+      osVersion:
+        String(
+          constants.osVersion ??
+            Platform.Version ??
+            '',
+        ),
+      deviceModel:
+        model || 'Apple iPhone',
+    };
+  }
+
   const constants =
     Platform.constants as {
       Model?: string;
@@ -64,10 +105,7 @@ export function describeDevice(): DeviceDescription {
       .trim();
 
   return {
-    platform:
-      Platform.OS === 'ios'
-        ? 'ios'
-        : 'android',
+    platform: 'android',
     appVersion:
       appConfig.expo.version,
     osVersion:

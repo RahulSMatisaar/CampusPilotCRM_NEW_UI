@@ -1,13 +1,24 @@
 import React, { useState } from 'react';
 import { Controller } from 'react-hook-form';
 import { TextInput, HelperText } from 'react-native-paper';
-import { View } from 'react-native';
+import {
+  Platform,
+  View,
+  type TextInput as RNTextInput,
+  type TextInputProps,
+} from 'react-native';
 
 interface Props {
   control: any;
   name: string;
   label: string;
   secureTextEntry?: boolean;
+  inputRef?: React.Ref<RNTextInput>;
+  returnKeyType?: TextInputProps['returnKeyType'];
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
+  blurOnSubmit?: boolean;
+  textContentType?: TextInputProps['textContentType'];
+  autoComplete?: TextInputProps['autoComplete'];
 }
 
 /**
@@ -45,11 +56,19 @@ export default function LoginInput({
   name,
   label,
   secureTextEntry = false,
+  inputRef,
+  returnKeyType,
+  onSubmitEditing,
+  blurOnSubmit,
+  textContentType,
+  autoComplete,
 }: Props) {
   const [hidePassword, setHidePassword] =
     useState(true);
 
   const isEmailField = name === 'email';
+  const isIos = Platform.OS === 'ios';
+  const disableIosTextAssist = isIos && (isEmailField || secureTextEntry);
 
   return (
     <Controller
@@ -61,6 +80,7 @@ export default function LoginInput({
       }) => (
         <View style={{ marginBottom: 16 }}>
           <TextInput
+            ref={isIos ? (inputRef as any) : undefined}
             mode="outlined"
             label={label}
             outlineColor="#E5E7EB"
@@ -73,9 +93,27 @@ export default function LoginInput({
                 : text;
               onChange(cleaned);
             }}
-            autoCapitalize={isEmailField ? 'none' : 'sentences'}
-            autoCorrect={isEmailField ? false : undefined}
+            autoCapitalize={
+              disableIosTextAssist
+                ? 'none'
+                : isEmailField
+                  ? 'none'
+                  : 'sentences'
+            }
+            autoCorrect={
+              disableIosTextAssist
+                ? false
+                : isEmailField
+                  ? false
+                  : undefined
+            }
+            spellCheck={disableIosTextAssist ? false : undefined}
             keyboardType={isEmailField ? 'email-address' : 'default'}
+            textContentType={isIos ? textContentType : undefined}
+            autoComplete={isIos ? autoComplete : undefined}
+            returnKeyType={isIos ? returnKeyType : undefined}
+            onSubmitEditing={isIos ? onSubmitEditing : undefined}
+            blurOnSubmit={isIos ? blurOnSubmit : undefined}
             secureTextEntry={
               secureTextEntry && hidePassword
             }

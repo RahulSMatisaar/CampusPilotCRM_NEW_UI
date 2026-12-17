@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, AppState, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, AppState, Linking, Platform } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { dialerService } from '../../calling/services/dialerService';
@@ -12,6 +12,20 @@ import {
   requestUnrestrictedBattery,
   type BackgroundDeliveryStatus,
 } from '../../../firebase/backgroundDelivery';
+import {
+  getFcmToken,
+  getIosNotificationPermissionStatus,
+  requestNotificationPermission,
+  syncIosTopicSubscription,
+  type IosNotificationPermissionStatus,
+} from '../../../firebase/notifications';
+
+const IOS_NOTIFICATION_STATUS_LABELS: Record<IosNotificationPermissionStatus, string> = {
+  authorized: 'Enabled',
+  provisional: 'Provisional',
+  denied: 'Disabled',
+  not_determined: 'Not Requested',
+};
 
 // Moved here from the old Settings screen: storage, call permissions and the over-screen permission.
 const PERMISSION_LABELS: Record<string, string> = {
@@ -30,6 +44,8 @@ export default function DeviceSettings() {
   const [loading, setLoading] = useState(false);
   const [cacheCount, setCacheCount] = useState<number>(0);
   const [delivery, setDelivery] = useState<BackgroundDeliveryStatus | null>(null);
+  const [iosNotificationStatus, setIosNotificationStatus] =
+    useState<IosNotificationPermissionStatus | null>(null);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -50,6 +66,14 @@ export default function DeviceSettings() {
       setDelivery(await getBackgroundDeliveryStatus());
     } catch {
       setDelivery(null);
+    }
+
+    if (Platform.OS === 'ios') {
+      try {
+        setIosNotificationStatus(await getIosNotificationPermissionStatus());
+      } catch {
+        setIosNotificationStatus('not_determined');
+      }
     }
 
     try {
@@ -121,6 +145,26 @@ export default function DeviceSettings() {
       showToast('Local cache cleared successfully');
     } catch (error) {
       showToast('Failed to clear cache');
+    }
+  };
+
+  const handleIosNotificationAction = async () => {
+    if (iosNotificationStatus === 'not_determined') {
+      const granted = await requestNotificationPermission();
+      if (granted) {
+        const token = await getFcmToken();
+        if (token) {
+          void syncIosTopicSubscription();
+        }
+      }
+      await refreshStatus();
+      return;
+    }
+
+    try {
+      await Linking.openSettings();
+    } catch {
+      showToast('Failed to open notification settings');
     }
   };
 
@@ -211,62 +255,110 @@ export default function DeviceSettings() {
         </View>
       ) : null}
 
-      {/* Call Permissions */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Call Permissions</Text>
+      {/* iOS Notifications status & recovery */}
+      {Platform.OS === 'ios' && iosNotificationStatus !== null ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Notifications</Text>
 
-        <Text style={styles.explanation}>
-          LeadNest needs these permissions to track and record calls for
-          CRM purposes.
-        </Text>
+          <Text style={styles.explanation}>
+            Lead, follow-up, and remote call alerts require iOS notification permission to appear on your lock screen
+            and banner.
+          </Text>
 
-        {Object.entries(PERMISSION_LABELS).map(([key, label]) => (
-          <View key={key} style={styles.permissionRow}>
-            <Text style={styles.permissionLabel}>{label}</Text>
-            <Text style={permissionGrants[key] ? styles.granted : styles.notGranted}>
-              {permissionGrants[key] ? 'Granted' : 'Not granted'}
+          <View style={styles.permissionRow}>
+            <Text style={styles.permissionLabel}>Notifications</Text>
+            <Text
+              style={
+                iosNotificationStatus === 'authorized' || iosNotificationStatus === 'provisional'
+                  ? styles.granted
+                  : styles.notGranted
+              }
+            >
+              {IOS_NOTIFICATION_STATUS_LABELS[iosNotificationStatus]}
             </Text>
           </View>
-        ))}
 
-        <TouchableOpacity style={styles.button} onPress={handleGrantAll} disabled={loading}>
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Grant Permissions</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Call Over-Screen (Truecaller-style) */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Over-Screen (Truecaller-Style)</Text>
-
-        <Text style={styles.explanation}>
-          Enables instant caller details and quick lead registration directly over other apps during incoming and outgoing calls.
-        </Text>
-
-        <View style={styles.permissionRow}>
-          <Text style={styles.permissionLabel}>Display Over Other Apps</Text>
-          <Text style={overlayGranted ? styles.granted : styles.notGranted}>
-            {overlayGranted ? 'Granted' : 'Not granted'}
-          </Text>
-        </View>
-
-        {!overlayGranted && (
-          <TouchableOpacity style={styles.button} onPress={handleGrantOverlay} activeOpacity={0.8}>
-            <Text style={styles.buttonText}>Grant Overlay Permission</Text>
+          <TouchableOpacity
+            style={
+              iosNotificationStatus === 'authorized' || iosNotificationStatus === 'provisional'
+                ? [styles.button, styles.testOverlayButton]
+                : styles.button
+            }
+            onPress={() => void handleIosNotificationAction()}
+            activeOpacity={0.8}
+          >
+            <Text
+              style={
+                iosNotificationStatus === 'authorized' || iosNotificationStatus === 'provisional'
+                  ? styles.testOverlayButtonText
+                  : styles.buttonText
+              }
+            >
+              {iosNotificationStatus === 'not_determined' ? 'Enable Notifications' : 'Open Settings'}
+            </Text>
           </TouchableOpacity>
-        )}
+        </View>
+      ) : null}
 
-        <TouchableOpacity
-          style={[styles.button, styles.testOverlayButton]}
-          onPress={handleTestOverlay}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.testOverlayButtonText}>Preview / Test Over-Screen</Text>
-        </TouchableOpacity>
-      </View>
+      {Platform.OS === 'android' ? (
+        <>
+          {/* Android call permissions and floating overlay controls */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Call Permissions</Text>
+
+            <Text style={styles.explanation}>
+              LeadNest needs these permissions to track and record calls for
+              CRM purposes.
+            </Text>
+
+            {Object.entries(PERMISSION_LABELS).map(([key, label]) => (
+              <View key={key} style={styles.permissionRow}>
+                <Text style={styles.permissionLabel}>{label}</Text>
+                <Text style={permissionGrants[key] ? styles.granted : styles.notGranted}>
+                  {permissionGrants[key] ? 'Granted' : 'Not granted'}
+                </Text>
+              </View>
+            ))}
+
+            <TouchableOpacity style={styles.button} onPress={handleGrantAll} disabled={loading}>
+              {loading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.buttonText}>Grant Permissions</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Over-Screen (Truecaller-Style)</Text>
+
+            <Text style={styles.explanation}>
+              Enables instant caller details and quick lead registration directly over other apps during incoming and outgoing calls.
+            </Text>
+
+            <View style={styles.permissionRow}>
+              <Text style={styles.permissionLabel}>Display Over Other Apps</Text>
+              <Text style={overlayGranted ? styles.granted : styles.notGranted}>
+                {overlayGranted ? 'Granted' : 'Not granted'}
+              </Text>
+            </View>
+
+            {!overlayGranted && (
+              <TouchableOpacity style={styles.button} onPress={handleGrantOverlay} activeOpacity={0.8}>
+                <Text style={styles.buttonText}>Grant Overlay Permission</Text>
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              style={[styles.button, styles.testOverlayButton]}
+              onPress={handleTestOverlay}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.testOverlayButtonText}>Preview / Test Over-Screen</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }

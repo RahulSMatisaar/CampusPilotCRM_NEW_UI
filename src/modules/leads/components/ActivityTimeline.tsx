@@ -1,6 +1,7 @@
 import React, {
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -19,7 +20,7 @@ import {
 } from '../../../api/leadApi';
 import {
   getRecordingsByLeadId,
-  downloadRecordingToCache,
+  downloadRecordingToCacheWithMeta,
 } from '../../../api/callDetailsApi';
 
 import {
@@ -40,11 +41,18 @@ import { ActivityTimelineSkeleton } from '../../../components/skeleton';
 import { callSyncService } from '../../calling/services/callSyncService';
 import { getFollowUps, isFollowUpDone } from '../../followup/services/followUpApi';
 import {
+  getIosUnsupportedAudioMessage,
   hasRecordingFile,
+  isIosSupportedAudioFormat,
   parseCallDetails,
+  resolveAudioExtension,
+  resolveRecordingContentType,
   resolveRecordingFileName,
+  safeDecodeUriComponent,
 } from '../utils/callRecordingUtils';
+import { File } from 'expo-file-system';
 import {
+  setAudioModeAsync,
   useAudioPlayer,
   useAudioPlayerStatus,
 } from 'expo-audio';
@@ -338,6 +346,10 @@ export default function ActivityTimeline({
   const [playingCallId, setPlayingCallId] = useState<number | null>(null);
   const [playerVisible, setPlayerVisible] = useState(false);
   const [currentRecording, setCurrentRecording] = useState<any | null>(null);
+  const [playerLoading, setPlayerLoading] = useState(false);
+  const [playerError, setPlayerError] = useState<string | null>(null);
+  const playbackRequestIdRef = useRef(0);
+  const downloadAbortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const subscription = player.addListener('playbackStatusUpdate', status => {
@@ -346,6 +358,25 @@ export default function ActivityTimeline({
 
     return () => {
       subscription.remove();
+    };
+  }, [player]);
+
+  useEffect(() => {
+    if (playerVisible && !playerLoading && playerStatus?.error) {
+      setPlayerError(prev => prev || String(playerStatus.error));
+    }
+  }, [playerVisible, playerLoading, playerStatus?.error]);
+
+  useEffect(() => {
+    return () => {
+      playbackRequestIdRef.current += 1;
+      downloadAbortControllerRef.current?.abort();
+      downloadAbortControllerRef.current = null;
+      try {
+        player.pause();
+      } catch {
+        // ignore
+      }
     };
   }, [player]);
 
@@ -450,32 +481,152 @@ export default function ActivityTimeline({
     return withFiles > 0 ? withFiles : callRows.length;
   }, [callRows]);
 
+  const handleClosePlayer = () => {
+    playbackRequestIdRef.current += 1;
+    downloadAbortControllerRef.current?.abort();
+    downloadAbortControllerRef.current = null;
+    try {
+      player.pause();
+    } catch {
+      // ignore
+    }
+    setPlayerLoading(false);
+    setPlayerError(null);
+    setPlayingCallId(null);
+    setPlayerVisible(false);
+  };
+
   // Handle Play Recording
   const handlePlay = async (recording: any) => {
+    downloadAbortControllerRef.current?.abort();
+    const requestId = ++playbackRequestIdRef.current;
+    const abortController = new AbortController();
+    downloadAbortControllerRef.current = abortController;
+
+    const rawCallId =
+      recording?.callId ??
+      recording?.CallId ??
+      recording?.referenceId ??
+      recording?.ReferenceId ??
+      recording?.id ??
+      recording?.Id ??
+      0;
+
+    const parsedCallId = Number(
+      typeof rawCallId === 'string'
+        ? rawCallId.replace(/^call-/, '').trim()
+        : rawCallId,
+    );
+    const callId = Number.isFinite(parsedCallId) && parsedCallId > 0 ? parsedCallId : 0;
+
     try {
-      const callId =
-        recording?.callId ??
-        recording?.CallId ??
-        recording?.id ??
-        recording?.Id ??
-        0;
+      try {
+        player.pause();
+      } catch {
+        // ignore
+      }
 
       setCurrentRecording(recording);
+      setPlayerError(null);
+      setPlayerLoading(true);
       setPlayerVisible(true);
-      setPlayingCallId(callId);
+      setPlayingCallId(callId || null);
+
+      if (!callId) {
+        throw new Error('Recording identifier is missing for this call.');
+      }
 
       const rawFileName = resolveRecordingFileName(recording);
-      const fileName = decodeURIComponent(rawFileName);
+      const fileName = safeDecodeUriComponent(rawFileName);
+      const metaContentType = resolveRecordingContentType(recording);
 
-      const fileUri = await downloadRecordingToCache(callId, fileName);
-      console.log('[AudioPlayer] File URI =>', fileUri);
+      if (
+        Platform.OS === 'ios' &&
+        !isIosSupportedAudioFormat({
+          fileName,
+          contentType: metaContentType,
+        })
+      ) {
+        const extHint = resolveAudioExtension({
+          fileName,
+          contentType: metaContentType,
+        });
+        setPlayerError(getIosUnsupportedAudioMessage(extHint));
+        setPlayerLoading(false);
+        return;
+      }
 
-      player.replace({ uri: fileUri });
+      const downloaded = await downloadRecordingToCacheWithMeta(callId, fileName, {
+        signal: abortController.signal,
+        contentTypeHint: metaContentType,
+      });
+
+      if (abortController.signal.aborted || playbackRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      if (
+        Platform.OS === 'ios' &&
+        !isIosSupportedAudioFormat({
+          fileName: downloaded.fileName,
+          contentType: downloaded.contentType ?? metaContentType,
+          detectedExt: downloaded.detectedExt,
+        })
+      ) {
+        try {
+          const unsupportedFile = new File(downloaded.uri);
+          if (unsupportedFile.exists) {
+            unsupportedFile.delete();
+          }
+        } catch {
+          // ignore cleanup failure
+        }
+        const extHint = downloaded.detectedExt ?? downloaded.extension;
+        setPlayerError(getIosUnsupportedAudioMessage(extHint));
+        setPlayerLoading(false);
+        return;
+      }
+
+      if (Platform.OS === 'ios') {
+        try {
+          await setAudioModeAsync({
+            playsInSilentMode: true,
+            interruptionMode: 'doNotMix',
+            allowsRecording: false,
+            shouldPlayInBackground: false,
+          });
+        } catch (audioModeError) {
+          console.warn('[ActivityTimeline] setAudioModeAsync failed:', audioModeError);
+        }
+
+        if (abortController.signal.aborted || playbackRequestIdRef.current !== requestId) {
+          return;
+        }
+      }
+
+      console.log('[AudioPlayer] File URI =>', downloaded.uri);
+      player.replace({ uri: downloaded.uri });
       player.play();
-    } catch (error) {
+      setPlayerLoading(false);
+    } catch (error: any) {
+      if (
+        abortController.signal.aborted ||
+        playbackRequestIdRef.current !== requestId ||
+        error?.name === 'AbortError'
+      ) {
+        return;
+      }
       console.log('PLAY RECORDING ERROR =>', error);
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Unable to load call recording. Please try again.';
+      setPlayerError(message);
+      setPlayerLoading(false);
     } finally {
-      setPlayingCallId(null);
+      if (playbackRequestIdRef.current === requestId) {
+        setPlayingCallId(null);
+      }
     }
   };
 
@@ -626,10 +777,17 @@ export default function ActivityTimeline({
       {/* AUDIO PLAYER MODAL */}
       <CallPlayerModal
         visible={playerVisible}
-        onClose={() => setPlayerVisible(false)}
+        onClose={handleClosePlayer}
         player={player}
         playerStatus={playerStatus}
         recording={currentRecording}
+        loading={playerLoading}
+        error={playerError}
+        onRetry={() => {
+          if (currentRecording) {
+            void handlePlay(currentRecording);
+          }
+        }}
       />
 
     </View>

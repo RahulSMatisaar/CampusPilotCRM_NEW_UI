@@ -52,6 +52,8 @@ import {
 import { isNavigatorContainerRoute } from '../firebase/screenNames';
 import AppErrorBoundary from '../components/AppErrorBoundary';
 import OverlayPermissionModal from '../modules/calling/components/OverlayPermissionModal';
+import IosCallMonitor from '../modules/calling/components/IosCallMonitor';
+import IosToastHost from '../components/IosToastHost';
 import { InAppUpdateMonitor } from '../modules/inAppUpdate';
 import {
   getInternalAnalyticsId,
@@ -260,6 +262,9 @@ function useFirebaseMonitor() {
         syncAnalyticsProfile(currentAnalyticsId as string, currentUser, currentToken),
       );
     } else {
+      if (Platform.OS === 'ios') {
+        notificationInbox.setUnreadCount(0);
+      }
       enqueueAuthSync(() => resetGoogleAnalyticsUser());
     }
 
@@ -293,6 +298,7 @@ function useFirebaseMonitor() {
       if (!nextAnalyticsId) {
         // Centralized: covers explicit logout and session-expiry logout.
         if (previousAnalyticsId) {
+          notificationInbox.setUnreadCount(0);
           enqueueAuthSync(() => trackLogoutAndResetIdentity());
         } else {
           enqueueAuthSync(() => resetGoogleAnalyticsUser());
@@ -603,7 +609,10 @@ function usePulseMonitor() {
           ? { installationId: info.installationId ?? null, collectorUrl: info.collectorUrl ?? null }
           : null;
       },
-      subscribePhoneState: callback => dialerService.subscribePhoneState(event => callback(event.state)),
+      subscribePhoneState:
+        Platform.OS === 'ios'
+          ? undefined
+          : callback => dialerService.subscribePhoneState(event => callback(event.state)),
     });
   }, []);
 }
@@ -619,6 +628,7 @@ function useMobileCallingBridge() {
     if (!isAuthenticated) {
       if (wasAuthenticatedRef.current) {
         clearPendingNavigation();
+        notificationInbox.setUnreadCount(0);
       }
       wasAuthenticatedRef.current = false;
       return;
@@ -680,6 +690,8 @@ function AppContent() {
 
       {/* Floating UI overlays and modals mounted stably above NavigationContainer */}
       {Platform.OS === 'android' ? <PhoneCallMonitor /> : null}
+      <IosCallMonitor />
+      <IosToastHost />
       <InAppUpdateMonitor />
     </View>
   );

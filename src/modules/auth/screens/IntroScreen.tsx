@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   useWindowDimensions,
   ViewToken,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -84,13 +85,23 @@ export default function IntroScreen({ navigation }: any) {
       <TouchableOpacity
         style={[
           styles.skipButton,
-          { marginTop: Math.max(insets.top + 8, 48) },
+          { marginTop: Platform.OS === 'ios' ? 12 : Math.max(insets.top + 8, 48) },
         ]}
+        hitSlop={
+          Platform.OS === 'ios'
+            ? { top: 8, bottom: 8, left: 8, right: 8 }
+            : undefined
+        }
         onPress={skip}
         accessibilityRole="button"
         accessibilityLabel="Skip intro"
       >
-        <Text style={styles.skipText}>Skip</Text>
+        <Text
+          style={styles.skipText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          Skip
+        </Text>
       </TouchableOpacity>
 
       <FlatList
@@ -137,7 +148,10 @@ export default function IntroScreen({ navigation }: any) {
             : 'Next'
         }
       >
-        <Text style={styles.buttonText}>
+        <Text
+          style={styles.buttonText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           {currentIndex === onboardingData.length - 1
             ? 'Get Started'
             : 'Next'}
@@ -179,4 +193,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 16,
   },
-});
+});

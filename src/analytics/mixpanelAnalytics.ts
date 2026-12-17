@@ -1,3 +1,4 @@
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { Mixpanel } from 'mixpanel-react-native';
 import {
   identifyGoogleAnalyticsUser,
@@ -22,9 +23,52 @@ if (__DEV__) {
   mixpanel?.setLoggingEnabled(true);
 }
 
+const isIOS = Platform.OS === 'ios';
+
 let initialization: Promise<void> | null = null;
+let iosInitialized = false;
+let iosAppStateSubscription: { remove: () => void } | null = null;
+let lastIosAppState: AppStateStatus | null = null;
 let identifiedInternalId: string | null = null;
 let identifiedProfileKey: string | null = null;
+
+/** Flush queued Mixpanel events on iOS before the OS suspends the app. */
+const flushIosMixpanel = async (): Promise<void> => {
+  if (!isIOS || !mixpanel) return;
+  try {
+    if (initialization) {
+      await initialization;
+    }
+    if (!iosInitialized) return;
+    mixpanel.flush();
+  } catch {
+    // Analytics flush errors must never disrupt app lifecycle transitions.
+  }
+};
+
+/** Register an iOS-only AppState listener to flush queued events on inactive/background. */
+const ensureIosAppStateFlushListener = (): void => {
+  if (!isIOS || !mixpanel || iosAppStateSubscription) return;
+  try {
+    if (!AppState?.isAvailable) return;
+    lastIosAppState = AppState.currentState ?? null;
+    iosAppStateSubscription = AppState.addEventListener(
+      'change',
+      (nextState: AppStateStatus) => {
+        const prevState = lastIosAppState;
+        lastIosAppState = nextState;
+        if (
+          (nextState === 'background' || nextState === 'inactive') &&
+          prevState !== nextState
+        ) {
+          void flushIosMixpanel();
+        }
+      },
+    );
+  } catch {
+    // Ignore if AppState is unavailable in a non-UI runtime.
+  }
+};
 
 export interface InternalUserProfileMeta {
   user_role?: string | null;
@@ -173,11 +217,27 @@ const sanitizeProperties = (
 
 export const initializeMixpanel = async (): Promise<void> => {
   if (!mixpanel) return;
+  if (isIOS) {
+    ensureIosAppStateFlushListener();
+  }
   if (!initialization) {
     initialization = mixpanel
       .init(false, {}, serverURL)
+      .then(() => {
+        if (isIOS) {
+          iosInitialized = true;
+          mixpanel.setFlushOnBackground(true);
+          if (__DEV__) {
+            // iOS native SDK only applies loggingEnabled after Mixpanel.initialize creates the instance.
+            mixpanel.setLoggingEnabled(true);
+          }
+        }
+      })
       .catch(() => {
         // Leave the CRM usable if analytics is unavailable; allow a later retry.
+        if (isIOS) {
+          iosInitialized = false;
+        }
         initialization = null;
       });
   }
@@ -198,6 +258,7 @@ export const trackAnalyticsEvent = async (
   if (!mixpanel) return;
   try {
     await initializeMixpanel();
+    if (isIOS && !iosInitialized) return;
 
     if (__DEV__) {
       // This confirms the wrapper reached the SDK call without logging any values.
@@ -227,6 +288,7 @@ export const identifyInternalUser = async (
   if (!safeId) return;
   try {
     await initializeMixpanel();
+    if (isIOS && !iosInitialized) return;
     if (identifiedInternalId !== safeId) {
       await mixpanel.identify(`loginId:${safeId}`);
       identifiedInternalId = safeId;
@@ -273,7 +335,9 @@ export const trackLogoutAndResetIdentity = async (): Promise<void> => {
     await resetGoogleAnalyticsUser();
     if (mixpanel) {
       await initializeMixpanel();
-      await mixpanel.reset();
+      if (!isIOS || iosInitialized) {
+        await mixpanel.reset();
+      }
     }
   } catch {
     // Reset failures must not interrupt logout.

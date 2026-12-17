@@ -7,6 +7,8 @@ import messaging, {
   FirebaseMessagingTypes,
 } from '@react-native-firebase/messaging';
 
+import { syncIosTopicSubscription } from '../../../firebase/notifications';
+
 type Messaging = FirebaseMessagingTypes.Module;
 
 export type PushData =
@@ -35,6 +37,8 @@ function messagingOrNull(): Messaging | null {
 }
 
 class PushNotificationService {
+  private inFlightPromise: Promise<string | null> | null = null;
+
   isAvailable(): boolean {
     return messagingOrNull() !== null;
   }
@@ -45,39 +49,72 @@ class PushNotificationService {
    * notifications; only the "Tap to call" fallback notification needs the permission.
    */
   async getTokenWithPermission(): Promise<string | null> {
-    const instance =
-      messagingOrNull();
-
-    if (!instance) {
-      return null;
+    if (this.inFlightPromise) {
+      return this.inFlightPromise;
     }
 
-    try {
-      if (
-        Platform.OS === 'android' &&
-        Number(Platform.Version) >= 33
-      ) {
-        await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
-        );
-      } else if (Platform.OS === 'ios') {
-        const status =
-          await instance.requestPermission();
+    const run = async (): Promise<string | null> => {
+      const instance =
+        messagingOrNull();
 
-        if (status === messaging.AuthorizationStatus.DENIED) {
-          console.warn('[Push] Notification permission denied on iOS.');
+      if (!instance) {
+        return null;
+      }
+
+      try {
+        if (
+          Platform.OS === 'android' &&
+          Number(Platform.Version) >= 33
+        ) {
+          await PermissionsAndroid.request(
+            PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+          );
+        } else if (Platform.OS === 'ios') {
+          const currentStatus =
+            await instance.hasPermission();
+
+          if (currentStatus === messaging.AuthorizationStatus.NOT_DETERMINED) {
+            const status =
+              await instance.requestPermission();
+
+            if (status === messaging.AuthorizationStatus.DENIED) {
+              console.warn('[Push] Notification permission denied on iOS.');
+            }
+          } else if (currentStatus === messaging.AuthorizationStatus.DENIED) {
+            console.warn('[Push] Notification permission previously denied on iOS.');
+          }
+
+          if (!instance.isDeviceRegisteredForRemoteMessages) {
+            await instance.registerDeviceForRemoteMessages();
+          }
         }
-      }
 
-      const token = await instance.getToken();
-      if (token) {
-        console.log('[Push] FCM Token:', token);
+        const token = await instance.getToken();
+        if (token) {
+          console.log('[Push] FCM Token:', token);
+          if (Platform.OS === 'ios') {
+            void syncIosTopicSubscription();
+          }
+        }
+        return token;
+      } catch (error) {
+        if (Platform.OS === 'ios') {
+          console.warn(
+            '[Push] iOS FCM token unavailable right now (simulator or pending APNs registration):',
+            error instanceof Error ? error.message : error,
+          );
+        } else {
+          console.warn('[Push] Could not get the FCM token:', error);
+        }
+        return null;
       }
-      return token;
-    } catch (error) {
-      console.warn('[Push] Could not get the FCM token:', error);
-      return null;
-    }
+    };
+
+    this.inFlightPromise = run().finally(() => {
+      this.inFlightPromise = null;
+    });
+
+    return this.inFlightPromise;
   }
 
   subscribeTokenRefresh(

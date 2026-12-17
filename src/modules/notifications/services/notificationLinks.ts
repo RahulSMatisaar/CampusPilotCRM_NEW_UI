@@ -243,6 +243,31 @@ export const isDuplicateNotification = (payload: NormalizedNotificationPayload):
   return false;
 };
 
+const safeDecodeUriComponent = (value: string): string => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+const parseQueryParams = (queryString: string | undefined): Record<string, string> => {
+  if (!queryString) return {};
+  const result: Record<string, string> = {};
+  for (const pair of queryString.split('&')) {
+    if (!pair) continue;
+    const eqIndex = pair.indexOf('=');
+    const rawKey = eqIndex >= 0 ? pair.slice(0, eqIndex) : pair;
+    const rawValue = eqIndex >= 0 ? pair.slice(eqIndex + 1) : '';
+    const key = safeDecodeUriComponent(rawKey.replace(/\+/g, ' ')).trim().toLowerCase();
+    const value = safeDecodeUriComponent(rawValue.replace(/\+/g, ' ')).trim();
+    if (key) {
+      result[key] = value;
+    }
+  }
+  return result;
+};
+
 /**
  * Opens a leadnest:// link. Validates against allowed internal application routes.
  * Rejects arbitrary external web URLs for security.
@@ -258,13 +283,17 @@ export const openDeepLink = (url: string | null | undefined): boolean => {
     return false;
   }
 
-  const match = trimmedUrl.match(/^([a-z][a-z0-9+.-]*):\/\/([^?#]*)/i);
+  const match = trimmedUrl.match(/^([a-z][a-z0-9+.-]*):\/\/([^?#]*)(?:\?([^#]*))?/i);
   if (!match || match[1].toLowerCase() !== DEEP_LINK_SCHEME) {
     console.warn('[DeepLink] URL scheme does not match expected scheme:', trimmedUrl);
     return false;
   }
 
-  const [section = '', id] = match[2].split('/').filter(Boolean).map(part => decodeURIComponent(part));
+  const [section = '', id] = match[2]
+    .split('/')
+    .filter(Boolean)
+    .map(part => safeDecodeUriComponent(part));
+  const queryParams = parseQueryParams(match[3]);
   logCrashlytics(`[DeepLink] ${section}${id ? '/' + id : ''}`);
   void trackGoogleAnalyticsEvent('deep_link_opened', {
     section: section.toLowerCase() || 'home',
@@ -282,18 +311,27 @@ export const openDeepLink = (url: string | null | undefined): boolean => {
       return false;
 
     case 'lead':
-    case 'leads':
-      if (cleanId) {
-        navigate('LeadDetails', { leadId: cleanId });
+    case 'leads': {
+      const targetLeadId =
+        cleanId ||
+        normalizeEntityId(queryParams.leadid) ||
+        normalizeEntityId(queryParams.id);
+      if (targetLeadId) {
+        const initialTab = queryParams.initialtab || queryParams.tab;
+        navigate(
+          'LeadDetails',
+          initialTab ? { leadId: targetLeadId, initialTab } : { leadId: targetLeadId },
+        );
       } else {
         navigate('Leads');
       }
       return true;
+    }
 
     case 'follow-ups':
     case 'followups':
     case 'followup':
-      navigate('FollowUps', { tab: 'today' });
+      navigate('FollowUps', { tab: queryParams.tab || 'today' });
       return true;
 
     case 'activities':
@@ -315,6 +353,15 @@ export const openDeepLink = (url: string | null | undefined): boolean => {
     case 'home':
     case 'dashboard':
       navigate('Dashboard');
+      return true;
+
+    case 'team':
+      navigate('Team');
+      return true;
+
+    case 'reports':
+    case 'report':
+      navigate('Reports');
       return true;
 
     case 'profile':

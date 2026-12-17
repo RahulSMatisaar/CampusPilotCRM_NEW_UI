@@ -14,6 +14,7 @@ import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import { useNavigation } from '@react-navigation/native';
 import { leadCallService } from '../../calling/services/leadCallService';
 import { useSimCall } from '../../calling/hooks/useSimCall';
+import { openManualCallDisposition } from '../../calling/services/openManualCallDisposition';
 
 export default function LeadActionBar({
   lead,
@@ -154,6 +155,37 @@ export default function LeadActionBar({
           </Text>
         </TouchableOpacity>
 
+        {Platform.OS === 'ios' ? (
+          <>
+            <View style={styles.divider} />
+
+            {/* LOG CALL (iOS manual disposition) */}
+            <TouchableOpacity
+              style={[styles.action, styles.iosAction]}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Log Call"
+              onPress={() => openManualCallDisposition(lead)}
+            >
+              <View style={[styles.iconCircle, styles.logCallIcon]}>
+                <MaterialIcons
+                  name="note-add"
+                  size={20}
+                  color="#596AF0"
+                />
+              </View>
+
+              <Text
+                style={styles.actionLabel}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+              >
+                Log Call
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
+
       </View>
       <SimPickerModalComponent />
     </>
@@ -222,6 +254,10 @@ const styles = StyleSheet.create({
 
   whatsappIcon: {
     backgroundColor: '#EAF9F0',
+  },
+
+  logCallIcon: {
+    backgroundColor: '#EEF0FF',
   },
 
   actionLabel: {
