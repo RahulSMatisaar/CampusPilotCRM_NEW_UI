@@ -11,8 +11,12 @@ export const ENV = {
    //LEAD_API_URL: 'http://114.143.208.204:9094/api',
 
    // Staging Testing URLs: 
-   AUTH_API_URL: 'http://114.143.208.204:9097/api',
-   LEAD_API_URL: 'http://114.143.208.204:9098/api',
+  //  AUTH_API_URL: 'http://114.143.208.204:9097/api',
+  //  LEAD_API_URL: 'http://114.143.208.204:9098/api',
+
+  // Staging Testing for IOSURLs: 
+  AUTH_API_URL: 'https://114.143.208.204:9081/api',
+  LEAD_API_URL: 'https://114.143.208.204:9082/api',
 
 
   // 3. Production URLs:
