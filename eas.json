@@ -9,8 +9,8 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_APP_ENV": "development",
-        "EXPO_PUBLIC_AUTH_API_URL": "http://114.143.208.204:9097/api",
-        "EXPO_PUBLIC_LEAD_API_URL": "http://114.143.208.204:9098/api",
+        "EXPO_PUBLIC_AUTH_API_URL": "https://114.143.208.204:9081/api",
+        "EXPO_PUBLIC_LEAD_API_URL": "https://114.143.208.204:9082/api",
         "EXPO_PUBLIC_TENANT_ID": "5"
       }
     },
@@ -21,8 +21,8 @@
       },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "staging",
-        "EXPO_PUBLIC_AUTH_API_URL": "http://114.143.208.204:9097/api",
-        "EXPO_PUBLIC_LEAD_API_URL": "http://114.143.208.204:9098/api",
+        "EXPO_PUBLIC_AUTH_API_URL": "https://114.143.208.204:9081/api",
+        "EXPO_PUBLIC_LEAD_API_URL": "https://114.143.208.204:9082/api",
         "EXPO_PUBLIC_TENANT_ID": "5"
       }
     },
