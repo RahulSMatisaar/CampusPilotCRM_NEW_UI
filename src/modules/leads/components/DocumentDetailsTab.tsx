@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Platform,
   View,
@@ -20,6 +20,7 @@ interface Props {
   updateDocuments: (ids: number[]) => void;
   updateForm: (patch: Partial<LeadFormState>) => void;
   showValidationErrors?: boolean;
+  onInputFocus?: (target: TextInput | null, extraBottom?: number) => void;
 }
 
 export default function DocumentDetailsTab({
@@ -28,9 +29,11 @@ export default function DocumentDetailsTab({
   updateDocuments,
   updateForm,
   showValidationErrors = false,
+  onInputFocus,
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
   const [remarksTouched, setRemarksTouched] = useState(false);
+  const remarkInputRef = useRef<TextInput | null>(null);
 
   const getOptions = (providerKey: string): SelectionOption[] => {
     const provider = dropdowns?.[providerKey];
@@ -144,8 +147,14 @@ export default function DocumentDetailsTab({
           Remark
         </Text>
         <TextInput
+          ref={Platform.OS === 'ios' ? remarkInputRef : undefined}
           value={form.remarks}
           onChangeText={(v) => updateForm({ remarks: v })}
+          onFocus={
+            Platform.OS === 'ios'
+              ? () => onInputFocus?.(remarkInputRef.current, 24)
+              : undefined
+          }
           onBlur={() => setRemarksTouched(true)}
           placeholder="Enter remark"
           placeholderTextColor="#A0A9AE"

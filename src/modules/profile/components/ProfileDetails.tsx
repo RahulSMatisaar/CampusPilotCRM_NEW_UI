@@ -16,6 +16,7 @@ interface Props {
   onMobileChange?: (value: string) => void;
   onEmailChange?: (value: string) => void;
   onSubmitContact?: () => void;
+  onInputFocus?: (target: TextInput | null, extraBottom?: number) => void;
 }
 
 const display = (value?: string | number | null) =>
@@ -37,7 +38,9 @@ export default function ProfileDetails({
   onMobileChange,
   onEmailChange,
   onSubmitContact,
+  onInputFocus,
 }: Props) {
+  const mobileInputRef = useRef<TextInput | null>(null);
   const emailInputRef = useRef<TextInput | null>(null);
   const isCounselor = role === 'counselor';
 
@@ -126,9 +129,15 @@ export default function ProfileDetails({
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Mobile</Text>
                 <TextInput
+                  ref={Platform.OS === 'ios' ? mobileInputRef : undefined}
                   style={styles.input}
                   value={mobileDraft}
                   onChangeText={onMobileChange}
+                  onFocus={
+                    Platform.OS === 'ios'
+                      ? () => onInputFocus?.(mobileInputRef.current, 32)
+                      : undefined
+                  }
                   keyboardType="phone-pad"
                   textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
                   autoCorrect={Platform.OS === 'ios' ? false : undefined}
@@ -153,6 +162,11 @@ export default function ProfileDetails({
                   style={styles.input}
                   value={emailDraft}
                   onChangeText={onEmailChange}
+                  onFocus={
+                    Platform.OS === 'ios'
+                      ? () => onInputFocus?.(emailInputRef.current, 32)
+                      : undefined
+                  }
                   keyboardType="email-address"
                   textContentType={Platform.OS === 'ios' ? 'emailAddress' : undefined}
                   autoCapitalize="none"

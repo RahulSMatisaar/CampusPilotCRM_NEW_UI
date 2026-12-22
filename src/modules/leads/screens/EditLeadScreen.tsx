@@ -38,6 +38,7 @@ import { buildFieldLocks, FieldLocks } from '../utils/leadEditPermissions';
 import { store } from '../../../store';
 import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 import { validateEmail } from '../../../utils/emailValidation';
+import { useIosKeyboardInputScroll } from '../../../utils/useIosKeyboardInputScroll';
 import { formatLeadApiError, getLeadEmailError, getParentMobileError, getStudentMobileError, getStudentNameError } from '../utils/leadValidation';
 
 const createPreferenceId = (): string => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -104,6 +105,11 @@ export default function EditLeadScreen() {
   const [activeTab, setActiveTab] = useState('student');
   const loggedInUserId = Number(store.getState().auth.user?.loginId) || 0;
   const scrollViewRef = useRef<ScrollView | null>(null);
+  const { ensureInputVisible, handleIosScroll } = useIosKeyboardInputScroll(
+    scrollViewRef,
+    insets.top + 116,
+    86,
+  );
 
   const preferredCourseOffset = useRef<number | null>(null);
   const studentFieldOffsets = useRef<Record<string, number>>({});
@@ -451,6 +457,8 @@ export default function EditLeadScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
           contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+          onScroll={handleIosScroll}
+          scrollEventThrottle={Platform.OS === 'ios' ? 16 : undefined}
         >
           {activeTab === 'student' && (
             <StudentDetailsTab
@@ -469,6 +477,7 @@ export default function EditLeadScreen() {
               onStudentFieldLayout={(field, y) => {
                 studentFieldOffsets.current[field] = y;
               }}
+              onInputFocus={ensureInputVisible}
             />
           )}
           {activeTab === 'academic' && (
@@ -481,6 +490,7 @@ export default function EditLeadScreen() {
               onAcademicFieldLayout={(field, y) => {
                 academicFieldOffsets.current[field] = y;
               }}
+              onInputFocus={ensureInputVisible}
             />
           )}
           {activeTab === 'documents' && (
@@ -490,6 +500,7 @@ export default function EditLeadScreen() {
               updateDocuments={updateDocuments}
               updateForm={updateForm}
               showValidationErrors={showValidationErrors}
+              onInputFocus={ensureInputVisible}
             />
           )}
           {activeTab === 'option' && (

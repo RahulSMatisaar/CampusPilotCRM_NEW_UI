@@ -37,6 +37,7 @@ interface Props {
   onSubStatusLayout?: (y: number) => void;
   onStatusLayout?: (y: number) => void;
   onStudentFieldLayout?: (field: string, y: number) => void;
+  onInputFocus?: (target: TextInput | null, extraBottom?: number) => void;
 
   /** Fields locked for this user (see utils/leadEditPermissions). */
   locks?: Record<string, boolean>;
@@ -76,10 +77,12 @@ export default function StudentDetailsTab({
   onSubStatusLayout,
   onStatusLayout,
   onStudentFieldLayout,
+  onInputFocus,
   locks = {},
 }: Props) {
   const [modal, setModal] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const studentNameRef = useRef<TextInput | null>(null);
   const studentMobileRef = useRef<TextInput | null>(null);
   const parentMobileRef = useRef<TextInput | null>(null);
   const emailInputRef = useRef<TextInput | null>(null);
@@ -518,10 +521,16 @@ export default function StudentDetailsTab({
       />
       <Field
         label="Student Name"
+        inputRef={studentNameRef}
         disabled={Boolean(locks.studentName)}
         required
         value={form.studentName}
         onChangeText={(v) => updateForm({ studentName: v })}
+        onFocus={
+          Platform.OS === 'ios'
+            ? () => onInputFocus?.(studentNameRef.current, 24)
+            : undefined
+        }
         onBlur={() => markTouched('studentName')}
         onLayoutY={(y) => onStudentFieldLayout?.('studentName', y)}
         placeholder="Enter student name"
@@ -532,7 +541,13 @@ export default function StudentDetailsTab({
             ? 'next'
             : 'done'
         }
-        blurOnSubmit={false}
+        blurOnSubmit={
+          Platform.OS === 'ios'
+            ? !locks.studentMobile || !locks.parentMobile || !locks.email
+              ? false
+              : true
+            : false
+        }
         onSubmitEditing={() => {
           if (!locks.studentMobile) studentMobileRef.current?.focus();
           else if (!locks.parentMobile) parentMobileRef.current?.focus();
@@ -548,6 +563,11 @@ export default function StudentDetailsTab({
         required
         value={form.studentMobile}
         onChangeText={(v) => updateForm({ studentMobile: normalizeStudentMobileInput(v) })}
+        onFocus={
+          Platform.OS === 'ios'
+            ? () => onInputFocus?.(studentMobileRef.current, 24)
+            : undefined
+        }
         onBlur={() => markTouched('studentMobile')}
         onLayoutY={(y) => onStudentFieldLayout?.('studentMobile', y)}
         placeholder="Enter 10-digit mobile number"
@@ -555,7 +575,13 @@ export default function StudentDetailsTab({
         textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
         maxLength={10}
         returnKeyType={!locks.parentMobile || !locks.email ? 'next' : 'done'}
-        blurOnSubmit={false}
+        blurOnSubmit={
+          Platform.OS === 'ios'
+            ? !locks.parentMobile || !locks.email
+              ? false
+              : true
+            : false
+        }
         onSubmitEditing={() => {
           if (!locks.parentMobile) parentMobileRef.current?.focus();
           else if (!locks.email) emailInputRef.current?.focus();
@@ -569,6 +595,11 @@ export default function StudentDetailsTab({
         disabled={Boolean(locks.parentMobile)}
         value={form.parentMobile}
         onChangeText={(v) => updateForm({ parentMobile: normalizeStudentMobileInput(v) })}
+        onFocus={
+          Platform.OS === 'ios'
+            ? () => onInputFocus?.(parentMobileRef.current, 24)
+            : undefined
+        }
         onBlur={() => markTouched('parentMobile')}
         onLayoutY={(y) => onStudentFieldLayout?.('parentMobile', y)}
         placeholder="Enter 10-digit parent's mobile number"
@@ -576,7 +607,7 @@ export default function StudentDetailsTab({
         textContentType={Platform.OS === 'ios' ? 'telephoneNumber' : undefined}
         maxLength={10}
         returnKeyType={!locks.email ? 'next' : 'done'}
-        blurOnSubmit={false}
+        blurOnSubmit={Platform.OS === 'ios' ? (!locks.email ? false : true) : false}
         onSubmitEditing={() => {
           if (!locks.email) emailInputRef.current?.focus();
           else Keyboard.dismiss();
@@ -595,6 +626,11 @@ export default function StudentDetailsTab({
         disabled={Boolean(locks.email)}
         value={form.email}
         onChangeText={(v) => updateForm({ email: v })}
+        onFocus={
+          Platform.OS === 'ios'
+            ? () => onInputFocus?.(emailInputRef.current, 24)
+            : undefined
+        }
         onBlur={() => markTouched('email')}
         onLayoutY={(y) => onStudentFieldLayout?.('email', y)}
         placeholder="example@domain.com"
@@ -794,6 +830,7 @@ interface FieldProps {
   required?: boolean;
   value: string;
   onChangeText: (value: string) => void;
+  onFocus?: () => void;
   onBlur?: () => void;
   placeholder?: string;
   keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'numeric' | 'decimal-pad';
@@ -815,6 +852,7 @@ function Field({
   required = false,
   value,
   onChangeText,
+  onFocus,
   onBlur,
   placeholder,
   keyboardType = 'default',
@@ -845,6 +883,7 @@ function Field({
         ref={Platform.OS === 'ios' ? inputRef : undefined}
         value={value}
         onChangeText={onChangeText}
+        onFocus={Platform.OS === 'ios' ? onFocus : undefined}
         onBlur={onBlur}
         placeholder={placeholder}
         placeholderTextColor="#A0A9AE"

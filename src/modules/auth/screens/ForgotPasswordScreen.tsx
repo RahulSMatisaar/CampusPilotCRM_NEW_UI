@@ -1,6 +1,7 @@
 import React from 'react';
 
 import {
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -119,21 +120,30 @@ export default function ForgotPasswordScreen({
 
       {/* LOGO */}
 
-      <Text style={styles.logo}>
+      <Text
+        style={styles.logo}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         LeadNest
       </Text>
 
 
       {/* TITLE */}
 
-      <Text style={styles.title}>
+      <Text
+        style={styles.title}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         Password Recovery
       </Text>
 
 
       {/* SUBTITLE */}
 
-      <Text style={styles.subtitle}>
+      <Text
+        style={styles.subtitle}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         Enter your registered email
       </Text>
 
@@ -169,12 +179,16 @@ export default function ForgotPasswordScreen({
       <TouchableOpacity
         style={styles.button}
         disabled={loading}
+        accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
         onPress={handleSubmit(
           onSubmit,
         )}
       >
 
-        <Text style={styles.buttonText}>
+        <Text
+          style={styles.buttonText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           {loading
             ? 'Submitting...'
             : 'Submit'}
@@ -186,12 +200,21 @@ export default function ForgotPasswordScreen({
       {/* BACK TO LOGIN */}
 
       <TouchableOpacity
+        hitSlop={
+          Platform.OS === 'ios'
+            ? { top: 10, bottom: 10, left: 16, right: 16 }
+            : undefined
+        }
+        accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
         onPress={() =>
           navigation.goBack()
         }
       >
 
-        <Text style={styles.back}>
+        <Text
+          style={styles.back}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           Back to Login
         </Text>
 

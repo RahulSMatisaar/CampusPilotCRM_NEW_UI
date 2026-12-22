@@ -7,6 +7,9 @@ import {
   Animated,
   PanResponder,
   Dimensions,
+  Platform,
+  Pressable,
+  useWindowDimensions,
 } from 'react-native';
 import Modal from '../../../components/TrackedModal';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -30,6 +33,13 @@ export default function LogoutSheet({
   onLogout,
 }: LogoutSheetProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isIos = Platform.OS === 'ios';
+  const maxTranslate = isIos
+    ? Math.max(windowWidth - 48 - THUMB_SIZE - 6, 1)
+    : MAX_TRANSLATE;
+  const maxTranslateRef = useRef(maxTranslate);
+  maxTranslateRef.current = maxTranslate;
   const translateX = useRef(
     new Animated.Value(0),
   ).current;
@@ -44,7 +54,7 @@ export default function LogoutSheet({
 
   const completeLogout = () => {
     Animated.timing(translateX, {
-      toValue: MAX_TRANSLATE,
+      toValue: maxTranslateRef.current,
       duration: 150,
       useNativeDriver: true,
     }).start(() => {
@@ -61,21 +71,22 @@ export default function LogoutSheet({
         Math.abs(gestureState.dx) > 5,
 
       onPanResponderMove: (_, gestureState) => {
+        const limit = maxTranslateRef.current;
         let x = gestureState.dx;
 
         if (x < 0) {
           x = 0;
         }
 
-        if (x > MAX_TRANSLATE) {
-          x = MAX_TRANSLATE;
+        if (x > limit) {
+          x = limit;
         }
 
         translateX.setValue(x);
       },
 
       onPanResponderRelease: (_, gestureState) => {
-        const threshold = MAX_TRANSLATE * 0.75;
+        const threshold = maxTranslateRef.current * 0.75;
 
         if (gestureState.dx >= threshold) {
           completeLogout();
@@ -100,9 +111,18 @@ export default function LogoutSheet({
       visible={visible}
       transparent
       animationType="slide"
+      presentationStyle={isIos ? 'overFullScreen' : undefined}
       onRequestClose={handleCancel}
     >
       <View style={styles.overlay}>
+        {isIos ? (
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={handleCancel}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss logout sheet"
+          />
+        ) : null}
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 20 }]}>
 
           {/* Top indicator */}
@@ -117,11 +137,17 @@ export default function LogoutSheet({
             />
           </View>
 
-          <Text style={styles.title}>
+          <Text
+            style={styles.title}
+            maxFontSizeMultiplier={isIos ? 1.25 : undefined}
+          >
             Logout from LeadNest
           </Text>
 
-          <Text style={styles.description}>
+          <Text
+            style={styles.description}
+            maxFontSizeMultiplier={isIos ? 1.25 : undefined}
+          >
             Are you sure you want to logout
             from your account?
           </Text>
@@ -129,7 +155,10 @@ export default function LogoutSheet({
           {/* Slide area */}
           <View style={styles.sliderContainer}>
 
-            <Text style={styles.sliderText}>
+            <Text
+              style={styles.sliderText}
+              maxFontSizeMultiplier={isIos ? 1.2 : undefined}
+            >
               Slide to Logout
             </Text>
 
@@ -160,8 +189,12 @@ export default function LogoutSheet({
             style={styles.cancelButton}
             onPress={handleCancel}
             activeOpacity={0.7}
+            accessibilityRole={isIos ? 'button' : undefined}
           >
-            <Text style={styles.cancelText}>
+            <Text
+              style={styles.cancelText}
+              maxFontSizeMultiplier={isIos ? 1.25 : undefined}
+            >
               Cancel
             </Text>
           </TouchableOpacity>
@@ -186,6 +219,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 12,
     paddingBottom: 30,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: -4 },
+          shadowOpacity: 0.14,
+          shadowRadius: 12,
+        }
+      : null),
   },
 
   handle: {
@@ -252,6 +293,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 4,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#991B1B',
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.25,
+          shadowRadius: 4,
+        }
+      : null),
   },
 
   cancelButton: {

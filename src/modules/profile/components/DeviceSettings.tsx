@@ -20,6 +20,10 @@ import {
   type IosNotificationPermissionStatus,
 } from '../../../firebase/notifications';
 
+const isIos = Platform.OS === 'ios';
+const iosMaxFont = isIos ? 1.25 : undefined;
+const iosSmallMaxFont = isIos ? 1.2 : undefined;
+
 const IOS_NOTIFICATION_STATUS_LABELS: Record<IosNotificationPermissionStatus, string> = {
   authorized: 'Enabled',
   provisional: 'Provisional',
@@ -48,24 +52,26 @@ export default function DeviceSettings() {
     useState<IosNotificationPermissionStatus | null>(null);
 
   const refreshStatus = useCallback(async () => {
-    try {
-      const grants = await dialerService.getCallPermissionStatus();
-      setPermissionGrants(grants);
-    } catch (e) {
-      // leave grants as-is on error
-    }
+    if (Platform.OS === 'android') {
+      try {
+        const grants = await dialerService.getCallPermissionStatus();
+        setPermissionGrants(grants);
+      } catch (e) {
+        // leave grants as-is on error
+      }
 
-    try {
-      const canDraw = await dialerService.canDrawOverlays();
-      setOverlayGranted(canDraw);
-    } catch {
-      setOverlayGranted(false);
-    }
+      try {
+        const canDraw = await dialerService.canDrawOverlays();
+        setOverlayGranted(canDraw);
+      } catch {
+        setOverlayGranted(false);
+      }
 
-    try {
-      setDelivery(await getBackgroundDeliveryStatus());
-    } catch {
-      setDelivery(null);
+      try {
+        setDelivery(await getBackgroundDeliveryStatus());
+      } catch {
+        setDelivery(null);
+      }
     }
 
     if (Platform.OS === 'ios') {
@@ -169,27 +175,37 @@ export default function DeviceSettings() {
   };
 
   return (
-    <View>
+    <View style={isIos ? styles.iosContainer : undefined}>
       {/* Storage & Cache */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Storage & Cache</Text>
-        <Text style={styles.explanation}>
+      <View style={[styles.card, isIos && styles.iosCard]}>
+        <Text style={styles.cardTitle} maxFontSizeMultiplier={iosSmallMaxFont}>
+          Storage & Cache
+        </Text>
+        <Text style={styles.explanation} maxFontSizeMultiplier={iosMaxFont}>
           Locally cached metadata and lead lists provide instant app loading and offline resilience.
         </Text>
 
         <View style={styles.permissionRow}>
-          <Text style={styles.permissionLabel}>Cached Items</Text>
-          <Text style={styles.cacheCountText}>
+          <Text style={styles.permissionLabel} maxFontSizeMultiplier={iosMaxFont}>
+            Cached Items
+          </Text>
+          <Text
+            style={[styles.cacheCountText, isIos && styles.iosTabularNums]}
+            maxFontSizeMultiplier={iosSmallMaxFont}
+          >
             {cacheCount} {cacheCount === 1 ? 'item' : 'items'}
           </Text>
         </View>
 
         <TouchableOpacity
-          style={[styles.button, styles.clearCacheButton]}
+          style={[styles.button, styles.clearCacheButton, isIos && styles.iosButton]}
           onPress={handleClearCache}
           activeOpacity={0.8}
+          accessibilityRole={isIos ? 'button' : undefined}
         >
-          <Text style={styles.clearCacheButtonText}>Clear Local Cache</Text>
+          <Text style={styles.clearCacheButtonText} maxFontSizeMultiplier={iosMaxFont}>
+            Clear Local Cache
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -257,35 +273,42 @@ export default function DeviceSettings() {
 
       {/* iOS Notifications status & recovery */}
       {Platform.OS === 'ios' && iosNotificationStatus !== null ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Notifications</Text>
+        <View style={[styles.card, styles.iosCard]}>
+          <Text style={styles.cardTitle} maxFontSizeMultiplier={iosSmallMaxFont}>
+            Notifications
+          </Text>
 
-          <Text style={styles.explanation}>
+          <Text style={styles.explanation} maxFontSizeMultiplier={iosMaxFont}>
             Lead, follow-up, and remote call alerts require iOS notification permission to appear on your lock screen
             and banner.
           </Text>
 
           <View style={styles.permissionRow}>
-            <Text style={styles.permissionLabel}>Notifications</Text>
+            <Text style={styles.permissionLabel} maxFontSizeMultiplier={iosMaxFont}>
+              Notifications
+            </Text>
             <Text
               style={
                 iosNotificationStatus === 'authorized' || iosNotificationStatus === 'provisional'
                   ? styles.granted
                   : styles.notGranted
               }
+              maxFontSizeMultiplier={iosSmallMaxFont}
             >
               {IOS_NOTIFICATION_STATUS_LABELS[iosNotificationStatus]}
             </Text>
           </View>
 
           <TouchableOpacity
-            style={
+            style={[
               iosNotificationStatus === 'authorized' || iosNotificationStatus === 'provisional'
                 ? [styles.button, styles.testOverlayButton]
-                : styles.button
-            }
+                : styles.button,
+              styles.iosButton,
+            ]}
             onPress={() => void handleIosNotificationAction()}
             activeOpacity={0.8}
+            accessibilityRole="button"
           >
             <Text
               style={
@@ -293,6 +316,7 @@ export default function DeviceSettings() {
                   ? styles.testOverlayButtonText
                   : styles.buttonText
               }
+              maxFontSizeMultiplier={iosMaxFont}
             >
               {iosNotificationStatus === 'not_determined' ? 'Enable Notifications' : 'Open Settings'}
             </Text>
@@ -380,4 +404,14 @@ const styles = StyleSheet.create({
   testOverlayButton: { backgroundColor: '#EEF0FF', borderColor: '#D4DAFF', marginTop: 10, shadowOpacity: 0 },
   testOverlayButtonText: { color: '#4054D6', fontWeight: '800', fontSize: 12 },
   oemHint: { marginTop: 12, marginBottom: 0 },
+  iosContainer: { padding: 12, gap: 12 },
+  iosCard: {
+    marginBottom: 0,
+    shadowColor: '#1E293B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+  },
+  iosButton: { minHeight: 44, justifyContent: 'center' },
+  iosTabularNums: { fontVariant: ['tabular-nums'] },
 });

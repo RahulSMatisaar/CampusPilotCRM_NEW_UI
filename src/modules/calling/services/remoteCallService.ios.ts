@@ -4,6 +4,7 @@ import notifee from '@notifee/react-native';
 import { createEncryptedMMKV } from '../../../services/storage/encryptedMMKV';
 import { acknowledgeCallRequestApi } from '../../../api/mobileCallingApi';
 import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
+import { store } from '../../../store';
 import { iosDialerService } from './iosDialerService.ios';
 import { isValidDialablePhone, sanitizePhoneForTel } from '../utils/iosPhoneUtils';
 
@@ -162,6 +163,15 @@ class RemoteCallService {
     ackToken?: string;
   }): Promise<void> {
     if (!event.requestId || !event.phone) {
+      return;
+    }
+
+    if (!store.getState().auth.isAuthenticated) {
+      try {
+        await notifee.cancelDisplayedNotification(event.requestId);
+      } catch {
+        // Ignore if already dismissed.
+      }
       return;
     }
 

@@ -1673,6 +1673,27 @@ const styles = StyleSheet.create({
   leadEmpty: { alignItems: 'center', paddingVertical: 26, gap: 8 },
   leadEmptyText: { color: '#8992A5', fontSize: 12, textAlign: 'center' },
 
-  toast: { position: 'absolute', bottom: 75, alignSelf: 'center', backgroundColor: '#1D2939', borderRadius: 9, paddingHorizontal: 14, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 8, elevation: 8, maxWidth: '88%' },
+  toast: {
+    position: 'absolute',
+    bottom: 75,
+    alignSelf: 'center',
+    backgroundColor: '#1D2939',
+    borderRadius: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    elevation: 8,
+    maxWidth: '88%',
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.18,
+          shadowRadius: 8,
+        }
+      : null),
+  },
   toastText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 });

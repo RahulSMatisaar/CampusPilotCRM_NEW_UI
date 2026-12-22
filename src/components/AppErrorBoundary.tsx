@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { reportError } from '../firebase/crashlytics';
 
@@ -28,10 +28,30 @@ export default class AppErrorBoundary extends React.Component<Props, State> {
 
     return (
       <View style={styles.container}>
-        <Text style={styles.title}>Something went wrong</Text>
-        <Text style={styles.message}>The problem has been reported. Please try again.</Text>
-        <TouchableOpacity style={styles.button} onPress={this.retry} activeOpacity={0.8}>
-          <Text style={styles.buttonText}>Try again</Text>
+        <Text
+          style={styles.title}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          Something went wrong
+        </Text>
+        <Text
+          style={styles.message}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
+          The problem has been reported. Please try again.
+        </Text>
+        <TouchableOpacity
+          style={styles.button}
+          onPress={this.retry}
+          activeOpacity={0.8}
+          accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
+        >
+          <Text
+            style={styles.buttonText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+          >
+            Try again
+          </Text>
         </TouchableOpacity>
       </View>
     );
@@ -63,6 +83,17 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 24,
     paddingVertical: 12,
+    ...(Platform.OS === 'ios'
+      ? {
+          minHeight: 44,
+          justifyContent: 'center',
+          alignItems: 'center',
+          shadowColor: '#596AF0',
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.2,
+          shadowRadius: 6,
+        }
+      : null),
   },
   buttonText: {
     color: '#FFFFFF',

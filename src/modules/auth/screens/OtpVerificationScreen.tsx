@@ -10,6 +10,7 @@ import {
 import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
 import {
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -138,28 +139,40 @@ export default function OtpVerificationScreen({
 
       {/* LOGO */}
 
-      <Text style={styles.logo}>
+      <Text
+        style={styles.logo}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         LeadNest
       </Text>
 
 
       {/* TITLE */}
 
-      <Text style={styles.title}>
+      <Text
+        style={styles.title}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         OTP Verification
       </Text>
 
 
       {/* SUBTITLE */}
 
-      <Text style={styles.subtitle}>
+      <Text
+        style={styles.subtitle}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         Enter the verification code sent to
       </Text>
 
 
       {/* EMAIL */}
 
-      <Text style={styles.email}>
+      <Text
+        style={styles.email}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         {email}
       </Text>
 
@@ -206,6 +219,12 @@ export default function OtpVerificationScreen({
       ) : (
 
         <TouchableOpacity
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 10, bottom: 10, left: 16, right: 16 }
+              : undefined
+          }
+          accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
           onPress={async () => {
 
             try {
@@ -236,6 +255,7 @@ export default function OtpVerificationScreen({
 
           <Text
             style={styles.resend}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             Resend OTP
           </Text>
@@ -250,6 +270,7 @@ export default function OtpVerificationScreen({
       <TouchableOpacity
         style={styles.button}
         disabled={loading}
+        accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
         onPress={handleSubmit(
           onVerify,
         )}
@@ -257,6 +278,7 @@ export default function OtpVerificationScreen({
 
         <Text
           style={styles.buttonText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
         >
           {loading
             ? 'Verifying...'
@@ -269,12 +291,21 @@ export default function OtpVerificationScreen({
       {/* BACK */}
 
       <TouchableOpacity
+        hitSlop={
+          Platform.OS === 'ios'
+            ? { top: 10, bottom: 10, left: 16, right: 16 }
+            : undefined
+        }
+        accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
         onPress={() =>
           navigation.goBack()
         }
       >
 
-        <Text style={styles.back}>
+        <Text
+          style={styles.back}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           Back
         </Text>
 

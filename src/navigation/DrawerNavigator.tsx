@@ -80,8 +80,10 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
     } catch (error) {
       console.log('Logout API Error:', error);
     } finally {
-      void dialerService.clearAuthCredentials();
-      void dialerService.stopOverlayService();
+      if (Platform.OS === 'android') {
+        void dialerService.clearAuthCredentials();
+        void dialerService.stopOverlayService();
+      }
       CacheManager.clearAll();
       notificationInbox.setUnreadCount(0);
       clearPendingNavigation();

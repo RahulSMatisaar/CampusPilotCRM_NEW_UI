@@ -441,9 +441,16 @@ export const installPulseErrorHandler = () => {
 // Sending
 // ---------------------------------------------------------------------------------------------------------------
 
+const isAllowedPulseCollectorUrl = (url: string): boolean => {
+  if (Platform.OS !== 'ios') return true;
+  if (/^https:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) return true;
+  return __DEV__ && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url);
+};
+
 /** Asks LeadService where Pulse is (once per launch; again later while it is unknown or off). */
 const refreshInstallation = () => {
   if (!host || installationRequest) return;
+  if (Platform.OS === 'ios' && !host.getAccessToken()) return;
   const now = Date.now();
   if (installation === null && now - installationCheckedAt < MONITORING_OFF_RECHECK_MS) return;
   if (installation === undefined && now - installationCheckedAt < INSTALLATION_RETRY_MS) return;
@@ -451,11 +458,14 @@ const refreshInstallation = () => {
   installationRequest = host
     .fetchInstallation()
     .then(info => {
-      const url = info?.collectorUrl?.trim();
-      installation = url ? { id: info?.installationId ?? null, url: url.replace(/\/+$/, '') } : null;
+      const rawUrl = info?.collectorUrl?.trim();
+      const allowedUrl = rawUrl && isAllowedPulseCollectorUrl(rawUrl) ? rawUrl : null;
+      installation = allowedUrl ? { id: info?.installationId ?? null, url: allowedUrl.replace(/\/+$/, '') } : null;
       if (installation) report('ready', `sending to ${installation.url}${installation.id ? '' : ' (no installation id)'}`);
       else
-        report('off', info
+        report('off', rawUrl && !allowedUrl
+          ? 'CollectorUrl rejected on iOS (requires https://); asked again in an hour'
+          : info
           ? 'LeadService has monitoring on but no EduMonitor:CollectorUrl (or an older build without it); asked again in an hour'
           : 'LeadService says monitoring is off (EduMonitor:Enabled false or no valid CollectorUrl); asked again in an hour');
     })

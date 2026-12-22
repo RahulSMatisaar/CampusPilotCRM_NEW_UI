@@ -12,11 +12,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Dimensions,
-  type TextInput,
 } from 'react-native';
 
 import {
@@ -41,6 +38,7 @@ import {
 import { store } from '../../../store';
 import { CacheManager, CACHE_KEYS } from '../../../services/cache';
 import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
+import { useIosKeyboardInputScroll } from '../../../utils/useIosKeyboardInputScroll';
 
 export default function LeadDetailsScreen() {
   const navigation =
@@ -76,62 +74,10 @@ export default function LeadDetailsScreen() {
   const [showAgeMetricsModal, setShowAgeMetricsModal] = useState(false);
   const [showOwnerHistoryModal, setShowOwnerHistoryModal] = useState(false); // 👈 ADDED
   const scrollViewRef = useRef<ScrollView | null>(null);
-  const scrollYRef = useRef(0);
-  const keyboardHeightRef = useRef(0);
-  const focusedInputRef = useRef<{ target: TextInput | null; extraBottom: number } | null>(null);
-  const focusScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const ensureInputVisible = useCallback((target: TextInput | null, extraBottom = 24) => {
-    if (Platform.OS !== 'ios' || !target) return;
-    focusedInputRef.current = { target, extraBottom };
-    if (focusScrollTimerRef.current) {
-      clearTimeout(focusScrollTimerRef.current);
-    }
-    focusScrollTimerRef.current = setTimeout(() => {
-      if (!target || typeof target.measureInWindow !== 'function') return;
-      target.measureInWindow((_x, y, _width, height) => {
-        const windowHeight = Dimensions.get('window').height;
-        const kbHeight = keyboardHeightRef.current;
-        const kbTop = kbHeight > 0 ? windowHeight - kbHeight : windowHeight * 0.58;
-        const inputBottom = y + height + extraBottom;
-
-        if (inputBottom > kbTop - 12) {
-          const delta = inputBottom - (kbTop - 12);
-          scrollViewRef.current?.scrollTo({
-            y: Math.max(0, scrollYRef.current + delta),
-            animated: true,
-          });
-        } else if (y < insets.top + 16) {
-          const delta = insets.top + 16 - y;
-          scrollViewRef.current?.scrollTo({
-            y: Math.max(0, scrollYRef.current - delta),
-            animated: true,
-          });
-        }
-      });
-    }, 140);
-  }, [insets.top]);
-
-  useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    const showSub = Keyboard.addListener('keyboardWillShow', (event) => {
-      keyboardHeightRef.current = event.endCoordinates?.height ?? 0;
-      if (focusedInputRef.current?.target) {
-        ensureInputVisible(focusedInputRef.current.target, focusedInputRef.current.extraBottom);
-      }
-    });
-    const hideSub = Keyboard.addListener('keyboardWillHide', () => {
-      keyboardHeightRef.current = 0;
-      focusedInputRef.current = null;
-    });
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-      if (focusScrollTimerRef.current) {
-        clearTimeout(focusScrollTimerRef.current);
-      }
-    };
-  }, [ensureInputVisible]);
+  const { ensureInputVisible, handleIosScroll } = useIosKeyboardInputScroll(
+    scrollViewRef,
+    insets.top + 16,
+  );
 
   /*
    * EXISTING REAL API WITH CACHE SWR
@@ -285,13 +231,7 @@ export default function LeadDetailsScreen() {
         contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
         keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
         keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
-        onScroll={
-          Platform.OS === 'ios'
-            ? (e) => {
-                scrollYRef.current = e.nativeEvent.contentOffset.y;
-              }
-            : undefined
-        }
+        onScroll={handleIosScroll}
         scrollEventThrottle={Platform.OS === 'ios' ? 16 : undefined}
         showsVerticalScrollIndicator={false}
       >
@@ -420,7 +360,7 @@ export default function LeadDetailsScreen() {
           onStatusChanged={loadLead}
           onAgePress={() => setShowAgeMetricsModal(true)}
           onOwnerPress={() => setShowOwnerHistoryModal(true)} // 👈 ADDED
-          onInputFocus={Platform.OS === 'ios' ? ensureInputVisible : undefined}
+          onInputFocus={ensureInputVisible}
         />
       </View>
 
@@ -597,7 +537,7 @@ export default function LeadDetailsScreen() {
             onCloseAgeMetricsModal={() => setShowAgeMetricsModal(false)}
             showOwnerHistoryModal={showOwnerHistoryModal}
             onCloseOwnerHistoryModal={() => setShowOwnerHistoryModal(false)}
-            onInputFocus={Platform.OS === 'ios' ? ensureInputVisible : undefined}
+            onInputFocus={ensureInputVisible}
           >
             <SubmittedDocumentsCard
               leadDocuments={lead.leadDocuments || lead.documents || []}

@@ -14,6 +14,7 @@ interface Props {
   updateAcademic: (patch: Partial<LeadFormState['academic']>) => void;
   showValidationErrors?: boolean;
   onAcademicFieldLayout?: (field: string, y: number) => void;
+  onInputFocus?: (target: TextInput | null, extraBottom?: number) => void;
   /** Fields locked for this user (see utils/leadEditPermissions). */
   locks?: Record<string, boolean>;
 }
@@ -59,6 +60,7 @@ export default function AcademicDetailsTab({
   updateAcademic,
   showValidationErrors = false,
   onAcademicFieldLayout,
+  onInputFocus,
   locks = {},
 }: Props) {
   const [modal, setModal] = useState<'diplomaStream' | 'entranceExam' | 'jeeAttemptStatus' | null>(null);
@@ -154,6 +156,7 @@ export default function AcademicDetailsTab({
                 onLayoutY={(y) =>
                   onAcademicFieldLayout?.('tenthPercentage', (sectionOffsets.current.performance ?? 0) + y)
                 }
+                onInputFocus={onInputFocus}
                 value={form.academic.tenthPercentage}
                 onChange={(v) => updateAcademic({ tenthPercentage: v })}
                 locked={Boolean(locks.tenthPercentage)}
@@ -168,6 +171,7 @@ export default function AcademicDetailsTab({
                 onLayoutY={(y) =>
                   onAcademicFieldLayout?.('twelthPercentage', (sectionOffsets.current.performance ?? 0) + y)
                 }
+                onInputFocus={onInputFocus}
                 value={form.academic.twelthPercentage}
                 onChange={(v) => updateAcademic({ twelthPercentage: v })}
                 locked={Boolean(locks.twelthPercentage)}
@@ -182,6 +186,7 @@ export default function AcademicDetailsTab({
                 onLayoutY={(y) =>
                   onAcademicFieldLayout?.('diplomaPercentage', (sectionOffsets.current.performance ?? 0) + y)
                 }
+                onInputFocus={onInputFocus}
                 value={form.academic.diplomaPercentage}
                 onChange={(v) => updateAcademic({ diplomaPercentage: v })}
                 locked={Boolean(locks.diplomaPercentage)}
@@ -196,6 +201,7 @@ export default function AcademicDetailsTab({
                 onLayoutY={(y) =>
                   onAcademicFieldLayout?.('graduationPercentage', (sectionOffsets.current.performance ?? 0) + y)
                 }
+                onInputFocus={onInputFocus}
                 value={form.academic.graduationPercentage}
                 onChange={(v) => updateAcademic({ graduationPercentage: v })}
                 locked={Boolean(locks.graduationPercentage)}
@@ -210,6 +216,7 @@ export default function AcademicDetailsTab({
                 onLayoutY={(y) =>
                   onAcademicFieldLayout?.('hscPcmTotal', (sectionOffsets.current.performance ?? 0) + y)
                 }
+                onInputFocus={onInputFocus}
                 value={form.academic.hscPcmTotal}
                 onChange={(v) => updateAcademic({ hscPcmTotal: v })}
                 locked={Boolean(locks.hscPcmTotal)}
@@ -224,6 +231,7 @@ export default function AcademicDetailsTab({
                 onLayoutY={(y) =>
                   onAcademicFieldLayout?.('hscPmsTotal', (sectionOffsets.current.performance ?? 0) + y)
                 }
+                onInputFocus={onInputFocus}
                 value={form.academic.hscPmsTotal}
                 onChange={(v) => updateAcademic({ hscPmsTotal: v })}
                 locked={Boolean(locks.hscPmsTotal)}
@@ -247,6 +255,7 @@ export default function AcademicDetailsTab({
                     onLayoutY={(y) =>
                       onAcademicFieldLayout?.('jeeScore', (sectionOffsets.current.performance ?? 0) + y)
                     }
+                    onInputFocus={onInputFocus}
                     value={form.academic.jeeScore}
                     onChange={(v) => updateAcademic({ jeeScore: v })}
                 locked={Boolean(locks.jeeScore)}
@@ -263,6 +272,7 @@ export default function AcademicDetailsTab({
                 onLayoutY={(y) =>
                   onAcademicFieldLayout?.('cetPcmScore', (sectionOffsets.current.performance ?? 0) + y)
                 }
+                onInputFocus={onInputFocus}
                 value={form.academic.cetPcmScore}
                 onChange={(v) => updateAcademic({ cetPcmScore: v })}
                 locked={Boolean(locks.cetPcmScore)}
@@ -303,6 +313,7 @@ export default function AcademicDetailsTab({
               onLayoutY={(y) =>
                 onAcademicFieldLayout?.('entranceExamPercentile', (sectionOffsets.current.entrance ?? 0) + y)
               }
+              onInputFocus={onInputFocus}
               value={form.academic.entranceExamPercentile}
               onChange={(v) => updateAcademic({ entranceExamPercentile: v })}
                 locked={Boolean(locks.entranceExamPercentile)}
@@ -356,6 +367,8 @@ export default function AcademicDetailsTab({
                 locked={Boolean(locks.lastInstitute)}
                 value={form.academic.lastInstitute}
                 onChange={(v) => updateAcademic({ lastInstitute: v })}
+                autoCapitalize={Platform.OS === 'ios' ? 'words' : undefined}
+                onInputFocus={onInputFocus}
               />
             )}
           </View>
@@ -417,6 +430,7 @@ interface NumberFieldProps {
   error?: string | null;
   mode?: 'percent' | 'score';
   onLayoutY?: (y: number) => void;
+  onInputFocus?: (target: TextInput | null, extraBottom?: number) => void;
   locked?: boolean;
 }
 
@@ -428,6 +442,7 @@ function NumberField({
   error,
   mode = 'score',
   onLayoutY,
+  onInputFocus,
   locked = false,
 }: NumberFieldProps) {
   const [localText, setLocalText] = React.useState<string>(
@@ -506,6 +521,7 @@ function NumberField({
       onBlur={handleBlur}
       error={error}
       onLayoutY={onLayoutY}
+      onInputFocus={onInputFocus}
       keyboardType={mode === 'score' ? 'numeric' : 'decimal-pad'}
       maxLength={mode === 'score' ? 3 : undefined}
       suffix={mode === 'percent' ? '%' : undefined}
@@ -521,10 +537,12 @@ interface TextFieldProps {
   onBlur?: () => void;
   multiline?: boolean;
   keyboardType?: 'default' | 'decimal-pad' | 'numeric' | 'email-address' | 'phone-pad';
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   maxLength?: number;
   suffix?: string;
   error?: string | null;
   onLayoutY?: (y: number) => void;
+  onInputFocus?: (target: TextInput | null, extraBottom?: number) => void;
   locked?: boolean;
 }
 
@@ -535,12 +553,15 @@ function TextField({
   onBlur,
   multiline = false,
   keyboardType = 'default',
+  autoCapitalize,
   maxLength,
   suffix,
   error,
   onLayoutY,
+  onInputFocus,
   locked = false,
 }: TextFieldProps) {
+  const inputRef = useRef<TextInput | null>(null);
   const hasError = Boolean(error);
 
   return (
@@ -564,12 +585,19 @@ function TextField({
         ]}
       >
         <TextInput
+          ref={Platform.OS === 'ios' ? inputRef : undefined}
           value={value}
           onChangeText={onChange}
+          onFocus={
+            Platform.OS === 'ios'
+              ? () => onInputFocus?.(inputRef.current, 24)
+              : undefined
+          }
           onBlur={onBlur}
           placeholder={label}
           placeholderTextColor="#A5AAB7"
           keyboardType={keyboardType}
+          autoCapitalize={Platform.OS === 'ios' ? autoCapitalize : undefined}
           autoCorrect={Platform.OS === 'ios' && keyboardType !== 'default' ? false : undefined}
           spellCheck={Platform.OS === 'ios' && keyboardType !== 'default' ? false : undefined}
           clearButtonMode={

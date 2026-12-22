@@ -22,6 +22,7 @@ import AppHeader from '../../../components/AppHeader';
 import { showToast } from '../../../components/Toast';
 import { getInitials } from '../../../utils/getInitials';
 import { validateEmail } from '../../../utils/emailValidation';
+import { useIosKeyboardInputScroll } from '../../../utils/useIosKeyboardInputScroll';
 import {
   getCounselorCapacity,
   getCounselorProfile,
@@ -52,6 +53,10 @@ import {
 import { logout, userProfileUpdated } from '../../../store/slices/authSlice';
 import { trackGoogleAnalyticsEvent } from '../../../firebase/analytics';
 
+const isIos = Platform.OS === 'ios';
+const iosMaxFont = isIos ? 1.25 : undefined;
+const iosSmallMaxFont = isIos ? 1.2 : undefined;
+
 const APP_NAME = Constants.expoConfig?.name ?? appJson.expo?.name ?? 'LeadNest';
 const APP_VERSION =
   Constants.expoConfig?.version ??
@@ -64,6 +69,10 @@ export default function ProfileScreen() {
   const dispatch = useDispatch<any>();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView | null>(null);
+  const { ensureInputVisible, handleIosScroll } = useIosKeyboardInputScroll(
+    scrollRef,
+    insets.top + 76,
+  );
   const user = useSelector((state: RootState) => state.auth.user);
   const refreshToken = useSelector(
     (state: RootState) => state.auth.refreshToken,
@@ -312,8 +321,10 @@ export default function ProfileScreen() {
     } catch (logoutError) {
       console.log('Logout API Error:', logoutError);
     } finally {
-      void dialerService.clearAuthCredentials();
-      void dialerService.stopOverlayService();
+      if (Platform.OS === 'android') {
+        void dialerService.clearAuthCredentials();
+        void dialerService.stopOverlayService();
+      }
       CacheManager.clearAll();
       notificationInbox.setUnreadCount(0);
       setLogoutVisible(false);
@@ -365,6 +376,8 @@ export default function ProfileScreen() {
           contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
           keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
           keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'handled' : undefined}
+          onScroll={handleIosScroll}
+          scrollEventThrottle={Platform.OS === 'ios' ? 16 : undefined}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -378,26 +391,26 @@ export default function ProfileScreen() {
         <View style={styles.profileHeaderCard}>
           <View style={styles.identityRow}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
+              <Text style={styles.avatarText} maxFontSizeMultiplier={iosSmallMaxFont}>
                 {getInitials(displayName, '?')}
               </Text>
             </View>
 
             <View style={styles.identityText}>
-              <Text style={styles.name} numberOfLines={2}>
+              <Text style={styles.name} numberOfLines={2} maxFontSizeMultiplier={iosMaxFont}>
                 {displayName}
               </Text>
 
               <View style={styles.badgeRow}>
                 {!!roleLabel && (
                   <View style={styles.roleTag}>
-                    <Text style={styles.roleTagText} numberOfLines={1}>
+                    <Text style={styles.roleTagText} numberOfLines={1} maxFontSizeMultiplier={iosSmallMaxFont}>
                       {roleLabel}
                     </Text>
                   </View>
                 )}
                 {employeeIdText ? (
-                  <Text style={styles.empIdText} numberOfLines={1}>
+                  <Text style={styles.empIdText} numberOfLines={1} maxFontSizeMultiplier={iosSmallMaxFont}>
                     {employeeIdText}
                   </Text>
                 ) : null}
@@ -414,7 +427,7 @@ export default function ProfileScreen() {
                   disabled={saving}
                   onPress={cancelEditing}
                 >
-                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                  <Text style={styles.cancelBtnText} maxFontSizeMultiplier={iosMaxFont}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.saveBtn}
@@ -425,7 +438,7 @@ export default function ProfileScreen() {
                   {saving ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.saveBtnText}>Save changes</Text>
+                    <Text style={styles.saveBtnText} maxFontSizeMultiplier={iosMaxFont}>Save changes</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -440,7 +453,7 @@ export default function ProfileScreen() {
                   size={17}
                   color="#FFFFFF"
                 />
-                <Text style={styles.editProfileText}>Edit Profile</Text>
+                <Text style={styles.editProfileText} maxFontSizeMultiplier={iosMaxFont}>Edit Profile</Text>
               </TouchableOpacity>
             )
           ) : null}
@@ -452,16 +465,16 @@ export default function ProfileScreen() {
           </View>
         ) : error && !profile ? (
           <View style={styles.stateCard}>
-            <Text style={styles.errorText}>{error}</Text>
+            <Text style={styles.errorText} maxFontSizeMultiplier={iosMaxFont}>{error}</Text>
             <TouchableOpacity
-              style={styles.retry}
+              style={[styles.retry, isIos && styles.iosRetry]}
               activeOpacity={0.8}
               onPress={() => {
                 setLoading(true);
                 void loadProfile();
               }}
             >
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText} maxFontSizeMultiplier={iosMaxFont}>Try again</Text>
             </TouchableOpacity>
           </View>
         ) : profile ? (
@@ -479,13 +492,14 @@ export default function ProfileScreen() {
                 void saveContactChanges();
               }
             }}
+            onInputFocus={ensureInputVisible}
           />
         ) : null}
 
         <LeadStatusOverview refreshSignal={refreshSignal} />
 
         {/* SETTINGS */}
-        <Text style={styles.sectionLabel}>SETTINGS</Text>
+        <Text style={styles.sectionLabel} maxFontSizeMultiplier={iosSmallMaxFont}>SETTINGS</Text>
         <View style={styles.settingsCard}>
           <TouchableOpacity
             style={styles.settingsRow}
@@ -497,8 +511,13 @@ export default function ProfileScreen() {
               size={20}
               color="#2F4AA6"
             />
-            <Text style={[styles.settingsRowTitle, styles.settingsRowTitleFlex]}>Notifications</Text>
-            <Text style={styles.settingsRowRight}>
+            <Text style={[styles.settingsRowTitle, styles.settingsRowTitleFlex]} maxFontSizeMultiplier={iosMaxFont}>
+              Notifications
+            </Text>
+            <Text
+              style={[styles.settingsRowRight, isIos && styles.iosTabularNums]}
+              maxFontSizeMultiplier={iosSmallMaxFont}
+            >
               {unreadCount} unread
             </Text>
             <MaterialCommunityIcons
@@ -516,8 +535,8 @@ export default function ProfileScreen() {
           >
             <MaterialCommunityIcons name="sync" size={20} color="#2F4AA6" />
             <View style={styles.settingsRowBody}>
-              <Text style={styles.settingsRowTitle}>Sync now</Text>
-              <Text style={styles.settingsRowSub}>{lastSyncedAt}</Text>
+              <Text style={styles.settingsRowTitle} maxFontSizeMultiplier={iosMaxFont}>Sync now</Text>
+              <Text style={styles.settingsRowSub} maxFontSizeMultiplier={iosSmallMaxFont}>{lastSyncedAt}</Text>
             </View>
             {syncing ? (
               <ActivityIndicator size="small" color="#2F4AA6" />
@@ -546,8 +565,8 @@ export default function ProfileScreen() {
               color="#2F4AA6"
             />
             <View style={styles.settingsRowBody}>
-              <Text style={styles.settingsRowTitle}>Device & permissions</Text>
-              <Text style={styles.settingsRowSub}>
+              <Text style={styles.settingsRowTitle} maxFontSizeMultiplier={iosMaxFont}>Device & permissions</Text>
+              <Text style={styles.settingsRowSub} maxFontSizeMultiplier={iosSmallMaxFont}>
                 {Platform.OS === 'ios'
                   ? 'Notifications and local cache'
                   : 'Call permissions, over-screen and local cache'}
@@ -571,10 +590,10 @@ export default function ProfileScreen() {
           onPress={() => setLogoutVisible(true)}
         >
           <MaterialCommunityIcons name="logout" size={18} color="#C0392B" />
-          <Text style={styles.signOutText}>Sign out</Text>
+          <Text style={styles.signOutText} maxFontSizeMultiplier={iosMaxFont}>Sign out</Text>
         </TouchableOpacity>
 
-        <Text style={styles.footerVersion}>
+        <Text style={[styles.footerVersion, isIos && styles.iosTabularNums]} maxFontSizeMultiplier={iosSmallMaxFont}>
           {APP_NAME} for {Platform.OS === 'ios' ? 'iOS' : 'Android'} · v{APP_VERSION}
         </Text>
         </ScrollView>
@@ -805,5 +824,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 12,
     color: '#9AA1B2',
+  },
+  iosRetry: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  iosTabularNums: {
+    fontVariant: ['tabular-nums'],
   },
 });

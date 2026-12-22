@@ -95,15 +95,17 @@ const openWhatsAppOnIos = async (
     : `phone=${encodedPhone}`;
   const nativeUrl = `whatsapp://send?${query}`;
   const businessUrl = `whatsapp-smb://send?${query}`;
-  const webFallbackUrl = targetUrl.startsWith('http')
-    ? targetUrl
+  const trimmedTargetUrl = targetUrl.trim();
+  const isHttpsTargetUrl = /^https:\/\/[^\s/$.?#].[^\s]*$/i.test(trimmedTargetUrl);
+  const webFallbackUrl = isHttpsTargetUrl
+    ? trimmedTargetUrl
     : message
       ? `https://wa.me/${encodedPhone}?text=${encodeURIComponent(message)}`
       : `https://wa.me/${encodedPhone}`;
 
   const candidates =
-    targetUrl.startsWith('whatsapp://') || targetUrl.startsWith('whatsapp-smb://')
-      ? [targetUrl, nativeUrl, businessUrl]
+    trimmedTargetUrl.startsWith('whatsapp://') || trimmedTargetUrl.startsWith('whatsapp-smb://')
+      ? [trimmedTargetUrl, nativeUrl, businessUrl]
       : [nativeUrl, businessUrl];
 
   for (const appUrl of candidates) {

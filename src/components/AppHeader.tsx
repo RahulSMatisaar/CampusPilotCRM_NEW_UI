@@ -152,8 +152,8 @@ const styles = StyleSheet.create({
   avatarText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.4 },
   badge: {
     position: 'absolute',
-    top: 1,
-    right: 0,
+    top: Platform.OS === 'ios' ? -2 : 1,
+    right: Platform.OS === 'ios' ? -4 : 0,
     minWidth: 18,
     height: 18,
     paddingHorizontal: 4,

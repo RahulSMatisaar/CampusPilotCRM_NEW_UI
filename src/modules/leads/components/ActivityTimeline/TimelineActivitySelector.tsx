@@ -5,6 +5,7 @@ import React, {
 } from 'react';
 
 import {
+  Platform,
   View,
   Text,
   TouchableOpacity,
@@ -175,12 +176,13 @@ const TimelineActivitySelector = ({
           onPress={
             openBottomSheet
           }
-          hitSlop={{
-            top: 5,
-            bottom: 5,
-            left: 5,
-            right: 5,
-          }}
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 10, bottom: 10, left: 10, right: 10 }
+              : { top: 5, bottom: 5, left: 5, right: 5 }
+          }
+          accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
+          accessibilityLabel={Platform.OS === 'ios' ? 'Select activity filters' : undefined}
         >
           <MaterialIcons
             name="keyboard-arrow-down"
@@ -194,6 +196,11 @@ const TimelineActivitySelector = ({
         visible={visible}
         transparent
         animationType="slide"
+        presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+        onRequestClose={() => {
+          setTempSelection(selectedActivities);
+          setVisible(false);
+        }}
       >
         <Pressable
           style={styles.overlay}
@@ -209,14 +216,20 @@ const TimelineActivitySelector = ({
             style={styles.header}
           >
             <Text
-              style={
-                styles.headerTitle
-              }
+              style={styles.headerTitle}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               Select Choose Option
             </Text>
 
             <TouchableOpacity
+              hitSlop={
+                Platform.OS === 'ios'
+                  ? { top: 8, bottom: 8, left: 8, right: 8 }
+                  : undefined
+              }
+              accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
+              accessibilityLabel={Platform.OS === 'ios' ? 'Close' : undefined}
               onPress={() => {
                 setTempSelection(
                   selectedActivities,
@@ -233,7 +246,10 @@ const TimelineActivitySelector = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView>
+          <ScrollView
+            contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            showsVerticalScrollIndicator={false}
+          >
             {ACTIVITY_OPTIONS.map(
               activity => (
                 <TouchableOpacity
@@ -263,6 +279,7 @@ const TimelineActivitySelector = ({
                     style={
                       styles.optionText
                     }
+                    maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
                   >
                     {activity}
                   </Text>
@@ -275,6 +292,13 @@ const TimelineActivitySelector = ({
             style={styles.footer}
           >
             <TouchableOpacity
+              hitSlop={
+                Platform.OS === 'ios'
+                  ? { top: 10, bottom: 10, left: 12, right: 12 }
+                  : undefined
+              }
+              style={Platform.OS === 'ios' ? styles.iosCancelBtn : undefined}
+              accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
               onPress={() => {
                 setTempSelection(
                   selectedActivities,
@@ -287,6 +311,7 @@ const TimelineActivitySelector = ({
                 style={
                   styles.cancel
                 }
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               >
                 Cancel
               </Text>
@@ -296,6 +321,7 @@ const TimelineActivitySelector = ({
               style={
                 styles.applyButton
               }
+              accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
               onPress={
                 applySelection
               }
@@ -304,6 +330,7 @@ const TimelineActivitySelector = ({
                 style={
                   styles.applyText
                 }
+                maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
               >
                 Apply
               </Text>
@@ -389,6 +416,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     padding: 16,
     maxHeight: '70%',
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: -4 },
+          shadowOpacity: 0.14,
+          shadowRadius: 12,
+        }
+      : null),
   },
 
   header: {
@@ -409,6 +444,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 9,
+    ...(Platform.OS === 'ios' ? { minHeight: 44 } : null),
   },
 
   optionText: {
@@ -425,6 +461,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
+  iosCancelBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+
   cancel: {
     fontSize: 11,
     color: '#596AF0',
@@ -436,6 +477,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 8,
     borderRadius: 20,
+    ...(Platform.OS === 'ios'
+      ? { minHeight: 40, justifyContent: 'center', alignItems: 'center' }
+      : null),
   },
 
   applyText: {

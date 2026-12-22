@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   View,
   Text,
   TouchableOpacity,
@@ -41,6 +42,7 @@ export default function SimVerificationModal({
       transparent
       animationType="fade"
       visible={visible}
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={onClose}
     >
       <TouchableWithoutFeedback onPress={onClose}>

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -28,6 +29,7 @@ export const InAppUpdateModal: React.FC<InAppUpdateModalProps> = ({
       animationType="fade"
       transparent
       visible={visible}
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={onLater}
     >
       <View style={styles.overlay}>

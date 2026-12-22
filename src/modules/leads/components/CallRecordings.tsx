@@ -5,11 +5,13 @@ import React, {
 
 import {
   ActivityIndicator,
+  Platform,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Modal from '../../../components/TrackedModal';
 
 import {
@@ -168,6 +170,7 @@ export default function CallRecordings({
 }: {
   leadId: string;
 }) {
+  const insets = useSafeAreaInsets();
   const player = useAudioPlayer(null);
 
   const playerStatus =
@@ -885,12 +888,21 @@ export default function CallRecordings({
         visible={playerVisible}
         transparent
         animationType="fade"
+        presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
         onRequestClose={() => {
           player.pause();
           setPlayerVisible(false);
         }}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            Platform.OS === 'ios' && {
+              paddingTop: insets.top + 16,
+              paddingBottom: insets.bottom + 16,
+            },
+          ]}
+        >
 
           <View style={styles.playerModal}>
 
@@ -898,6 +910,13 @@ export default function CallRecordings({
             <TouchableOpacity
               style={styles.closeButton}
               activeOpacity={0.75}
+              hitSlop={
+                Platform.OS === 'ios'
+                  ? { top: 8, bottom: 8, left: 8, right: 8 }
+                  : undefined
+              }
+              accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
+              accessibilityLabel={Platform.OS === 'ios' ? 'Close player' : undefined}
               onPress={() => {
                 player.pause();
                 setPlayerVisible(false);
@@ -922,6 +941,7 @@ export default function CallRecordings({
             <Text
               style={styles.playerTitle}
               numberOfLines={2}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
             >
               {currentRecording
                 ? decodeURIComponent(
@@ -932,7 +952,13 @@ export default function CallRecordings({
                 : 'Call Recording'}
             </Text>
 
-            <Text style={styles.playerTime}>
+            <Text
+              style={[
+                styles.playerTime,
+                Platform.OS === 'ios' && styles.tabularNums,
+              ]}
+              maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+            >
               {formatTime(
                 playerStatus.currentTime,
               )}
@@ -1433,6 +1459,14 @@ const styles = StyleSheet.create({
     padding: 22,
 
     elevation: 10,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#000000',
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.15,
+          shadowRadius: 16,
+        }
+      : null),
   },
 
   closeButton: {
@@ -1506,8 +1540,8 @@ const styles = StyleSheet.create({
   },
 
   controlButton: {
-    width: 42,
-    height: 42,
+    width: Platform.OS === 'ios' ? 44 : 42,
+    height: Platform.OS === 'ios' ? 44 : 42,
 
     borderRadius: 12,
 
@@ -1515,6 +1549,10 @@ const styles = StyleSheet.create({
 
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
 
   mainPlayButton: {

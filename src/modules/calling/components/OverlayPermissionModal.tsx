@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   View,
   Text,
   TouchableOpacity,
@@ -37,6 +38,7 @@ export default function OverlayPermissionModal({
       transparent
       animationType="fade"
       visible={visible}
+      presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
       onRequestClose={onDeny}
       statusBarTranslucent
     >
@@ -133,6 +135,14 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#FFFFFF',
     elevation: 3,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#000000',
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: 0.2,
+          shadowRadius: 3,
+        }
+      : null),
   },
   titleText: {
     fontSize: 19,

@@ -97,18 +97,20 @@ export default function SettingsScreen({ navigation }: any) {
 
   // 2. Refresh permissions and local cache stats
   const refreshStatus = useCallback(async () => {
-    try {
-      const grants = await dialerService.getCallPermissionStatus();
-      setPermissionGrants(grants);
-    } catch {
-      // keep existing grants
-    }
+    if (Platform.OS !== 'ios') {
+      try {
+        const grants = await dialerService.getCallPermissionStatus();
+        setPermissionGrants(grants);
+      } catch {
+        // keep existing grants
+      }
 
-    try {
-      const canDraw = await dialerService.canDrawOverlays();
-      setOverlayGranted(canDraw);
-    } catch {
-      setOverlayGranted(false);
+      try {
+        const canDraw = await dialerService.canDrawOverlays();
+        setOverlayGranted(canDraw);
+      } catch {
+        setOverlayGranted(false);
+      }
     }
 
     try {
@@ -150,8 +152,10 @@ export default function SettingsScreen({ navigation }: any) {
     } catch (error) {
       console.log('[Settings] Logout API Error:', error);
     } finally {
-      void dialerService.clearAuthCredentials();
-      void dialerService.stopOverlayService();
+      if (Platform.OS !== 'ios') {
+        void dialerService.clearAuthCredentials();
+        void dialerService.stopOverlayService();
+      }
       CacheManager.clearAll();
       notificationInbox.setUnreadCount(0);
       setLogoutVisible(false);
@@ -342,7 +346,11 @@ export default function SettingsScreen({ navigation }: any) {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.sectionTitle}>Notifications</Text>
-              <Text style={styles.sectionDesc}>CRM lead alerts & background incoming call pushes</Text>
+              <Text style={styles.sectionDesc}>
+                {Platform.OS === 'ios'
+                  ? 'CRM lead alerts & push notifications'
+                  : 'CRM lead alerts & background incoming call pushes'}
+              </Text>
             </View>
           </View>
 
@@ -390,112 +398,120 @@ export default function SettingsScreen({ navigation }: any) {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.sectionTitle}>Privacy & Device Security</Text>
-              <Text style={styles.sectionDesc}>Android runtime permissions and local cache hygiene</Text>
+              <Text style={styles.sectionDesc}>
+                {Platform.OS === 'ios'
+                  ? 'App preferences and local cache hygiene'
+                  : 'Android runtime permissions and local cache hygiene'}
+              </Text>
             </View>
           </View>
 
-          {/* Permissions Overview */}
-          <View style={styles.permissionSection}>
-            <Text style={styles.subSectionTitle}>Call Management Permissions</Text>
-            <Text style={styles.subSectionDesc}>
-              Required to detect admissions calls, record call duration, and auto-sync records.
-            </Text>
+          {Platform.OS !== 'ios' ? (
+            <>
+              {/* Permissions Overview */}
+              <View style={styles.permissionSection}>
+                <Text style={styles.subSectionTitle}>Call Management Permissions</Text>
+                <Text style={styles.subSectionDesc}>
+                  Required to detect admissions calls, record call duration, and auto-sync records.
+                </Text>
 
-            {Object.entries(CALL_PERMISSION_LABELS).map(([key, label]) => {
-              const isGranted = !!permissionGrants[key];
-              return (
-                <View key={key} style={styles.permissionItem}>
-                  <Text style={styles.permissionItemLabel}>{label}</Text>
+                {Object.entries(CALL_PERMISSION_LABELS).map(([key, label]) => {
+                  const isGranted = !!permissionGrants[key];
+                  return (
+                    <View key={key} style={styles.permissionItem}>
+                      <Text style={styles.permissionItemLabel}>{label}</Text>
+                      <View
+                        style={[
+                          styles.permBadge,
+                          { backgroundColor: isGranted ? '#DCFCE7' : '#F3F4F6' },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.permBadgeText,
+                            { color: isGranted ? '#16A34A' : '#9CA3AF' },
+                          ]}
+                        >
+                          {isGranted ? 'Granted' : 'Missing'}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+
+                {!allCallPermsGranted && (
+                  <TouchableOpacity
+                    style={styles.primaryActionButton}
+                    onPress={handleGrantCallPermissions}
+                    disabled={permLoading}
+                    activeOpacity={0.8}
+                  >
+                    {permLoading ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <MaterialIcons name="check" size={18} color="#FFFFFF" />
+                        <Text style={styles.primaryActionText}>Grant Missing Call Permissions</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={styles.divider} />
+
+              {/* Over-Screen (Truecaller-style) */}
+              <View style={styles.permissionSection}>
+                <Text style={styles.subSectionTitle}>Over-Screen Caller Details</Text>
+                <Text style={styles.subSectionDesc}>
+                  Displays lead name, stage, and quick remarks over other apps when answering a student call.
+                </Text>
+
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Display Over Other Apps</Text>
                   <View
                     style={[
                       styles.permBadge,
-                      { backgroundColor: isGranted ? '#DCFCE7' : '#F3F4F6' },
+                      { backgroundColor: overlayGranted ? '#DCFCE7' : '#FEE2E2' },
                     ]}
                   >
                     <Text
                       style={[
                         styles.permBadgeText,
-                        { color: isGranted ? '#16A34A' : '#9CA3AF' },
+                        { color: overlayGranted ? '#16A34A' : '#DC2626' },
                       ]}
                     >
-                      {isGranted ? 'Granted' : 'Missing'}
+                      {overlayGranted ? 'Allowed' : 'Not Allowed'}
                     </Text>
                   </View>
                 </View>
-              );
-            })}
 
-            {!allCallPermsGranted && (
-              <TouchableOpacity
-                style={styles.primaryActionButton}
-                onPress={handleGrantCallPermissions}
-                disabled={permLoading}
-                activeOpacity={0.8}
-              >
-                {permLoading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <MaterialIcons name="check" size={18} color="#FFFFFF" />
-                    <Text style={styles.primaryActionText}>Grant Missing Call Permissions</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            )}
-          </View>
+                <View style={styles.overlayButtonsRow}>
+                  {!overlayGranted && (
+                    <TouchableOpacity
+                      style={[styles.outlineButton, { flex: 1 }]}
+                      onPress={handleGrantOverlayPermission}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialIcons name="layers" size={16} color={colors.primary} />
+                      <Text style={styles.outlineButtonText}>Enable Overlay</Text>
+                    </TouchableOpacity>
+                  )}
 
-          <View style={styles.divider} />
-
-          {/* Over-Screen (Truecaller-style) */}
-          <View style={styles.permissionSection}>
-            <Text style={styles.subSectionTitle}>Over-Screen Caller Details</Text>
-            <Text style={styles.subSectionDesc}>
-              Displays lead name, stage, and quick remarks over other apps when answering a student call.
-            </Text>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Display Over Other Apps</Text>
-              <View
-                style={[
-                  styles.permBadge,
-                  { backgroundColor: overlayGranted ? '#DCFCE7' : '#FEE2E2' },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.permBadgeText,
-                    { color: overlayGranted ? '#16A34A' : '#DC2626' },
-                  ]}
-                >
-                  {overlayGranted ? 'Allowed' : 'Not Allowed'}
-                </Text>
+                  <TouchableOpacity
+                    style={[styles.outlineButton, { flex: 1, borderColor: '#10B981' }]}
+                    onPress={handleTestOverlay}
+                    activeOpacity={0.8}
+                  >
+                    <MaterialIcons name="play-circle-outline" size={16} color="#10B981" />
+                    <Text style={[styles.outlineButtonText, { color: '#10B981' }]}>Test Over-Screen</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
 
-            <View style={styles.overlayButtonsRow}>
-              {!overlayGranted && (
-                <TouchableOpacity
-                  style={[styles.outlineButton, { flex: 1 }]}
-                  onPress={handleGrantOverlayPermission}
-                  activeOpacity={0.8}
-                >
-                  <MaterialIcons name="layers" size={16} color={colors.primary} />
-                  <Text style={styles.outlineButtonText}>Enable Overlay</Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                style={[styles.outlineButton, { flex: 1, borderColor: '#10B981' }]}
-                onPress={handleTestOverlay}
-                activeOpacity={0.8}
-              >
-                <MaterialIcons name="play-circle-outline" size={16} color="#10B981" />
-                <Text style={[styles.outlineButtonText, { color: '#10B981' }]}>Test Over-Screen</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
+              <View style={styles.divider} />
+            </>
+          ) : null}
 
           {/* Local Cache Management */}
           <View style={styles.permissionSection}>
@@ -549,14 +565,18 @@ export default function SettingsScreen({ navigation }: any) {
           </View>
 
           <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>Version Code</Text>
+            <Text style={styles.aboutLabel}>
+              {Platform.OS === 'ios' ? 'Build Number' : 'Version Code'}
+            </Text>
             <Text style={styles.aboutValue}>
               {appVersionInfo?.versionCode ?? 2}
             </Text>
           </View>
 
           <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>Package Name</Text>
+            <Text style={styles.aboutLabel}>
+              {Platform.OS === 'ios' ? 'Bundle ID' : 'Package Name'}
+            </Text>
             <Text style={styles.aboutValue}>
               {appVersionInfo?.packageName ?? 'com.matisaar.campuspilotcrm'}
             </Text>
@@ -569,7 +589,9 @@ export default function SettingsScreen({ navigation }: any) {
 
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>Platform Target</Text>
-            <Text style={styles.aboutValue}>Android SDK 36</Text>
+            <Text style={styles.aboutValue}>
+              {Platform.OS === 'ios' ? `iOS ${Platform.Version}` : 'Android SDK 36'}
+            </Text>
           </View>
 
           <View style={styles.aboutRow}>
@@ -580,24 +602,26 @@ export default function SettingsScreen({ navigation }: any) {
       </ScrollView>
 
       {/* OVERLAY & CALL PERMISSIONS MODAL */}
-      <OverlayPermissionModal
-        visible={modalConfig.visible}
-        title={
-          modalConfig.type === 'call'
-            ? 'Allow LeadNest to access Phone & Calls?'
-            : 'Allow LeadNest to display over other apps?'
-        }
-        description={
-          modalConfig.type === 'call'
-            ? 'LeadNest needs phone and call tracking permissions to detect calls, record duration, and track lead conversations.'
-            : 'To show caller details and quick-save leads during calls (like Truecaller), LeadNest needs permission to display over other apps.'
-        }
-        allowText={modalConfig.type === 'call' ? 'Allow' : 'Continue to Settings'}
-        denyText="Don't allow"
-        badgeIcon={modalConfig.type === 'call' ? 'call' : 'layers'}
-        onAllow={handleAllowModal}
-        onDeny={() => setModalConfig({ visible: false, type: null })}
-      />
+      {Platform.OS !== 'ios' ? (
+        <OverlayPermissionModal
+          visible={modalConfig.visible}
+          title={
+            modalConfig.type === 'call'
+              ? 'Allow LeadNest to access Phone & Calls?'
+              : 'Allow LeadNest to display over other apps?'
+          }
+          description={
+            modalConfig.type === 'call'
+              ? 'LeadNest needs phone and call tracking permissions to detect calls, record duration, and track lead conversations.'
+              : 'To show caller details and quick-save leads during calls (like Truecaller), LeadNest needs permission to display over other apps.'
+          }
+          allowText={modalConfig.type === 'call' ? 'Allow' : 'Continue to Settings'}
+          denyText="Don't allow"
+          badgeIcon={modalConfig.type === 'call' ? 'call' : 'layers'}
+          onAllow={handleAllowModal}
+          onDeny={() => setModalConfig({ visible: false, type: null })}
+        />
+      ) : null}
 
       {/* LOGOUT CONFIRMATION SHEET */}
       <LogoutSheet

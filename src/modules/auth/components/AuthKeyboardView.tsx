@@ -51,7 +51,8 @@ export default function AuthKeyboardView({
               : 'none'
           }
           showsVerticalScrollIndicator={false}
-          bounces={false}
+          bounces={Platform.OS === 'ios'}
+          alwaysBounceVertical={Platform.OS === 'ios' ? true : undefined}
         >
           <View style={styles.content}>
             {children}

@@ -1,6 +1,7 @@
 import React from 'react';
 
 import {
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -229,14 +230,20 @@ export default function LoginScreen({
 
       {/* LOGO / TITLE */}
 
-      <Text style={styles.logo}>
+      <Text
+        style={styles.logo}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         LeadNest
       </Text>
 
 
       {/* SUBTITLE */}
 
-      <Text style={styles.subtitle}>
+      <Text
+        style={styles.subtitle}
+        maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+      >
         Sign in to continue
       </Text>
 
@@ -290,6 +297,13 @@ export default function LoginScreen({
 
         <TouchableOpacity
           style={styles.rememberRow}
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 8, bottom: 8, left: 6, right: 6 }
+              : undefined
+          }
+          accessibilityRole={Platform.OS === 'ios' ? 'checkbox' : undefined}
+          accessibilityState={Platform.OS === 'ios' ? { checked: rememberMe } : undefined}
           onPress={() =>
             setRememberMe(!rememberMe)
           }
@@ -307,6 +321,7 @@ export default function LoginScreen({
 
           <Text
             style={styles.rememberText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             Remember Me
           </Text>
@@ -314,6 +329,12 @@ export default function LoginScreen({
         </TouchableOpacity>
 
         <TouchableOpacity
+          hitSlop={
+            Platform.OS === 'ios'
+              ? { top: 10, bottom: 10, left: 8, right: 8 }
+              : undefined
+          }
+          accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
           onPress={() => {
             navigation.navigate(
               'ForgotPassword',
@@ -323,6 +344,7 @@ export default function LoginScreen({
 
           <Text
             style={styles.forgotText}
+            maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
           >
             Forgot Password?
           </Text>
@@ -341,10 +363,14 @@ export default function LoginScreen({
             styles.buttonDisabled,
         ]}
         disabled={loading}
+        accessibilityRole={Platform.OS === 'ios' ? 'button' : undefined}
         onPress={handleSubmit(onLogin)}
       >
 
-        <Text style={styles.buttonText}>
+        <Text
+          style={styles.buttonText}
+          maxFontSizeMultiplier={Platform.OS === 'ios' ? 1.25 : undefined}
+        >
           {loading
             ? 'Signing In...'
             : 'Login'}

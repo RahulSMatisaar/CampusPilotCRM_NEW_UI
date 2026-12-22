@@ -36,6 +36,7 @@ import {
 import { store } from '../../../store';
 import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
 import { validateEmail } from '../../../utils/emailValidation';
+import { useIosKeyboardInputScroll } from '../../../utils/useIosKeyboardInputScroll';
 import { formatLeadApiError, getLeadEmailError, getParentMobileError, getStudentMobileError, getStudentNameError, normalizeStudentMobileInput } from '../utils/leadValidation';
 
 const initialForm: LeadFormState = {
@@ -95,6 +96,11 @@ export default function AddLeadScreen() {
   const loggedInUserId = Number(store.getState().auth.user?.loginId) || 0;
 
   const scrollViewRef = useRef<ScrollView | null>(null);
+  const { ensureInputVisible, handleIosScroll } = useIosKeyboardInputScroll(
+    scrollViewRef,
+    insets.top + 116,
+    86,
+  );
   const preferredCourseOffset = useRef<number | null>(null);
   const studentFieldOffsets = useRef<Record<string, number>>({});
   const academicFieldOffsets = useRef<Record<string, number>>({});
@@ -448,6 +454,8 @@ export default function AddLeadScreen() {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
             contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+            onScroll={handleIosScroll}
+            scrollEventThrottle={Platform.OS === 'ios' ? 16 : undefined}
             contentContainerStyle={styles.scrollContent}
           >
           {activeTab === 'student' && (
@@ -466,6 +474,7 @@ export default function AddLeadScreen() {
               onStudentFieldLayout={(field, y) => {
                 studentFieldOffsets.current[field] = y;
               }}
+              onInputFocus={ensureInputVisible}
             />
           )}
           {activeTab === 'academic' && (
@@ -477,6 +486,7 @@ export default function AddLeadScreen() {
               onAcademicFieldLayout={(field, y) => {
                 academicFieldOffsets.current[field] = y;
               }}
+              onInputFocus={ensureInputVisible}
             />
           )}
           {activeTab === 'documents' && (
@@ -486,6 +496,7 @@ export default function AddLeadScreen() {
               updateDocuments={updateDocuments}
               updateForm={updateForm}
               showValidationErrors={showValidationErrors}
+              onInputFocus={ensureInputVisible}
             />
           )}
           {activeTab === 'option' && (

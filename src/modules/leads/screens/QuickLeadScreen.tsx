@@ -44,6 +44,7 @@ import {
   type QuickAddFormDataInput,
 } from '../utils/leadValidation';
 import { trackAnalyticsEvent } from '../../../analytics/mixpanelAnalytics';
+import { useIosKeyboardInputScroll } from '../../../utils/useIosKeyboardInputScroll';
 
 type QuickFormState = Omit<
   Required<QuickAddFormDataInput>,
@@ -110,8 +111,13 @@ export default function QuickLeadScreen({ navigation }: any) {
   const [allowLeave, setAllowLeave] = useState(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollViewRef = useRef<ScrollView | null>(null);
+  const studentNameInputRef = useRef<TextInput | null>(null);
   const emailInputRef = useRef<TextInput | null>(null);
   const mobileInputRef = useRef<TextInput | null>(null);
+  const { ensureInputVisible, handleIosScroll } = useIosKeyboardInputScroll(
+    scrollViewRef,
+    insets.top + 76,
+  );
   const cardOffsetsRef = useRef<{ student?: number; attribution?: number }>({});
   const fieldOffsetsRef = useRef<Record<string, number>>({});
   const pendingLeaveActionRef = useRef<any>(null);
@@ -567,6 +573,8 @@ export default function QuickLeadScreen({ navigation }: any) {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
           contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
+          onScroll={handleIosScroll}
+          scrollEventThrottle={Platform.OS === 'ios' ? 16 : undefined}
         >
           {Boolean(duplicateWarning) && (
             <View style={styles.duplicateBanner}>
@@ -605,8 +613,14 @@ export default function QuickLeadScreen({ navigation }: any) {
               Student Name <Text style={styles.required}>*</Text>
             </Text>
             <TextInput
+              ref={Platform.OS === 'ios' ? studentNameInputRef : undefined}
               value={formData.studentName}
               onChangeText={(v) => handleInputChange('studentName', v)}
+              onFocus={
+                Platform.OS === 'ios'
+                  ? () => ensureInputVisible?.(studentNameInputRef.current, 24)
+                  : undefined
+              }
               placeholder="Student Name"
               placeholderTextColor={Platform.OS === 'ios' ? '#9298A7' : undefined}
               textContentType={Platform.OS === 'ios' ? 'name' : undefined}
@@ -645,6 +659,11 @@ export default function QuickLeadScreen({ navigation }: any) {
               ref={emailInputRef}
               value={formData.email}
               onChangeText={(v) => handleInputChange('email', v)}
+              onFocus={
+                Platform.OS === 'ios'
+                  ? () => ensureInputVisible?.(emailInputRef.current, 24)
+                  : undefined
+              }
               placeholder="Email"
               placeholderTextColor={Platform.OS === 'ios' ? '#9298A7' : undefined}
               keyboardType="email-address"
@@ -684,6 +703,11 @@ export default function QuickLeadScreen({ navigation }: any) {
               ref={mobileInputRef}
               value={formData.studentMobile}
               onChangeText={(v) => handleInputChange('studentMobile', v)}
+              onFocus={
+                Platform.OS === 'ios'
+                  ? () => ensureInputVisible?.(mobileInputRef.current, 24)
+                  : undefined
+              }
               placeholder="10-digit mobile number"
               placeholderTextColor={Platform.OS === 'ios' ? '#9298A7' : undefined}
               keyboardType="phone-pad"
