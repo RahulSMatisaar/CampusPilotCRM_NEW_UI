@@ -42,7 +42,26 @@ yarn-error.*
 
 # generated native folders
 
-/ios
+# Track essential iOS project/config files while keeping Pods, build artifacts, and local env ignored
+/ios/*
+!/ios/.gitignore
+!/ios/.xcode.env
+!/ios/Podfile
+!/ios/Podfile.lock
+!/ios/Podfile.properties.json
+!/ios/LeadNest/
+/ios/LeadNest/GoogleService-Info*.plist
+!/ios/LeadNest.xcodeproj/
+/ios/LeadNest.xcodeproj/*
+!/ios/LeadNest.xcodeproj/project.pbxproj
+!/ios/LeadNest.xcodeproj/xcshareddata/
+/ios/LeadNest.xcodeproj/xcshareddata/*
+!/ios/LeadNest.xcodeproj/xcshareddata/xcschemes/
+!/ios/LeadNest.xcodeproj/xcshareddata/xcschemes/LeadNest.xcscheme
+!/ios/LeadNest.xcworkspace/
+/ios/LeadNest.xcworkspace/*
+!/ios/LeadNest.xcworkspace/contents.xcworkspacedata
+
 /android
 
 android/app/.cxx/
