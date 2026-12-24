@@ -62,12 +62,12 @@ yarn-error.*
 /ios/LeadNest.xcworkspace/*
 !/ios/LeadNest.xcworkspace/contents.xcworkspacedata
 
-/android
-
+# Android
 android/app/.cxx/
 android/app/build/
 android/build/
 android/.gradle/
+ 
 # Private Android signing credentials
 credentials.json
 credentials*.json
