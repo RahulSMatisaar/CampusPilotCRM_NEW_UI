@@ -75,3 +75,11 @@ credentials/
 *.keystore
 *.bks
 
+# Firebase configuration files containing API keys (kept locally, excluded from Git)
+google-services.json
+GoogleService-Info*.plist
+firebase/android/google-services*.json
+firebase/ios/GoogleService-Info*.plist
+android/app/google-services.json
+android/app/src/*/google-services.json
+
